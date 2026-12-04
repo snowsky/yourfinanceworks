@@ -120,13 +120,14 @@ export interface TimelineParams {
 
 // Client API methods
 export const clientApi = {
-  getClients: async (skip: number = 0, limit: number = 100, label?: string): Promise<{ items: Client[], total: number }> => {
+  getClients: async (skip: number = 0, limit: number = 100, label?: string, search?: string): Promise<{ items: Client[], total: number }> => {
     // Ensure skip and limit are valid numbers
     const skipNum = typeof skip === 'number' ? skip : parseInt(String(skip), 10) || 0;
     const limitNum = typeof limit === 'number' ? limit : parseInt(String(limit), 10) || 100;
 
     let url = `/clients/?skip=${skipNum}&limit=${limitNum}`;
     if (label) url += `&label_filter=${encodeURIComponent(label)}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
     return apiRequest<{ items: Client[], total: number }>(url);
   },
   bulkLabels: (ids: number[], action: 'add' | 'remove', label: string) =>
