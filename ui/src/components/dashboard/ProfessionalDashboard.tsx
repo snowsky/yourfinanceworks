@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -80,25 +80,32 @@ export function ProfessionalDashboard() {
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
+  const [statsError, setStatsError] = useState(false);
+  const [hasStats, setHasStats] = useState(false);
 
   // Function to refresh dashboard data
-  const refreshDashboard = () => {
+  const refreshDashboard = useCallback(() => {
     setRefreshKey(prev => prev + 1);
+    setActivityRefreshKey(prev => prev + 1);
     // Also refresh the main dashboard stats
     const fetchData = async () => {
       setLoading(true);
       try {
         const stats = await dashboardApi.getStats();
         setDashboardStats(stats);
+        setHasStats(true);
+        setStatsError(false);
       } catch (error) {
         console.error("Failed to fetch dashboard stats:", error);
+        setStatsError(true);
         toast.error(t('dashboard.errors.load_failed'));
       } finally {
         setLoading(false);
       }
     };
     fetchData();
-  };
+  }, [t]);
 
   // Format multiple currencies as string
   const formatMultiCurrencyString = (currencyAmounts: Record<string, number>) => {
@@ -131,6 +138,8 @@ export function ProfessionalDashboard() {
         const stats = await dashboardApi.getStats();
         if (isMounted) {
           setDashboardStats(stats);
+          setHasStats(true);
+          setStatsError(false);
         }
 
         // Load user info once
@@ -141,6 +150,7 @@ export function ProfessionalDashboard() {
       } catch (error) {
         console.error("Failed to fetch dashboard stats:", error);
         if (isMounted) {
+          setStatsError(true);
           toast.error(t('dashboard.errors.load_failed'));
         }
       } finally {
@@ -166,7 +176,7 @@ export function ProfessionalDashboard() {
     // Auto-refresh dashboard data every 5 minutes
     const refreshInterval = setInterval(() => {
       if (isMounted) {
-        setRefreshKey(prev => prev + 1);
+        refreshDashboard();
       }
     }, 5 * 60 * 1000); // 5 minutes
 
@@ -175,7 +185,7 @@ export function ProfessionalDashboard() {
       window.removeEventListener('dashboard-refresh', handleRefresh);
       clearInterval(refreshInterval);
     };
-  }, []); // No dependencies to prevent refresh loops
+  }, [refreshDashboard, t]);
 
   const metrics = [
     {
@@ -192,10 +202,6 @@ export function ProfessionalDashboard() {
     {
       title: t('dashboard.stats.total_expenses'),
       value: formatMultiCurrencyString(dashboardStats.totalExpenses),
-      change: {
-        value: 0, // We can add expense trends later if needed
-        type: 'increase' as const
-      },
       icon: TrendingUp,
       description: t('dashboard.stats.expenses_description'),
       variant: 'default' as const
@@ -284,8 +290,15 @@ export function ProfessionalDashboard() {
       {/* Fraud & anomaly checks (renders only when the commercial feature is licensed) */}
       <AnomalyInsightsCard />
 
+      {statsError && (
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm flex flex-wrap items-center gap-3">
+          <span>{hasStats ? t('dashboard.errors.stale', 'Dashboard statistics could not be refreshed. Showing the last loaded values.') : t('dashboard.errors.load_failed')}</span>
+          <ProfessionalButton variant="outline" size="sm" onClick={refreshDashboard}>{t('common.retry', 'Retry')}</ProfessionalButton>
+        </div>
+      )}
+
       {/* Metrics Grid */}
-      <ContentSection
+      {(hasStats || loading) && <ContentSection
         title={t('dashboard.sections.key_metrics')}
         description={t('dashboard.sections.key_metrics_desc')}
         data-tour="dashboard-stats"
@@ -304,12 +317,12 @@ export function ProfessionalDashboard() {
               icon={metric.icon}
               description={metric.description}
               variant={metric.variant}
-              loading={loading}
+              loading={loading || !hasStats}
               className="dashboard-highlight-item"
             />
           ))}
         </div>
-      </ContentSection>
+      </ContentSection>}
 
 
 
@@ -335,7 +348,7 @@ export function ProfessionalDashboard() {
             descriptionClassName="dashboard-section-description"
           >
             <div className="flex-1 min-h-0">
-              <InvoiceChart />
+              <InvoiceChart refreshKey={refreshKey} />
             </div>
           </ContentSection>
         </div>
@@ -357,8 +370,9 @@ export function ProfessionalDashboard() {
                 <ProfessionalButton
                   variant="ghost"
                   size="sm"
-                  onClick={() => setRefreshKey(prev => prev + 1)}
+                  onClick={() => setActivityRefreshKey(prev => prev + 1)}
                   className="p-2"
+                  aria-label={t('dashboard.actions.refresh_activity', 'Refresh recent activity')}
                 >
                   <RefreshCw className="h-3 w-3" />
                 </ProfessionalButton>
@@ -374,7 +388,7 @@ export function ProfessionalDashboard() {
             }
           >
             <div className="flex-1 min-h-0">
-              <RecentActivity refreshKey={refreshKey} />
+              <RecentActivity refreshKey={activityRefreshKey} />
             </div>
           </ContentSection>
         </div>
@@ -401,6 +415,7 @@ export function ProfessionalDashboard() {
       <NetWorthWidget />
 
       {/* Business Insights Section */}
+      {hasStats && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Payment Trends */}
         <ProfessionalCard
@@ -516,6 +531,7 @@ export function ProfessionalDashboard() {
           </div>
         </ProfessionalCard>
       </div>
+      )}
     </div>
   );
 }

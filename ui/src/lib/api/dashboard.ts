@@ -26,6 +26,7 @@ export const dashboardApi = {
         invoiceApi.getInvoices(undefined, undefined, 0, 1000),
       ]);
 
+      if (invoicesData.items.length < invoicesData.total) throw new Error('Incomplete dashboard invoice data');
       const invoices = invoicesData.items;
 
       const totalClients = clientsData.total;
@@ -63,10 +64,11 @@ export const dashboardApi = {
             totalExpenses[currency] = (totalExpenses[currency] || 0) + amount;
           });
         } else {
-          console.warn('Expenses API returned non-array response:', expenses);
+          throw new Error('Invalid dashboard expense data');
         }
       } catch (error) {
         console.error('Failed to fetch expenses for dashboard:', error);
+        throw error;
       }
 
       const invoicesPaid = (invoices || []).filter(invoice => invoice.status === 'paid').length;
@@ -211,26 +213,7 @@ export const dashboardApi = {
       };
     } catch (error) {
       console.error('Failed to get dashboard stats:', error);
-      return {
-        totalIncome: {},
-        pendingInvoices: {},
-        totalExpenses: {},
-        totalClients: 0,
-        invoicesPaid: 0,
-        invoicesPending: 0,
-        invoicesOverdue: 0,
-        paymentTrends: {
-          onTimePaymentRate: 0,
-          averagePaymentTime: 0,
-          overdueRate: 0
-        },
-        trends: {
-          income: { value: 0, isPositive: true },
-          pending: { value: 0, isPositive: true },
-          clients: { value: 0, isPositive: true },
-          overdue: { value: 0, isPositive: false }
-        }
-      };
+      throw error;
     }
   }
 };

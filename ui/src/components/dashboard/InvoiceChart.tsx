@@ -1,33 +1,39 @@
 import React, { useState, useEffect } from "react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
 import { Loader2 } from "lucide-react";
 import { invoiceApi, Invoice } from "@/lib/api";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { fetchAllInvoices } from "./invoiceChartData";
 
-export function InvoiceChart() {
-  const [chartData, setChartData] = useState<any[]>([]);
+export function InvoiceChart({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { t } = useTranslation();
+  const [error, setError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [chartData, setChartData] = useState<Array<Record<string, string | number>>>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchInvoices = async () => {
       setLoading(true);
       try {
-        const data = await invoiceApi.getInvoices();
-        console.log('Fetched invoices for chart:', data);
-        prepareChartData(data.items);
+        const invoices = await fetchAllInvoices(invoiceApi.getInvoices);
+        prepareChartData(invoices);
+        setError(false);
       } catch (error) {
         console.error("Failed to fetch invoices for chart:", error);
-        toast.error("Failed to load invoice data for chart");
+        setError(true);
+        toast.error(t("dashboard.chart.load_failed", "Failed to load invoice data for chart"));
       } finally {
         setLoading(false);
       }
     };
     
     fetchInvoices();
-  }, []);
+  }, [refreshKey, retryKey, t]);
 
   const prepareChartData = (invoiceData: Invoice[]) => {
-    console.log('Preparing chart data for invoices:', invoiceData);
+
     
     // Group invoices by currency and month
     const chartDataByCurrency = new Map<string, Map<string, { paid: number; pending: number; partiallyPaid: number }>>();
@@ -93,7 +99,7 @@ export function InvoiceChart() {
 
     // Convert to chart data format with currency information
     const finalChartData = months.map(monthName => {
-      const monthData: any = { name: monthName };
+      const monthData: Record<string, string | number> = { name: monthName };
       
       chartDataByCurrency.forEach((currencyData, currency) => {
         const data = currencyData.get(monthName) || { paid: 0, pending: 0, partiallyPaid: 0 };
@@ -114,9 +120,11 @@ export function InvoiceChart() {
         <div className="flex-1 flex justify-center items-center">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
+      ) : error ? (
+        <div role="alert" className="text-sm text-destructive"><p>{t("dashboard.chart.load_failed", "Failed to load invoice data for chart")}</p><button type="button" className="underline mt-2" onClick={() => setRetryKey(key => key + 1)}>{t("common.retry", "Retry")}</button></div>
       ) : (
         <div className="flex-1 min-h-0">
-          <ResponsiveContainer width="100%" height="100%">
+          <div className="h-72"><ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={chartData}
                 margin={{
@@ -130,33 +138,9 @@ export function InvoiceChart() {
                 <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                 <YAxis 
                   tick={{ fontSize: 12 }} 
-                  tickFormatter={(value) => {
-                    // Format Y-axis values with currency symbol
-                    const symbols: { [key: string]: string } = {
-                      'USD': '$',
-                      'EUR': '€',
-                      'GBP': '£',
-                      'CAD': 'C$',
-                      'AUD': 'A$',
-                      'JPY': '¥',
-                      'CHF': 'CHF',
-                      'CNY': '¥',
-                      'INR': '₹',
-                      'BRL': 'R$',
-                      'BTC': '₿',
-                      'ETH': 'Ξ',
-                      'XRP': 'XRP',
-                      'SOL': '◎'
-                    };
-                    
-                    // Try to determine the primary currency from the data
-                    const primaryCurrency = chartData.length > 0 ? 
-                      Object.keys(chartData[0]).find(key => key.startsWith('paid_') || key.startsWith('pending_'))?.split('_')[1] || 'USD' : 'USD';
-                    
-                    const symbol = symbols[primaryCurrency.toUpperCase()] || primaryCurrency;
-                    return `${symbol}${Number(value).toLocaleString()}`;
-                  }}
+
                 />
+                <Legend />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "hsl(var(--popover))",
@@ -173,11 +157,11 @@ export function InvoiceChart() {
                     
                   let categoryName = '';
                     if (category === 'paid') {
-                    categoryName = 'Paid';
+                    categoryName = t('dashboard.chart.paid', 'Paid');
                     } else if (category === 'partiallyPaid') {
-                    categoryName = 'Partially Paid';
+                    categoryName = t('dashboard.chart.partially_paid', 'Partially paid');
                     } else if (category === 'pending') {
-                    categoryName = 'Pending';
+                    categoryName = t('dashboard.chart.pending', 'Pending');
                   } else {
                     categoryName = name; // Fallback
                   }
@@ -225,7 +209,7 @@ export function InvoiceChart() {
                     <React.Fragment key={currency}>
                       <Bar
                         dataKey={`paid_${currency}`}
-                        name={`Paid (${currency})`}
+                        name={`${t('dashboard.chart.paid', 'Paid')} (${currency})`}
                         fill={seriesColors.paid}
                         fillOpacity={fillOpacity}
                         radius={[4, 4, 0, 0]}
@@ -233,7 +217,7 @@ export function InvoiceChart() {
                       />
                       <Bar
                         dataKey={`partiallyPaid_${currency}`}
-                        name={`Partially Paid (${currency})`}
+                        name={`${t('dashboard.chart.partially_paid', 'Partially paid')} (${currency})`}
                         fill={seriesColors.partiallyPaid}
                         fillOpacity={fillOpacity}
                         radius={[4, 4, 0, 0]}
@@ -241,7 +225,7 @@ export function InvoiceChart() {
                       />
                       <Bar
                         dataKey={`pending_${currency}`}
-                        name={`Pending (${currency})`}
+                        name={`${t('dashboard.chart.pending', 'Pending')} (${currency})`}
                         fill={seriesColors.pending}
                         fillOpacity={fillOpacity}
                         radius={[4, 4, 0, 0]}
@@ -251,7 +235,17 @@ export function InvoiceChart() {
                   );
                 })}
               </BarChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer></div>
+            <details className="mt-4"><summary className="cursor-pointer text-sm font-medium">{t('dashboard.chart.show_data', 'View chart data')}</summary>
+            <div className="overflow-x-auto mt-4">
+              <table className="w-full text-sm text-left">
+                <caption className="text-left font-medium mb-2">{t('dashboard.chart.data_table', 'Invoice totals by month and currency')}</caption>
+                <thead><tr><th scope="col">{t('dashboard.chart.month', 'Month')}</th><th scope="col">{t('dashboard.chart.currency', 'Currency')}</th><th scope="col">{t('dashboard.chart.paid', 'Paid')}</th><th scope="col">{t('dashboard.chart.partially_paid', 'Partially paid')}</th><th scope="col">{t('dashboard.chart.pending', 'Pending')}</th></tr></thead>
+                <tbody>{chartData.flatMap(row => Array.from(new Set(Object.keys(row).filter(key => key.startsWith('paid_')).map(key => key.slice(5)))).map(currency => (
+                  <tr key={`${row.name}-${currency}`}><th scope="row">{row.name}</th><td>{currency}</td><td>{row[`paid_${currency}`]}</td><td>{row[`partiallyPaid_${currency}`]}</td><td>{row[`pending_${currency}`]}</td></tr>
+                )))}</tbody>
+              </table>
+            </div></details>
           </div>
         )}
     </div>
