@@ -50,6 +50,10 @@ function renderTab() {
 }
 
 describe('NotificationsTab anomaly toggle', () => {
+  it('exposes the daily summary switch by its visible label', async () => {
+    renderTab();
+    expect(await screen.findByRole('switch', { name: 'settings.daily_summary' })).toBeInTheDocument();
+  });
   it('renders the anomaly/fraud alerts toggle', async () => {
     renderTab();
     expect(await screen.findByText(/anomaly.*fraud alerts/i)).toBeInTheDocument();

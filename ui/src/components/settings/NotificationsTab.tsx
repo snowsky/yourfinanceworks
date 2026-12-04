@@ -120,6 +120,8 @@ const NotificationGroup: React.FC<NotificationGroupProps> = ({ value, icon, titl
                                 <p className="text-xs text-muted-foreground">{op.desc}</p>
                             </div>
                             <Switch
+                                aria-label={op.label}
+                                aria-description={op.desc}
                                 checked={settings[op.key] as boolean}
                                 onCheckedChange={(checked) => onToggle(op.key, checked)}
                             />
@@ -527,6 +529,8 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
                                         <p className="text-xs text-muted-foreground">{op.desc}</p>
                                     </div>
                                     <Switch
+                                        aria-label={op.label}
+                                        aria-description={op.desc}
                                         checked={notificationSettings[op.key] as boolean}
                                         onCheckedChange={(checked) => handleNotificationToggle(op.key, checked)}
                                     />
