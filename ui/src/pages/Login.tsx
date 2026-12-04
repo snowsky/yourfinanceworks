@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ProfessionalInput } from "@/components/ui/professional-input";
 import { ProfessionalButton } from "@/components/ui/professional-button";
@@ -40,6 +40,7 @@ const Login = () => {
   const [mfaFactorLabel, setMfaFactorLabel] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState("");
   const [mfaLoading, setMfaLoading] = useState(false);
+  const restoreEmailFocus = useRef(false);
   const navigate = useNavigate();
 
   const clearError = () => setError(null);
@@ -118,6 +119,7 @@ const Login = () => {
   };
 
   const handleBackToSignIn = () => {
+    restoreEmailFocus.current = true;
     setMfaRequired(false);
     setMfaSessionId(null);
     setMfaFactorId(null);
@@ -244,6 +246,12 @@ const Login = () => {
           <form onSubmit={handleLogin} className="space-y-4">
             <ProfessionalInput
               id="email"
+              ref={(input) => {
+                if (input && restoreEmailFocus.current) {
+                  input.focus();
+                  restoreEmailFocus.current = false;
+                }
+              }}
               type="email"
               label={t("auth.email")}
               placeholder={t("auth.email_placeholder")}
@@ -282,8 +290,9 @@ const Login = () => {
               className="w-full mt-2"
               loading={isLoading}
             >
-              {!isLoading && t("auth.login")}
+              {t("auth.login")}
             </ProfessionalButton>
+            <span role="status" className="sr-only">{isLoading ? t("auth.signing_in") : ""}</span>
           </form>
           )}
 
@@ -318,8 +327,9 @@ const Login = () => {
                 className="w-full mt-2"
                 loading={mfaLoading}
               >
-                {!mfaLoading && t("auth.mfa.verify")}
+                {t("auth.mfa.verify")}
               </ProfessionalButton>
+              <span role="status" className="sr-only">{mfaLoading ? t("common.loading") : ""}</span>
               <button
                 type="button"
                 onClick={handleBackToSignIn}

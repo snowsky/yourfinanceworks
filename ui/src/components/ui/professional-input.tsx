@@ -120,7 +120,7 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
             {...props}
           />
           
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+          <div className={cn("absolute top-1/2 -translate-y-1/2 flex items-center gap-1", isPassword ? "right-0.5" : "right-3")}>
             {clearable && inputValue && (
               <button
                 type="button"
@@ -137,7 +137,7 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? t("auth.hide_password") : t("auth.show_password")}
                 aria-pressed={showPassword}
-                className="text-muted-foreground hover:text-foreground transition-colors"
+                className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {showPassword ? (
                   <EyeOff className={iconSizes[inputSize]} />

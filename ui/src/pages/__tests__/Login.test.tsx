@@ -101,6 +101,16 @@ describe('Login page', () => {
     expect(password).toHaveAttribute('type', 'password');
   });
 
+  it('retains an accessible sign-in label and announces progress while submitting', async () => {
+    login.mockReturnValue(new Promise(() => {}));
+    renderLogin();
+    fireEvent.change(screen.getByLabelText('auth.email'), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText('auth.password'), { target: { value: 'pw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'auth.login' }));
+    expect(screen.getByRole('button', { name: 'auth.login' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('auth.signing_in');
+  });
+
   it('keeps the forgot-password link after the password field in tab order', () => {
     renderLogin();
     const password = screen.getByLabelText('auth.password');
@@ -152,6 +162,7 @@ describe('Login page', () => {
       await signInToMfaStep();
       fireEvent.click(screen.getByRole('button', { name: 'auth.mfa.back_to_sign_in' }));
       expect(screen.getByLabelText('auth.password')).toHaveValue('');
+      expect(screen.getByLabelText('auth.email')).toHaveFocus();
       expect(screen.getByRole('heading', { level: 1, name: 'auth.login' })).toBeInTheDocument();
       expect(screen.queryByLabelText('auth.mfa.code_label')).not.toBeInTheDocument();
     });
