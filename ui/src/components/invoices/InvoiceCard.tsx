@@ -118,7 +118,7 @@ export function InvoiceCard({ invoice, onClone, onDelete, canPerformActions = tr
             {canPerformActions && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Button variant="ghost" size="icon" aria-label={t("invoices.actions_for", { number: invoice.number })}>
                     <MoreVertical className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>

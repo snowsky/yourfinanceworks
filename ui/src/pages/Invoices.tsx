@@ -28,7 +28,7 @@ import { settingsApi } from '@/lib/api';
 import { ReviewDiffModal } from "@/components/ReviewDiffModal";
 import { ReviewStatusCell } from "@/components/ReviewStatusCell";
 import { Wand } from "lucide-react";
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
+import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination";
 import { useColumnVisibility, type ColumnDef } from "@/hooks/useColumnVisibility";
 import { ShareButton } from "@/components/sharing/ShareButton";
 import { Share2 } from "lucide-react";
@@ -86,6 +86,11 @@ const Invoices = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
   const [currentTenantId, setCurrentTenantId] = useState<string | null>(null);
   const [showRecycleBin, setShowRecycleBin] = useState(false);
   const [deletedInvoices, setDeletedInvoices] = useState<DeletedInvoice[]>([]);
@@ -185,12 +190,12 @@ const Invoices = () => {
   const [pageSize, setPageSize] = useState(50);
 
   // Fetch invoices via TanStack Query — eliminates N+1 manual refetches
-  const { data: invoicesData, isLoading: loading } = useQuery({
-    queryKey: ['invoices', statusFilter, labelFilter, page, pageSize, currentTenantId],
+  const { data: invoicesData, isLoading: loading, isError, refetch } = useQuery({
+    queryKey: ['invoices', statusFilter, labelFilter, debouncedSearch, page, pageSize, currentTenantId],
     queryFn: () => {
       const status = statusFilter !== "all" ? statusFilter : undefined;
       const skip = (page - 1) * pageSize;
-      return invoiceApi.getInvoices(status, labelFilter || undefined, skip, pageSize);
+      return invoiceApi.getInvoices(status, labelFilter || undefined, skip, pageSize, debouncedSearch || undefined);
     },
   });
   const invoices = invoicesData?.items ?? [];
@@ -495,13 +500,8 @@ const Invoices = () => {
     }
   };
 
-  const filteredInvoices = (invoices || []).filter(invoice => {
-    const matchesSearch =
-      invoice.number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (invoice.client_name && invoice.client_name.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    return matchesSearch;
-  });
+  const filteredInvoices = invoices;
+  const selectedVisibleCount = filteredInvoices.filter(invoice => selectedIds.includes(invoice.id)).length;
   const pendingReviewCount = filteredInvoices.filter(
     (invoice) => invoice.review_status === 'pending' || invoice.review_status === 'diff_found'
   ).length;
@@ -717,10 +717,9 @@ const Invoices = () => {
                       <Pagination>
                         <PaginationContent>
                           <PaginationItem>
-                            <PaginationPrevious
+                            <ProfessionalButton variant="outline" size="sm" disabled={recycleBinCurrentPage === 1}
                               onClick={() => setRecycleBinCurrentPage(prev => Math.max(1, prev - 1))}
-                              className={recycleBinCurrentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
-                            />
+                              >{t('common.previous')}</ProfessionalButton>
                           </PaginationItem>
                           {Array.from({ length: Math.min(5, Math.ceil(recycleBinTotalCount / recycleBinPageSize)) }, (_, i) => {
                             let pageNum = recycleBinCurrentPage;
@@ -732,21 +731,19 @@ const Invoices = () => {
 
                             return (
                               <PaginationItem key={pageNum}>
-                                <PaginationLink
+                                <ProfessionalButton size="sm" variant={recycleBinCurrentPage === pageNum ? "default" : "outline"}
                                   onClick={() => setRecycleBinCurrentPage(pageNum)}
-                                  isActive={recycleBinCurrentPage === pageNum}
-                                  className="cursor-pointer"
+                                  aria-current={recycleBinCurrentPage === pageNum ? "page" : undefined}
                                 >
                                   {pageNum}
-                                </PaginationLink>
+                                </ProfessionalButton>
                               </PaginationItem>
                             );
                           })}
                           <PaginationItem>
-                            <PaginationNext
+                            <ProfessionalButton variant="outline" size="sm" disabled={recycleBinCurrentPage >= Math.ceil(recycleBinTotalCount / recycleBinPageSize)}
                               onClick={() => setRecycleBinCurrentPage(prev => Math.min(Math.ceil(recycleBinTotalCount / recycleBinPageSize), prev + 1))}
-                              className={recycleBinCurrentPage >= Math.ceil(recycleBinTotalCount / recycleBinPageSize) ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
-                            />
+                              >{t('common.next')}</ProfessionalButton>
                           </PaginationItem>
                         </PaginationContent>
                       </Pagination>
@@ -775,7 +772,8 @@ const Invoices = () => {
                     placeholder={t('invoices.search_placeholder')}
                     className="pl-9 w-full sm:w-[240px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label={t("invoices.search_placeholder")}
+                    onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
                   />
                 </div>
 
@@ -789,7 +787,7 @@ const Invoices = () => {
                       setPage(1);
                     }}
                   >
-                    <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
+                    <SelectTrigger aria-label={t("invoices.filter_by_status")} className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
                       <SelectValue placeholder={t('invoices.filter_by_status')} />
                     </SelectTrigger>
                     <SelectContent>
@@ -810,13 +808,14 @@ const Invoices = () => {
                     placeholder={t('invoices.filter_by_label')}
                     className="pl-9 w-full sm:w-[150px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                     value={labelFilter}
-                    onChange={(e) => setLabelFilter(e.target.value)}
+                    aria-label={t("invoices.filter_by_label")}
+                    onChange={(e) => { setLabelFilter(e.target.value); setPage(1); }}
                   />
                   {labelFilter && (
                     <button
                       aria-label="Clear label filter"
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      onClick={() => setLabelFilter('')}
+                      onClick={() => { setLabelFilter(''); setPage(1); }}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -829,7 +828,7 @@ const Invoices = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-muted-foreground">{t('common.page_size')}</span>
                   <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
-                    <SelectTrigger className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
+                    <SelectTrigger aria-label={t("common.page_size")} className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -845,16 +844,20 @@ const Invoices = () => {
                   <ProfessionalButton
                     variant={viewMode === 'cards' ? 'default' : 'ghost'}
                     size="icon-sm"
+                    aria-label={t('invoices.card_view')}
+                    aria-pressed={viewMode === 'cards'}
                     onClick={() => setViewMode('cards')}
-                    className="rounded-md"
+                    className="rounded-md h-11 w-11"
                   >
                     <Grid3X3 className="h-4 w-4" />
                   </ProfessionalButton>
                   <ProfessionalButton
                     variant={viewMode === 'table' ? 'default' : 'ghost'}
                     size="icon-sm"
+                    aria-label={t('invoices.table_view')}
+                    aria-pressed={viewMode === 'table'}
                     onClick={() => setViewMode('table')}
-                    className="rounded-md"
+                    className="rounded-md h-11 w-11"
                   >
                     <List className="h-4 w-4" />
                   </ProfessionalButton>
@@ -975,6 +978,11 @@ const Invoices = () => {
                   <p className="text-muted-foreground font-medium">{t('invoices.loading')}</p>
                 </div>
               </div>
+            ) : isError ? (
+              <div role="alert" className="py-16 text-center space-y-4">
+                <p>{t('invoices.load_error')}</p>
+                <ProfessionalButton variant="outline" onClick={() => refetch()}>{t('invoices.retry')}</ProfessionalButton>
+              </div>
             ) : filteredInvoices.length > 0 ? (
               viewMode === 'cards' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -1019,10 +1027,10 @@ const Invoices = () => {
                       <TableRow className="bg-gradient-to-r from-muted/50 to-muted/30 hover:bg-gradient-to-r hover:from-muted/50 hover:to-muted/30 border-b border-border/50">
                         <TableHead className="w-[40px]">
                           <Checkbox
-                            checked={selectedIds.length > 0 && selectedIds.length === filteredInvoices.length}
+                            checked={selectedVisibleCount === 0 ? false : selectedVisibleCount === filteredInvoices.length ? true : "indeterminate"}
                             onCheckedChange={(v) => {
-                              if (v) setSelectedIds(filteredInvoices.map(x => x.id));
-                              else setSelectedIds([]);
+                              if (v) setSelectedIds(prev => Array.from(new Set([...prev, ...filteredInvoices.map(x => x.id)])));
+                              else setSelectedIds(prev => prev.filter(id => !filteredInvoices.some(invoice => invoice.id === id)));
                             }}
                             aria-label="Select all"
                           />
@@ -1072,8 +1080,8 @@ const Invoices = () => {
                                 >
                                   {label}
                                   <button
-                                    aria-label={t('invoices.remove_label')}
-                                    className="hover:text-destructive transition-colors"
+                                    aria-label={t('invoices.remove_label_named', { label })}
+                                    className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-destructive transition-colors"
                                     onClick={() => {
                                       const next = invoice.labels?.filter((_, i) => i !== idx) || [];
                                       invoiceApi.updateInvoice(invoice.id, { labels: next }).then(() => {
@@ -1185,7 +1193,7 @@ const Invoices = () => {
                             {canPerformAction && (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon">
+                                  <Button variant="ghost" size="icon" aria-label={t("invoices.actions_for", { number: invoice.number })}>
                                     <MoreHorizontal className="h-4 w-4" />
                                   </Button>
                                 </DropdownMenuTrigger>
@@ -1225,11 +1233,13 @@ const Invoices = () => {
                 <div className="bg-gradient-to-br from-primary/20 to-primary/10 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
                   <FileText className="h-10 w-10 text-primary/60" />
                 </div>
-                <h3 className="text-2xl font-bold text-foreground mb-2">{t('invoices.no_invoices')}</h3>
+                <h3 className="text-2xl font-bold text-foreground mb-2">{t(searchQuery || labelFilter || statusFilter !== 'all' ? 'invoices.no_matches' : 'invoices.no_invoices')}</h3>
                 <p className="text-muted-foreground max-w-sm mx-auto mb-8">
-                  {t('invoices.no_invoices_description')}
+                  {t(searchQuery || labelFilter || statusFilter !== 'all' ? 'invoices.no_matches_description' : 'invoices.no_invoices_description')}
                 </p>
-                {canPerformAction && (
+                {(searchQuery || labelFilter || statusFilter !== 'all') ? (
+                  <ProfessionalButton variant="outline" onClick={() => { setSearchQuery(''); setLabelFilter(''); setStatusFilter('all'); setPage(1); }}>{t('invoices.clear_filters')}</ProfessionalButton>
+                ) : canPerformAction && (
                   <Link to="/invoices/new">
                     <ProfessionalButton variant="gradient" size="lg" className="shadow-lg">
                       <Plus className="h-4 w-4" />

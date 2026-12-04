@@ -692,6 +692,7 @@ async def read_invoices(
     status_filter: Optional[str] = None,
     label: Optional[str] = None,
     created_by_user_id: Optional[int] = None,
+    search: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
@@ -713,6 +714,18 @@ async def read_invoices(
         ).options(
             selectinload(Invoice.created_by)
         ).filter(Invoice.is_deleted == False)
+
+        if status_filter:
+            query = query.filter(Invoice.status == status_filter)
+        if created_by_user_id is not None:
+            query = query.filter(Invoice.created_by_user_id == created_by_user_id)
+        if search and search.strip():
+            # Escape SQL LIKE metacharacters so search remains literal.
+            term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{term}%"
+            matching_clients = [client_id for client_id, name in db.query(Client.id, Client.name).all()
+                                if name and search.strip().casefold() in name.casefold()]
+            query = query.filter(sa.or_(Invoice.number.ilike(pattern, escape="\\"), Invoice.client_id.in_(matching_clients)))
 
         # Apply label filter if provided
         if label:

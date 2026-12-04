@@ -159,11 +159,12 @@ export const invoiceApi = {
       throw error;
     }
   },
-  getInvoices: async (status?: string, label?: string, skip: number = 0, limit: number = 100): Promise<{ items: Invoice[], total: number }> => {
+  getInvoices: async (status?: string, label?: string, skip: number = 0, limit: number = 100, search?: string): Promise<{ items: Invoice[], total: number }> => {
     try {
       const params = new URLSearchParams();
       if (status) params.set('status_filter', status);
       if (label) params.set('label', label);
+      if (search?.trim()) params.set('search', search.trim());
       params.set('skip', skip.toString());
       params.set('limit', limit.toString());
       const response = await apiRequest<{ items: any[], total: number }>(`/invoices/${params.toString() ? `?${params.toString()}` : ''}`);
