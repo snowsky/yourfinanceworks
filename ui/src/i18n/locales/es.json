@@ -462,6 +462,16 @@
     }
   },
   "invoices": {
+    "actions_for": "Acciones para {{number}}",
+    "card_view": "Vista de tarjetas",
+    "table_view": "Vista de tabla",
+    "remove_label_named": "Eliminar etiqueta {{label}}",
+    "load_error": "No se pudieron cargar las facturas. Inténtalo de nuevo.",
+    "retry": "Reintentar",
+    "no_matches": "No hay facturas coincidentes",
+    "no_matches_description": "Ajusta o borra los filtros.",
+    "clear_filters": "Borrar filtros",
+
     "title": "Facturas",
     "description": "Crear y gestionar tus facturas",
     "new_invoice": "Nueva Factura",

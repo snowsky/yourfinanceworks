@@ -462,6 +462,16 @@
     }
   },
   "invoices": {
+    "actions_for": "Actions pour {{number}}",
+    "card_view": "Vue en cartes",
+    "table_view": "Vue en tableau",
+    "remove_label_named": "Supprimer l’étiquette {{label}}",
+    "load_error": "Impossible de charger les factures. Veuillez réessayer.",
+    "retry": "Réessayer",
+    "no_matches": "Aucune facture correspondante",
+    "no_matches_description": "Modifiez ou effacez vos filtres.",
+    "clear_filters": "Effacer les filtres",
+
     "title": "Factures",
     "new_invoice": "Nouvelle Facture",
     "create_invoice_quick_mode": "Créer une Facture - Mode Rapide",

@@ -695,6 +695,16 @@
     }
   },
   "invoices": {
+    "actions_for": "Actions for {{number}}",
+    "card_view": "Card view",
+    "table_view": "Table view",
+    "remove_label_named": "Remove label {{label}}",
+    "load_error": "Could not load invoices. Please try again.",
+    "retry": "Try again",
+    "no_matches": "No matching invoices",
+    "no_matches_description": "Try adjusting or clearing your filters.",
+    "clear_filters": "Clear filters",
+
     "title": "Invoices",
     "description": "Create and manage your invoices",
     "new_invoice": "New Invoice",

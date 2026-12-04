@@ -454,6 +454,16 @@
     }
   },
   "invoices": {
+    "actions_for": "Aktionen für {{number}}",
+    "card_view": "Kartenansicht",
+    "table_view": "Tabellenansicht",
+    "remove_label_named": "Label {{label}} entfernen",
+    "load_error": "Rechnungen konnten nicht geladen werden. Bitte erneut versuchen.",
+    "retry": "Erneut versuchen",
+    "no_matches": "Keine passenden Rechnungen",
+    "no_matches_description": "Filter anpassen oder zurücksetzen.",
+    "clear_filters": "Filter zurücksetzen",
+
     "title": "Rechnungen",
     "description": "Rechnungen erstellen und verwalten",
     "new_invoice": "Neue Rechnung",
