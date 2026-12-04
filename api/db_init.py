@@ -456,7 +456,20 @@ def create_gamification_tables(database_url):
 
 
 def init_db():
-    """Initialize database with essential setup."""
+    """Initialize database with essential setup.
+
+    Always clears DB_INIT_PHASE on exit. While that flag is "true",
+    EncryptedColumn skips decryption on the main thread and returns raw
+    ciphertext, so a failed init (e.g. Postgres still starting) must not leave
+    it set for the lifetime of the process (main.py keeps the app running).
+    """
+    try:
+        _run_init_db()
+    finally:
+        os.environ["DB_INIT_PHASE"] = "false"
+
+
+def _run_init_db():
     logger.info("Starting database initialization...")
 
     # Set environment variable to indicate we're in database initialization phase
