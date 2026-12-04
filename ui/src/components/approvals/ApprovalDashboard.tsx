@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -28,6 +28,9 @@ import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatDate } from '@/lib/utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
 
 
 export function ApprovalDashboard() {
@@ -41,12 +44,20 @@ export function ApprovalDashboard() {
   const [rejecting, setRejecting] = useState<number | null>(null);
   const [licenseError, setLicenseError] = useState(false);
   const [invoiceSearchQuery, setInvoiceSearchQuery] = useState('');
+  const [invoicePage, setInvoicePage] = useState(0);
+  const [invoiceTotal, setInvoiceTotal] = useState(0);
+  const [invoiceError, setInvoiceError] = useState(false);
+  const [statsError, setStatsError] = useState(false);
+  const [rejectTarget, setRejectTarget] = useState<PendingInvoiceApproval | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const invoiceRequestId = useRef(0);
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
         setLoading(true);
         setLicenseError(false);
+        setStatsError(false);
         const data = await approvalApi.getDashboardStats();
         setStats(data);
       } catch (error: any) {
@@ -55,7 +66,7 @@ export function ApprovalDashboard() {
         if (error?.response?.status === 403 || error?.message?.includes('license') || error?.message?.includes('feature')) {
           setLicenseError(true);
         } else {
-          toast.error(t('approvalDashboard.failed_to_load_approval_statistics'));
+          setStatsError(true);
         }
       } finally {
         setLoading(false);
@@ -67,19 +78,25 @@ export function ApprovalDashboard() {
 
   useEffect(() => {
     const fetchInvoiceApprovals = async () => {
+      const currentRequest = ++invoiceRequestId.current;
       try {
         setInvoiceApprovalsLoading(true);
-        const response = await approvalApi.getPendingInvoiceApprovals({ limit: 100 });
+        setInvoiceError(false);
+        const response = await approvalApi.getPendingInvoiceApprovals({ limit: 10, offset: invoicePage * 10, search: invoiceSearchQuery });
+        if (currentRequest !== invoiceRequestId.current) return;
         setInvoiceApprovals(response.approvals || []);
+        setInvoiceTotal(response.total);
       } catch (error) {
+        if (currentRequest !== invoiceRequestId.current) return;
         console.error('Failed to fetch pending invoice approvals:', error);
+        setInvoiceError(true);
       } finally {
-        setInvoiceApprovalsLoading(false);
+        if (currentRequest === invoiceRequestId.current) setInvoiceApprovalsLoading(false);
       }
     };
 
     fetchInvoiceApprovals();
-  }, [refreshKey]);
+  }, [refreshKey, invoicePage, invoiceSearchQuery]);
 
   const handleApprovalAction = () => {
     // Refresh stats when an approval action is completed
@@ -90,12 +107,13 @@ export function ApprovalDashboard() {
     try {
       setApproving(approvalId);
       await approvalApi.approveInvoice(approvalId, '');
-      toast.success('Invoice approved successfully');
+      toast.success(t('approvalDashboard.invoice_approved', 'Invoice approved successfully'));
       setInvoiceApprovals(prev => prev.filter(a => a.id !== approvalId));
+      if (invoiceApprovals.length === 1 && invoicePage > 0) setInvoicePage(p => p - 1);
       handleApprovalAction();
     } catch (error) {
       console.error('Failed to approve invoice:', error);
-      toast.error('Failed to approve invoice');
+      toast.error(t('approvalDashboard.invoice_approve_error', 'Failed to approve invoice'));
     } finally {
       setApproving(null);
     }
@@ -104,13 +122,16 @@ export function ApprovalDashboard() {
   const handleRejectInvoice = async (approvalId: number) => {
     try {
       setRejecting(approvalId);
-      await approvalApi.rejectInvoice(approvalId, 'Rejected by approver', '');
-      toast.success('Invoice rejected successfully');
+      await approvalApi.rejectInvoice(approvalId, rejectReason.trim(), '');
+      setRejectTarget(null);
+      setRejectReason('');
+      toast.success(t('approvalDashboard.invoice_rejected', 'Invoice rejected successfully'));
       setInvoiceApprovals(prev => prev.filter(a => a.id !== approvalId));
+      if (invoiceApprovals.length === 1 && invoicePage > 0) setInvoicePage(p => p - 1);
       handleApprovalAction();
     } catch (error) {
       console.error('Failed to reject invoice:', error);
-      toast.error('Failed to reject invoice');
+      toast.error(t('approvalDashboard.invoice_reject_error', 'Failed to reject invoice'));
     } finally {
       setRejecting(null);
     }
@@ -173,7 +194,7 @@ export function ApprovalDashboard() {
         </div>
 
         {/* Dashboard Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        {statsError ? <div role="alert" className="rounded-lg border p-4 flex flex-wrap items-center gap-3"><span>{t('approvalDashboard.stats_load_error', 'Could not load approval statistics.')}</span><Button variant="outline" onClick={handleApprovalAction}>{t('approvalDashboard.retry', 'Retry')}</Button></div> : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           <HelpTooltip id="pending-count" context="dashboard">
             <StatCard
               title={t('approvalDashboard.pending_approvals')}
@@ -221,6 +242,7 @@ export function ApprovalDashboard() {
           />
         </div>
 
+        }
         {/* Pending Approvals List with Tabs */}
         <Card className="dashboard-highlight-block dashboard-highlight-block-primary border-border/50 shadow-sm">
           <CardHeader>
@@ -239,8 +261,8 @@ export function ApprovalDashboard() {
           <CardContent>
             <Tabs defaultValue="expenses" className="w-full tabs-professional">
               <TabsList className="grid w-full grid-cols-2 bg-gradient-to-r from-muted/50 to-muted/30 border border-border/50 rounded-lg p-1">
-                <TabsTrigger value="expenses" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">Expenses</TabsTrigger>
-                <TabsTrigger value="invoices" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">Invoices</TabsTrigger>
+                <TabsTrigger value="expenses" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">{t('approvalDashboard.expenses', 'Expenses')}</TabsTrigger>
+                <TabsTrigger value="invoices" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">{t('approvalDashboard.invoices', 'Invoices')}</TabsTrigger>
               </TabsList>
 
               <TabsContent value="expenses" className="mt-4">
@@ -250,28 +272,27 @@ export function ApprovalDashboard() {
               </TabsContent>
 
               <TabsContent value="invoices" className="mt-4 space-y-4">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                        <Input
+                          aria-label={t('approvalDashboard.search_invoices', 'Search invoices')}
+                          placeholder={t('approvalDashboard.search_invoices_placeholder')}
+                          value={invoiceSearchQuery}
+                          onChange={(e) => { setInvoicePage(0); setInvoiceSearchQuery(e.target.value); }}
+                          className="pl-10"
+                        />
+                      </div>
                 {invoiceApprovalsLoading ? (
                   <div className="flex justify-center items-center py-8">
                     <Loader2 className="h-6 w-6 animate-spin" />
                   </div>
+                ) : invoiceError ? (
+                  <div role="alert" className="space-y-3"><p>{t('approvalDashboard.invoices_load_error', 'Could not load pending invoices.')}</p><Button variant="outline" onClick={handleApprovalAction}>{t('approvalDashboard.retry', 'Retry')}</Button></div>
                 ) : (
                   <>
-                    {invoiceApprovals.length > 0 && (
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-                        <Input
-                          placeholder={t('approvalDashboard.search_invoices_placeholder')}
-                          value={invoiceSearchQuery}
-                          onChange={(e) => setInvoiceSearchQuery(e.target.value)}
-                          className="pl-10"
-                        />
-                      </div>
-                    )}
 
-                    {invoiceApprovals.filter(approval =>
-                      approval.invoice_number.toLowerCase().includes(invoiceSearchQuery.toLowerCase()) ||
-                      approval.client_name.toLowerCase().includes(invoiceSearchQuery.toLowerCase())
-                    ).length === 0 ? (
+
+                    {invoiceApprovals.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-12 text-center animate-in fade-in zoom-in duration-300">
                         <div className="bg-primary/5 p-6 rounded-full mb-6 ring-8 ring-primary/2">
                           <FileText className="h-12 w-12 text-primary/40" />
@@ -292,19 +313,15 @@ export function ApprovalDashboard() {
                         <Table>
                           <TableHeader>
                             <TableRow>
-                              <TableHead>Invoice Number</TableHead>
-                              <TableHead>Client</TableHead>
-                              <TableHead>Amount</TableHead>
-                              <TableHead>Submitted</TableHead>
-                              <TableHead>Actions</TableHead>
+                              <TableHead>{t('approvalDashboard.invoice_number', 'Invoice number')}</TableHead>
+                              <TableHead>{t('approvalDashboard.client', 'Client')}</TableHead>
+                              <TableHead>{t('approvalDashboard.amount', 'Amount')}</TableHead>
+                              <TableHead>{t('approvalDashboard.submitted', 'Submitted')}</TableHead>
+                              <TableHead>{t('approvalDashboard.actions', 'Actions')}</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {invoiceApprovals
-                              .filter(approval =>
-                                approval.invoice_number.toLowerCase().includes(invoiceSearchQuery.toLowerCase()) ||
-                                approval.client_name.toLowerCase().includes(invoiceSearchQuery.toLowerCase())
-                              )
                               .map((approval) => (
                                 <TableRow key={approval.id}>
                                   <TableCell>
@@ -337,12 +354,12 @@ export function ApprovalDashboard() {
                                         ) : (
                                           <CheckCircle className="h-4 w-4" />
                                         )}
-                                        Approve
+                                        {t('approvalDashboard.approve', 'Approve')}
                                       </Button>
                                       <Button
                                         size="sm"
                                         variant="outline"
-                                        onClick={() => handleRejectInvoice(approval.id)}
+                                        onClick={() => setRejectTarget(approval)}
                                         disabled={approving === approval.id || rejecting === approval.id}
                                         className="text-destructive hover:text-destructive"
                                       >
@@ -351,7 +368,7 @@ export function ApprovalDashboard() {
                                         ) : (
                                           <XCircle className="h-4 w-4" />
                                         )}
-                                        Reject
+                                        {t('approvalDashboard.reject', 'Reject')}
                                       </Button>
                                     </div>
                                   </TableCell>
@@ -361,6 +378,7 @@ export function ApprovalDashboard() {
                         </Table>
                       </div>
                     )}
+                    {invoiceTotal > 10 && <div className="flex flex-wrap items-center justify-between gap-2"><span>{t('approvalDashboard.invoice_page_count', { defaultValue: 'Showing {{start}}–{{end}} of {{total}} invoices', start: invoicePage * 10 + 1, end: Math.min((invoicePage + 1) * 10, invoiceTotal), total: invoiceTotal })}</span><div className="flex gap-2"><Button variant="outline" disabled={invoicePage === 0} onClick={() => setInvoicePage(p => p - 1)}>{t('approvalDashboard.previous', 'Previous')}</Button><Button variant="outline" disabled={(invoicePage + 1) * 10 >= invoiceTotal} onClick={() => setInvoicePage(p => p + 1)}>{t('approvalDashboard.next', 'Next')}</Button></div></div>}
                   </>
                 )}
               </TabsContent>
@@ -386,8 +404,8 @@ export function ApprovalDashboard() {
           <CardContent>
             <Tabs defaultValue="expenses" className="w-full tabs-professional">
               <TabsList className="grid w-full grid-cols-2 bg-gradient-to-r from-muted/50 to-muted/30 border border-border/50 rounded-lg p-1">
-                <TabsTrigger value="expenses" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">Expenses</TabsTrigger>
-                <TabsTrigger value="invoices" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">Invoices</TabsTrigger>
+                <TabsTrigger value="expenses" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">{t('approvalDashboard.expenses', 'Expenses')}</TabsTrigger>
+                <TabsTrigger value="invoices" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">{t('approvalDashboard.invoices', 'Invoices')}</TabsTrigger>
               </TabsList>
 
               <TabsContent value="expenses" className="mt-4">
@@ -400,6 +418,9 @@ export function ApprovalDashboard() {
             </Tabs>
           </CardContent>
         </Card>
+        <Dialog open={!!rejectTarget} onOpenChange={(open) => { if (!open && rejecting === null) { setRejectTarget(null); setRejectReason(''); } }}>
+          <DialogContent><DialogHeader><DialogTitle>{t('approvalDashboard.reject_invoice', 'Reject invoice')}</DialogTitle><DialogDescription>{t('approvalDashboard.reject_invoice_description', { defaultValue: 'Explain why invoice {{number}} is being rejected.', number: rejectTarget?.invoice_number })}</DialogDescription></DialogHeader><Label htmlFor="invoice-rejection-reason">{t('approvalDashboard.rejection_reason', 'Rejection reason')}</Label><Textarea id="invoice-rejection-reason" value={rejectReason} onChange={e => setRejectReason(e.target.value)} required /><div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={rejecting !== null} onClick={() => { setRejectTarget(null); setRejectReason(''); }}>{t('approvalDashboard.cancel', 'Cancel')}</Button><Button variant="destructive" disabled={!rejectReason.trim() || rejecting !== null} onClick={() => rejectTarget && handleRejectInvoice(rejectTarget.id)}>{t('approvalDashboard.reject_invoice', 'Reject invoice')}</Button></div></DialogContent>
+        </Dialog>
       </div>
     </ApprovalHelpTooltips>
   );

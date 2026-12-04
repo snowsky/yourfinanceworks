@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,29 +49,38 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
     sort_order: 'desc'
   });
   const [showFilters, setShowFilters] = useState(false);
+  const [error, setError] = useState(false);
 
   const pageSize = 10;
+  const requestId = useRef(0);
+  const hasLoaded = useRef(false);
 
   useEffect(() => {
     fetchApprovals();
-  }, [page, filters]);
+  }, [page, filters, searchQuery]);
 
   const fetchApprovals = async () => {
+    const currentRequest = ++requestId.current;
     try {
       setLoading(true);
+      setError(false);
       const data = await approvalApi.getPendingApprovals({
         limit: pageSize,
         offset: page * pageSize,
+        search: searchQuery,
         ...filters
       });
+      if (currentRequest !== requestId.current) return;
+      hasLoaded.current = true;
       setApprovals(data.approvals || []);
       setTotal(data.total || 0);
     } catch (error: any) {
+      if (currentRequest !== requestId.current) return;
       console.error('Failed to fetch pending approvals:', error);
-      const errorMessage = error?.message || 'Failed to load pending approvals';
-      toast.error(errorMessage);
+      hasLoaded.current = true;
+      setError(true);
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   };
 
@@ -95,6 +104,7 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
   };
 
   const handleSortChange = (sortBy: string) => {
+    setPage(0);
     setFilters(prev => ({
       ...prev,
       sort_by: sortBy,
@@ -102,17 +112,9 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
     }));
   };
 
-  const filteredApprovals = (approvals || []).filter(approval => {
-    if (!searchQuery) return true;
-    const searchLower = searchQuery.toLowerCase();
-    return (
-      approval.expense?.vendor?.toLowerCase().includes(searchLower) ||
-      approval.expense?.category?.toLowerCase().includes(searchLower) ||
-      approval.expense?.notes?.toLowerCase().includes(searchLower)
-    );
-  });
+  const filteredApprovals = approvals;
 
-  if (loading && (approvals || []).length === 0) {
+  if (loading && !hasLoaded.current) {
     return (
       <div className="space-y-4">
         {[...Array(3)].map((_, i) => (
@@ -143,9 +145,10 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
           <Input
+            aria-label={t('approvalDashboard.search_expenses', 'Search expenses')}
             placeholder={t('expenses.search_placeholder')}
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setPage(0); setSearchQuery(e.target.value); }}
             className="pl-10"
           />
         </div>
@@ -154,28 +157,30 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
           <Button
             variant="outline"
             size="sm"
+            aria-expanded={showFilters}
             onClick={() => setShowFilters(!showFilters)}
             className="flex items-center gap-2"
           >
             <Filter className="h-4 w-4" />
-            Filters
+            {t('approvalDashboard.filters', 'Filters')}
           </Button>
 
           <Select value={filters.sort_by} onValueChange={handleSortChange}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger className="w-40" aria-label={t('approvalDashboard.sort_by', 'Sort by')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="submitted_at">Date Submitted</SelectItem>
-              <SelectItem value="amount">Amount</SelectItem>
-              <SelectItem value="category">Category</SelectItem>
-              <SelectItem value="vendor">Vendor</SelectItem>
+              <SelectItem value="submitted_at">{t('approvalDashboard.date_submitted', 'Date Submitted')}</SelectItem>
+              <SelectItem value="amount">{t('approvalDashboard.amount', 'Amount')}</SelectItem>
+              <SelectItem value="category">{t('approvalDashboard.category', 'Category')}</SelectItem>
+              <SelectItem value="vendor">{t('approvalDashboard.vendor', 'Vendor')}</SelectItem>
             </SelectContent>
           </Select>
 
           <Button
             variant="outline"
             size="sm"
+            aria-label={t('approvalDashboard.sort_direction', { defaultValue: `Sort ${filters.sort_order === 'asc' ? 'ascending' : 'descending'}`, direction: filters.sort_order })}
             onClick={() => handleSortChange(filters.sort_by)}
             className="px-2"
           >
@@ -190,29 +195,29 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
           <CardContent className="p-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="text-sm font-medium mb-2 block">Category</label>
-                <Input
+                <label htmlFor="approval-category" className="text-sm font-medium mb-2 block">{t('approvalDashboard.category', 'Category')}</label>
+                <Input id="approval-category"
                   placeholder="Filter by category"
                   value={filters.category || ''}
-                  onChange={(e) => setFilters(prev => ({ ...prev, category: e.target.value || undefined }))}
+                  onChange={(e) => { setPage(0); setFilters(prev => ({ ...prev, category: e.target.value || undefined })); }}
                 />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">Min Amount</label>
-                <Input
+                <label htmlFor="approval-min" className="text-sm font-medium mb-2 block">{t('approvalDashboard.min_amount', 'Min Amount')}</label>
+                <Input id="approval-min"
                   type="number"
                   placeholder="0.00"
                   value={filters.min_amount || ''}
-                  onChange={(e) => setFilters(prev => ({ ...prev, min_amount: e.target.value ? parseFloat(e.target.value) : undefined }))}
+                  onChange={(e) => { setPage(0); setFilters(prev => ({ ...prev, min_amount: e.target.value ? parseFloat(e.target.value) : undefined })); }}
                 />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">Max Amount</label>
-                <Input
+                <label htmlFor="approval-max" className="text-sm font-medium mb-2 block">{t('approvalDashboard.max_amount', 'Max Amount')}</label>
+                <Input id="approval-max"
                   type="number"
                   placeholder="1000.00"
                   value={filters.max_amount || ''}
-                  onChange={(e) => setFilters(prev => ({ ...prev, max_amount: e.target.value ? parseFloat(e.target.value) : undefined }))}
+                  onChange={(e) => { setPage(0); setFilters(prev => ({ ...prev, max_amount: e.target.value ? parseFloat(e.target.value) : undefined })); }}
                 />
               </div>
             </div>
@@ -221,7 +226,14 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
       )}
 
       {/* Approvals List */}
-      {filteredApprovals.length === 0 ? (
+      {loading ? (
+        <div role="status" className="py-6 text-muted-foreground">{t('approvalDashboard.loading_expenses', 'Loading pending expenses…')}</div>
+      ) : error ? (
+        <div role="alert" className="rounded-lg border p-4 space-y-3">
+          <p>{t('approvalDashboard.expenses_load_error', 'Could not load pending expenses.')}</p>
+          <Button variant="outline" onClick={fetchApprovals}>{t('approvalDashboard.retry', 'Retry')}</Button>
+        </div>
+      ) : filteredApprovals.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <div className="bg-primary/5 p-6 rounded-full mb-6 ring-8 ring-primary/2">
@@ -294,7 +306,7 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
                       className="w-full"
                     >
                       <Eye className="h-4 w-4 mr-2" />
-                      View Details
+                      {t('approvalDashboard.view_details', 'View Details')}
                     </Button>
                   </div>
                 </div>

@@ -189,6 +189,7 @@ async def unsubmit_invoice_approval(
 async def get_pending_invoice_approvals(
     limit: Optional[int] = Query(None, ge=1, le=100),
     offset: Optional[int] = Query(None, ge=0),
+    search: Optional[str] = None,
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -223,6 +224,10 @@ async def get_pending_invoice_approvals(
             )
             .order_by(InvoiceApproval.submitted_at.asc())
         )
+
+        if search:
+            term = f"%{search}%"
+            query = query.filter((Invoice.number.ilike(term)) | (Client.name.ilike(term)))
 
         total = query.count()
         if offset:
