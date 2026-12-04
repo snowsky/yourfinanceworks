@@ -3,9 +3,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Search, Loader2, Pencil, Trash2, Users, Tag, Minus, X, MoreHorizontal, DollarSign, AlertCircle } from "lucide-react";
+import { Plus, Search, Loader2, Pencil, Trash2, Users, Tag, Minus, X, MoreHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { clientApi, Client, getErrorMessage } from "@/lib/api";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
@@ -43,6 +43,11 @@ const Clients = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [labelFilter, setLabelFilter] = useState("");
+  const [filters, setFilters] = useState({ search: "", label: "" });
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFilters({ search: searchQuery, label: labelFilter }), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, labelFilter]);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [currentTenantId, setCurrentTenantId] = useState<string | null>(null);
@@ -92,6 +97,8 @@ const Clients = () => {
       const tenantId = getCurrentTenantId();
       if (tenantId !== currentTenantId) {
         console.log(`🔄 Clients: Tenant ID changed from ${currentTenantId} to ${tenantId}`);
+        setSelectedIds([]);
+        setPage(1);
         setCurrentTenantId(tenantId);
       }
     };
@@ -108,6 +115,11 @@ const Clients = () => {
   }, [currentTenantId]);
 
   useEffect(() => {
+    let active = true;
+    if (filters.search !== searchQuery || filters.label !== labelFilter) {
+      setLoading(true);
+      return () => { active = false; };
+    }
     const fetchClients = async () => {
       setLoading(true);
       try {
@@ -116,40 +128,45 @@ const Clients = () => {
         const currentPageSize = typeof pageSize === 'number' ? Math.max(1, pageSize) : 50;
         const skip = (currentPage - 1) * currentPageSize;
 
-        const data = await clientApi.getClients(skip, currentPageSize, labelFilter || undefined);
+        const data = await clientApi.getClients(skip, currentPageSize, filters.label || undefined, filters.search || undefined);
+        if (!active) return;
         setClients(data.items);
         setTotalClients(data.total);
       } catch (error) {
         console.error("Failed to fetch clients:", error);
-        toast.error(getErrorMessage(error, t));
+        if (active) toast.error(getErrorMessage(error, t));
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchClients();
-  }, [currentTenantId, page, pageSize, labelFilter]); // Use state variables as dependency
+    return () => { active = false; };
+  }, [currentTenantId, page, pageSize, filters, searchQuery, labelFilter, t]);
 
-  const filteredClients = useMemo(
-    () => (clients || []).filter(client =>
-      client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (client.email || '').toLowerCase().includes(searchQuery.toLowerCase())
-    ),
-    [clients, searchQuery]
-  );
+  const filteredClients = clients;
 
-  const filteredSummary = useMemo(() => {
-    const totals = filteredClients.reduce(
-      (acc, client) => {
-        acc.paid += Number(client.paid_amount || 0);
-        acc.outstanding += Number(client.outstanding_balance || 0);
-        if ((client.labels || []).length > 0) acc.withLabels += 1;
-        return acc;
-      },
-      { paid: 0, outstanding: 0, withLabels: 0 }
-    );
-    return totals;
-  }, [filteredClients]);
+  const addLabel = async (client: Client) => {
+    const raw = (newLabelValueById[client.id] || '').trim();
+    if (!raw) return;
+    const existing = client.labels || [];
+    if (existing.includes(raw)) {
+      setNewLabelValueById(prev => ({ ...prev, [client.id]: '' }));
+      return;
+    }
+    if (existing.length >= 10) {
+      toast.error(t('clients.labels.limit_reached', { defaultValue: 'A client can have at most 10 labels.' }));
+      return;
+    }
+    const next = [...existing, raw];
+    try {
+      await clientApi.updateClient(client.id, { labels: next });
+      setClients(prev => prev.map(item => item.id === client.id ? { ...item, labels: next } : item));
+      setNewLabelValueById(prev => ({ ...prev, [client.id]: '' }));
+    } catch (error) {
+      toast.error(getErrorMessage(error, t));
+    }
+  };
 
   const handleDelete = async () => {
     if (!clientToDelete) return;
@@ -158,6 +175,8 @@ const Clients = () => {
     try {
       await clientApi.deleteClient(clientToDelete.id);
       setClients((clients || []).filter(c => c.id !== clientToDelete.id));
+      setTotalClients(total => Math.max(0, total - 1));
+      setSelectedIds(ids => ids.filter(id => id !== clientToDelete.id));
       toast.success(t('clients.client_deleted'));
     } catch (error) {
       console.error("Failed to delete client:", error);
@@ -173,6 +192,7 @@ const Clients = () => {
     try {
       await Promise.all(selectedIds.map(id => clientApi.deleteClient(id)));
       setClients(prev => prev.filter(c => !selectedIds.includes(c.id)));
+      setTotalClients(total => Math.max(0, total - selectedIds.length));
       setSelectedIds([]);
       setBulkDeleteModalOpen(false);
       toast.success(t('clients.bulk_delete_success', { count: selectedIds.length }));
@@ -197,14 +217,6 @@ const Clients = () => {
                 <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/25">
                   <Users className="h-3 w-3 mr-1" />
                   {t('common.total')}: {totalClients}
-                </Badge>
-                <Badge variant="secondary" className="bg-success/10 text-success border-success/20">
-                  <DollarSign className="h-3 w-3 mr-1" />
-                  {t('clients.table.total_paid')}: ${filteredSummary.paid.toFixed(2)}
-                </Badge>
-                <Badge variant="secondary" className="bg-warning/10 text-warning border-warning/20">
-                  <AlertCircle className="h-3 w-3 mr-1" />
-                  {t('clients.table.outstanding_balance')}: ${filteredSummary.outstanding.toFixed(2)}
                 </Badge>
               </div>
             </div>
@@ -233,20 +245,22 @@ const Clients = () => {
                 <div className="relative w-full sm:w-auto">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
+                    aria-label={t('clients.search_placeholder')}
                     placeholder={t('clients.search_placeholder')}
                     className="pl-9 w-full sm:w-[240px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => { setSearchQuery(e.target.value); setPage(1); setSelectedIds([]); }}
                   />
                 </div>
 
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   <Tag className="h-4 w-4 text-muted-foreground" />
                   <Input
+                    aria-label={t('clients.filter_by_label')}
                     placeholder={t('clients.filter_by_label')}
                     className="w-full sm:w-[150px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                     value={labelFilter}
-                    onChange={(e) => setLabelFilter(e.target.value)}
+                    onChange={(e) => { setLabelFilter(e.target.value); setPage(1); setSelectedIds([]); }}
                   />
                 </div>
               </div>
@@ -256,10 +270,11 @@ const Clients = () => {
                   <span className="text-sm text-muted-foreground">{t('common.page_size')}</span>
                   <Select value={String(pageSize)} onValueChange={(v) => {
                     const pageSizeValue = typeof v === 'string' ? Number(v) : 50;
+                    setSelectedIds([]);
                     setPageSize(pageSizeValue);
                     setPage(1);
                   }}>
-                    <SelectTrigger className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
+                    <SelectTrigger aria-label={t('common.page_size')} className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -295,6 +310,7 @@ const Clients = () => {
                   <div className="relative group flex-1 md:flex-initial min-w-[200px]">
                     <Tag className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                     <Input
+                      aria-label={t('clients.bulk_label_placeholder')}
                       placeholder={t('clients.bulk_label_placeholder')}
                       value={bulkLabel}
                       onChange={(e) => setBulkLabel(e.target.value)}
@@ -315,14 +331,14 @@ const Clients = () => {
                           const currentPageSize = typeof pageSize === 'number' ? Math.max(1, pageSize) : 50;
                           const skip = (currentPage - 1) * currentPageSize;
 
-                          const data = await clientApi.getClients(skip, currentPageSize, labelFilter || undefined);
+                          const data = await clientApi.getClients(skip, currentPageSize, filters.label || undefined, filters.search || undefined);
                           setClients(data.items);
                           setTotalClients(data.total);
                           setSelectedIds([]);
                           setBulkLabel('');
                           toast.success(t('clients.labels.added'));
-                        } catch (e: any) {
-                          toast.error(e?.message || t('clients.labels.add_failed'));
+                        } catch (e: unknown) {
+                          toast.error(e instanceof Error ? e.message : t('clients.labels.add_failed'));
                         }
                       }}
                       className="h-9 px-3 gap-1.5"
@@ -343,14 +359,14 @@ const Clients = () => {
                           const currentPageSize = typeof pageSize === 'number' ? Math.max(1, pageSize) : 50;
                           const skip = (currentPage - 1) * currentPageSize;
 
-                          const data = await clientApi.getClients(skip, currentPageSize, labelFilter || undefined);
+                          const data = await clientApi.getClients(skip, currentPageSize, filters.label || undefined, filters.search || undefined);
                           setClients(data.items);
                           setTotalClients(data.total);
                           setSelectedIds([]);
                           setBulkLabel('');
                           toast.success(t('clients.labels.removed'));
-                        } catch (e: any) {
-                          toast.error(e?.message || t('clients.labels.remove_failed'));
+                        } catch (e: unknown) {
+                          toast.error(e instanceof Error ? e.message : t('clients.labels.remove_failed'));
                         }
                       }}
                       className="h-9 px-3 gap-1.5"
@@ -393,7 +409,7 @@ const Clients = () => {
                     <TableRow className="bg-gradient-to-r from-muted/50 to-muted/30 hover:bg-gradient-to-r hover:from-muted/50 hover:to-muted/30 border-b border-border/50">
                       <TableHead className="w-[40px]">
                         <Checkbox
-                          checked={filteredClients.length > 0 && selectedIds.length === filteredClients.length}
+                          checked={filteredClients.length > 0 && filteredClients.every(client => selectedIds.includes(client.id))}
                           aria-label={t('common.select_all')}
                           onCheckedChange={(checked) => {
                             if (checked) {
@@ -422,7 +438,7 @@ const Clients = () => {
                         <TableCell>
                           <Checkbox
                             checked={selectedIds.includes(client.id)}
-                            aria-label={t('clients.select_client')}
+                            aria-label={`${t('clients.select_client')}: ${client.name}`}
                             onCheckedChange={(checked) => {
                               if (checked) {
                                 setSelectedIds(prev => [...prev, client.id]);
@@ -445,14 +461,15 @@ const Clients = () => {
                               >
                                 {label}
                                 <button
-                                  aria-label={t('clients.remove_label')}
-                                  className="hover:text-destructive transition-colors"
+                                  disabled={!canPerformAction}
+                                  aria-label={`${t('clients.remove_label')}: ${label} (${client.name})`}
+                                  className="inline-flex h-6 w-6 items-center justify-center hover:text-destructive transition-colors focus-visible:outline focus-visible:outline-2"
                                   onClick={() => {
                                     const next = client.labels?.filter((_, i) => i !== idx) || [];
                                     clientApi.updateClient(client.id, { labels: next }).then(() => {
                                       setClients((prev) => prev.map((x) => (x.id === client.id ? { ...x, labels: next } : x)));
-                                    }).catch((err: any) => {
-                                      toast.error(err?.message || t('clients.labels.remove_failed'));
+                                    }).catch((err: unknown) => {
+                                      toast.error(err instanceof Error ? err.message : t('clients.labels.remove_failed'));
                                     });
                                   }}
                                 >
@@ -461,46 +478,40 @@ const Clients = () => {
                               </Badge>
                             ))}
                             <Input
+                              disabled={!canPerformAction}
+                              aria-label={`${t('expenses.labels.label_placeholder')}: ${client.name}`}
                               placeholder={t('expenses.labels.label_placeholder')}
                               className="w-[100px] h-7 text-[10px] px-2 bg-muted/20 border-border/40 focus:bg-background transition-all"
                               value={newLabelValueById[client.id] || ''}
                               onChange={(ev) => setNewLabelValueById((prev) => ({ ...prev, [client.id]: ev.target.value }))}
                               onKeyDown={(ev) => {
-                                if (ev.key === 'Enter' && newLabelValueById[client.id]?.trim()) {
-                                  const raw = newLabelValueById[client.id].trim();
-                                  const existing = client.labels || [];
-                                  if (existing.includes(raw)) { 
-                                    setNewLabelValueById((prev) => ({ ...prev, [client.id]: '' })); 
-                                    return; 
-                                  }
-                                  const next = [...existing, raw].slice(0, 10);
-                                  clientApi.updateClient(client.id, { labels: next }).then(() => {
-                                    setClients((prev) => prev.map((x) => (x.id === client.id ? { ...x, labels: next } : x)));
-                                    setNewLabelValueById((prev) => ({ ...prev, [client.id]: '' }));
-                                  }).catch((err: any) => {
-                                    toast.error(err?.message || t('clients.labels.add_failed'));
-                                  });
-                                }
+                                if (ev.key === 'Enter') { ev.preventDefault(); void addLabel(client); }
                               }}
                             />
+                            <Button type="button" variant="outline" size="sm" className="h-9"
+                              disabled={!canPerformAction || !(newLabelValueById[client.id] || '').trim()}
+                              aria-label={`${t('clients.labels.add', { defaultValue: 'Add label' })}: ${client.name}`}
+                              onClick={() => void addLabel(client)}>
+                              {t('common.add', { defaultValue: 'Add' })}
+                            </Button>
                           </div>
                         </TableCell>}
                         {isVisible('phone') && <TableCell className="text-foreground">{client.phone}</TableCell>}
                         {isVisible('address') && <TableCell className="text-foreground">{client.address}</TableCell>}
                         {isVisible('currency') && <TableCell className="text-foreground">{client.preferred_currency || 'USD'}</TableCell>}
                         {isVisible('total_paid') && <TableCell className="text-right font-semibold text-foreground">
-                          ${client.paid_amount.toFixed(2)}
+                          {client.paid_amount.toFixed(2)}
                         </TableCell>}
                         {isVisible('outstanding_balance') && <TableCell className="text-right">
                           <span className={(client.outstanding_balance || 0) > 0 ? 'text-warning font-semibold' : 'text-success font-semibold'}>
-                            ${(client.outstanding_balance || 0).toFixed(2)}
+                            {(client.outstanding_balance || 0).toFixed(2)}
                           </span>
                         </TableCell>}
                         <TableCell className="text-right">
                           {canPerformAction && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon">
+                                <Button variant="ghost" size="icon" aria-label={`${t('clients.table.actions')}: ${client.name}`}>
                                   <MoreHorizontal className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
@@ -532,11 +543,11 @@ const Clients = () => {
                   <Users className="h-10 w-10 text-muted-foreground/50" />
                 </div>
                 <div className="text-center">
-                  <h3 className="text-2xl font-bold text-foreground mb-2">{t('clients.no_clients')}</h3>
+                  <h3 className="text-2xl font-bold text-foreground mb-2">{searchQuery || labelFilter ? t('clients.no_search_results', { defaultValue: 'No matching clients' }) : t('clients.no_clients')}</h3>
                   <p className="text-muted-foreground max-w-sm mx-auto mb-6">
-                    {t('clients.no_clients_description')}
+                    {searchQuery || labelFilter ? t('clients.adjust_filters', { defaultValue: 'Try a different search or label.' }) : t('clients.no_clients_description')}
                   </p>
-                  {canPerformAction && (
+                  {!searchQuery && !labelFilter && canPerformAction && (
                     <ProfessionalButton asChild variant="gradient" size="lg">
                       <Link to="/clients/new">
                         <Plus className="h-4 w-4" /> {t('clients.add_client')}
@@ -548,7 +559,7 @@ const Clients = () => {
             )}
 
             {/* Pagination */}
-            {filteredClients.length > 0 && (
+            {(totalClients > 0 || page > 1) && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 pt-6 border-t border-border/50">
                 <div className="text-sm text-muted-foreground">
                 {t('common.showing_results', { shown: filteredClients.length, total: totalClients })}
@@ -557,7 +568,7 @@ const Clients = () => {
                   <ProfessionalButton
                     variant="outline"
                     size="sm"
-                    onClick={() => setPage(prev => Math.max(1, prev - 1))}
+                    onClick={() => { setSelectedIds([]); setPage(prev => Math.max(1, prev - 1)); }}
                     disabled={page === 1}
                     className="h-9 px-4"
                   >
@@ -572,7 +583,7 @@ const Clients = () => {
                           <ProfessionalButton
                             variant={page === p ? "default" : "outline"}
                             size="sm"
-                            onClick={() => setPage(p)}
+                            onClick={() => { setSelectedIds([]); setPage(p); }}
                             className={`h-9 w-9 p-0 ${page === p ? 'shadow-md shadow-primary/20' : ''}`}
                           >
                             {p}
@@ -583,7 +594,7 @@ const Clients = () => {
                   <ProfessionalButton
                     variant="outline"
                     size="sm"
-                    onClick={() => setPage(prev => Math.min(Math.ceil(totalClients / pageSize), prev + 1))}
+                    onClick={() => { setSelectedIds([]); setPage(prev => Math.min(Math.ceil(totalClients / pageSize), prev + 1)); }}
                     disabled={page >= Math.ceil(totalClients / pageSize)}
                     className="h-9 px-4"
                   >

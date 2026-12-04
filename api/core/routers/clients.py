@@ -61,6 +61,7 @@ async def read_clients(
     skip: int = 0,
     limit: int = 100,
     label_filter: Optional[str] = None,
+    search: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
@@ -99,11 +100,17 @@ async def read_clients(
         if label_filter:
             query = query.filter(sa.cast(Client.labels, sa.String).ilike(f"%{label_filter}%"))
 
-        total_count = query.group_by(Client.id).count()
+        query = query.group_by(Client.id).order_by(Client.id)
+        if search and search.strip():
+            # Names and emails are encrypted, so matching must happen after decryption.
+            needle = search.strip().casefold()
+            matching_ids = [client.id for client in db.query(Client).order_by(Client.id).all()
+                            if needle in (client.name or '').casefold()
+                            or needle in (client.email or '').casefold()]
+            query = query.filter(Client.id.in_(matching_ids))
+        total_count = query.count()
 
-        clients = query.group_by(
-            Client.id
-        ).offset(skip).limit(limit).all()
+        clients = query.offset(skip).limit(limit).all()
 
         # Convert to response format
         result = []
