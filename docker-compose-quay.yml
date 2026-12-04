@@ -90,6 +90,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 3
+      # Startup (plugin imports + init_db) can take ~2 min on slow disks; without a
+      # grace period `compose up` marks the API unhealthy and skips its dependents.
+      start_period: 180s
     command: >
       sh -c "/wait-for-it.sh postgres-master:5432 -- \
         echo 'Starting API server...' && \
