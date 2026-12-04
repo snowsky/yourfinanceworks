@@ -2927,6 +2927,10 @@
     "permanently_delete_confirm_description": "Are you sure you want to permanently delete this statement? This action cannot be undone."
   },
   "expenses": {
+    "clear_label_filter": "Clear label filter",
+    "review_on_this_page": "To review on this page",
+    "more_create_options": "More expense creation options",
+    "table_scroll_hint": "Scroll horizontally to see all expense columns.",
     "view": {
       "approved": "Expense approved successfully",
       "rejected": "Expense rejected successfully",

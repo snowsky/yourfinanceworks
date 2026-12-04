@@ -2305,6 +2305,10 @@
     "failed_to_empty_recycle_bin": "Error al vaciar la papelera de reciclaje"
   },
   "expenses": {
+    "clear_label_filter": "Borrar filtro de etiqueta",
+    "review_on_this_page": "Por revisar en esta página",
+    "more_create_options": "Más opciones para crear gastos",
+    "table_scroll_hint": "Desplázate horizontalmente para ver todas las columnas de gastos.",
     "title": "Gastos",
     "description": "Controla y gestiona los gastos de tu negocio",
     "new": "Nuevo Gasto",

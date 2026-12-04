@@ -668,7 +668,7 @@ const Expenses = () => {
                   {t('common.total')}: {totalExpenses}
                 </span>
                 <span className="inline-flex items-center rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
-                  {t('expenses.review.title')}: {pendingReviewCount}
+                  {t('expenses.review_on_this_page')}: {pendingReviewCount}
                 </span>
               </div>
             </div>
@@ -713,7 +713,7 @@ const Expenses = () => {
                   </Link>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <ProfessionalButton variant="default" size="icon" className="shadow-lg">
+                      <ProfessionalButton variant="default" size="icon" className="shadow-lg" aria-label={t('expenses.more_create_options')}>
                         <ChevronDown className="h-4 w-4" />
                       </ProfessionalButton>
                     </DropdownMenuTrigger>
@@ -840,6 +840,7 @@ const Expenses = () => {
                 onDuplicatesInvalidate={() => queryClient.invalidateQueries({ queryKey: ['expense-potential-duplicates'] })}
               />
             </div>
+            <p className="mb-2 text-sm text-muted-foreground lg:hidden">{t('expenses.table_scroll_hint')}</p>
             <ExpenseTable
               loading={loading}
               filteredExpenses={filteredExpenses}

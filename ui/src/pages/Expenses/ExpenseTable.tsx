@@ -203,7 +203,7 @@ export function ExpenseTable({
             asChild
             variant="ghost"
             size="icon"
-            className={`h-7 w-7 ${isUploading ? 'pointer-events-none opacity-50' : ''}`}
+            className={`h-11 w-11 cursor-pointer focus-within:ring-2 focus-within:ring-ring ${isUploading ? 'opacity-50' : ''}`}
             title={t('expenses.upload')}
             aria-label={t('expenses.upload')}
           >
@@ -212,7 +212,9 @@ export function ExpenseTable({
               <input
                 type="file"
                 accept="application/pdf,image/jpeg,image/png"
-                className="hidden"
+                className="sr-only"
+                aria-label={t('expenses.upload')}
+                disabled={isUploading}
                 onChange={async (ev) => {
                   const file = ev.target.files?.[0];
                   if (!file) return;
@@ -226,7 +228,7 @@ export function ExpenseTable({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7"
+            className="h-11 w-11"
             onClick={openPreview}
             disabled={!canPreview}
             title={t('common.view')}
@@ -318,13 +320,13 @@ export function ExpenseTable({
                       <Badge
                         key={`${e.id}-lab-${idx}`}
                         variant="secondary"
-                        className="text-[10px] px-1.5 py-0 h-5 bg-primary/10 text-primary border-primary/20 flex items-center gap-1 group/badge"
+                        className="text-xs pl-2 pr-0 py-0 min-h-11 bg-primary/10 text-primary border-primary/20 flex items-center gap-1 group/badge"
                       >
                         {lab}
                         {canPerformActions() && (
                           <button
-                            className="hover:text-destructive transition-colors"
-                            aria-label={t('expenses.remove')}
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-destructive transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label={`${t('expenses.remove')}: ${lab}`}
                             onClick={async () => {
                               try {
                                 const next = (e.labels || []).filter((l) => l !== lab);
