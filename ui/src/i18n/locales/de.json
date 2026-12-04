@@ -3054,6 +3054,16 @@
     "add_currency": "Währung hinzufügen"
   },
   "statements": {
+    "removeFileNamed": "{{name}} entfernen",
+    "selectAllStatements": "Alle Auszüge auf dieser Seite auswählen",
+    "selectStatementNamed": "{{name}} auswählen",
+    "removeLabelNamed": "{{label}} aus {{name}} entfernen",
+    "statementActionsNamed": "Aktionen für {{name}}",
+    "addLabelNamed": "Label zu {{name}} hinzufügen",
+    "transactionFieldNamed": "{{field}} für Transaktion {{id}}",
+    "transactionActionsNamed": "Aktionen für Transaktion {{id}}",
+    "backToStatement": "Zurück zum Auszug",
+
     "title": "Auszüge",
     "description": "Jeder Eintrag ist ein PDF oder CSV. Öffnen Sie, um dessen Transaktionen anzuzeigen oder zu bearbeiten.",
     "list_title": "Auszugsliste",

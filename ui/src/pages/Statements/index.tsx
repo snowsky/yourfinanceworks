@@ -1035,7 +1035,7 @@ export default function Statements() {
             <CardHeader className="flex flex-row items-center justify-between">
               <div className="space-y-1">
                 <div className="flex items-center gap-3">
-                  <Button variant="ghost" size="icon" onClick={() => { setShowInvoiceForm(false); setInvoiceInitialData(null); }}>
+                  <Button variant="ghost" size="icon" aria-label={t('statements.backToStatement', { defaultValue: 'Back to statement' })} onClick={() => { setShowInvoiceForm(false); setInvoiceInitialData(null); }}>
                     <ArrowLeft className="w-5 h-5" />
                   </Button>
                   <CardTitle>{t('statements.createInvoiceTitle')}</CardTitle>

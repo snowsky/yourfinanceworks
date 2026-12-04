@@ -118,6 +118,21 @@ export function StatementsListView({
   const isCompleted = (s: { status?: string }) =>
     s.status === 'processed' || s.status === 'done' || s.status === 'failed' || s.status === 'uploaded' || s.status === 'merged';
 
+  const addLabel = (s: BankStatementSummary) => {
+    const raw = newLabelValueById[s.id]?.trim();
+    if (!raw) return;
+    const existing = s.labels || [];
+    if (existing.includes(raw)) {
+      setNewLabelValueById(prev => ({ ...prev, [s.id]: '' }));
+      return;
+    }
+    const next = [...existing, raw].slice(0, 10);
+    bankStatementApi.updateMeta(s.id, { labels: next }).then(() => {
+      setStatements(prev => prev.map(x => x.id === s.id ? { ...x, labels: next } : x));
+      setNewLabelValueById(prev => ({ ...prev, [s.id]: '' }));
+    }).catch((err: unknown) => toast.error(err instanceof Error ? err.message : t('statements.labelAddFailed')));
+  };
+
   const totalPages = Math.ceil(totalStatements / pageSize);
 
   return (
@@ -341,7 +356,8 @@ export function StatementsListView({
               <TableRow className="bg-gradient-to-r from-muted/50 to-muted/30 hover:bg-gradient-to-r hover:from-muted/50 hover:to-muted/30 border-b border-border/50">
                 <TableHead className="w-[40px]">
                   <Checkbox
-                    checked={statements.length > 0 && selectedIds.length === statements.length}
+                    aria-label={t('statements.selectAllStatements', { defaultValue: 'Select all statements on this page' })}
+                    checked={statements.length > 0 && statements.every(s => selectedIds.includes(s.id)) ? true : statements.some(s => selectedIds.includes(s.id)) ? 'indeterminate' : false}
                     onCheckedChange={(checked) => {
                       if (checked) {
                         setSelectedIds(() => statements.map(s => s.id));
@@ -368,6 +384,7 @@ export function StatementsListView({
                 <TableRow key={s.id} className="hover:bg-muted/60 transition-all duration-200 border-b border-border/30">
                   <TableCell>
                     <Checkbox
+                      aria-label={t('statements.selectStatementNamed', { name: s.original_filename, defaultValue: 'Select {{name}}' })}
                       checked={selectedIds.includes(s.id)}
                       onCheckedChange={(checked) => {
                         if (checked) {
@@ -387,11 +404,12 @@ export function StatementsListView({
                           <Badge
                             key={idx}
                             variant="secondary"
-                            className="text-[10px] px-1.5 py-0 h-5 bg-primary/10 text-primary border-primary/20 flex items-center gap-1 group/badge"
+                            className="text-[10px] pl-2 pr-0 py-0 bg-primary/10 text-primary border-primary/20 flex items-center gap-1 group/badge"
                           >
                             {label}
                             <button
-                              className="hover:text-destructive transition-colors"
+                              aria-label={t('statements.removeLabelNamed', { label, name: s.original_filename, defaultValue: 'Remove {{label}} from {{name}}' })}
+                              className="inline-flex h-11 w-11 items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-ring hover:text-destructive transition-colors"
                               onClick={() => {
                                 const next = (s as any).labels?.filter((_: string, i: number) => i !== idx) || [];
                                 bankStatementApi.updateMeta(s.id, { labels: next }).then(() => {
@@ -410,24 +428,15 @@ export function StatementsListView({
                           className="w-[100px] h-7 text-[10px] px-2 bg-muted/20 border-border/40 focus:bg-background transition-all"
                           value={newLabelValueById[s.id] || ''}
                           onChange={(ev) => setNewLabelValueById((prev) => ({ ...prev, [s.id]: ev.target.value }))}
+                          aria-label={t('statements.addLabelNamed', { name: s.original_filename, defaultValue: 'Add label to {{name}}' })}
                           onKeyDown={(ev) => {
-                            if (ev.key === 'Enter' && newLabelValueById[s.id]?.trim()) {
-                              const raw = newLabelValueById[s.id].trim();
-                              const existing = (s as any).labels || [];
-                              if (existing.includes(raw)) {
-                                setNewLabelValueById((prev) => ({ ...prev, [s.id]: '' }));
-                                return;
-                              }
-                              const next = [...existing, raw].slice(0, 10);
-                              bankStatementApi.updateMeta(s.id, { labels: next }).then(() => {
-                                setStatements((prev) => prev.map((x) => (x.id === s.id ? { ...x, labels: next } : x)));
-                                setNewLabelValueById((prev) => ({ ...prev, [s.id]: '' }));
-                              }).catch((err: any) => {
-                                toast.error(err?.message || t('statements.labelAddFailed'));
-                              });
+                            if (ev.key === 'Enter') {
+                              ev.preventDefault();
+                              addLabel(s);
                             }
                           }}
                         />
+                        <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={t('statements.addLabelNamed', { name: s.original_filename, defaultValue: 'Add label to {{name}}' })} disabled={!newLabelValueById[s.id]?.trim()} onClick={() => addLabel(s)}><Plus className="h-4 w-4" /></Button>
                       </div>
                     </TableCell>
                   )}
@@ -509,7 +518,7 @@ export function StatementsListView({
                       />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
+                          <Button variant="ghost" size="icon" aria-label={t('statements.statementActionsNamed', { name: s.original_filename, defaultValue: 'Actions for {{name}}' })}>
                             <MoreHorizontal className="w-4 h-4" />
                           </Button>
                         </DropdownMenuTrigger>

@@ -50,11 +50,11 @@ export function UploadModal({
         </DialogHeader>
         <div className="space-y-4 overflow-y-auto flex-1 px-1">
           <div>
-            <label className="text-sm font-medium mb-2 block">
+            <label htmlFor="statement-provider" className="text-sm font-medium mb-2 block">
               {t('statements.select_provider')}
             </label>
             <Select value={selectedProvider} onValueChange={setSelectedProvider}>
-              <SelectTrigger>
+              <SelectTrigger id="statement-provider">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -71,11 +71,11 @@ export function UploadModal({
           </div>
 
           <div>
-            <label className="text-sm font-medium mb-2 block">
+            <label htmlFor="statement-card-type" className="text-sm font-medium mb-2 block">
               {t('statements.card_type.label')}
             </label>
             <Select value={cardType} onValueChange={setCardType}>
-              <SelectTrigger>
+              <SelectTrigger id="statement-card-type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -87,7 +87,7 @@ export function UploadModal({
           </div>
 
           <div>
-            <label className="text-sm font-medium mb-2 block">
+            <label htmlFor="statement-files" className="text-sm font-medium mb-2 block">
               {t('statements.select_files')}
             </label>
             <div
@@ -110,12 +110,13 @@ export function UploadModal({
               <div className="text-sm text-muted-foreground mb-2">
                 {files.length > 0 ? `${files.length} file(s) selected` : t('statements.drop_files_here')}
               </div>
-              <div className="relative inline-flex">
+              <div className="relative inline-flex rounded-md focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
                 <span className="inline-flex items-center px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium pointer-events-none">
                   <Upload className="w-4 h-4 mr-2" />
                   {t('statements.choose_files')}
                 </span>
                 <input
+                  id="statement-files"
                   type="file"
                   accept=".pdf,.csv,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,application/pdf,text/csv,application/vnd.ms-excel"
                   multiple
@@ -142,7 +143,8 @@ export function UploadModal({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-6 w-6 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
+                        aria-label={t('statements.removeFileNamed', { name: file.name, defaultValue: 'Remove {{name}}' })}
+                        className="h-11 w-11 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
                         onClick={() => onRemoveFile(index)}
                       >
                         <X className="w-3.5 h-3.5" />
