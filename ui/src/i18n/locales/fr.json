@@ -2221,6 +2221,10 @@
     "failed_to_empty_recycle_bin": "Échec de la vidange de la corbeille"
   },
   "expenses": {
+    "clear_label_filter": "Effacer le filtre par étiquette",
+    "review_on_this_page": "À examiner sur cette page",
+    "more_create_options": "Plus d'options de création de dépenses",
+    "table_scroll_hint": "Faites défiler horizontalement pour voir toutes les colonnes des dépenses.",
     "title": "Dépenses",
     "description": "Suivez et gérez les dépenses de votre entreprise",
     "new": "Nouvelle dépense",

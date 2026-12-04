@@ -2264,6 +2264,10 @@
     }
   },
   "expenses": {
+    "clear_label_filter": "Etikettenfilter löschen",
+    "review_on_this_page": "Auf dieser Seite zu prüfen",
+    "more_create_options": "Weitere Optionen zum Erstellen von Ausgaben",
+    "table_scroll_hint": "Horizontal scrollen, um alle Ausgabenspalten zu sehen.",
     "title": "Ausgaben",
     "description": "Ausgaben verfolgen und verwalten",
     "new": "Neue Ausgabe",

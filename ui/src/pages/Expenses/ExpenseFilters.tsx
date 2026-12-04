@@ -55,6 +55,7 @@ export function ExpenseFilters({
       <div className="relative w-full sm:w-auto">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
+          aria-label={t('expenses.search_placeholder')}
           placeholder={t('expenses.search_placeholder')}
           className="pl-9 w-full sm:w-[240px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
           value={searchQuery}
@@ -66,7 +67,7 @@ export function ExpenseFilters({
       <div className="flex w-full items-center gap-2 sm:w-auto">
         <Filter className="h-4 w-4 text-muted-foreground" />
         <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
+          <SelectTrigger aria-label={t('expenses.filter_by_category')} className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
             <SelectValue placeholder={t('expenses.filter_by_category')} />
           </SelectTrigger>
           <SelectContent>
@@ -80,7 +81,7 @@ export function ExpenseFilters({
 
       {/* Status Filter */}
       <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-        <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
+        <SelectTrigger aria-label={t('expenses.status_filter_label')} className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
           <SelectValue placeholder={t('expenses.status_filter_label')} />
         </SelectTrigger>
         <SelectContent>
@@ -95,15 +96,16 @@ export function ExpenseFilters({
       <div className="relative w-full sm:w-auto">
         <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
+          aria-label={t('expenses.filter_by_label')}
           placeholder={t('expenses.filter_by_label')}
-          className="pl-9 w-full sm:w-[150px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
+          className="pl-9 pr-12 w-full sm:w-[150px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
           value={labelFilter}
           onChange={(e) => { setLabelFilter(e.target.value); setPage(1); }}
         />
         {labelFilter && (
           <button
-            aria-label="Clear label filter"
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            aria-label={t('expenses.clear_label_filter')}
+            className="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => { setLabelFilter(''); setPage(1); }}
           >
             <X className="w-4 h-4" />
@@ -121,7 +123,7 @@ export function ExpenseFilters({
       <div className="flex w-full items-center gap-2 sm:w-auto">
         <span className="text-sm text-muted-foreground whitespace-nowrap">{t('common.page_size')}</span>
         <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
-          <SelectTrigger className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
+          <SelectTrigger aria-label={t('common.page_size')} className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
