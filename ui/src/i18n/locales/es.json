@@ -838,6 +838,17 @@
     }
   },
   "payments": {
+    "matching_amount": "Importe coincidente",
+    "unknown_currency": "moneda desconocida",
+    "actions_for": "Acciones para el pago {{id}}",
+    "no_matches": "No hay pagos coincidentes",
+    "adjust_filters": "Prueba otra búsqueda o método de pago.",
+    "try_again": "Reintentar",
+    "previous_page": "Página anterior",
+    "next_page": "Página siguiente",
+    "share": "Compartir",
+    "stripe_load_failed": "No se pudieron cargar los datos de Stripe.",
+    "stripe_history": {"open": "Ver historial de la cuenta de Stripe", "title": "Historial de la cuenta de Stripe", "description": "Tus últimos 30 cargos sincronizados con Stripe.", "load_failed": "No se pudo cargar el historial de Stripe.", "empty": "No se encontraron cargos recientes en Stripe.", "charge_description": "Descripción", "customer": "Cliente", "receipt": "Recibo"},
     "title": "Pagos",
     "description": "Ver y gestionar registros de pagos",
     "manage_payments_description": "Rastrea y gestiona todos tus pagos en un solo lugar",

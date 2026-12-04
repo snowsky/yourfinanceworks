@@ -1,7 +1,7 @@
 from core.utils.rbac import require_component_permission
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, func, or_
 from sqlalchemy.ext.declarative import declarative_base
 from typing import List, Dict, Any
 import logging
@@ -149,18 +149,12 @@ async def read_payments(
     skip: int = 0,
     limit: int = 100,
     payment_method: str | None = None,
+    search: str | None = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
     # Manually set tenant context and get tenant database
     try:
-        payments_query = db.query(Payment)
-        if payment_method:
-            payments_query = payments_query.filter(Payment.payment_method == payment_method)
-
-        # Get total count for pagination
-        total_count = payments_query.count()
-
         # Get payments with invoice and client information using ORM
         payments_with_context_query = db.query(
             Payment,
@@ -176,6 +170,25 @@ async def read_payments(
             payments_with_context_query = payments_with_context_query.filter(
                 Payment.payment_method == payment_method
             )
+
+        if search and search.strip():
+            search_text = search.strip()
+            term = search_text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+            pattern = f"%{term}%"
+            # Client names are encrypted at rest, so SQL LIKE cannot match them.
+            matching_client_ids = [
+                client_id for client_id, name in db.query(Client.id, Client.name).yield_per(500)
+                if name and search_text.casefold() in name.casefold()
+            ]
+            payments_with_context_query = payments_with_context_query.filter(or_(
+                Invoice.number.ilike(pattern, escape='\\'),
+                Client.id.in_(matching_client_ids),
+            ))
+
+        total_count = payments_with_context_query.count()
+        totals = payments_with_context_query.with_entities(
+            Payment.currency, func.sum(Payment.amount)
+        ).group_by(Payment.currency).all()
 
         payments = payments_with_context_query.order_by(
             Payment.payment_date.desc(),
@@ -213,6 +226,7 @@ async def read_payments(
             "success": True,
             "data": result,
             "count": total_count,
+            "totals_by_currency": [{"currency": currency, "amount": float(amount or 0)} for currency, amount in totals],
             "chart_data": chart_data
         }
     except Exception as e:

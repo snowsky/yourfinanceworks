@@ -1185,6 +1185,17 @@
     "remove_label": "Remove label"
   },
   "payments": {
+    "matching_amount": "Matching amount",
+    "unknown_currency": "unknown currency",
+    "actions_for": "Actions for payment {{id}}",
+    "no_matches": "No matching payments",
+    "adjust_filters": "Try a different search or payment method.",
+    "try_again": "Try again",
+    "previous_page": "Previous page",
+    "next_page": "Next page",
+    "share": "Share",
+    "stripe_load_failed": "Unable to load Stripe details.",
+    "stripe_history": {"open": "View Stripe Account History", "title": "Stripe Account History", "description": "Your latest 30 charges synced directly from Stripe.", "load_failed": "Unable to load Stripe history.", "empty": "No recent charges found on Stripe.", "charge_description": "Description", "customer": "Customer", "receipt": "Receipt"},
     "title": "Payments",
     "description": "View and manage payment records",
     "manage_payments_description": "Track and manage all your payments in one place",

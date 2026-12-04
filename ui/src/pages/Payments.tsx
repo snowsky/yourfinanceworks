@@ -9,8 +9,8 @@ import { Table, TableBody, TableCell, TableEmptyState, TableHead, TableHeader, T
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { paymentApi, Payment, settingsApi, type PaymentSettings } from "@/lib/api";
+import type { StripeCharge } from "@/lib/api/payments";
 import { ShareButton } from "@/components/sharing/ShareButton";
-import { toast } from "sonner";
 import { CurrencyDisplay } from "@/components/ui/currency-display";
 import { useTranslation } from 'react-i18next';
 import { ProfessionalCard, ProfessionalCardContent, ProfessionalCardDescription, ProfessionalCardHeader, ProfessionalCardTitle } from "@/components/ui/professional-card";
@@ -105,6 +105,12 @@ const Payments = () => {
   const [sharePaymentId, setSharePaymentId] = useState<number | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [sidebarError, setSidebarError] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [retryList, setRetryList] = useState(0);
+  const [retrySidebar, setRetrySidebar] = useState(0);
+  const [totals, setTotals] = useState<{ currency: string | null; amount: number }[]>([]);
   const [stripeSettings, setStripeSettings] = useState<PaymentSettings>(defaultPaymentSettings);
   const [stripeConfigured, setStripeConfigured] = useState(false);
   const [stripeSettingsLoading, setStripeSettingsLoading] = useState(isAdmin);
@@ -115,21 +121,22 @@ const Payments = () => {
   const [currentTenantId, setCurrentTenantId] = useState<string | null>(null);
 
   const [isStripeHistoryOpen, setIsStripeHistoryOpen] = useState(false);
-  const [stripeHistory, setStripeHistory] = useState<any[]>([]);
+  const [stripeHistory, setStripeHistory] = useState<StripeCharge[]>([]);
   const [stripeHistoryLoading, setStripeHistoryLoading] = useState(false);
 
   const fetchStripeHistory = async () => {
     setStripeHistoryLoading(true);
+    setHistoryError(false);
     try {
       const res = await paymentApi.getStripeHistory(30);
       if (res.success && res.data) {
         setStripeHistory(res.data);
       } else {
-        setStripeHistory([]);
+        throw new Error('Stripe history request failed');
       }
     } catch (e) {
       console.error(e);
-      toast.error("Failed to fetch Stripe history");
+      setHistoryError(true);
     } finally {
       setStripeHistoryLoading(false);
     }
@@ -187,27 +194,39 @@ const Payments = () => {
   }, [currentTenantId]);
 
   useEffect(() => {
+    let active = true;
     const fetchPayments = async () => {
       setLoading(true);
+      setLoadError(false);
+      setPayments([]);
+      setTotalCount(0);
+      setTotals([]);
       try {
         const response = await paymentApi.getPayments({
           limit: pageSize,
-          offset: (currentPage - 1) * pageSize
+          offset: (currentPage - 1) * pageSize,
+          search: searchQuery,
+          paymentMethod: methodFilter === 'all' ? undefined : methodFilter,
         });
+        if (!active) return;
         setPayments(response.data || []);
         setTotalCount(response.count || 0);
+        setTotals(response.totals_by_currency || []);
       } catch (error) {
+        if (!active) return;
         console.error("Failed to fetch payments:", error);
-        toast.error(t('payments.errors.load_failed'));
+        setLoadError(true);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchPayments();
-  }, [currentTenantId, currentPage]); // Re-fetch on tenant or page change
+    return () => { active = false; };
+  }, [currentTenantId, currentPage, searchQuery, methodFilter, retryList]);
 
   useEffect(() => {
+    let active = true;
     const fetchStripeSidebarData = async () => {
       if (!currentTenantId) {
         return;
@@ -215,6 +234,9 @@ const Payments = () => {
 
       setRecentStripePaymentLoading(true);
       setStripeSettingsLoading(isAdmin);
+      setSidebarError(false);
+      setRecentStripePayments([]);
+      setStripeConfigured(false);
 
       try {
         const [recentStripeResponse, stripeSettingResponse] = await Promise.all([
@@ -222,6 +244,7 @@ const Payments = () => {
           isAdmin ? settingsApi.getSetting(PAYMENT_SETTINGS_KEY) : Promise.resolve(null),
         ]);
 
+        if (!active) return;
         setRecentStripePayments(recentStripeResponse.data || []);
 
         if (stripeSettingResponse) {
@@ -237,30 +260,22 @@ const Payments = () => {
           setStripeConfigured(false);
         }
       } catch (error) {
+        if (!active) return;
         console.error("Failed to fetch Stripe sidebar data:", error);
+        setSidebarError(true);
       } finally {
-        setRecentStripePaymentLoading(false);
-        setStripeSettingsLoading(false);
+        if (active) { setRecentStripePaymentLoading(false); setStripeSettingsLoading(false); }
       }
     };
 
     fetchStripeSidebarData();
-  }, [currentTenantId, isAdmin]);
+    return () => { active = false; };
+  }, [currentTenantId, isAdmin, retrySidebar]);
 
-  const filteredPayments = (payments || []).filter(payment => {
-    const matchesSearch =
-      (payment.invoice_number || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (payment.client_name || '').toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesMethod = methodFilter === "all" || payment.payment_method === methodFilter;
-
-    return matchesSearch && matchesMethod;
-  });
+  const filteredPayments = payments;
 
   const totalPages = Math.ceil(totalCount / pageSize);
   const canShowStripePaymentCard = isAdmin ? stripeConfigured && recentStripePayments.length > 0 : recentStripePayments.length > 0;
-  const filteredTotalAmount = filteredPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-  const completedCount = filteredPayments.filter(payment => payment.status === "completed").length;
 
   return (
     <div className="h-full space-y-8 fade-in dashboard-highlight-mode dashboard-shell">
@@ -275,14 +290,10 @@ const Payments = () => {
                 <Activity className="h-3 w-3 mr-1" />
                 {t('common.total')}: {totalCount}
               </Badge>
-              <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700 border-emerald-500/20">
+              {totals.map(({ currency, amount }) => <Badge key={currency || 'unknown'} variant="secondary" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20">
                 <DollarSign className="h-3 w-3 mr-1" />
-                {t('payments.table.amount')}: <CurrencyDisplay amount={filteredTotalAmount} currency="USD" />
-              </Badge>
-              <Badge variant="secondary" className="bg-blue-500/10 text-blue-700 border-blue-500/20">
-                <CreditCard className="h-3 w-3 mr-1" />
-                {t('payments.completed')}: {completedCount}
-              </Badge>
+                {t('payments.matching_amount', { defaultValue: 'Matching amount' })}: {currency ? <CurrencyDisplay amount={amount} currency={currency} /> : `${amount} (${t('payments.unknown_currency', { defaultValue: 'unknown currency' })})`}
+              </Badge>)}
             </div>
           </div>
         </div>
@@ -303,17 +314,18 @@ const Payments = () => {
                 <div className="relative w-full sm:w-auto">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
+                    aria-label={t('payments.search_placeholder')}
                     placeholder={t('payments.search_placeholder')}
                     className="pl-9 w-full sm:w-[240px] h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => { setCurrentPage(1); setSearchQuery(e.target.value); }}
                   />
                 </div>
 
                 <div className="flex items-center gap-2">
                   <Filter className="h-4 w-4 text-muted-foreground" />
-                  <Select value={methodFilter} onValueChange={setMethodFilter}>
-                    <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
+                  <Select value={methodFilter} onValueChange={(value) => { setCurrentPage(1); setMethodFilter(value); }}>
+                    <SelectTrigger aria-label={t('payments.filter_by_method')} className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
                       <SelectValue placeholder={t('payments.filter_by_method')} />
                     </SelectTrigger>
                     <SelectContent>
@@ -346,6 +358,8 @@ const Payments = () => {
                   <p className="text-muted-foreground font-medium">{t('payments.loading')}</p>
                 </div>
               </div>
+            ) : loadError ? (
+              <div role="alert" className="space-y-3 py-6"><p>{t('payments.errors.load_failed')}</p><Button variant="outline" onClick={() => setRetryList(value => value + 1)}>{t('payments.try_again', { defaultValue: 'Try again' })}</Button></div>
             ) : (
               <div className="space-y-4">
                 <div className="rounded-xl border border-border/50 overflow-hidden shadow-sm">
@@ -400,13 +414,13 @@ const Payments = () => {
                             <TableCell className="text-right">
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon">
+                                  <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={t('payments.actions_for', { defaultValue: 'Actions for payment {{id}}', id: payment.id })}>
                                     <MoreHorizontal className="h-4 w-4" />
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem onClick={() => setSharePaymentId(payment.id)}>
-                                    <Share2 className="mr-2 h-4 w-4" /> Share
+                                    <Share2 className="mr-2 h-4 w-4" /> {t('payments.share', { defaultValue: 'Share' })}
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -424,8 +438,8 @@ const Payments = () => {
                           <TableCell colSpan={6 + (isVisible('id') ? 1 : 0) + (isVisible('currency') ? 1 : 0) + (isVisible('method') ? 1 : 0) + (isVisible('reference') ? 1 : 0) + (isVisible('notes') ? 1 : 0)} className="h-auto p-0 border-none">
                             <TableEmptyState
                               icon={<CreditCard />}
-                              title={t('payments.no_payments')}
-                              description={t('payments.no_payments_description')}
+                              title={searchQuery || methodFilter !== 'all' ? t('payments.no_matches', { defaultValue: 'No matching payments' }) : t('payments.no_payments')}
+                              description={searchQuery || methodFilter !== 'all' ? t('payments.adjust_filters', { defaultValue: 'Try a different search or payment method.' }) : t('payments.no_payments_description')}
                             />
                           </TableCell>
                         </TableRow>
@@ -449,7 +463,8 @@ const Payments = () => {
                         size="sm"
                         onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                         disabled={currentPage === 1 || loading}
-                        className="h-9 w-9 p-0"
+                        aria-label={t('payments.previous_page', { defaultValue: 'Previous page' })}
+                        className="h-11 w-11 p-0"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </Button>
@@ -465,7 +480,8 @@ const Payments = () => {
                         size="sm"
                         onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
                         disabled={currentPage === totalPages || loading}
-                        className="h-9 w-9 p-0"
+                        aria-label={t('payments.next_page', { defaultValue: 'Next page' })}
+                        className="h-11 w-11 p-0"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </Button>
@@ -502,6 +518,8 @@ const Payments = () => {
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>{t("payments.stripe_sidebar.loading", "Loading Stripe details...")}</span>
                 </div>
+              ) : sidebarError ? (
+                <div role="alert" className="space-y-3"><p>{t('payments.stripe_load_failed', { defaultValue: 'Unable to load Stripe details.' })}</p><Button variant="outline" onClick={() => setRetrySidebar(value => value + 1)}>{t('payments.try_again', { defaultValue: 'Try again' })}</Button></div>
               ) : (
                 <>
                   {canShowStripePaymentCard && recentStripePayments.length > 0 ? (
@@ -601,29 +619,31 @@ const Payments = () => {
                     <Dialog open={isStripeHistoryOpen} onOpenChange={setIsStripeHistoryOpen}>
                       <DialogTrigger asChild>
                         <Button variant="outline" className="w-full">
-                          View Stripe Account History
+                          {t('payments.stripe_history.open', { defaultValue: 'View Stripe Account History' })}
                         </Button>
                       </DialogTrigger>
                       <DialogContent className="max-w-4xl max-h-[80vh] flex flex-col">
                         <DialogHeader>
-                          <DialogTitle>Stripe Account History</DialogTitle>
-                          <DialogDescription>Your latest 30 charges synced directly from Stripe.</DialogDescription>
+                          <DialogTitle>{t('payments.stripe_history.title', { defaultValue: 'Stripe Account History' })}</DialogTitle>
+                          <DialogDescription>{t('payments.stripe_history.description', { defaultValue: 'Your latest 30 charges synced directly from Stripe.' })}</DialogDescription>
                         </DialogHeader>
                         <div className="flex-1 overflow-auto mt-4 px-1">
                           {stripeHistoryLoading ? (
                             <div className="flex justify-center p-8"><Loader2 className="h-8 w-8 animate-spin" /></div>
+                          ) : historyError ? (
+                            <div role="alert" className="space-y-3 p-8"><p>{t('payments.stripe_history.load_failed', { defaultValue: 'Unable to load Stripe history.' })}</p><Button variant="outline" onClick={fetchStripeHistory}>{t('payments.try_again', { defaultValue: 'Try again' })}</Button></div>
                           ) : stripeHistory.length === 0 ? (
-                            <div className="text-center p-8 text-muted-foreground">No recent charges found on Stripe.</div>
+                            <div className="text-center p-8 text-muted-foreground">{t('payments.stripe_history.empty', { defaultValue: 'No recent charges found on Stripe.' })}</div>
                           ) : (
                             <Table>
                               <TableHeader>
                                 <TableRow>
-                                  <TableHead>Date</TableHead>
-                                  <TableHead>Description</TableHead>
-                                  <TableHead>Customer</TableHead>
-                                  <TableHead>Amount</TableHead>
-                                  <TableHead>Status</TableHead>
-                                  <TableHead></TableHead>
+                                  <TableHead>{t('payments.table.date')}</TableHead>
+                                  <TableHead>{t('payments.stripe_history.charge_description', { defaultValue: 'Description' })}</TableHead>
+                                  <TableHead>{t('payments.stripe_history.customer', { defaultValue: 'Customer' })}</TableHead>
+                                  <TableHead>{t('payments.table.amount')}</TableHead>
+                                  <TableHead>{t('payments.table.status')}</TableHead>
+                                  <TableHead><span className="sr-only">{t('payments.stripe_history.receipt', { defaultValue: 'Receipt' })}</span></TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -640,9 +660,7 @@ const Payments = () => {
                                     </TableCell>
                                     <TableCell className="text-right">
                                       {charge.receipt_url && (
-                                        <a href={charge.receipt_url} target="_blank" rel="noopener noreferrer">
-                                          <Button variant="ghost" size="sm">Receipt <ExternalLink className="ml-2 h-4 w-4" /></Button>
-                                        </a>
+                                        <Button asChild variant="ghost" size="sm"><a href={charge.receipt_url} target="_blank" rel="noopener noreferrer">{t('payments.stripe_history.receipt', { defaultValue: 'Receipt' })} <ExternalLink className="ml-2 h-4 w-4" /></a></Button>
                                       )}
                                     </TableCell>
                                   </TableRow>

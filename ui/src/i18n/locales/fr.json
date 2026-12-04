@@ -858,6 +858,17 @@
     }
   },
   "payments": {
+    "matching_amount": "Montant correspondant",
+    "unknown_currency": "devise inconnue",
+    "actions_for": "Actions pour le paiement {{id}}",
+    "no_matches": "Aucun paiement correspondant",
+    "adjust_filters": "Essayez une autre recherche ou un autre mode de paiement.",
+    "try_again": "Réessayer",
+    "previous_page": "Page précédente",
+    "next_page": "Page suivante",
+    "share": "Partager",
+    "stripe_load_failed": "Impossible de charger les informations Stripe.",
+    "stripe_history": {"open": "Voir l’historique du compte Stripe", "title": "Historique du compte Stripe", "description": "Vos 30 dernières opérations synchronisées avec Stripe.", "load_failed": "Impossible de charger l’historique Stripe.", "empty": "Aucune opération récente trouvée sur Stripe.", "charge_description": "Description", "customer": "Client", "receipt": "Reçu"},
     "title": "Paiements",
     "description": "Suivez et gérez tous vos paiements en un seul endroit",
     "new_payment": "Nouveau Paiement",

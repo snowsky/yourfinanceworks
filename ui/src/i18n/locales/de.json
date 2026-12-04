@@ -811,6 +811,17 @@
     }
   },
   "payments": {
+    "matching_amount": "Passender Betrag",
+    "unknown_currency": "unbekannte Währung",
+    "actions_for": "Aktionen für Zahlung {{id}}",
+    "no_matches": "Keine passenden Zahlungen",
+    "adjust_filters": "Versuchen Sie eine andere Suche oder Zahlungsmethode.",
+    "try_again": "Erneut versuchen",
+    "previous_page": "Vorherige Seite",
+    "next_page": "Nächste Seite",
+    "share": "Teilen",
+    "stripe_load_failed": "Stripe-Details konnten nicht geladen werden.",
+    "stripe_history": {"open": "Stripe-Kontoverlauf anzeigen", "title": "Stripe-Kontoverlauf", "description": "Ihre letzten 30 direkt mit Stripe synchronisierten Zahlungen.", "load_failed": "Stripe-Verlauf konnte nicht geladen werden.", "empty": "Keine aktuellen Stripe-Zahlungen gefunden.", "charge_description": "Beschreibung", "customer": "Kunde", "receipt": "Beleg"},
     "title": "Zahlungen",
     "description": "Zahlungsaufzeichnungen anzeigen und verwalten",
     "manage_payments_description": "Verfolgen und verwalten Sie alle Ihre Zahlungen an einem Ort",
