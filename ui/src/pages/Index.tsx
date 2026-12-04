@@ -18,6 +18,7 @@ import { useTracking, useBusinessTracking } from "@/hooks/useTracking";
 
 const Dashboard = () => {
   const { t } = useTranslation();
+  const useProfessionalMode = true;
   const { showWelcome, setShowWelcome, startTour } = useOnboarding();
   const tracking = useTracking();
   const businessTracking = useBusinessTracking();
@@ -122,6 +123,7 @@ const Dashboard = () => {
   }, [startTour]);
 
   useEffect(() => {
+    if (useProfessionalMode) return;
     let isMounted = true;
 
     const fetchData = async () => {
@@ -185,11 +187,9 @@ const Dashboard = () => {
     return () => {
       isMounted = false;
     };
-  }, [currentTenantId, t]);
+  }, [currentTenantId, t, useProfessionalMode]);
 
   // Check for professional mode (you can add a toggle later)
-  const useProfessionalMode = true;
-
   if (useProfessionalMode) {
     return (
       <>
@@ -197,7 +197,7 @@ const Dashboard = () => {
           open={showWelcome}
           onClose={() => setShowWelcome(false)}
         />
-        <ProfessionalDashboard />
+        <ProfessionalDashboard key={currentTenantId ?? "default"} />
         <CookieConsentBanner
           analyticsConfig={{
             googleAnalytics: {
