@@ -3143,6 +3143,16 @@
     }
   },
   "statements": {
+    "removeFileNamed": "Quitar {{name}}",
+    "selectAllStatements": "Seleccionar todos los extractos de esta página",
+    "selectStatementNamed": "Seleccionar {{name}}",
+    "removeLabelNamed": "Quitar {{label}} de {{name}}",
+    "statementActionsNamed": "Acciones para {{name}}",
+    "addLabelNamed": "Añadir etiqueta a {{name}}",
+    "transactionFieldNamed": "{{field}} de la transacción {{id}}",
+    "transactionActionsNamed": "Acciones para la transacción {{id}}",
+    "backToStatement": "Volver al extracto",
+
     "title": "Estados de Cuenta",
     "description": "Cada entrada es un PDF o CSV. Abrir para ver o editar sus transacciones.",
     "list_title": "Lista de estados de cuenta",

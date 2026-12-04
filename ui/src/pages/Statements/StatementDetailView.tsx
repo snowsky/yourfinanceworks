@@ -655,6 +655,7 @@ export function StatementDetailView({
                           <TableCell>
                             {editingRow === idx ? (
                               <Textarea
+                                aria-label={t('statements.transactionFieldNamed', { field: t('statements.table_description'), id: r.id ?? idx + 1, defaultValue: '{{field}} for transaction {{id}}' })}
                                 value={r.description}
                                 onChange={(e) => setRows(prev => prev.map((x, i) => i === idx ? { ...x, description: e.target.value } : x))}
                                 rows={2}
@@ -669,6 +670,7 @@ export function StatementDetailView({
                             {editingRow === idx ? (
                               <Input
                                 type="number"
+                                aria-label={t('statements.transactionFieldNamed', { field: t('statements.table_amount'), id: r.id ?? idx + 1, defaultValue: '{{field}} for transaction {{id}}' })}
                                 value={r.amount}
                                 onChange={(e) => setRows(prev => prev.map((x, i) => i === idx ? { ...x, amount: Number(e.target.value) } : x))}
                                 className="h-9 border-border/50 bg-muted/20 text-right font-bold w-full"
@@ -683,6 +685,7 @@ export function StatementDetailView({
                             {editingRow === idx ? (
                               <Input
                                 type="number"
+                                aria-label={t('statements.transactionFieldNamed', { field: t('statements.table_balance'), id: r.id ?? idx + 1, defaultValue: '{{field}} for transaction {{id}}' })}
                                 value={r.balance ?? ''}
                                 onChange={(e) => setRows(prev => prev.map((x, i) => i === idx ? { ...x, balance: e.target.value === '' ? null : Number(e.target.value) } : x))}
                                 className="h-9 border-border/50 bg-muted/20 text-right w-full"
@@ -697,7 +700,7 @@ export function StatementDetailView({
                                 value={r.transaction_type}
                                 onValueChange={(v) => setRows(prev => prev.map((x, i) => i === idx ? { ...x, transaction_type: v as 'debit' | 'credit', amount: v !== x.transaction_type ? -x.amount : x.amount } : x))}
                               >
-                                <SelectTrigger className="h-9 border-border/50 bg-muted/20 w-full"><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label={t('statements.transactionFieldNamed', { field: t('statements.table_type'), id: r.id ?? idx + 1, defaultValue: '{{field}} for transaction {{id}}' })} className="h-9 border-border/50 bg-muted/20 w-full"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                   <SelectItem value="debit">{t('statements.type_debit')}</SelectItem>
                                   <SelectItem value="credit">{t('statements.type_credit')}</SelectItem>
@@ -712,7 +715,7 @@ export function StatementDetailView({
                           <TableCell>
                             {editingRow === idx ? (
                               <Select value={r.category || 'Other'} onValueChange={(v) => setRows(prev => prev.map((x, i) => i === idx ? { ...x, category: v } : x))}>
-                                <SelectTrigger className="h-9 border-border/50 bg-muted/20 w-full"><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label={t('statements.transactionFieldNamed', { field: t('statements.table_category'), id: r.id ?? idx + 1, defaultValue: '{{field}} for transaction {{id}}' })} className="h-9 border-border/50 bg-muted/20 w-full"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                   {CATEGORY_OPTIONS.map((c) => (<SelectItem key={c} value={c}>{c}</SelectItem>))}
                                 </SelectContent>
@@ -726,6 +729,7 @@ export function StatementDetailView({
                           <TableCell>
                             {editingRow === idx ? (
                               <Input
+                                aria-label={t('statements.transactionFieldNamed', { field: t('statements.table_notes'), id: r.id ?? idx + 1, defaultValue: '{{field}} for transaction {{id}}' })}
                                 value={(r as any).notes || ''}
                                 onChange={(e) => setRows(prev => prev.map((x, i) => i === idx ? { ...x, notes: e.target.value } : x))}
                                 className="h-9 border-border/50 bg-muted/20 w-full"
@@ -785,7 +789,7 @@ export function StatementDetailView({
                               ) : (
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" className="h-8 w-8 p-0 hover:bg-muted/50 transition-colors" disabled={readOnly}>
+                                    <Button variant="ghost" aria-label={t('statements.transactionActionsNamed', { id: r.id ?? idx + 1, defaultValue: 'Actions for transaction {{id}}' })} className="h-11 w-11 p-0 hover:bg-muted/50 transition-colors" disabled={readOnly}>
                                       <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
                                     </Button>
                                   </DropdownMenuTrigger>

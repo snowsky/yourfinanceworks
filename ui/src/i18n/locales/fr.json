@@ -3059,6 +3059,16 @@
     }
   },
   "statements": {
+    "removeFileNamed": "Retirer {{name}}",
+    "selectAllStatements": "Sélectionner tous les relevés de cette page",
+    "selectStatementNamed": "Sélectionner {{name}}",
+    "removeLabelNamed": "Retirer {{label}} de {{name}}",
+    "statementActionsNamed": "Actions pour {{name}}",
+    "addLabelNamed": "Ajouter une étiquette à {{name}}",
+    "transactionFieldNamed": "{{field}} pour la transaction {{id}}",
+    "transactionActionsNamed": "Actions pour la transaction {{id}}",
+    "backToStatement": "Retour au relevé",
+
     "title": "Relevés",
     "description": "Chaque entrée est un PDF ou CSV. Ouvrir pour voir ou modifier ses transactions.",
     "list_title": "Liste des relevés",

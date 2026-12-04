@@ -3950,6 +3950,16 @@
     "add_currency": "Add Currency"
   },
   "statements": {
+    "removeFileNamed": "Remove {{name}}",
+    "selectAllStatements": "Select all statements on this page",
+    "selectStatementNamed": "Select {{name}}",
+    "removeLabelNamed": "Remove {{label}} from {{name}}",
+    "statementActionsNamed": "Actions for {{name}}",
+    "addLabelNamed": "Add label to {{name}}",
+    "transactionFieldNamed": "{{field}} for transaction {{id}}",
+    "transactionActionsNamed": "Actions for transaction {{id}}",
+    "backToStatement": "Back to statement",
+
     "reviewTriggeredOne": "Review triggered for 1 statement.",
     "reviewTriggeredMany": "Review triggered for {{count}} statements.",
     "uploadedOne": "Uploaded 1 statement",
