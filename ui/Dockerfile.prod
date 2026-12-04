@@ -1,0 +1,26 @@
+# Production UI image: static Vite build served by nginx.
+# Use this (via docker-compose.prod-ui.yml) for anything reachable from the
+# internet. The dev server (Dockerfile / `npm run dev`) must not be exposed
+# publicly: it compiles request paths into code and has been exploited for RCE.
+
+FROM node:25.6.1-alpine AS build
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+
+# Baked into the bundle at build time (Vite inlines import.meta.env.VITE_*).
+ARG VITE_API_URL=/api/v1
+ENV VITE_API_URL=${VITE_API_URL}
+
+RUN npm run build
+
+
+FROM nginx:alpine
+COPY nginx.prod.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
