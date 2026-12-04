@@ -28,6 +28,7 @@ describe('Payments audit regressions', () => {
     getPayments.mockRejectedValue(new Error('offline'));
     render(<MemoryRouter><Payments /></MemoryRouter>);
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText(/common.total/)).not.toBeInTheDocument();
   });
 
   it('shows server totals separately by currency and names row actions', async () => {

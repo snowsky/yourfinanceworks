@@ -285,7 +285,7 @@ const Payments = () => {
           <div className="space-y-2 flex-1">
             <h1 className="text-3xl md:text-4xl font-bold tracking-tight leading-tight">{t('payments.title')}</h1>
             <p className="text-muted-foreground text-sm md:text-base max-w-2xl">{t('payments.description')}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            {!loading && !loadError && <div className="flex flex-wrap items-center gap-2 pt-1">
               <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/25">
                 <Activity className="h-3 w-3 mr-1" />
                 {t('common.total')}: {totalCount}
@@ -294,7 +294,7 @@ const Payments = () => {
                 <DollarSign className="h-3 w-3 mr-1" />
                 {t('payments.matching_amount', { defaultValue: 'Matching amount' })}: {currency ? <CurrencyDisplay amount={amount} currency={currency} /> : `${amount} (${t('payments.unknown_currency', { defaultValue: 'unknown currency' })})`}
               </Badge>)}
-            </div>
+            </div>}
           </div>
         </div>
       </div>
