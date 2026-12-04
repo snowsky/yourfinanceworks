@@ -1,0 +1,21 @@
+# Serve the UI as a static production build instead of the Vite dev server.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod-ui.yml up -d --build
+#
+# Required for any deployment reachable from the internet (e.g. the public demo):
+# the Vite dev server is not safe to expose. Trade-offs: no hot reload, and
+# changes to ui/ (including installed dynamic plugins) need a rebuild.
+services:
+  ui:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_API_URL: /api/v1
+    environment: !reset []
+    volumes: !reset []
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
