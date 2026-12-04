@@ -8,6 +8,7 @@ export const approvalApi = {
   getPendingApprovals: (filters?: {
     limit?: number;
     offset?: number;
+    search?: string;
     category?: string;
     min_amount?: number;
     max_amount?: number;
@@ -17,9 +18,10 @@ export const approvalApi = {
     const params = new URLSearchParams();
     if (filters?.limit !== undefined) params.append('limit', filters.limit.toString());
     if (filters?.offset !== undefined) params.append('offset', filters.offset.toString());
+    if (filters?.search) params.append('search', filters.search);
     if (filters?.category) params.append('category', filters.category);
-    if (filters?.min_amount) params.append('min_amount', filters.min_amount.toString());
-    if (filters?.max_amount) params.append('max_amount', filters.max_amount.toString());
+    if (filters?.min_amount !== undefined) params.append('min_amount', filters.min_amount.toString());
+    if (filters?.max_amount !== undefined) params.append('max_amount', filters.max_amount.toString());
     if (filters?.sort_by) params.append('sort_by', filters.sort_by);
     if (filters?.sort_order) params.append('sort_order', filters.sort_order);
 
@@ -110,11 +112,12 @@ export const approvalApi = {
       body: JSON.stringify(data),
     }),
 
-  getPendingInvoiceApprovals: (filters?: { limit?: number; offset?: number }) => {
+  getPendingInvoiceApprovals: (filters?: { limit?: number; offset?: number; search?: string }) => {
     const params = new URLSearchParams();
     if (filters?.limit !== undefined) params.append('limit', filters.limit.toString());
     if (filters?.offset !== undefined) params.append('offset', filters.offset.toString());
 
+    if (filters?.search) params.append('search', filters.search);
     const queryString = params.toString();
     return apiRequest<{ approvals: PendingInvoiceApproval[]; total: number; }>(`/approvals/invoices/pending${queryString ? `?${queryString}` : ''}`);
   },

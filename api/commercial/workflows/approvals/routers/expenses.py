@@ -4,6 +4,8 @@ Expense approval workflow endpoints.
 Covers: approvers list, submit, pending, approve, reject, history, unsubmit.
 """
 
+from .pending_filters import filter_pending_expenses
+
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
@@ -228,6 +230,12 @@ async def submit_expense_for_approval(
 async def get_pending_approvals(
     limit: Optional[int] = Query(None, ge=1, le=100),
     offset: Optional[int] = Query(None, ge=0),
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    min_amount: Optional[float] = None,
+    max_amount: Optional[float] = None,
+    sort_by: str = "submitted_at",
+    sort_order: str = "desc",
     current_user: MasterUser = Depends(get_current_user),
     approval_service=Depends(get_approval_service),
     db: Session = Depends(get_db),
@@ -238,8 +246,8 @@ async def get_pending_approvals(
 
         pending_approvals = approval_service.get_pending_approvals(
             approver_id=current_user.id,
-            limit=limit,
-            offset=offset,
+            limit=None,
+            offset=None,
         )
 
         from core.models.models_per_tenant import Expense, ExpenseApproval
@@ -318,12 +326,22 @@ async def get_pending_approvals(
             finally:
                 tenant_db.close()
 
+        try:
+            enriched_approvals, total = filter_pending_expenses(
+                enriched_approvals, search, category, min_amount, max_amount,
+                sort_by, sort_order, offset, limit,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
         logger.info(
             "Retrieved %d pending approvals (total: %d) for user %s across %d orgs",
             len(enriched_approvals), total, current_user.id, len(tenant_ids),
         )
         return {"approvals": enriched_approvals, "total": total}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving pending approvals for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
