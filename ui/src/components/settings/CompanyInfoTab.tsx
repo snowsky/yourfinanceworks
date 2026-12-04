@@ -267,7 +267,7 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
                                     {t('settings.company_info.allow_join_lookup_hint')}
                                 </p>
                             </div>
-                            <Switch checked={allowJoinLookup} onCheckedChange={setAllowJoinLookup} />
+                            <Switch aria-label={t('settings.company_info.allow_join_lookup')} checked={allowJoinLookup} onCheckedChange={setAllowJoinLookup} />
                         </div>
                         <div className="flex items-center justify-between p-4 bg-muted/30 rounded-xl">
                             <div className="space-y-0.5">
@@ -277,6 +277,7 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
                                 </p>
                             </div>
                             <Switch
+                                aria-label={t('settings.company_info.join_lookup_exact_match')}
                                 checked={joinLookupExactMatch}
                                 onCheckedChange={setJoinLookupExactMatch}
                                 disabled={!allowJoinLookup}

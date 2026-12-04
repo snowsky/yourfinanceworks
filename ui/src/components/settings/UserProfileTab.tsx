@@ -452,6 +452,7 @@ export const UserProfileTab: React.FC = () => {
                                 <p className="text-sm text-muted-foreground">Require one or more authenticator apps after password or SSO.</p>
                             </div>
                             <Switch
+                                aria-label="MFA Chain"
                                 checked={mfaSettings.enabled}
                                 onCheckedChange={(checked) =>
                                     setMfaSettings((prev) => {
@@ -490,6 +491,7 @@ export const UserProfileTab: React.FC = () => {
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 <Switch
+                                                    aria-label={factor.label}
                                                     checked={isSelected}
                                                     onCheckedChange={(checked) => toggleFactor(factor.id, checked)}
                                                 />
@@ -543,12 +545,12 @@ export const UserProfileTab: React.FC = () => {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <Label className="text-sm font-semibold">Chain Mode</Label>
+                                <Label htmlFor="mfa-chain-mode" className="text-sm font-semibold">Chain Mode</Label>
                                 <Select
                                     value={mfaSettings.mode}
                                     onValueChange={(value: 'fixed' | 'random') => setMfaSettings((prev) => ({ ...prev, mode: value }))}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger id="mfa-chain-mode">
                                         <SelectValue placeholder="Select mode" />
                                     </SelectTrigger>
                                     <SelectContent>

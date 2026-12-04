@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
@@ -19,13 +19,13 @@ import {
 } from "@/components/settings";
 import PromptManagement from "./PromptManagement";
 
-const NavItem = ({ value, icon: Icon, label, activeTab, onClick }: {
-  value: string; icon: React.ElementType; label: string; activeTab: string; onClick: (v: string) => void;
+const NavItem = ({ value, icon: Icon, label, activeTab }: {
+  value: string; icon: React.ElementType; label: string; activeTab: string;
 }) => (
-  <button
-    onClick={() => onClick(value)}
+  <TabsTrigger
+    value={value}
     className={cn(
-      "w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 text-left",
+      "w-full h-auto justify-start whitespace-normal flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 text-left",
       activeTab === value
         ? "bg-primary text-primary-foreground shadow-sm"
         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -33,7 +33,7 @@ const NavItem = ({ value, icon: Icon, label, activeTab, onClick }: {
   >
     <Icon className="w-4 h-4 flex-shrink-0" />
     <span>{label}</span>
-  </button>
+  </TabsTrigger>
 );
 
 const Settings = () => {
@@ -54,6 +54,13 @@ const Settings = () => {
     const defaultTab = 'profile';
     return urlParams.get('tab') || defaultTab;
   });
+
+  useEffect(() => {
+    if (permissionChecker.isLoading) return;
+    const personal = ['profile', 'appearance', 'cookies'];
+    const admin = ['company', 'invoices', 'expenses', 'cashflow', 'sharing', 'discount-rules', 'ai-config', 'gamification', 'plugins', 'search', 'export', 'notifications', 'currencies', 'payments', 'api-integrations', 'api-clients', 'prompts', 'license', 'data'];
+    if (![...personal, ...(isAdmin ? admin : [])].includes(activeTab)) setActiveTab('profile');
+  }, [activeTab, isAdmin, permissionChecker.isLoading]);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -135,20 +142,20 @@ const Settings = () => {
       </div>
 
       {/* Sidebar + Content */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} orientation="vertical" className="w-full">
         <div className="flex flex-col md:flex-row gap-6 items-start">
 
           {/* Vertical Sidebar */}
           <div className="w-full md:w-[220px] md:flex-shrink-0 md:sticky md:top-6">
-            <nav className="dashboard-highlight-block dashboard-highlight-block-primary flex flex-col gap-0.5 bg-muted/20 p-2 rounded-xl border border-border/40 shadow-sm">
+            <TabsList aria-label={t('settings.title')} className="dashboard-highlight-block dashboard-highlight-block-primary w-full h-auto items-stretch justify-start flex flex-col gap-0.5 bg-muted/20 p-2 rounded-xl border border-border/40 shadow-sm">
 
               {/* Personal */}
               <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
                 {t('settings.categories.personal')}
               </p>
-              <NavItem value="profile" icon={User} label={t('settings.tabs.profile')} activeTab={activeTab} onClick={setActiveTab} />
-              <NavItem value="appearance" icon={Palette} label={t('settings.tabs.appearance')} activeTab={activeTab} onClick={setActiveTab} />
-              <NavItem value="cookies" icon={Lock} label={t('settings.tabs.cookies')} activeTab={activeTab} onClick={setActiveTab} />
+              <NavItem value="profile" icon={User} label={t('settings.tabs.profile')} activeTab={activeTab} />
+              <NavItem value="appearance" icon={Palette} label={t('settings.tabs.appearance')} activeTab={activeTab} />
+              <NavItem value="cookies" icon={Lock} label={t('settings.tabs.cookies')} activeTab={activeTab} />
 
               {isAdmin && (
                 <>
@@ -157,46 +164,46 @@ const Settings = () => {
                   <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
                     {t('settings.categories.company')}
                   </p>
-                  <NavItem value="company" icon={Building2} label={t('settings.tabs.company')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="invoices" icon={FileText} label={t('settings.tabs.invoices')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="expenses" icon={FileText} label={t('settings.tabs.expenses')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="cashflow" icon={Landmark} label={t('settings.tabs.cashflow')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="sharing" icon={Share2} label={t('settings.tabs.sharing')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="discount-rules" icon={Percent} label={t('settings.tabs.discount_rules')} activeTab={activeTab} onClick={setActiveTab} />
+                  <NavItem value="company" icon={Building2} label={t('settings.tabs.company')} activeTab={activeTab} />
+                  <NavItem value="invoices" icon={FileText} label={t('settings.tabs.invoices')} activeTab={activeTab} />
+                  <NavItem value="expenses" icon={FileText} label={t('settings.tabs.expenses')} activeTab={activeTab} />
+                  <NavItem value="cashflow" icon={Landmark} label={t('settings.tabs.cashflow')} activeTab={activeTab} />
+                  <NavItem value="sharing" icon={Share2} label={t('settings.tabs.sharing')} activeTab={activeTab} />
+                  <NavItem value="discount-rules" icon={Percent} label={t('settings.tabs.discount_rules')} activeTab={activeTab} />
 
                   {/* Features */}
                   <div className="border-t border-border/30 my-1" />
                   <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
                     {t('settings.categories.features')}
                   </p>
-                  <NavItem value="ai-config" icon={Cpu} label={t('settings.tabs.ai_config')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="gamification" icon={Trophy} label={t('settings.tabs.gamification')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="plugins" icon={Puzzle} label={t('settings.tabs.plugins')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="search" icon={Search} label={t('settings.tabs.search')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="export" icon={ExternalLink} label={t('settings.tabs.export_destinations')} activeTab={activeTab} onClick={setActiveTab} />
+                  <NavItem value="ai-config" icon={Cpu} label={t('settings.tabs.ai_config')} activeTab={activeTab} />
+                  <NavItem value="gamification" icon={Trophy} label={t('settings.tabs.gamification')} activeTab={activeTab} />
+                  <NavItem value="plugins" icon={Puzzle} label={t('settings.tabs.plugins')} activeTab={activeTab} />
+                  <NavItem value="search" icon={Search} label={t('settings.tabs.search')} activeTab={activeTab} />
+                  <NavItem value="export" icon={ExternalLink} label={t('settings.tabs.export_destinations')} activeTab={activeTab} />
 
                   {/* Integrations */}
                   <div className="border-t border-border/30 my-1" />
                   <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
                     {t('settings.categories.integrations')}
                   </p>
-                  <NavItem value="notifications" icon={Bell} label={t('settings.tabs.email_notifications')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="currencies" icon={Activity} label={t('settings.tabs.currencies')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="payments" icon={CreditCard} label={t('settings.tabs.payments')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="api-integrations" icon={Mail} label={t('settings.tabs.email')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="api-clients" icon={ShieldCheck} label={t('settings.tabs.api_keys')} activeTab={activeTab} onClick={setActiveTab} />
+                  <NavItem value="notifications" icon={Bell} label={t('settings.tabs.email_notifications')} activeTab={activeTab} />
+                  <NavItem value="currencies" icon={Activity} label={t('settings.tabs.currencies')} activeTab={activeTab} />
+                  <NavItem value="payments" icon={CreditCard} label={t('settings.tabs.payments')} activeTab={activeTab} />
+                  <NavItem value="api-integrations" icon={Mail} label={t('settings.tabs.email')} activeTab={activeTab} />
+                  <NavItem value="api-clients" icon={ShieldCheck} label={t('settings.tabs.api_keys')} activeTab={activeTab} />
 
                   {/* System */}
                   <div className="border-t border-border/30 my-1" />
                   <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
                     {t('settings.categories.system')}
                   </p>
-                  <NavItem value="prompts" icon={Terminal} label={t('settings.tabs.prompts')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="license" icon={Shield} label={t('settings.license.tabTitle')} activeTab={activeTab} onClick={setActiveTab} />
-                  <NavItem value="data" icon={Database} label={t('settings.tabs.export')} activeTab={activeTab} onClick={setActiveTab} />
+                  <NavItem value="prompts" icon={Terminal} label={t('settings.tabs.prompts')} activeTab={activeTab} />
+                  <NavItem value="license" icon={Shield} label={t('settings.license.tabTitle')} activeTab={activeTab} />
+                  <NavItem value="data" icon={Database} label={t('settings.tabs.export')} activeTab={activeTab} />
                 </>
               )}
-            </nav>
+            </TabsList>
           </div>
 
           {/* Content Area */}

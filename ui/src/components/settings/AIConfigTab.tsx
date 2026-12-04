@@ -642,7 +642,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 ) : (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 bg-muted/30 rounded-xl border border-border/50">
                                         <div className="space-y-2">
-                                            <Label>{t('settings.ai_config.reviewer_provider')}</Label>
+                                            <Label htmlFor="reviewer-provider">{t('settings.ai_config.reviewer_provider')}</Label>
                                             <Select
                                                 value={reviewerConfig.config.provider_name}
                                                 onValueChange={(value) => setReviewerConfig((prev: any) => ({
@@ -650,7 +650,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                     config: { ...prev.config, provider_name: value }
                                                 }))}
                                             >
-                                                <SelectTrigger>
+                                                <SelectTrigger id="reviewer-provider">
                                                     <SelectValue placeholder="Select provider" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -663,8 +663,9 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                             </Select>
                                         </div>
                                         <div className="space-y-2">
-                                            <Label>{t('settings.ai_config.reviewer_model_name')}</Label>
+                                            <Label htmlFor="reviewer-model">{t('settings.ai_config.reviewer_model_name')}</Label>
                                             <Input
+                                                id="reviewer-model"
                                                 value={reviewerConfig.config.model_name}
                                                 onChange={(e) => setReviewerConfig((prev: any) => ({
                                                     ...prev,
@@ -674,8 +675,9 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                             />
                                         </div>
                                         <div className="space-y-2 md:col-span-2">
-                                            <Label>{t('settings.ai_config.reviewer_api_key_optional_override')}</Label>
+                                            <Label htmlFor="reviewer-api-key">{t('settings.ai_config.reviewer_api_key_optional_override')}</Label>
                                             <Input
+                                                id="reviewer-api-key"
                                                 type="password"
                                                 value={reviewerConfig.config.api_key}
                                                 onChange={(e) => setReviewerConfig((prev: any) => ({
