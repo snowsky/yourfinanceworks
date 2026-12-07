@@ -150,7 +150,7 @@ export function RollupExpenseModal({
         {!loadingPreview && preview && (
           <div className="space-y-4">
             {/* Summary */}
-            <div className="grid grid-cols-3 gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+            <div className="grid grid-cols-3 gap-3 rounded-lg border bg-muted/30 p-3 text-sm break-words *:min-w-0">
               <div>
                 <div className="text-xs text-muted-foreground">Debits</div>
                 <div className="font-semibold">{preview.count}</div>

@@ -86,8 +86,8 @@ export function AnomalyDetailDrawer({ anomaly, open, onClose }: Props) {
                   <dl className="space-y-1.5">
                     {entries.map((e) => (
                       <div key={e.label} className="grid grid-cols-3 gap-2 text-sm">
-                        <dt className="capitalize text-muted-foreground">{e.label}</dt>
-                        <dd className="col-span-2 whitespace-pre-wrap break-words font-mono text-xs">
+                        <dt className="min-w-0 break-words capitalize text-muted-foreground">{e.label}</dt>
+                        <dd className="col-span-2 min-w-0 whitespace-pre-wrap break-words font-mono text-xs">
                           {e.value}
                         </dd>
                       </div>

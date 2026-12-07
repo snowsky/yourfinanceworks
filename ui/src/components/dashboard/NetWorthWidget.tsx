@@ -155,7 +155,7 @@ export const NetWorthWidget: React.FC = () => {
                 </div>
               ) : null}
 
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-3 gap-2 text-xs break-words *:min-w-0">
                 <div>
                   <div className="text-muted-foreground">Bank</div>
                   <div className="font-medium">

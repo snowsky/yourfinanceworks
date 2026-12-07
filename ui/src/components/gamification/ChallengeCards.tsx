@@ -274,7 +274,7 @@ export function ChallengeCards({ challenges: propChallenges }: ChallengeCardsPro
   return (
     <div className="space-y-6">
       <Tabs defaultValue="active" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1 sm:grid sm:grid-cols-3">
           <TabsTrigger value="active">
             Active ({activeChallenges.length})
           </TabsTrigger>

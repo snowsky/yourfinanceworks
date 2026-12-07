@@ -194,7 +194,7 @@ export function HelpCenter() {
               onValueChange={setActiveTab}
               className="flex-1 flex flex-col overflow-hidden"
             >
-            <TabsList className="grid w-full grid-cols-3 mb-8 bg-muted/50 p-1.5 h-12 rounded-xl">
+            <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1 sm:grid sm:grid-cols-3 mb-8 bg-muted/50 p-1.5 h-12 rounded-xl">
               <TabsTrigger value="tours" className="rounded-lg font-bold data-[state=active]:shadow-md transition-all">{t('helpCenter.tours')}</TabsTrigger>
               <TabsTrigger value="articles" className="rounded-lg font-bold data-[state=active]:shadow-md transition-all">{t('helpCenter.documentation')}</TabsTrigger>
               <TabsTrigger value="support" className="rounded-lg font-bold data-[state=active]:shadow-md transition-all">{t('helpCenter.support')}</TabsTrigger>

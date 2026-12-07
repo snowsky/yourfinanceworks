@@ -161,7 +161,7 @@ export function StreakDisplay({ streak, compact = false }: StreakDisplayProps) {
         )}
 
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-4 pt-4 border-t border-border/50">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-4 border-t border-border/50">
           <div className="text-center">
             <p className="text-lg font-bold text-blue-600 dark:text-blue-400">{streak.longest_length}</p>
             <p className="text-xs text-muted-foreground">{t('settings.gamification.streaks.longest_streak')}</p>

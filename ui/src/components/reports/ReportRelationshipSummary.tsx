@@ -78,24 +78,24 @@ export const ReportRelationshipSummary: FC<ReportRelationshipSummaryProps> = ({
         ) : (
           <>
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg border p-3">
+              <div className="min-w-0 rounded-lg border p-3">
                 <div className="mb-1 flex items-center gap-1 text-muted-foreground">
-                  <Landmark className="h-3.5 w-3.5" />
-                  <span className="text-xs">Statements</span>
+                  <Landmark className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate text-xs">Statements</span>
                 </div>
                 <div className="text-lg font-semibold">{summary.statements}</div>
               </div>
-              <div className="rounded-lg border p-3">
+              <div className="min-w-0 rounded-lg border p-3">
                 <div className="mb-1 flex items-center gap-1 text-muted-foreground">
-                  <FileText className="h-3.5 w-3.5" />
-                  <span className="text-xs">Invoices</span>
+                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate text-xs">Invoices</span>
                 </div>
                 <div className="text-lg font-semibold">{summary.invoices}</div>
               </div>
-              <div className="rounded-lg border p-3">
+              <div className="min-w-0 rounded-lg border p-3">
                 <div className="mb-1 flex items-center gap-1 text-muted-foreground">
-                  <Receipt className="h-3.5 w-3.5" />
-                  <span className="text-xs">Expenses</span>
+                  <Receipt className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate text-xs">Expenses</span>
                 </div>
                 <div className="text-lg font-semibold">{summary.expenses}</div>
               </div>

@@ -551,7 +551,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                 <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-4">
                   Supported Destinations
                 </p>
-                <div className="grid grid-cols-5 gap-3">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
                   {[
                     { icon: <Cloud className="w-5 h-5 text-primary" />, label: 'AWS S3', bg: 'bg-muted/50 border-border' },
                     { icon: <Database className="w-5 h-5 text-primary" />, label: 'Azure', bg: 'bg-muted/50 border-border' },
@@ -561,7 +561,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                   ].map(({ icon, label, bg }) => (
                     <div key={label} className={`flex flex-col items-center gap-2 p-3 rounded-xl border ${bg}`}>
                       {icon}
-                      <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
+                      <span className="text-xs font-medium text-muted-foreground">{label}</span>
                     </div>
                   ))}
                 </div>

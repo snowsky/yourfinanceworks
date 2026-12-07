@@ -84,14 +84,14 @@ const ConsolidatedHoldings: React.FC<{ data: any }> = ({ data }) => {
 
             {expanded === h.security_symbol && (
               <div className="border-t border-border/30 bg-muted/10 px-4 py-3 space-y-2 animate-in slide-in-from-top-2 duration-200">
-                <div className="grid grid-cols-3 gap-4 text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-1 mb-1">
+                <div className="grid grid-cols-3 gap-2 sm:gap-4 text-[10px] text-muted-foreground uppercase font-bold tracking-wider px-1 mb-1">
                   <span>Portfolio</span>
                   <span className="text-right">Value</span>
                   <span className="text-right">Gain/Loss</span>
                 </div>
                 {h.portfolios.map((p: any) => (
-                  <div key={p.portfolio_id} className="grid grid-cols-3 gap-4 items-center px-1 py-1.5 rounded-lg hover:bg-muted/20">
-                    <div>
+                  <div key={p.portfolio_id} className="grid grid-cols-3 gap-2 sm:gap-4 items-center px-1 py-1.5 rounded-lg hover:bg-muted/20">
+                    <div className="min-w-0 break-words">
                       <p className="text-xs font-medium">{p.portfolio_name}</p>
                       <p className="text-[10px] text-muted-foreground">{p.quantity} shares · {p.portfolio_type}</p>
                     </div>

@@ -437,7 +437,7 @@ export default function ApprovalReportsPage() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1 sm:grid sm:grid-cols-4">
           <TabsTrigger value="overview">{t('approvalReports.tabs.overview')}</TabsTrigger>
           <TabsTrigger value="performance">{t('approvalReports.tabs.performance')}</TabsTrigger>
           <TabsTrigger value="patterns">{t('approvalReports.tabs.patterns')}</TabsTrigger>
