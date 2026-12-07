@@ -272,7 +272,7 @@ const InventoryItemForm = ({ isEdit = false }: InventoryItemFormProps) => {
       />
 
       <Tabs defaultValue="details" className="w-full tabs-professional">
-        <TabsList className="grid w-full grid-cols-3 bg-gradient-to-r from-muted/50 to-muted/30 border border-border/50 rounded-lg p-1">
+        <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1 sm:grid sm:grid-cols-3 bg-gradient-to-r from-muted/50 to-muted/30 border border-border/50 rounded-lg p-1">
           <TabsTrigger value="details" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">{t('inventory.item_details')}</TabsTrigger>
           <TabsTrigger value="attachments" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">
             {t('inventory.attachments')}

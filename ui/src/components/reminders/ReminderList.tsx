@@ -613,7 +613,7 @@ export function ReminderList({ className }: ReminderListProps) {
           setPage(1);
         }}
       >
-        <TabsList className="grid w-full grid-cols-6 bg-muted/30 border border-border/50 rounded-lg p-1">
+        <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1 xl:grid xl:grid-cols-6 bg-muted/30 border border-border/50 rounded-lg p-1">
           <TabsTrigger
             value="all"
             className="flex items-center gap-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all duration-200"

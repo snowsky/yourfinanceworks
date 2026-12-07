@@ -397,7 +397,7 @@ const ForecastChart: React.FC<{ forecast: CashFlowForecastResponse | undefined; 
         </ProfessionalCardTitle>
       </ProfessionalCardHeader>
       <ProfessionalCardContent>
-        <div className="grid grid-cols-3 gap-4 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
           <div className="text-center p-3 bg-success/10 rounded-lg">
             <p className="text-xs text-muted-foreground">Projected Inflows</p>
             <p className="text-lg font-semibold text-success">

@@ -241,7 +241,7 @@ const Inventory = () => {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full tabs-professional">
-          <TabsList className="grid w-full grid-cols-4 bg-muted/50 border border-border/50 rounded-lg p-1">
+          <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1 md:grid md:grid-cols-4 bg-muted/50 border border-border/50 rounded-lg p-1">
             <TabsTrigger value="overview" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all duration-200">
               <Package className="h-4 w-4" />
               {t('inventory.tabs.overview')}
