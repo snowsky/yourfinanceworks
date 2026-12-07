@@ -276,7 +276,7 @@ export function InvoiceDiscountSection({
                   ${calculateTotal().toFixed(2)}
                 </span>
               </div>
-              <Badge className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-3 py-1 rounded-full animate-pulse shadow-lg shadow-primary/20">
+              <Badge className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-3 py-1 rounded-full shadow-sm">
                 Final Total
               </Badge>
             </div>

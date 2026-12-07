@@ -53,14 +53,14 @@ export function CelebrationModal({
         </div>
         {showConfetti && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <Sparkles className="h-8 w-8 text-yellow-400 animate-pulse" />
+            <Sparkles className="h-8 w-8 text-warning motion-safe:animate-pulse" />
           </div>
         )}
       </div>
       
       <div className="space-y-2">
         <h2 className="text-2xl font-bold text-foreground">Achievement Unlocked!</h2>
-        <h3 className="text-xl font-semibold text-yellow-600">{achievement.name}</h3>
+        <h3 className="text-xl font-semibold text-foreground">{achievement.name}</h3>
         <p className="text-muted-foreground">{achievement.description}</p>
       </div>
       
@@ -69,8 +69,8 @@ export function CelebrationModal({
           {achievement.difficulty}
         </Badge>
         {achievement.reward_xp > 0 && (
-          <div className="flex items-center space-x-1 text-blue-600">
-            <Zap className="h-4 w-4" />
+          <div className="flex items-center space-x-1 text-foreground">
+            <Zap className="h-4 w-4 text-primary" />
             <span className="font-medium">+{achievement.reward_xp} XP</span>
           </div>
         )}
@@ -86,7 +86,7 @@ export function CelebrationModal({
         </div>
         {showConfetti && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <Sparkles className="h-8 w-8 text-blue-400 animate-pulse" />
+            <Sparkles className="h-8 w-8 text-primary motion-safe:animate-pulse" />
           </div>
         )}
       </div>
@@ -96,7 +96,7 @@ export function CelebrationModal({
         <div className="flex items-center justify-center space-x-2">
           <span className="text-lg text-muted-foreground">Level {levelData.old_level}</span>
           <span className="text-2xl">→</span>
-          <span className="text-2xl font-bold text-blue-600">Level {levelData.new_level}</span>
+          <span className="text-2xl font-bold text-foreground">Level {levelData.new_level}</span>
         </div>
         <p className="text-muted-foreground">
           Congratulations! You've reached a new level in your financial journey.
@@ -135,7 +135,7 @@ export function CelebrationModal({
         </div>
         {showConfetti && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <Sparkles className="h-8 w-8 text-orange-400 animate-pulse" />
+            <Sparkles className="h-8 w-8 text-warning motion-safe:animate-pulse" />
           </div>
         )}
       </div>
@@ -143,8 +143,8 @@ export function CelebrationModal({
       <div className="space-y-2">
         <h2 className="text-2xl font-bold text-foreground">Streak Milestone!</h2>
         <div className="flex items-center justify-center space-x-2">
-          <Flame className="h-6 w-6 text-orange-500" />
-          <span className="text-2xl font-bold text-orange-600">{streak.current_length} Days</span>
+          <Flame className="h-6 w-6 text-warning" />
+          <span className="text-2xl font-bold text-foreground">{streak.current_length} Days</span>
         </div>
         <p className="text-muted-foreground">
           Amazing consistency! You've maintained your {streak.habit_type.replace('_', ' ')} streak.
@@ -161,7 +161,7 @@ export function CelebrationModal({
       
       {pointsAwarded > 0 && (
         <div className="flex items-center justify-center space-x-1 text-success">
-          <Zap className="h-4 w-4" />
+          <Zap className="h-4 w-4 text-primary" />
           <span className="font-medium">Streak bonus: +{pointsAwarded} XP</span>
         </div>
       )}
