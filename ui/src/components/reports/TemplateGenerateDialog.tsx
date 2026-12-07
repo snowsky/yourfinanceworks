@@ -129,14 +129,14 @@ export const TemplateGenerateDialog: React.FC<TemplateGenerateDialogProps> = ({
 
   const getReportTypeColor = (type: string) => {
     const colors: Record<string, string> = {
-      client: 'bg-blue-100 text-blue-800',
-      invoice: 'bg-green-100 text-green-800',
-      payment: 'bg-purple-100 text-purple-800',
-      expense: 'bg-orange-100 text-orange-800',
-      statement: 'bg-gray-100 text-gray-800',
-      cash_flow: 'bg-teal-100 text-teal-800',
+      client: 'bg-primary/10 text-primary',
+      invoice: 'bg-success/10 text-success',
+      payment: 'bg-accent/10 text-accent',
+      expense: 'bg-warning/10 text-warning',
+      statement: 'bg-muted text-muted-foreground',
+      cash_flow: 'bg-secondary text-secondary-foreground',
     };
-    return colors[type] || 'bg-gray-100 text-gray-800';
+    return colors[type] || 'bg-muted text-muted-foreground';
   };
 
   const formatFilterValue = (key: string, value: any): string => {

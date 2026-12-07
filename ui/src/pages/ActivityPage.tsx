@@ -35,21 +35,21 @@ export function ActivityPage() {
   const getActivityIcon = (type: ActivityItem['type']) => {
     switch (type) {
       case 'invoice':
-        return <FileText className="h-5 w-5 text-blue-600" />;
+        return <FileText className="h-5 w-5 text-primary" />;
       case 'client':
-        return <Users className="h-5 w-5 text-green-600" />;
+        return <Users className="h-5 w-5 text-primary" />;
       case 'inventory':
-        return <Package className="h-5 w-5 text-purple-600" />;
+        return <Package className="h-5 w-5 text-primary" />;
       case 'approval':
-        return <CheckCircle className="h-5 w-5 text-orange-600" />;
+        return <CheckCircle className="h-5 w-5 text-warning" />;
       case 'reminder':
-        return <Bell className="h-5 w-5 text-red-600" />;
+        return <Bell className="h-5 w-5 text-primary" />;
       case 'expense':
-        return <TrendingUp className="h-5 w-5 text-indigo-600" />;
+        return <TrendingUp className="h-5 w-5 text-primary" />;
       case 'report':
-        return <Calendar className="h-5 w-5 text-teal-600" />;
+        return <Calendar className="h-5 w-5 text-primary" />;
       default:
-        return <FileText className="h-5 w-5 text-gray-600" />;
+        return <FileText className="h-5 w-5 text-muted-foreground" />;
     }
   };
 
@@ -73,21 +73,21 @@ export function ActivityPage() {
 
     switch (type) {
       case 'invoice':
-        return <Badge className="bg-blue-100 text-blue-800 border-blue-200">{t('dashboard.activity.badges.invoice')}</Badge>;
+        return <Badge className="bg-muted text-muted-foreground border-border">{t('dashboard.activity.badges.invoice')}</Badge>;
       case 'client':
-        return <Badge className="bg-green-100 text-green-800 border-green-200">{t('dashboard.activity.badges.client')}</Badge>;
+        return <Badge className="bg-muted text-muted-foreground border-border">{t('dashboard.activity.badges.client')}</Badge>;
       case 'inventory':
-        return <Badge className="bg-purple-100 text-purple-800 border-purple-200">{t('dashboard.activity.badges.inventory')}</Badge>;
+        return <Badge className="bg-muted text-muted-foreground border-border">{t('dashboard.activity.badges.inventory')}</Badge>;
       case 'approval':
-        return <Badge className="bg-orange-100 text-orange-800 border-orange-200">{t('dashboard.activity.badges.approval')}</Badge>;
+        return <Badge className="bg-warning/10 text-warning border-warning/20">{t('dashboard.activity.badges.approval')}</Badge>;
       case 'reminder':
-        return <Badge className="bg-red-100 text-red-800 border-red-200">{t('dashboard.activity.badges.reminder')}</Badge>;
+        return <Badge className="bg-muted text-muted-foreground border-border">{t('dashboard.activity.badges.reminder')}</Badge>;
       case 'expense':
-        return <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200">{t('dashboard.activity.badges.expense')}</Badge>;
+        return <Badge className="bg-muted text-muted-foreground border-border">{t('dashboard.activity.badges.expense')}</Badge>;
       case 'report':
-        return <Badge className="bg-teal-100 text-teal-800 border-teal-200">{t('dashboard.activity.badges.report')}</Badge>;
+        return <Badge className="bg-muted text-muted-foreground border-border">{t('dashboard.activity.badges.report')}</Badge>;
       default:
-        return <Badge className="bg-gray-100 text-gray-800 border-gray-200">{t('dashboard.activity.badges.activity')}</Badge>;
+        return <Badge className="bg-muted text-muted-foreground border-border">{t('dashboard.activity.badges.activity')}</Badge>;
     }
   };
 
@@ -235,7 +235,7 @@ export function ActivityPage() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">{t('dashboard.activity.this_week')}</span>
-                    <span className="font-semibold text-green-600">
+                    <span className="font-semibold">
                       {allActivities.filter(a => {
                         const activityDate = new Date(a.timestamp);
                         const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -245,7 +245,7 @@ export function ActivityPage() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">{t('dashboard.activity.today')}</span>
-                    <span className="font-semibold text-blue-600">
+                    <span className="font-semibold">
                       {allActivities.filter(a => {
                         const activityDate = new Date(a.timestamp);
                         const today = new Date();

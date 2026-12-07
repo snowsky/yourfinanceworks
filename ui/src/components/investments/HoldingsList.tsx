@@ -131,7 +131,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
       'real_estate': 'bg-orange-100/50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300 border-orange-200/50',
       'commodities': 'bg-amber-100/50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200/50',
     };
-    return colors[assetClass] || 'bg-slate-100/50 text-slate-700 border-slate-200/50';
+    return colors[assetClass] || 'bg-muted text-muted-foreground border-border/50';
   };
 
   const calculateUnrealizedGainPercentage = (holding: Holding) => {

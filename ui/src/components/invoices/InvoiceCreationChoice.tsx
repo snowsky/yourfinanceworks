@@ -147,15 +147,15 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
             className="professional-card group cursor-pointer relative overflow-hidden h-full interactive-lift"
             onClick={() => !processing && document.getElementById('pdf-upload')?.click()}
           >
-            <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+            <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
             <CardContent className="p-8 space-y-6 relative z-10 flex flex-col h-full">
-              <div className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-500/30 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
-                <Upload className="w-10 h-10 text-white" />
+              <div className="mx-auto w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
+                <Upload className="w-10 h-10 text-primary" />
               </div>
 
               <div className="text-center space-y-2 flex-grow">
-                <h3 className="text-xl font-bold text-foreground group-hover:text-blue-600 transition-colors">
+                <h3 className="text-xl font-bold text-foreground group-hover:text-primary transition-colors">
                   {t('invoices.import_from_pdf')}
                 </h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
@@ -191,7 +191,7 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
                     processPdfImport();
                   }}
                   disabled={!selectedFile || processing}
-                  className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white shadow-lg shadow-blue-500/20"
+                  className="w-full"
                 >
                   {processing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {processing ? t('invoices.processing_pdf') : t('invoices.import_from_pdf')}
@@ -206,15 +206,15 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
           className="professional-card group cursor-pointer relative overflow-hidden h-full interactive-lift"
           onClick={() => handleManualCreate()}
         >
-          <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+          <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
           <CardContent className="p-8 space-y-6 relative z-10 flex flex-col h-full">
-            <div className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 shadow-lg shadow-emerald-500/30 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
-              <FileText className="w-10 h-10 text-white" />
+            <div className="mx-auto w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
+              <FileText className="w-10 h-10 text-primary" />
             </div>
 
             <div className="text-center space-y-2 flex-grow">
-              <h3 className="text-xl font-bold text-foreground group-hover:text-emerald-600 transition-colors">
+              <h3 className="text-xl font-bold text-foreground group-hover:text-primary transition-colors">
                 {t('invoices.create_manually')}
               </h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -254,7 +254,7 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
                   e.stopPropagation();
                   handleManualCreate();
                 }}
-                className="w-full bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white shadow-lg shadow-emerald-500/20"
+                className="w-full"
               >
                 {t('invoices.create_manually')}
               </Button>
@@ -285,18 +285,18 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
               </div>
 
               <div className="space-y-4 mt-auto">
-                <div className="bg-purple-50/50 border border-purple-100/50 rounded-xl p-4 backdrop-blur-sm">
-                  <ul className="text-xs text-purple-700 space-y-2">
+                <div className="bg-muted/50 border border-border rounded-xl p-4">
+                  <ul className="text-xs text-muted-foreground space-y-2">
                     <li className="flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                      <div className="w-1.5 h-1.5 rounded-full bg-primary" />
                       {t('invoices.select_from_inventory_catalog')}
                     </li>
                     <li className="flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                      <div className="w-1.5 h-1.5 rounded-full bg-primary" />
                       {t('invoices.automatic_stock_validation')}
                     </li>
                     <li className="flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                      <div className="w-1.5 h-1.5 rounded-full bg-primary" />
                       {t('invoices.real_time_pricing_updates')}
                     </li>
                   </ul>

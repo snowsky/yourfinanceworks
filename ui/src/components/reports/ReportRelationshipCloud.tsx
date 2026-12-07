@@ -60,15 +60,15 @@ const isSupportedReportType = (value: string): value is SupportedReportType =>
   value === 'invoice' || value === 'expense' || value === 'statement';
 
 const nodeColors: Record<CloudNodeType, string> = {
-  statement: 'border-sky-300 bg-sky-50 text-sky-950',
-  invoice: 'border-emerald-300 bg-emerald-50 text-emerald-950',
-  expense: 'border-amber-300 bg-amber-50 text-amber-950',
+  statement: 'border-primary/40 bg-primary/10 text-foreground',
+  invoice: 'border-success/40 bg-success/10 text-foreground',
+  expense: 'border-warning/40 bg-warning/10 text-foreground',
 };
 
 const nodeMutedColors: Record<CloudNodeType, string> = {
-  statement: 'border-sky-100 bg-sky-50/40 text-sky-950/50',
-  invoice: 'border-emerald-100 bg-emerald-50/40 text-emerald-950/50',
-  expense: 'border-amber-100 bg-amber-50/40 text-amber-950/50',
+  statement: 'border-primary/15 bg-primary/5 text-muted-foreground',
+  invoice: 'border-success/15 bg-success/5 text-muted-foreground',
+  expense: 'border-warning/15 bg-warning/5 text-muted-foreground',
 };
 
 const typeLabel: Record<CloudNodeType, string> = {

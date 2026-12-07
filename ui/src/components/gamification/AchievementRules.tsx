@@ -28,10 +28,10 @@ const categoryColors = {
 };
 
 const difficultyColors = {
-  bronze: 'bg-amber-100 text-amber-800 border-amber-200',
+  bronze: 'bg-accent/10 text-accent border-accent/20',
   silver: 'bg-muted text-muted-foreground border-border',
-  gold: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-  platinum: 'bg-purple-100 text-purple-800 border-purple-200'
+  gold: 'bg-warning/10 text-warning border-warning/20',
+  platinum: 'bg-primary/10 text-primary border-primary/20'
 };
 
 interface AchievementRule {

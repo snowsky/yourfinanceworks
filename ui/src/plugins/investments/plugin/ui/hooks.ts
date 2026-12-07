@@ -270,13 +270,13 @@ export const getGainLossColor = (value: number) => {
  */
 export const getAssetClassColor = (assetClass: string) => {
   const colors: Record<string, string> = {
-    'stocks': 'bg-blue-100 text-blue-800',
-    'bonds': 'bg-green-100 text-green-800',
-    'cash': 'bg-gray-100 text-gray-800',
-    'real_estate': 'bg-orange-100 text-orange-800',
-    'commodities': 'bg-yellow-100 text-yellow-800',
+    'stocks': 'bg-primary/10 text-primary',
+    'bonds': 'bg-success/10 text-success',
+    'cash': 'bg-muted text-muted-foreground',
+    'real_estate': 'bg-accent/10 text-accent',
+    'commodities': 'bg-warning/10 text-warning',
   };
-  return colors[assetClass] || 'bg-gray-100 text-gray-800';
+  return colors[assetClass] || 'bg-muted text-muted-foreground';
 };
 
 

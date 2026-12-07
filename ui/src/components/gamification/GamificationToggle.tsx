@@ -114,8 +114,8 @@ export function GamificationToggle() {
             <DialogTitle className="flex items-center gap-2 text-xl">
               {isEnabling ? (
                 <>
-                  <div className="bg-yellow-100 p-2 rounded-full">
-                    <Trophy className="h-5 w-5 text-yellow-600" />
+                  <div className="bg-warning/10 p-2 rounded-full">
+                    <Trophy className="h-5 w-5 text-warning" />
                   </div>
                   <span>{t('settings.gamification.toggle_title')}</span>
                 </>

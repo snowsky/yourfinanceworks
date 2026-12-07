@@ -65,7 +65,7 @@ export function CelebrationModal({
       </div>
       
       <div className="flex items-center justify-center space-x-4">
-        <Badge variant="secondary" className="bg-purple-100 text-purple-700">
+        <Badge variant="secondary" className="bg-primary/10 text-primary">
           {achievement.difficulty}
         </Badge>
         {achievement.reward_xp > 0 && (
@@ -151,9 +151,9 @@ export function CelebrationModal({
         </p>
       </div>
       
-      <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
-        <h4 className="font-medium text-orange-800 mb-2">Keep it up!</h4>
-        <p className="text-orange-700 text-sm">
+      <div className="bg-muted border border-border rounded-lg p-4">
+        <h4 className="font-medium text-foreground mb-2">Keep it up!</h4>
+        <p className="text-muted-foreground text-sm">
           Consistent habits are the foundation of financial success. 
           Your dedication is paying off!
         </p>

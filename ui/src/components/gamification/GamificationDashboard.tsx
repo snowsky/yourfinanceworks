@@ -65,8 +65,8 @@ export function GamificationDashboard() {
       <ProfessionalCard variant="elevated" className="overflow-hidden">
         <ProfessionalCardHeader className="bg-muted/30 pb-8 border-b border-border/50">
           <div className="flex flex-col items-center text-center space-y-2">
-            <div className="p-3 bg-yellow-100 rounded-full mb-2">
-              <Trophy className="h-8 w-8 text-yellow-600" />
+            <div className="p-3 bg-warning/10 rounded-full mb-2">
+              <Trophy className="h-8 w-8 text-warning" />
             </div>
             <ProfessionalCardTitle className="text-2xl">
               {t('settings.gamification.title')}
@@ -264,7 +264,7 @@ export function GamificationDashboard() {
                   {dashboard.recent_achievements.slice(0, 6).map((achievement) => (
                     <div key={achievement.id} className="flex items-center space-x-3 p-3 bg-muted/40 rounded-xl border border-border/50 hover:bg-muted/60 transition-colors">
                       <div className="flex-shrink-0">
-                        <Badge variant="secondary" className="bg-purple-100 text-purple-700 hover:bg-purple-200 border-purple-200">
+                        <Badge variant="secondary" className="bg-primary/10 text-primary hover:bg-primary/15 border-primary/20">
                           {t(`settings.gamification.achievements.difficulty.${achievement.achievement.difficulty.toLowerCase()}`)}
                         </Badge>
                       </div>

@@ -168,9 +168,9 @@ export function SearchStatus() {
                     <Badge
                       variant="outline"
                       className={cn(
-                        status.opensearch_health === 'green' ? "border-green-200 text-green-700 bg-green-50" :
-                          status.opensearch_health === 'yellow' ? "border-yellow-200 text-yellow-700 bg-yellow-50" :
-                            "border-red-200 text-red-700 bg-red-50"
+                        status.opensearch_health === 'green' ? "border-success/20 text-success bg-success/10" :
+                          status.opensearch_health === 'yellow' ? "border-warning/20 text-warning bg-warning/10" :
+                            "border-destructive/20 text-destructive bg-destructive/10"
                       )}
                     >
                       {status.opensearch_health.toUpperCase()}

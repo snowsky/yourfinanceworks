@@ -876,7 +876,7 @@ const PromptManagementContent = () => {
                             size="sm"
                             variant="outline"
                             onClick={() => handleRestoreVersion(version.name, version.version)}
-                            className="border-purple-200 text-purple-700 hover:bg-purple-50 hover:text-purple-800"
+                            className="border-primary/20 text-primary hover:bg-primary/10 hover:text-primary"
                           >
                             <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
                             {t('settings.promptManagement.restore')}

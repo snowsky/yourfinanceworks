@@ -32,10 +32,10 @@ const categoryColors = {
 };
 
 const difficultyColors = {
-  bronze: 'bg-amber-100 text-amber-800',
-  silver: 'bg-gray-100 text-gray-800',
-  gold: 'bg-yellow-100 text-yellow-800',
-  platinum: 'bg-purple-100 text-purple-800'
+  bronze: 'bg-accent/10 text-accent',
+  silver: 'bg-muted text-muted-foreground',
+  gold: 'bg-warning/10 text-warning',
+  platinum: 'bg-primary/10 text-primary'
 };
 
 interface AchievementCardProps {
@@ -46,7 +46,7 @@ interface AchievementCardProps {
 function AchievementCard({ achievement, t }: AchievementCardProps) {
   const IconComponent = categoryIcons[achievement.achievement.category as keyof typeof categoryIcons] || Award;
   const iconColor = categoryColors[achievement.achievement.category as keyof typeof categoryColors] || 'text-muted-foreground';
-  const difficultyColor = difficultyColors[achievement.achievement.difficulty as keyof typeof difficultyColors] || 'bg-gray-100 text-gray-800';
+  const difficultyColor = difficultyColors[achievement.achievement.difficulty as keyof typeof difficultyColors] || 'bg-muted text-muted-foreground';
 
   const isCompleted = achievement.is_completed;
   const progress = Math.round(achievement.progress * 100);

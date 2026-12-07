@@ -123,20 +123,20 @@ export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin })
                 </ProfessionalCardHeader>
                 <ProfessionalCardContent>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="text-center p-4 bg-blue-50 rounded-lg border border-blue-200">
-                            <div className="text-2xl font-bold text-blue-600">📊</div>
-                            <h3 className="font-medium text-blue-900 mt-2">{t('settings.data_management.complete_backup')}</h3>
-                            <p className="text-sm text-blue-700 mt-1">{t('settings.data_management.complete_backup_description')}</p>
+                        <div className="text-center p-4 bg-muted/50 rounded-lg border border-border">
+                            <div className="text-2xl font-bold text-primary">📊</div>
+                            <h3 className="font-medium text-foreground mt-2">{t('settings.data_management.complete_backup')}</h3>
+                            <p className="text-sm text-muted-foreground mt-1">{t('settings.data_management.complete_backup_description')}</p>
                         </div>
-                        <div className="text-center p-4 bg-green-50 rounded-lg border border-green-200">
-                            <div className="text-2xl font-bold text-green-600">🔄</div>
-                            <h3 className="font-medium text-green-900 mt-2">{t('settings.data_management.easy_restore')}</h3>
-                            <p className="text-sm text-green-700 mt-1">{t('settings.data_management.easy_restore_description')}</p>
+                        <div className="text-center p-4 bg-muted/50 rounded-lg border border-border">
+                            <div className="text-2xl font-bold text-primary">🔄</div>
+                            <h3 className="font-medium text-foreground mt-2">{t('settings.data_management.easy_restore')}</h3>
+                            <p className="text-sm text-muted-foreground mt-1">{t('settings.data_management.easy_restore_description')}</p>
                         </div>
-                        <div className="text-center p-4 bg-purple-50 rounded-lg border border-purple-200">
-                            <div className="text-2xl font-bold text-purple-600">🔒</div>
-                            <h3 className="font-medium text-purple-900 mt-2">{t('settings.data_management.data_control')}</h3>
-                            <p className="text-sm text-purple-700 mt-1">{t('settings.data_management.data_control_description')}</p>
+                        <div className="text-center p-4 bg-muted/50 rounded-lg border border-border">
+                            <div className="text-2xl font-bold text-primary">🔒</div>
+                            <h3 className="font-medium text-foreground mt-2">{t('settings.data_management.data_control')}</h3>
+                            <p className="text-sm text-muted-foreground mt-1">{t('settings.data_management.data_control_description')}</p>
                         </div>
                     </div>
                 </ProfessionalCardContent>
@@ -408,44 +408,44 @@ export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin })
                 <ProfessionalCardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <h4 className="font-medium mb-3 text-green-700">{t('settings.data_management.recommended_practices')}</h4>
+                            <h4 className="font-medium mb-3 text-foreground">{t('settings.data_management.recommended_practices')}</h4>
                             <ul className="space-y-2 text-sm text-muted-foreground">
                                 <li className="flex items-start gap-2">
-                                    <span className="text-green-500 mt-0.5">•</span>
+                                    <span className="text-success mt-0.5">•</span>
                                     <span>{t('settings.data_management.create_regular_backups')}</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-green-500 mt-0.5">•</span>
+                                    <span className="text-success mt-0.5">•</span>
                                     <span>{t('settings.data_management.always_backup_before_importing')}</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-green-500 mt-0.5">•</span>
+                                    <span className="text-success mt-0.5">•</span>
                                     <span>{t('settings.data_management.store_backup_files_in_multiple_safe_locations')}</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-green-500 mt-0.5">•</span>
+                                    <span className="text-success mt-0.5">•</span>
                                     <span>{t('settings.data_management.test_imports_in_a_separate_environment_first')}</span>
                                 </li>
                             </ul>
                         </div>
 
                         <div>
-                            <h4 className="font-medium mb-3 text-blue-700">{t('settings.data_management.technical_information')}</h4>
+                            <h4 className="font-medium mb-3 text-foreground">{t('settings.data_management.technical_information')}</h4>
                             <ul className="space-y-2 text-sm text-muted-foreground">
                                 <li className="flex items-start gap-2">
-                                    <span className="text-blue-500 mt-0.5">•</span>
+                                    <span className="text-primary mt-0.5">•</span>
                                     <span>{t('settings.data_management.sqlite_files_can_be_opened_with_db_browser')}</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-blue-500 mt-0.5">•</span>
+                                    <span className="text-primary mt-0.5">•</span>
                                     <span>{t('settings.data_management.data_can_be_used_programmatically_in_custom_applications')}</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-blue-500 mt-0.5">•</span>
+                                    <span className="text-primary mt-0.5">•</span>
                                     <span>{t('settings.data_management.import_validates_file_structure_before_processing')}</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-blue-500 mt-0.5">•</span>
+                                    <span className="text-primary mt-0.5">•</span>
                                     <span>{t('settings.data_management.new_invoice_numbers_are_generated_to_avoid_conflicts')}</span>
                                 </li>
                             </ul>

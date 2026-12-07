@@ -236,9 +236,9 @@ export function FileUpload({
   // File Type Icon
   const getFileTypeIcon = (type: string) => {
     if (type.startsWith('image/')) {
-      return <ImageIcon className="w-5 h-5 text-blue-500" />;
+      return <ImageIcon className="w-5 h-5 text-primary" />;
     }
-    return <FileText className="w-5 h-5 text-gray-500" />;
+    return <FileText className="w-5 h-5 text-muted-foreground" />;
   };
 
   // Format File Size
@@ -273,7 +273,7 @@ export function FileUpload({
             <div
               key={index}
               className={`flex items-center justify-between p-3 border rounded-lg ${
-                bulkMode && selectedIndices.has(index) ? 'bg-blue-50 border-blue-300' : 'bg-gray-50'
+                bulkMode && selectedIndices.has(index) ? 'bg-primary/10 border-primary/40' : 'bg-muted/50'
               }`}
             >
               {bulkMode && (
@@ -282,9 +282,9 @@ export function FileUpload({
                   className="mr-3"
                 >
                   {selectedIndices.has(index) ? (
-                    <CheckSquare className="w-5 h-5 text-blue-600" />
+                    <CheckSquare className="w-5 h-5 text-primary" />
                   ) : (
-                    <Square className="w-5 h-5 text-gray-400" />
+                    <Square className="w-5 h-5 text-muted-foreground" />
                   )}
                 </button>
               )}
@@ -293,10 +293,10 @@ export function FileUpload({
                 {getFileTypeIcon(fileData.type)}
                 <div className="ml-3 flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">{fileData.name}</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-muted-foreground">
                     {formatFileSize(fileData.size)}
                     {fileData.originalSize && fileData.originalSize !== fileData.size && (
-                      <span className="text-green-600 font-medium ml-1">
+                      <span className="text-success font-medium ml-1">
                         • Compressed {Math.round((1 - fileData.size / fileData.originalSize) * 100)}%
                       </span>
                     )}
@@ -348,26 +348,26 @@ export function FileUpload({
       <div
         className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
           dragActive
-            ? 'border-blue-400 bg-blue-50'
-            : 'border-gray-300 hover:border-gray-400'
+            ? 'border-primary bg-primary/10'
+            : 'border-border hover:border-muted-foreground/50'
         }`}
         onDragEnter={handleDrag}
         onDragLeave={handleDrag}
         onDragOver={handleDrag}
         onDrop={handleDrop}
       >
-        <Upload className="w-8 h-8 mx-auto mb-2 text-gray-400" />
-        <p className="text-sm text-gray-600 mb-2">
+        <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground mb-2">
           {customText?.dragAndDrop || 'Drag and drop files here, or'}{' '}
           <button
             type="button"
-            className="text-blue-600 hover:text-blue-800 font-medium"
+            className="text-primary hover:underline underline-offset-2 font-medium"
             onClick={() => fileInputRef.current?.click()}
           >
             browse
           </button>
         </p>
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-muted-foreground">
           {customText?.supports || `Supports: ${allowedTypes.join(', ')} • Max: ${maxFileSize}MB each`}
         </p>
         <input
@@ -387,7 +387,7 @@ export function FileUpload({
       {/* File Preview Modal */}
       {showPreview && previewFile && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg max-w-2xl max-h-[90vh] overflow-hidden">
+          <div className="bg-card text-card-foreground rounded-lg max-w-2xl max-h-[90vh] overflow-hidden">
             <div className="flex items-center justify-between p-4 border-b">
               <h3 className="text-lg font-medium truncate">{previewFile.name}</h3>
               <Button
@@ -406,18 +406,18 @@ export function FileUpload({
                   className="max-w-full max-h-96 object-contain"
                 />
               ) : (
-                <div className="flex flex-col items-center justify-center h-64 text-gray-500">
+                <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
                   <FileText className="w-16 h-16 mb-4" />
                   <p>Preview not available</p>
                 </div>
               )}
             </div>
             <div className="px-4 pb-4">
-              <div className="text-sm text-gray-600 space-y-1">
+              <div className="text-sm text-muted-foreground space-y-1">
                 <p><strong>Type:</strong> {previewFile.type}</p>
                 <p><strong>Size:</strong> {formatFileSize(previewFile.size)}</p>
                 {previewFile.originalSize && previewFile.originalSize !== previewFile.size && (
-                  <p className="text-green-600">
+                  <p className="text-success">
                     <strong>Compressed:</strong> {Math.round((1 - previewFile.size / previewFile.originalSize) * 100)}% reduction
                   </p>
                 )}

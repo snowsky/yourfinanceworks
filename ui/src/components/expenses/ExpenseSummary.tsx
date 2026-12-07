@@ -120,54 +120,54 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
     <div className={`space-y-6 ${className}`}>
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-blue-600">{t('expenses.total_expenses')}</p>
-                <p className="text-2xl font-bold text-blue-900">
+                <p className="text-sm font-medium text-muted-foreground">{t('expenses.total_expenses')}</p>
+                <p className="text-2xl font-bold text-foreground">
                   {formatCurrency(summaryData.current_period.total_amount)}
                 </p>
                 {summaryData.changes?.total_amount_change_percent !== null && (
                   <div className="flex items-center gap-1 mt-1">
                     {summaryData.changes.total_amount_change_percent >= 0 ? (
-                      <TrendingUp className="h-3 w-3 text-red-500" />
+                      <TrendingUp className="h-3 w-3 text-destructive" />
                     ) : (
-                      <TrendingDown className="h-3 w-3 text-green-500" />
+                      <TrendingDown className="h-3 w-3 text-success" />
                     )}
-                    <span className={`text-xs ${summaryData.changes.total_amount_change_percent >= 0 ? 'text-red-500' : 'text-green-500'}`}>
+                    <span className={`text-xs ${summaryData.changes.total_amount_change_percent >= 0 ? 'text-destructive' : 'text-success'}`}>
                       {Math.abs(summaryData.changes.total_amount_change_percent).toFixed(1)}%
                     </span>
                   </div>
                 )}
               </div>
-              <DollarSign className="h-8 w-8 text-blue-500" />
+              <DollarSign className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-green-50 to-green-100 border-green-200">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-green-600">{t('expenses.total_transactions')}</p>
-                <p className="text-2xl font-bold text-green-900">
+                <p className="text-sm font-medium text-muted-foreground">{t('expenses.total_transactions')}</p>
+                <p className="text-2xl font-bold text-foreground">
                   {summaryData.current_period.total_count}
                 </p>
                 {summaryData.changes?.count_change_percent !== null && (
                   <div className="flex items-center gap-1 mt-1">
                     {summaryData.changes.count_change_percent >= 0 ? (
-                      <TrendingUp className="h-3 w-3 text-red-500" />
+                      <TrendingUp className="h-3 w-3 text-destructive" />
                     ) : (
-                      <TrendingDown className="h-3 w-3 text-green-500" />
+                      <TrendingDown className="h-3 w-3 text-success" />
                     )}
-                    <span className={`text-xs ${summaryData.changes.count_change_percent >= 0 ? 'text-red-500' : 'text-green-500'}`}>
+                    <span className={`text-xs ${summaryData.changes.count_change_percent >= 0 ? 'text-destructive' : 'text-success'}`}>
                       {Math.abs(summaryData.changes.count_change_percent).toFixed(1)}%
                     </span>
                   </div>
                 )}
               </div>
-              <BarChart3 className="h-8 w-8 text-green-500" />
+              <BarChart3 className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>
@@ -186,19 +186,19 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-orange-50 to-orange-100 border-orange-200">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-orange-600">{t('expenses.date_range')}</p>
-                <p className="text-xs font-medium text-orange-900">
+                <p className="text-sm font-medium text-muted-foreground">{t('expenses.date_range')}</p>
+                <p className="text-xs font-medium text-foreground">
                   {formatDate(summaryData.period.start_date)} - {formatDate(summaryData.period.end_date)}
                 </p>
-                <p className="text-xs text-orange-700 mt-1 capitalize">
+                <p className="text-xs text-muted-foreground mt-1 capitalize">
                   {summaryData.period.period_type} view
                 </p>
               </div>
-              <CalendarIcon className="h-8 w-8 text-orange-500" />
+              <CalendarIcon className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>
@@ -246,7 +246,7 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
             {summaryData.category_breakdown.map((category) => (
               <div key={category.category} className="flex items-center justify-between p-3 bg-muted rounded-lg">
                 <div className="flex items-center gap-3">
-                  <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+                  <div className="w-3 h-3 bg-primary rounded-full"></div>
                   <div>
                     <p className="font-medium">{category.category}</p>
                     <p className="text-sm text-muted-foreground">

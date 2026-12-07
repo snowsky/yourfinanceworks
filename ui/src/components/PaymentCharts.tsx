@@ -62,14 +62,14 @@ const PaymentCharts: React.FC<PaymentChartsProps> = ({ chartData, payments }) =>
     switch (method.toLowerCase()) {
       case 'credit_card':
       case 'card':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300';
+        return 'bg-primary/10 text-primary';
       case 'cash':
-        return 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300';
+        return 'bg-success/10 text-success';
       case 'check':
       case 'bank_transfer':
-        return 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300';
+        return 'bg-accent/10 text-accent';
       default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300';
+        return 'bg-muted text-muted-foreground';
     }
   };
 
@@ -77,33 +77,33 @@ const PaymentCharts: React.FC<PaymentChartsProps> = ({ chartData, payments }) =>
     <div className="space-y-4 w-full">
       {/* Summary Cards - Grid optimized for chat width (2 cols) */}
       <div className="grid grid-cols-2 gap-3">
-        <Card className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 border-blue-200/50 dark:border-blue-700/30 backdrop-blur-sm shadow-none">
+        <Card className="bg-card border-border shadow-none">
           <CardContent className="p-3">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-medium text-blue-600 dark:text-blue-400">Total Amount</p>
-                <p className="text-lg font-bold text-blue-900 dark:text-blue-100 mt-1">
+                <p className="text-xs font-medium text-muted-foreground">Total Amount</p>
+                <p className="text-lg font-bold text-foreground mt-1">
                   {formatCurrency(chartData.summary.total_amount)}
                 </p>
               </div>
-              <div className="bg-blue-200/50 dark:bg-blue-800/50 p-1.5 rounded-full shrink-0">
-                <DollarSign className="h-4 w-4 text-blue-600 dark:text-blue-300" />
+              <div className="bg-primary/10 p-1.5 rounded-full shrink-0">
+                <DollarSign className="h-4 w-4 text-primary" />
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 border-green-200/50 dark:border-green-700/30 backdrop-blur-sm shadow-none">
+        <Card className="bg-card border-border shadow-none">
           <CardContent className="p-3">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-medium text-green-600 dark:text-green-400">Total Payments</p>
-                <p className="text-lg font-bold text-green-900 dark:text-green-100 mt-1">
+                <p className="text-xs font-medium text-muted-foreground">Total Payments</p>
+                <p className="text-lg font-bold text-foreground mt-1">
                   {chartData.summary.total_payments}
                 </p>
               </div>
-              <div className="bg-green-200/50 dark:bg-green-800/50 p-1.5 rounded-full shrink-0">
-                <TrendingUp className="h-4 w-4 text-green-600 dark:text-green-300" />
+              <div className="bg-primary/10 p-1.5 rounded-full shrink-0">
+                <TrendingUp className="h-4 w-4 text-primary" />
               </div>
             </div>
           </CardContent>
@@ -125,19 +125,19 @@ const PaymentCharts: React.FC<PaymentChartsProps> = ({ chartData, payments }) =>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20 border-orange-200/50 dark:border-orange-700/30 backdrop-blur-sm shadow-none">
+        <Card className="bg-card border-border shadow-none">
           <CardContent className="p-3">
             <div className="flex items-start justify-between">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-orange-600 dark:text-orange-400">Date Range</p>
-                <p className="text-[10px] sm:text-xs font-medium text-orange-900 dark:text-orange-100 mt-1 truncate">
+                <p className="text-xs font-medium text-muted-foreground">Date Range</p>
+                <p className="text-[10px] sm:text-xs font-medium text-foreground mt-1 truncate">
                   {chartData.summary.date_range.earliest && chartData.summary.date_range.latest
                     ? `${new Date(chartData.summary.date_range.earliest).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })} - ${new Date(chartData.summary.date_range.latest).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric', year: '2-digit' })}`
                     : 'N/A'}
                 </p>
               </div>
-              <div className="bg-orange-200/50 dark:bg-orange-800/50 p-1.5 rounded-full shrink-0 ml-1">
-                <Calendar className="h-4 w-4 text-orange-600 dark:text-orange-300" />
+              <div className="bg-primary/10 p-1.5 rounded-full shrink-0 ml-1">
+                <Calendar className="h-4 w-4 text-primary" />
               </div>
             </div>
           </CardContent>
@@ -155,7 +155,7 @@ const PaymentCharts: React.FC<PaymentChartsProps> = ({ chartData, payments }) =>
             {chartData.by_method.map((method, index) => (
               <div key={method.method} className="flex items-center justify-between p-2.5 bg-card/60 rounded-lg border border-border/50">
                 <div className="flex items-center gap-2">
-                  <div className={`p-1.5 rounded-md ${getMethodColor(method.method).split(' ')[0]}`}>
+                  <div className={`p-1.5 rounded-md ${getMethodColor(method.method)}`}>
                     {getMethodIcon(method.method)}
                   </div>
                   <div>

@@ -198,33 +198,33 @@ const ExpenseCharts: React.FC<ExpenseChartsProps> = ({ className }) => {
 
       {/* Trend Analysis Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 border-blue-200/50 dark:border-blue-700/30">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-blue-600 dark:text-blue-400">{t('expenses.trend_direction')}</p>
-                <p className="text-lg font-bold text-blue-900 dark:text-blue-100 capitalize">
+                <p className="text-sm font-medium text-muted-foreground">{t('expenses.trend_direction')}</p>
+                <p className="text-lg font-bold text-foreground capitalize">
                   {trendsData.analysis.trend_direction.replace('_', ' ')}
                 </p>
               </div>
-              <TrendingUp className="h-8 w-8 text-blue-500 dark:text-blue-300" />
+              <TrendingUp className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 border-green-200/50 dark:border-green-700/30">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-green-600 dark:text-green-400">{t('expenses.total_amount')}</p>
-                <p className="text-lg font-bold text-green-900 dark:text-green-100">
+                <p className="text-sm font-medium text-muted-foreground">{t('expenses.total_amount')}</p>
+                <p className="text-lg font-bold text-foreground">
                   {formatCurrency(trendsData.analysis.total_amount)}
                 </p>
-                <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {trendsData.analysis.total_periods} periods
                 </p>
               </div>
-              <BarChart3 className="h-8 w-8 text-green-500 dark:text-green-300" />
+              <BarChart3 className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>

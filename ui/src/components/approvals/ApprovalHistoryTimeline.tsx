@@ -49,7 +49,7 @@ export function ApprovalHistoryTimeline({ expenseId }: ApprovalHistoryTimelinePr
       case 'rejected':
         return <XCircle className="h-4 w-4 text-destructive" />;
       case 'delegated':
-        return <UserCheck className="h-4 w-4 text-purple-500" />;
+        return <UserCheck className="h-4 w-4 text-accent" />;
       default:
         return <Clock className="h-4 w-4 text-muted-foreground" />;
     }
@@ -64,7 +64,7 @@ export function ApprovalHistoryTimeline({ expenseId }: ApprovalHistoryTimelinePr
       case 'rejected':
         return 'bg-destructive/10 text-destructive';
       case 'delegated':
-        return 'bg-purple-100 text-purple-800';
+        return 'bg-accent/10 text-accent';
       default:
         return 'bg-muted text-foreground';
     }
