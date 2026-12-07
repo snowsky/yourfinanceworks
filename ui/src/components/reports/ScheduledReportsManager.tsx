@@ -60,7 +60,7 @@ export function ScheduledReportsManager() {
   };
 
   const handleDelete = async (report: ScheduledReport) => {
-    if (!(await confirm({ title: t('reports.confirm_delete_scheduled_report'), confirmText: t('common.delete'), destructive: true }))) {
+    if (!(await confirm({ title: t('reports.delete_scheduled_report_title'), description: t('reports.confirm_delete_scheduled_report'), confirmText: t('common.delete'), destructive: true }))) {
       return;
     }
 

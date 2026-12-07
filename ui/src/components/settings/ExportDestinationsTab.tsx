@@ -379,7 +379,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
 
   const handleDelete = async (id: number) => {
     if (!isAdmin) return;
-    if (!(await confirm({ title: t('settings.confirm_delete_export_destination'), confirmText: t('common.delete'), destructive: true }))) return;
+    if (!(await confirm({ title: t('settings.delete_export_destination_title'), description: t('settings.confirm_delete_export_destination'), confirmText: t('common.delete'), destructive: true }))) return;
     deleteMutation.mutate(id);
   };
 

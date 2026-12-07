@@ -763,7 +763,7 @@ export default function ExpensesEdit() {
                               className={`h-8 px-2 ${pendingDelete.has(att.id) ? 'text-primary' : 'text-destructive hover:bg-destructive/10'}`}
                               onClick={async () => {
                                 if ((form as any)?.analysis_status === 'done' && !pendingDelete.has(att.id)) {
-                                  if (!(await confirm({ title: t('expenses.confirm_delete_analyzed_attachment'), confirmText: t('common.continue'), destructive: true }))) {
+                                  if (!(await confirm({ title: t('expenses.delete_analyzed_attachment_title'), description: t('expenses.confirm_delete_analyzed_attachment'), confirmText: t('common.continue'), destructive: true }))) {
                                     return;
                                   }
                                 }

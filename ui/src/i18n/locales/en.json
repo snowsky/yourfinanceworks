@@ -2168,6 +2168,7 @@
     "export_destination_created": "Export destination created successfully",
     "export_destination_updated": "Export destination updated successfully",
     "export_destination_deleted": "Export destination deleted successfully",
+    "delete_export_destination_title": "Delete export destination?",
     "confirm_delete_export_destination": "Are you sure you want to delete this export destination?",
     "secret_fields_are_masked": "Secret fields show only the last 4 characters for security. Leave fields empty to keep existing credentials.",
     "cancel": "Cancel",
@@ -2501,6 +2502,10 @@
     "loadingInvites": "Loading invites...",
     "activateUser": "Activate User",
     "cancel": "Cancel",
+    "cancelInviteTitle": "Cancel invitation?",
+    "activateUserTitle": "Activate user?",
+    "deactivateUserTitle": "Deactivate user?",
+    "disableMFATitle": "Disable MFA?",
     "confirmCancelInvite": "Are you sure you want to cancel the invite for {{email}}?",
     "inviteCancelled": "Invite cancelled successfully!",
     "failedToCancelInvite": "Failed to cancel invite",
@@ -2694,6 +2699,7 @@
     "date_from": "Date From",
     "date_to": "Date To",
     "search_placeholder": "Search reports...",
+    "delete_scheduled_report_title": "Delete scheduled report?",
     "confirm_delete_scheduled_report": "Are you sure you want to delete this scheduled report?"
   },
   "analytics": {
@@ -3297,6 +3303,7 @@
     "bulk_delete_failed": "Failed to delete expenses",
     "ai_receipt_unavailable": "AI-powered receipt analysis is not available.",
     "actions_for": "Actions for expense #{{id}}",
+    "delete_analyzed_attachment_title": "Delete attachment?",
     "confirm_delete_analyzed_attachment": "This expense has been analyzed. Deleting attachments may affect the extracted data. Continue?"
   },
   "email": {
@@ -3736,6 +3743,7 @@
     "recreate_database_confirmation_text": "Are you sure you want to recreate the database for tenant {{tenantName}}? This will DELETE ALL DATA for this tenant.",
     "recreate_button": "Recreate",
     "remove_super_admin_button": "Remove Super Admin",
+    "remove_super_admin_title": "Remove super admin?",
     "confirm_remove_super_admin": "Are you sure you want to remove this user from Super Admins?",
     "remove_super_admin_success": "User has been removed from Super Admins.",
     "remove_super_admin_failed": "Failed to remove user from Super Admins.",
@@ -3975,6 +3983,10 @@
     "statementActionsNamed": "Actions for {{name}}",
     "addLabelNamed": "Add label to {{name}}",
     "transactionFieldNamed": "{{field}} for transaction {{id}}",
+    "delete_linked_expense_title": "Delete linked expense?",
+    "delete_linked_expense_desc": "The linked expense will be deleted and unlinked from this transaction.",
+    "delete_linked_invoice_title": "Delete linked invoice?",
+    "delete_linked_invoice_desc": "The linked invoice will be deleted and unlinked from this transaction.",
     "transactionActionsNamed": "Actions for transaction {{id}}",
     "backToStatement": "Back to statement",
 
@@ -4352,6 +4364,7 @@
   },
   "inventory": {
     "title": "Inventory",
+    "delete_attachment_title": "Delete attachment?",
     "confirm_delete_attachment": "Are you sure you want to delete \"{{filename}}\"?",
     "insufficient_stock_title": "Insufficient stock",
     "insufficient_stock_confirm": "Some items have insufficient stock:\n{{items}}\n\nDo you want to proceed anyway?",
@@ -5120,6 +5133,7 @@
     "approve_button": "Approve",
     "revoke_button": "Revoke",
     "revoke_access_title": "Revoke Access",
+    "revoke_confirm_title": "Revoke plugin access?",
     "revoke_confirm_message": "Are you sure you want to revoke this access grant?",
     "no_pending_requests_message": "No pending cross-plugin access requests.",
     "no_active_grants_message": "No cross-plugin grants approved yet.",

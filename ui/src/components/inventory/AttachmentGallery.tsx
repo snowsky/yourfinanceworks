@@ -284,7 +284,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
   };
 
   const handleDelete = async (attachment: Attachment) => {
-    if (!(await confirm({ title: t('inventory.confirm_delete_attachment', { filename: attachment.filename }), confirmText: t('common.delete'), destructive: true }))) {
+    if (!(await confirm({ title: t('inventory.delete_attachment_title'), description: t('inventory.confirm_delete_attachment', { filename: attachment.filename }), confirmText: t('common.delete'), destructive: true }))) {
       return;
     }
 

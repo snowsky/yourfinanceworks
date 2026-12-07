@@ -445,7 +445,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                               variant="destructive"
                               size="sm"
                               onClick={async () => {
-                                if (await confirm({ title: t('superAdmin.confirm_remove_super_admin'), confirmText: t('superAdmin.remove_super_admin_button'), destructive: true })) {
+                                if (await confirm({ title: t('superAdmin.remove_super_admin_title'), description: t('superAdmin.confirm_remove_super_admin'), confirmText: t('superAdmin.remove_super_admin_button'), destructive: true })) {
                                   try {
                                     await superAdminApi.demoteSuperAdmin(user.email);
                                     toast.success(t('superAdmin.remove_super_admin_success'));

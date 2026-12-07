@@ -208,7 +208,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
   };
 
   const handleRevokeAccessGrant = async (grantId: string) => {
-    if (!(await confirm({ title: t("plugins.revoke_confirm_message"), confirmText: t("common.confirm"), destructive: true }))) {
+    if (!(await confirm({ title: t("plugins.revoke_confirm_title"), description: t("plugins.revoke_confirm_message"), confirmText: t("common.confirm"), destructive: true }))) {
       return;
     }
 

@@ -847,7 +847,7 @@ export function StatementDetailView({
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                               onClick={async () => {
-                                                if (!(await confirm({ title: t('common.confirm_delete'), confirmText: t('common.delete'), destructive: true }))) return;
+                                                if (!(await confirm({ title: t('statements.delete_linked_expense_title'), description: t('statements.delete_linked_expense_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                                 try {
                                                   const expId = (r as any).expense_id;
                                                   await expenseApi.deleteExpense(expId);
@@ -898,7 +898,7 @@ export function StatementDetailView({
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                               onClick={async () => {
-                                                if (!(await confirm({ title: t('common.confirm_delete'), confirmText: t('common.delete'), destructive: true }))) return;
+                                                if (!(await confirm({ title: t('statements.delete_linked_invoice_title'), description: t('statements.delete_linked_invoice_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                                 try {
                                                   const invId = Number((r as any).invoice_id);
                                                   await invoiceApi.deleteInvoice(invId);
@@ -994,7 +994,7 @@ export function StatementDetailView({
                                 </ContextMenuItem>
                                 <ContextMenuItem
                                   onClick={async () => {
-                                    if (!(await confirm({ title: t('common.confirm_delete'), confirmText: t('common.delete'), destructive: true }))) return;
+                                    if (!(await confirm({ title: t('statements.delete_linked_expense_title'), description: t('statements.delete_linked_expense_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                     try {
                                       const expId = (r as any).expense_id;
                                       await expenseApi.deleteExpense(expId);
@@ -1042,7 +1042,7 @@ export function StatementDetailView({
                                 </ContextMenuItem>
                                 <ContextMenuItem
                                   onClick={async () => {
-                                    if (!(await confirm({ title: t('common.confirm_delete'), confirmText: t('common.delete'), destructive: true }))) return;
+                                    if (!(await confirm({ title: t('statements.delete_linked_invoice_title'), description: t('statements.delete_linked_invoice_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                     try {
                                       const invId = Number((r as any).invoice_id);
                                       await invoiceApi.deleteInvoice(invId);
