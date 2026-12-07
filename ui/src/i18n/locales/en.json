@@ -112,7 +112,10 @@
     "label_added": "Label added",
     "confirm_delete": "Are you sure?",
     "delete_failed": "Failed to delete",
-    "showing_results": "Showing {{shown}} of {{total}} results"
+    "showing_results": "Showing {{shown}} of {{total}} results",
+    "actions_for": "Actions for {{name}}",
+    "user_menu": "User menu",
+    "continue": "Continue"
   },
   "taxIntegration": {
     "title": "Tax Service Integration",
@@ -2524,7 +2527,8 @@
     "newPassword": "New Password",
     "confirmPassword": "Confirm Password",
     "confirmNewPassword": "Confirm New Password",
-    "all_invites_desc": "Pending and past invitations"
+    "all_invites_desc": "Pending and past invitations",
+    "confirmDisableMFA": "Disable MFA for {{email}}? This will clear enrolled authenticators and active MFA sessions."
   },
   "errors": {
     "Field required": "This field is required",
@@ -2689,7 +2693,8 @@
     },
     "date_from": "Date From",
     "date_to": "Date To",
-    "search_placeholder": "Search reports..."
+    "search_placeholder": "Search reports...",
+    "confirm_delete_scheduled_report": "Are you sure you want to delete this scheduled report?"
   },
   "analytics": {
     "title": "Analytics",
@@ -3290,7 +3295,9 @@
     "merge": "Merge",
     "export_disabled_tooltip": "Select exactly one expense to export",
     "bulk_delete_failed": "Failed to delete expenses",
-    "ai_receipt_unavailable": "AI-powered receipt analysis is not available."
+    "ai_receipt_unavailable": "AI-powered receipt analysis is not available.",
+    "actions_for": "Actions for expense #{{id}}",
+    "confirm_delete_analyzed_attachment": "This expense has been analyzed. Deleting attachments may affect the extracted data. Continue?"
   },
   "email": {
     "subject": "Subject",
@@ -4345,6 +4352,10 @@
   },
   "inventory": {
     "title": "Inventory",
+    "confirm_delete_attachment": "Are you sure you want to delete \"{{filename}}\"?",
+    "insufficient_stock_title": "Insufficient stock",
+    "insufficient_stock_confirm": "Some items have insufficient stock:\n{{items}}\n\nDo you want to proceed anyway?",
+    "proceed_anyway": "Proceed anyway",
     "service_description": "Create a service catalog for your consulting and freelance work",
     "product_description": "Manage your products and stock levels",
     "tabs": {

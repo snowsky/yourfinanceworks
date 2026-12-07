@@ -824,6 +824,7 @@ const AuthenticatedAIAssistant = React.forwardRef<HTMLDivElement, { user: any }>
         <Button
           variant="secondary"
           size="icon"
+          aria-label={t('aiAssistant.openChat')}
           className="h-12 w-12 rounded-full shadow-lg opacity-50 cursor-not-allowed"
           disabled
         >

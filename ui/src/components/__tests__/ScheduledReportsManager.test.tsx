@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { ScheduledReportsManager } from '../reports/ScheduledReportsManager';
 import { reportApi } from '@/lib/api';
@@ -217,6 +217,14 @@ describe('ScheduledReportsManager', () => {
     }
   });
 
+  const findDeleteButton = () => {
+    const button = screen.getAllByRole('button').find(b =>
+      b.querySelector('svg[class*="lucide-trash"]'),
+    );
+    expect(button).toBeDefined();
+    return button!;
+  };
+
   it('deletes scheduled report with confirmation', async () => {
     vi.mocked(reportApi.getScheduledReports).mockResolvedValue({
       scheduled_reports: mockScheduledReports,
@@ -224,33 +232,23 @@ describe('ScheduledReportsManager', () => {
     });
     vi.mocked(reportApi.deleteScheduledReport).mockResolvedValue(undefined);
 
-    // Mock window.confirm
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-
     render(<ScheduledReportsManager />);
 
     await waitFor(() => {
       expect(screen.getByText('Weekly Sales Report')).toBeInTheDocument();
     });
 
-    // Find and click a delete button
-    const deleteButtons = screen.getAllByRole('button');
-    const deleteButton = deleteButtons.find(button => {
-      const svg = button.querySelector('svg');
-      return svg && svg.getAttribute('data-testid') === 'trash-2-icon';
+    fireEvent.click(findDeleteButton());
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('reports.confirm_delete_scheduled_report');
+    expect(reportApi.deleteScheduledReport).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'common.delete' }));
+
+    await waitFor(() => {
+      expect(reportApi.deleteScheduledReport).toHaveBeenCalledWith(1);
     });
-
-    if (deleteButton) {
-      fireEvent.click(deleteButton);
-
-      expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to delete this scheduled report?');
-      
-      await waitFor(() => {
-        expect(reportApi.deleteScheduledReport).toHaveBeenCalledWith(1);
-      });
-    }
-
-    confirmSpy.mockRestore();
   });
 
   it('cancels delete when confirmation is declined', async () => {
@@ -259,30 +257,21 @@ describe('ScheduledReportsManager', () => {
       total: 2,
     });
 
-    // Mock window.confirm to return false
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-
     render(<ScheduledReportsManager />);
 
     await waitFor(() => {
       expect(screen.getByText('Weekly Sales Report')).toBeInTheDocument();
     });
 
-    // Find and click a delete button
-    const deleteButtons = screen.getAllByRole('button');
-    const deleteButton = deleteButtons.find(button => {
-      const svg = button.querySelector('svg');
-      return svg && svg.getAttribute('data-testid') === 'trash-2-icon';
+    fireEvent.click(findDeleteButton());
+
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'common.cancel' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
-
-    if (deleteButton) {
-      fireEvent.click(deleteButton);
-
-      expect(confirmSpy).toHaveBeenCalled();
-      expect(reportApi.deleteScheduledReport).not.toHaveBeenCalled();
-    }
-
-    confirmSpy.mockRestore();
+    expect(reportApi.deleteScheduledReport).not.toHaveBeenCalled();
   });
 
   it('opens edit form when clicking edit button', async () => {

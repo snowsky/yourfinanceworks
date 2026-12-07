@@ -554,7 +554,7 @@ const InvestmentDashboard: React.FC = () => {
                   <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-background/80 backdrop-blur-sm border border-border/50">
+                        <Button variant="ghost" size="icon" aria-label={t('common.actions_for', { ns: 'translation', name: portfolio.name })} className="h-8 w-8 rounded-full bg-background/80 backdrop-blur-sm border border-border/50">
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { pluginApi } from '@/lib/api/plugins';
 import { PluginAuth } from '@/pages/PluginAuth';
 import { PluginPaywall } from '@/pages/PluginPaywall';
@@ -24,10 +25,11 @@ interface UserMenuProps {
 }
 
 function UserMenu({ email, pluginId, onSettings, onLogout }: UserMenuProps) {
+  const { t } = useTranslation();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-full">
+        <Button variant="ghost" size="icon" aria-label={t('common.user_menu')} className="rounded-full">
           <User className="h-5 w-5" />
         </Button>
       </DropdownMenuTrigger>

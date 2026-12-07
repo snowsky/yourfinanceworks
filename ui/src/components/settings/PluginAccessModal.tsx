@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, ArrowRightLeft, Info, Shield, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { usePlugins } from "@/contexts/PluginContext";
 import {
   PluginAccessGrantRecord,
@@ -32,6 +33,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
   isAdmin,
 }) => {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const { plugins } = usePlugins();
 
   const [accessSourcePlugin, setAccessSourcePlugin] = useState("");
@@ -206,7 +208,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
   };
 
   const handleRevokeAccessGrant = async (grantId: string) => {
-    if (!window.confirm(t("plugins.revoke_confirm_message"))) {
+    if (!(await confirm({ title: t("plugins.revoke_confirm_message"), confirmText: t("common.confirm"), destructive: true }))) {
       return;
     }
 
@@ -229,6 +231,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
   );
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -514,5 +517,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
         </div>
       </DialogContent>
     </Dialog>
+    {confirmDialog}
+    </>
   );
 };

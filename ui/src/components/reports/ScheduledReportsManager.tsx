@@ -5,12 +5,16 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Plus, Play, Pause, Trash2, Edit, Clock, Mail, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { reportApi, ScheduledReport } from '@/lib/api';
 import { ScheduledReportForm } from './ScheduledReportForm';
 import { ScheduledReportDetails } from './ScheduledReportDetails';
 import { formatDistanceToNow, format } from 'date-fns';
 
 export function ScheduledReportsManager() {
+  const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const [scheduledReports, setScheduledReports] = useState<ScheduledReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -56,7 +60,7 @@ export function ScheduledReportsManager() {
   };
 
   const handleDelete = async (report: ScheduledReport) => {
-    if (!confirm('Are you sure you want to delete this scheduled report?')) {
+    if (!(await confirm({ title: t('reports.confirm_delete_scheduled_report'), confirmText: t('common.delete'), destructive: true }))) {
       return;
     }
 
@@ -250,6 +254,7 @@ export function ScheduledReportsManager() {
           onClose={() => setSelectedReport(null)}
         />
       )}
+      {confirmDialog}
     </div>
   );
 }

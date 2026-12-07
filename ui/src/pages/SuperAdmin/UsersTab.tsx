@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { ProfessionalCard } from '@/components/ui/professional-card';
 import { superAdminApi, apiRequest } from '../../lib/api';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import type { Tenant, User } from './types';
 
 interface UsersTabProps {
@@ -30,6 +31,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
   onUsersChanged,
 }) => {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const { user: currentUser, refreshAuth } = useAuth();
 
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -443,7 +445,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                               variant="destructive"
                               size="sm"
                               onClick={async () => {
-                                if (window.confirm(t('superAdmin.confirm_remove_super_admin'))) {
+                                if (await confirm({ title: t('superAdmin.confirm_remove_super_admin'), confirmText: t('superAdmin.remove_super_admin_button'), destructive: true })) {
                                   try {
                                     await superAdminApi.demoteSuperAdmin(user.email);
                                     toast.success(t('superAdmin.remove_super_admin_success'));
@@ -585,6 +587,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
           </div>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 };

@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Loader2, Plus, Edit, Trash2, CheckCircle, XCircle, AlertCircle, Eye, EyeOff, Globe, Database, Folder, HardDrive, Cloud, Shield, ExternalLink } from 'lucide-react';
 import { exportDestinationApi, ExportDestination, ExportDestinationCreate, ExportDestinationUpdate } from '@/lib/api';
 import { getErrorMessage } from '@/lib/api';
@@ -90,6 +91,7 @@ export const ExportDestinationsTab: React.FC<ExportDestinationsTabProps> = ({ is
 
 const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdmin }) => {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const queryClient = useQueryClient();
   const [showDialog, setShowDialog] = useState(false);
   const [editingDestination, setEditingDestination] = useState<ExportDestination | null>(null);
@@ -375,9 +377,9 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
     }
   };
 
-  const handleDelete = (id: number) => {
+  const handleDelete = async (id: number) => {
     if (!isAdmin) return;
-    if (!confirm(t('settings.confirm_delete_export_destination'))) return;
+    if (!(await confirm({ title: t('settings.confirm_delete_export_destination'), confirmText: t('common.delete'), destructive: true }))) return;
     deleteMutation.mutate(id);
   };
 
@@ -996,6 +998,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
         </DialogContent>
       </Dialog>
     </ProfessionalCard>
+    {confirmDialog}
     </div>
   );
 };
