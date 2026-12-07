@@ -974,10 +974,13 @@
   background-attachment: fixed;
 }
 
-/* Glassy cards */
+/* Glassy cards — near-opaque so the indigo wash only tints through subtly.
+ * No backdrop-filter here: `.bg-card` matches every card/row container, and a
+ * blur layer per card is expensive to composite on long tables and scrolling
+ * lists. The page wash is a static gradient, so blurring it adds nothing
+ * visible beyond what the translucency already gives. */
 .theme-premium-dark .bg-card {
-  background-color: hsl(var(--card) / 0.6);
-  backdrop-filter: blur(10px);
+  background-color: hsl(var(--card) / 0.88);
 }
 
 /* Soft neon glow on primary-filled buttons/links. Scoped to interactive
@@ -1002,6 +1005,5 @@
 @media (prefers-reduced-transparency: reduce) {
   .theme-premium-dark .bg-card {
     background-color: hsl(var(--card));
-    backdrop-filter: none;
   }
 }
