@@ -18,9 +18,9 @@ const challengeTypeIcons = {
 };
 
 const challengeTypeColors = {
-  personal: 'text-blue-500 bg-blue-50 border-blue-200',
-  community: 'text-green-500 bg-green-50 border-green-200',
-  seasonal: 'text-purple-500 bg-purple-50 border-purple-200'
+  personal: 'text-primary bg-primary/10 border-primary/20',
+  community: 'text-success bg-success/10 border-success/20',
+  seasonal: 'text-accent bg-accent/10 border-accent/20'
 };
 
 interface ChallengeCardProps {
@@ -75,7 +75,7 @@ function ChallengeCard({ challenge, onOptIn, onOptOut }: ChallengeCardProps) {
           </div>
           <div className="text-right">
             {isCompleted ? (
-              <Badge variant="default" className="bg-green-100 text-green-800">
+              <Badge variant="default" className="bg-success/10 text-success">
                 <CheckCircle className="h-3 w-3 mr-1" />
                 Completed
               </Badge>

@@ -1028,7 +1028,7 @@ function TasksTab({ projectId, tasks, projectHourlyRate }: { projectId: number; 
             <div>
               <div className="flex items-center gap-2">
                 <div className="text-foreground font-bold text-sm tracking-tight">{task.name}</div>
-                <Badge variant="outline" className={cn("text-[9px] px-1.5 py-0 rounded-md", task.status === 'completed' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200')}>
+                <Badge variant="outline" className={cn("text-[9px] px-1.5 py-0 rounded-md", task.status === 'completed' ? 'bg-success/10 text-success border-success/20' : 'bg-primary/10 text-primary border-primary/20')}>
                   {task.status}
                 </Badge>
               </div>

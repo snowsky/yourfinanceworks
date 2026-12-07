@@ -104,9 +104,9 @@ const AttachmentSearch = () => {
 
   const getEntityColor = (entityType: string) => {
     switch (entityType) {
-      case 'invoice': return 'bg-blue-100 text-blue-800';
-      case 'expense': return 'bg-green-100 text-green-800';
-      case 'statement': return 'bg-purple-100 text-purple-800';
+      case 'invoice': return 'bg-success/10 text-success';
+      case 'expense': return 'bg-warning/10 text-warning';
+      case 'statement': return 'bg-primary/10 text-primary';
       default: return 'bg-muted text-foreground';
     }
   };

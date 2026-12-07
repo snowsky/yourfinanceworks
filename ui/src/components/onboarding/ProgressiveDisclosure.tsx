@@ -54,21 +54,21 @@ export function ProgressiveDisclosure({
 
   const getCategoryColor = (category: string) => {
     const colors = {
-      automation: 'bg-blue-100 text-blue-800',
-      analytics: 'bg-green-100 text-green-800',
-      integration: 'bg-purple-100 text-purple-800',
-      customization: 'bg-orange-100 text-orange-800'
+      automation: 'bg-primary/10 text-primary',
+      analytics: 'bg-success/10 text-success',
+      integration: 'bg-accent/10 text-accent',
+      customization: 'bg-secondary text-secondary-foreground'
     };
-    return colors[category as keyof typeof colors] || 'bg-gray-100 text-gray-800';
+    return colors[category as keyof typeof colors] || 'bg-muted text-muted-foreground';
   };
 
   const getDifficultyColor = (difficulty: string) => {
     const colors = {
-      beginner: 'bg-green-100 text-green-800',
-      intermediate: 'bg-yellow-100 text-yellow-800',
-      advanced: 'bg-red-100 text-red-800'
+      beginner: 'bg-success/10 text-success',
+      intermediate: 'bg-warning/10 text-warning',
+      advanced: 'bg-destructive/10 text-destructive'
     };
-    return colors[difficulty as keyof typeof colors] || 'bg-gray-100 text-gray-800';
+    return colors[difficulty as keyof typeof colors] || 'bg-muted text-muted-foreground';
   };
 
   if (filteredFeatures.length === 0) return null;

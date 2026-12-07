@@ -246,7 +246,7 @@ const RebalancingTool: React.FC = () => {
                         <div key={ac}>
                           <div className="flex justify-between items-end mb-2">
                             <span className="text-sm font-medium text-muted-foreground capitalize">{ac.replace('_', ' ')}</span>
-                            <span className={`text-xs font-semibold px-2 py-1 rounded ${drift > 1 ? 'text-red-600 bg-red-50' : drift < -1 ? 'text-blue-600 bg-blue-50' : 'text-green-600 bg-green-50'}`}>
+                            <span className={`text-xs font-semibold px-2 py-1 rounded ${drift > 1 ? 'text-destructive bg-destructive/10' : drift < -1 ? 'text-primary bg-primary/10' : 'text-success bg-success/10'}`}>
                               {drift > 0 ? '+' : ''}{drift.toFixed(1)}% Drift
                             </span>
                           </div>

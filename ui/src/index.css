@@ -177,13 +177,13 @@
     --accent: 165 55% 45%;
     --accent-foreground: 155 50% 8%;
 
-    /* Accepted trade-off (docs/todos/theme-open-decisions.md §2): at L60 the
-       destructive button is 3.82:1 vs white text — passes WCAG 1.4.11 (3:1 UI
-       components) but not 4.5:1 text AA. Darkening it would push destructive
-       *text* on the dark background below 4.5:1, so one token can't satisfy
-       both. Do not "fix" by darkening without splitting the token. */
+    /* docs/todos/theme-open-decisions.md §2: --destructive stays at L60 so
+       destructive *text* on the dark background keeps ≥4.5:1. White on L60 was
+       only 3.82:1, so the button label uses dark ink instead (5.0:1) — the same
+       light-fill/dark-ink pattern as primary and success in this theme.
+       Guarded by src/__tests__/themeContrast.test.ts. */
     --destructive: 0 72% 60%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive-foreground: 0 60% 8%;
 
     --success: 153 60% 48%;
     --success-foreground: 155 50% 8%;
@@ -306,9 +306,9 @@
     --accent: 40 96% 56%;
     --accent-foreground: 40 50% 8%;
 
-    /* Alarm red for destructive states */
+    /* Alarm red for destructive states; dark ink label (white is 3.6:1) */
     --destructive: 0 90% 62%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive-foreground: 150 40% 5%;
 
     --success: 142 84% 50%;
     --success-foreground: 150 40% 5%;
@@ -373,7 +373,7 @@
     --accent-foreground: 142 45% 6%;
 
     --destructive: 0 90% 62%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive-foreground: 30 45% 6%;
 
     --success: 142 78% 48%;
     --success-foreground: 142 45% 6%;
@@ -425,14 +425,14 @@
     --secondary-foreground: 28 30% 26%;
 
     --muted: 38 30% 84%;
-    --muted-foreground: 30 18% 42%;
+    --muted-foreground: 30 18% 36%;
 
     /* Caramel accent */
     --accent: 28 58% 44%;
     --accent-foreground: 42 44% 96%;
 
     /* Brick red */
-    --destructive: 8 62% 46%;
+    --destructive: 8 62% 44%;
     --destructive-foreground: 42 44% 96%;
 
     --success: 154 44% 32%;

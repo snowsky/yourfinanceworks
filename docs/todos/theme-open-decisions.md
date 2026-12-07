@@ -41,12 +41,16 @@ Effort: ~1 small PR either way. Files: `ui/src/components/PaymentCharts.tsx`
 
 ---
 
-## 2. Dark destructive-button contrast — ✅ RESOLVED (option A: accepted)
+## 2. Dark destructive-button contrast — ✅ RESOLVED (option C: dark-ink label)
 
-Decision: keep `--destructive: 0 72% 60%`. The button's 3.82:1 meets WCAG
-1.4.11's 3:1 threshold for UI components; darkening would break error-text
-contrast instead. A comment now marks the token in `ui/src/index.css`.
-Original analysis kept below for context.
+Superseded decision (UI audit): the button *label* is text, so WCAG 1.4.3
+(4.5:1) applies, not just 1.4.11. Fix without splitting the token: keep
+`--destructive: 0 72% 60%` (error text stays 4.77:1 on the background) and give
+the button a dark-ink `--destructive-foreground` (`0 60% 8%`, 5.0:1) — the same
+light-fill/dark-ink pattern `--primary` and `--success` already use in dark.
+`.theme-terminal` / `.theme-terminal-amber` got the same treatment (5.3:1).
+`ui/src/__tests__/themeContrast.test.ts` now guards these pairs in all themes.
+Previously accepted as option A; original analysis kept below for context.
 
 A genuine single-token tension. Dark theme uses `--destructive: 0 72% 60%` with a
 white foreground (`ui/src/index.css` line ~180).

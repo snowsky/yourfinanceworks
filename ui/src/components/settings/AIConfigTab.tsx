@@ -935,9 +935,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                         <div className="p-6 space-y-8 bg-muted/5 flex-1 overflow-y-auto">
 
                             {/* Hero Progress Section */}
-                            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/90 to-blue-600 p-8 text-primary-foreground shadow-lg">
-                                <div className="absolute top-0 right-0 -mt-10 -mr-10 h-64 w-64 rounded-full bg-white/10 blur-3xl opacity-50 pointer-events-none"></div>
-                                <div className="absolute bottom-0 left-0 -mb-10 -ml-10 h-64 w-64 rounded-full bg-black/10 blur-3xl opacity-50 pointer-events-none"></div>
+                            <div className="relative overflow-hidden rounded-2xl bg-primary p-8 text-primary-foreground shadow-lg">
 
                                 <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
                                     <div className="flex-1 space-y-4 w-full">
@@ -983,15 +981,15 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                             {/* Detailed Stats Grid */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 {/* Invoices Card */}
-                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-blue-200 dark:hover:border-blue-800">
+                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
                                     <div className="mb-4 flex items-center justify-between">
-                                        <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
-                                            <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+                                        <div className="flex items-center gap-2 text-primary">
+                                            <div className="p-2 bg-primary/10 rounded-lg">
                                                 <FileText className="h-5 w-5" />
                                             </div>
                                             <span className="font-bold">Invoices</span>
                                         </div>
-                                        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/10 dark:text-blue-400 dark:border-blue-800/30">
+                                        <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
                                             {reviewProgress.invoices.progress_percent}%
                                         </Badge>
                                     </div>
@@ -1005,7 +1003,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         </div>
 
                                         <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                                            <div className="h-full bg-blue-500 rounded-full transition-all duration-500" style={{ width: `${reviewProgress.invoices.progress_percent}%` }} />
+                                            <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${reviewProgress.invoices.progress_percent}%` }} />
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 pt-2">
@@ -1028,15 +1026,15 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 </div>
 
                                 {/* Expenses Card */}
-                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-green-200 dark:hover:border-green-800">
+                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
                                     <div className="mb-4 flex items-center justify-between">
-                                        <div className="flex items-center gap-2 text-green-600 dark:text-green-400">
-                                            <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-lg">
+                                        <div className="flex items-center gap-2 text-primary">
+                                            <div className="p-2 bg-primary/10 rounded-lg">
                                                 <Receipt className="h-5 w-5" />
                                             </div>
                                             <span className="font-bold">Expenses</span>
                                         </div>
-                                        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 dark:bg-green-900/10 dark:text-green-400 dark:border-green-800/30">
+                                        <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
                                             {reviewProgress.expenses.progress_percent}%
                                         </Badge>
                                     </div>
@@ -1050,7 +1048,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         </div>
 
                                         <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                                            <div className="h-full bg-green-500 rounded-full transition-all duration-500" style={{ width: `${reviewProgress.expenses.progress_percent}%` }} />
+                                            <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${reviewProgress.expenses.progress_percent}%` }} />
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 pt-2">
@@ -1073,15 +1071,15 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 </div>
 
                                 {/* Bank Statements Card */}
-                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-purple-200 dark:hover:border-purple-800">
+                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
                                     <div className="mb-4 flex items-center justify-between">
-                                        <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
-                                            <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
+                                        <div className="flex items-center gap-2 text-primary">
+                                            <div className="p-2 bg-primary/10 rounded-lg">
                                                 <Landmark className="h-5 w-5" />
                                             </div>
                                             <span className="font-bold">Statements</span>
                                         </div>
-                                        <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/10 dark:text-purple-400 dark:border-purple-800/30">
+                                        <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
                                             {reviewProgress.statements.progress_percent}%
                                         </Badge>
                                     </div>
@@ -1095,7 +1093,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         </div>
 
                                         <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                                            <div className="h-full bg-purple-500 rounded-full transition-all duration-500" style={{ width: `${reviewProgress.statements.progress_percent}%` }} />
+                                            <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${reviewProgress.statements.progress_percent}%` }} />
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 pt-2">

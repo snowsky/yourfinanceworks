@@ -919,7 +919,7 @@ const APIClientManagementContent: React.FC = () => {
                       <div className="flex items-center flex-wrap gap-2 mb-1">
                         <h3 className="text-xl font-bold">{client.client_name}</h3>
                         {client.is_sandbox && (
-                          <Badge variant="secondary" className="bg-yellow-100 text-yellow-800 hover:bg-yellow-200 border-yellow-200">
+                          <Badge variant="secondary" className="bg-warning/10 text-warning hover:bg-warning/15 border-warning/20">
                             Sandbox
                           </Badge>
                         )}

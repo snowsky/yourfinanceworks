@@ -400,11 +400,11 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
 
   const getDestinationIcon = (type: string) => {
     switch (type) {
-      case 's3': return <Cloud className="h-5 w-5 text-orange-500" />;
-      case 'azure': return <Database className="h-5 w-5 text-blue-500" />;
-      case 'gcs': return <Globe className="h-5 w-5 text-green-500" />;
-      case 'google_drive': return <HardDrive className="h-5 w-5 text-yellow-500" />;
-      case 'local': return <Folder className="h-5 w-5 text-gray-500" />;
+      case 's3': return <Cloud className="h-5 w-5 text-primary" />;
+      case 'azure': return <Database className="h-5 w-5 text-primary" />;
+      case 'gcs': return <Globe className="h-5 w-5 text-primary" />;
+      case 'google_drive': return <HardDrive className="h-5 w-5 text-primary" />;
+      case 'local': return <Folder className="h-5 w-5 text-muted-foreground" />;
       default: return <Database className="h-5 w-5" />;
     }
   };
@@ -549,11 +549,11 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                 </p>
                 <div className="grid grid-cols-5 gap-3">
                   {[
-                    { icon: <Cloud className="w-5 h-5 text-orange-500" />, label: 'AWS S3', bg: 'bg-orange-50 border-orange-200/60' },
-                    { icon: <Database className="w-5 h-5 text-blue-500" />, label: 'Azure', bg: 'bg-blue-50 border-blue-200/60' },
-                    { icon: <Globe className="w-5 h-5 text-green-500" />, label: 'GCS', bg: 'bg-green-50 border-green-200/60' },
-                    { icon: <HardDrive className="w-5 h-5 text-yellow-500" />, label: 'Drive', bg: 'bg-yellow-50 border-yellow-200/60' },
-                    { icon: <Folder className="w-5 h-5 text-gray-500" />, label: 'Local', bg: 'bg-gray-50 border-gray-200/60' },
+                    { icon: <Cloud className="w-5 h-5 text-primary" />, label: 'AWS S3', bg: 'bg-muted/50 border-border' },
+                    { icon: <Database className="w-5 h-5 text-primary" />, label: 'Azure', bg: 'bg-muted/50 border-border' },
+                    { icon: <Globe className="w-5 h-5 text-primary" />, label: 'GCS', bg: 'bg-muted/50 border-border' },
+                    { icon: <HardDrive className="w-5 h-5 text-primary" />, label: 'Drive', bg: 'bg-muted/50 border-border' },
+                    { icon: <Folder className="w-5 h-5 text-muted-foreground" />, label: 'Local', bg: 'bg-muted/50 border-border' },
                   ].map(({ icon, label, bg }) => (
                     <div key={label} className={`flex flex-col items-center gap-2 p-3 rounded-xl border ${bg}`}>
                       {icon}

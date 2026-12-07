@@ -137,7 +137,7 @@ describe('ReminderCard', () => {
     it('applies overdue styling for past due reminders', () => {
       const { container } = render(<ReminderCard reminder={mockOverdueReminder} {...mockProps} />);
       
-      expect(container.firstChild).toHaveClass('border-red-300', 'bg-red-50');
+      expect(container.firstChild).toHaveClass('border-destructive/30', 'bg-destructive/10');
       expect(screen.getByRole('img', { hidden: true })).toBeInTheDocument(); // AlertCircle icon
     });
 
@@ -145,7 +145,7 @@ describe('ReminderCard', () => {
       const todayReminder = { ...mockReminder, due_date: '2024-01-15T14:00:00Z' };
       const { container } = render(<ReminderCard reminder={todayReminder} {...mockProps} />);
       
-      expect(container.firstChild).toHaveClass('border-orange-300', 'bg-orange-50');
+      expect(container.firstChild).toHaveClass('border-warning/30', 'bg-warning/10');
     });
 
     it('applies completed styling for completed reminders', () => {
@@ -318,21 +318,21 @@ describe('ReminderCard', () => {
       render(<ReminderCard reminder={mockCompletedReminder} {...mockProps} />);
       
       const statusBadge = screen.getByText('completed').closest('div');
-      expect(statusBadge).toHaveClass('bg-green-100', 'text-green-800', 'border-green-200');
+      expect(statusBadge).toHaveClass('bg-success/10', 'text-success', 'border-success/20');
     });
 
     it('applies correct color for snoozed status', () => {
       render(<ReminderCard reminder={mockSnoozedReminder} {...mockProps} />);
       
       const statusBadge = screen.getByText('snoozed').closest('div');
-      expect(statusBadge).toHaveClass('bg-blue-100', 'text-blue-800', 'border-blue-200');
+      expect(statusBadge).toHaveClass('bg-primary/10', 'text-primary', 'border-primary/20');
     });
 
     it('applies correct color for pending status', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
       const statusBadge = screen.getByText('pending').closest('div');
-      expect(statusBadge).toHaveClass('bg-yellow-100', 'text-yellow-800', 'border-yellow-200');
+      expect(statusBadge).toHaveClass('bg-warning/10', 'text-warning', 'border-warning/20');
     });
   });
 

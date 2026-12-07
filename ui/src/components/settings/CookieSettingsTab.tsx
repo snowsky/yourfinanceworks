@@ -256,12 +256,12 @@ export const CookieSettingsTab: React.FC = () => {
             <div className={cn(
               "flex flex-col gap-3 p-5 rounded-xl border transition-all duration-200",
               preferences.marketing
-                ? "border-purple-200 bg-purple-50/30"
+                ? "border-primary/20 bg-primary/5"
                 : "border-border/50 bg-card/50 hover:bg-card"
             )}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
-                  <div className={cn("p-2.5 rounded-lg", preferences.marketing ? "bg-purple-100 text-purple-600" : "bg-muted text-muted-foreground")}>
+                  <div className={cn("p-2.5 rounded-lg", preferences.marketing ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
                     <Target className="w-5 h-5" />
                   </div>
                   <div>

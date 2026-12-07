@@ -216,10 +216,10 @@ const InvestmentDashboard: React.FC = () => {
 
   const getPortfolioTypeColor = (type: string) => {
     switch (type) {
-      case 'taxable': return 'bg-blue-100/50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border-blue-200/50';
-      case 'retirement': return 'bg-emerald-100/50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-200/50';
-      case 'business': return 'bg-amber-100/50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200/50';
-      default: return 'bg-slate-100/50 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200/50';
+      case 'taxable': return 'bg-primary/10 text-primary border-primary/20';
+      case 'retirement': return 'bg-success/10 text-success border-success/20';
+      case 'business': return 'bg-warning/10 text-warning border-warning/20';
+      default: return 'bg-muted text-muted-foreground border-border';
     }
   };
 
@@ -764,37 +764,37 @@ const InvestmentDashboard: React.FC = () => {
               </Link>
             </ProfessionalCard>
 
-            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-violet-500 hover:border-l-violet-500/100 transition-all shadow-md">
+            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-primary hover:border-l-primary/100 transition-all shadow-md">
               <Link to="/investments/analytics" className="flex flex-col gap-4">
-                <div className="p-3 rounded-2xl bg-violet-100/50 text-violet-600 w-fit group-hover:bg-violet-600 group-hover:text-white transition-all shadow-sm">
+                <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
                   <BarChart3 className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-lg mb-1 group-hover:text-violet-600 transition-colors">{t('portfolio.advanced_analysis')}</h3>
+                  <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">{t('portfolio.advanced_analysis')}</h3>
                   <p className="text-sm text-muted-foreground leading-relaxed">{t('portfolio.advanced_analysis_description')}</p>
                 </div>
               </Link>
             </ProfessionalCard>
 
-            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-emerald-500 hover:border-l-emerald-500/100 transition-all shadow-md">
+            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-primary hover:border-l-primary/100 transition-all shadow-md">
               <Link to="/investments/tax-export" className="flex flex-col gap-4">
-                <div className="p-3 rounded-2xl bg-emerald-100/50 text-emerald-600 w-fit group-hover:bg-emerald-600 group-hover:text-white transition-all shadow-sm">
+                <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
                   <Calendar className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-lg mb-1 group-hover:text-emerald-600 transition-colors">{t('portfolio.tax_efficiency')}</h3>
+                  <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">{t('portfolio.tax_efficiency')}</h3>
                   <p className="text-sm text-muted-foreground leading-relaxed">{t('portfolio.tax_efficiency_description')}</p>
                 </div>
               </Link>
             </ProfessionalCard>
 
-            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-cyan-500 hover:border-l-cyan-500/100 transition-all shadow-md">
+            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-primary hover:border-l-primary/100 transition-all shadow-md">
               <Link to="/investments/cross-portfolio" className="flex flex-col gap-4">
-                <div className="p-3 rounded-2xl bg-cyan-100/50 text-cyan-600 w-fit group-hover:bg-cyan-600 group-hover:text-white transition-all shadow-sm">
+                <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
                   <Layers className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-lg mb-1 group-hover:text-cyan-600 transition-colors">Cross-Portfolio Analysis</h3>
+                  <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">Cross-Portfolio Analysis</h3>
                   <p className="text-sm text-muted-foreground leading-relaxed">Compare stocks across portfolios, find overlaps, and monitor concentration risk.</p>
                 </div>
               </Link>

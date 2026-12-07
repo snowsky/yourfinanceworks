@@ -89,10 +89,10 @@ export function ReminderCard({
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'completed': return 'bg-green-100 text-green-800 border-green-200';
-      case 'snoozed': return 'bg-blue-100 text-blue-800 border-blue-200';
-      case 'cancelled': return 'bg-gray-100 text-gray-800 border-gray-200';
-      default: return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'completed': return 'bg-success/10 text-success border-success/20';
+      case 'snoozed': return 'bg-primary/10 text-primary border-primary/20';
+      case 'cancelled': return 'bg-muted text-muted-foreground border-border';
+      default: return 'bg-warning/10 text-warning border-warning/20';
     }
   };
 

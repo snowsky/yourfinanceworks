@@ -706,9 +706,9 @@ const Inventory = () => {
                     }`}>
                     <CardContent className="pt-6">
                       <div className="flex items-start gap-4">
-                        <div className={`p-2 rounded-full ${insight.type === 'positive' ? 'bg-green-100 text-green-600' :
-                          insight.type === 'warning' ? 'bg-yellow-100 text-yellow-600' :
-                            insight.type === 'info' ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-600'
+                        <div className={`p-2 rounded-full ${insight.type === 'positive' ? 'bg-success/10 text-success' :
+                          insight.type === 'warning' ? 'bg-warning/10 text-warning' :
+                            insight.type === 'info' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
                           }`}>
                           {insight.type === 'positive' ? '📈' :
                             insight.type === 'warning' ? '⚠️' :
