@@ -109,17 +109,17 @@ const PaymentCharts: React.FC<PaymentChartsProps> = ({ chartData, payments }) =>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 border-purple-200/50 dark:border-purple-700/30 backdrop-blur-sm shadow-none">
+        <Card className="bg-card border-border shadow-none">
           <CardContent className="p-3">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-medium text-purple-600 dark:text-purple-400">Average</p>
-                <p className="text-lg font-bold text-purple-900 dark:text-purple-100 mt-1">
+                <p className="text-xs font-medium text-muted-foreground">Average</p>
+                <p className="text-lg font-bold text-foreground mt-1">
                   {formatCurrency(chartData.summary.average_amount)}
                 </p>
               </div>
-              <div className="bg-purple-200/50 dark:bg-purple-800/50 p-1.5 rounded-full shrink-0">
-                <Calendar className="h-4 w-4 text-purple-600 dark:text-purple-300" />
+              <div className="bg-primary/10 p-1.5 rounded-full shrink-0">
+                <Calendar className="h-4 w-4 text-primary" />
               </div>
             </div>
           </CardContent>

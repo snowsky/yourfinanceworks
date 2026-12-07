@@ -464,7 +464,7 @@ export function PublicPluginWrapper({ pluginId, children, iframeUrl }: Props) {
 function UnavailableMessage({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center h-screen gap-4 text-muted-foreground">
-      <div className="text-4xl animate-bounce">🔒</div>
+      <div className="text-4xl" aria-hidden="true">🔒</div>
       <div className="text-lg font-medium">{message}</div>
     </div>
   );

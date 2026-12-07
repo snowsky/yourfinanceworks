@@ -229,19 +229,19 @@ const ExpenseCharts: React.FC<ExpenseChartsProps> = ({ className }) => {
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 border-purple-200/50 dark:border-purple-700/30">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-purple-600 dark:text-purple-400">{t('expenses.volatility')}</p>
-                <p className="text-lg font-bold text-purple-900 dark:text-purple-100">
+                <p className="text-sm font-medium text-muted-foreground">{t('expenses.volatility')}</p>
+                <p className="text-lg font-bold text-foreground">
                   {trendsData.analysis.volatility_percent.toFixed(1)}%
                 </p>
-                <p className="text-xs text-purple-700 dark:text-purple-300 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Average: {formatCurrency(trendsData.analysis.average_period_amount)}
                 </p>
               </div>
-              <LineChartIcon className="h-8 w-8 text-purple-500 dark:text-purple-300" />
+              <LineChartIcon className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>

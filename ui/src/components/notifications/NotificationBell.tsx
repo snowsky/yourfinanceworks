@@ -80,11 +80,9 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
         <Button
           onClick={() => setIsOpen(!isOpen)}
           size="lg"
-          className={`rounded-full shadow-lg transition-all duration-300 ${
-            hasNewNotifications ? 'animate-bounce' : ''
-          }`}
+          className="rounded-full shadow-lg transition-colors"
         >
-          <Bell className={`w-5 h-5 ${hasNewNotifications ? 'animate-pulse' : ''}`} />
+          <Bell className={`w-5 h-5 ${hasNewNotifications ? 'animate-pulse motion-reduce:animate-none' : ''}`} />
           {unreadCount > 0 && (
             <Badge 
               variant="destructive" 

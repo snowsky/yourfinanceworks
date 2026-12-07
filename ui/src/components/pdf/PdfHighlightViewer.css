@@ -62,7 +62,7 @@
 /* Hover indicator on transaction row */
 .statement-row-hoverable {
   cursor: default;
-  transition: background-color 0.15s ease, box-shadow 0.2s ease;
+  transition: background-color 0.15s ease;
 }
 
 .statement-row-hoverable:hover {
@@ -70,8 +70,7 @@
 }
 
 .statement-row-hoverable.is-hovered-for-pdf {
-  background-color: hsl(var(--primary) / 0.08) !important;
-  box-shadow: inset 3px 0 0 hsl(var(--primary) / 0.6);
+  background-color: hsl(var(--primary) / 0.12) !important;
 }
 
 /* Dark mode adjustments */

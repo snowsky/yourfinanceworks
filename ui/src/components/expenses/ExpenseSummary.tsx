@@ -172,16 +172,16 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-purple-600">{t('expenses.average_expense')}</p>
-                <p className="text-2xl font-bold text-purple-900">
+                <p className="text-sm font-medium text-muted-foreground">{t('expenses.average_expense')}</p>
+                <p className="text-2xl font-bold text-foreground">
                   {formatCurrency(summaryData.current_period.average_amount)}
                 </p>
               </div>
-              <Calendar className="h-8 w-8 text-purple-500" />
+              <Calendar className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>

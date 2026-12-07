@@ -182,7 +182,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
     // If plugin has a custom icon (emoji or text), use it
     if (typeof plugin.icon === 'string' && plugin.icon !== '🔌') {
       return (
-        <div className="w-8 h-8 flex items-center justify-center text-2xl bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg border border-blue-200">
+        <div className="w-8 h-8 flex items-center justify-center text-2xl bg-muted rounded-lg border border-border">
           {plugin.icon}
         </div>
       );
@@ -192,20 +192,20 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
     switch (plugin.id) {
       case 'investments':
         return (
-          <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-600 rounded-lg shadow-sm">
-            <TrendingUp className="w-5 h-5 text-white" />
+          <div className="w-8 h-8 flex items-center justify-center bg-primary/10 rounded-lg">
+            <TrendingUp className="w-5 h-5 text-primary" />
           </div>
         );
       case 'time-tracking':
         return (
-          <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-violet-500 to-purple-600 rounded-lg shadow-sm">
-            <FolderKanban className="w-5 h-5 text-white" />
+          <div className="w-8 h-8 flex items-center justify-center bg-primary/10 rounded-lg">
+            <FolderKanban className="w-5 h-5 text-primary" />
           </div>
         );
       default:
         return (
-          <div className="w-8 h-8 flex items-center justify-center bg-gradient-to-br from-gray-400 to-gray-500 rounded-lg shadow-sm">
-            <Puzzle className="w-5 h-5 text-white" />
+          <div className="w-8 h-8 flex items-center justify-center bg-muted rounded-lg">
+            <Puzzle className="w-5 h-5 text-muted-foreground" />
           </div>
         );
     }
