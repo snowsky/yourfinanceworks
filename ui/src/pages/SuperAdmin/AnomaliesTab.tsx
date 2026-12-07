@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useState, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +21,7 @@ interface AnomaliesTabProps {
 }
 
 export const AnomaliesTab: React.FC<AnomaliesTabProps> = ({ onTotalChange }) => {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const { user } = useAuth();
   const { isFeatureEnabled } = useFeatures();
@@ -132,7 +134,7 @@ export const AnomaliesTab: React.FC<AnomaliesTabProps> = ({ onTotalChange }) => 
               <div className="flex justify-center gap-4">
                 <Button
                   className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white"
-                  onClick={() => window.location.href = '/settings?tab=license'}
+                  onClick={() => navigate('/settings?tab=license')}
                   size="lg"
                 >
                   {t('superAdmin.upgrade_to_business_license')}

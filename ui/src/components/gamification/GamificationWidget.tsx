@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useState } from 'react';
 import { ProfessionalCard, ProfessionalCardContent, ProfessionalCardHeader, ProfessionalCardTitle } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
@@ -17,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { GamificationNotifications } from './GamificationNotifications';
 
 export function GamificationWidget() {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const { profile, dashboard, canShowGamification, isEnabled } = useGamification();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -151,7 +153,7 @@ export function GamificationWidget() {
               <ProfessionalButton
                 variant="outline"
                 size="sm"
-                onClick={() => window.location.href = '/gamification'}
+                onClick={() => navigate('/gamification')}
                 className="text-xs"
               >
                 {t('settings.gamification.dashboard.view_full_dashboard')}
@@ -166,7 +168,7 @@ export function GamificationWidget() {
             <ProfessionalButton
               variant="ghost"
               size="sm"
-              onClick={() => window.location.href = '/gamification'}
+              onClick={() => navigate('/gamification')}
               className="text-xs text-primary hover:text-primary/80"
             >
               {t('settings.gamification.dashboard.view_dashboard')}

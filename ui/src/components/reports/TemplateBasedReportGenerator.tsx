@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -30,6 +31,7 @@ import {
 } from 'lucide-react';
 
 export const TemplateBasedReportGenerator: React.FC = () => {
+  const navigate = useNavigate();
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
   const [exportFormat, setExportFormat] = useState<'pdf' | 'csv' | 'excel' | 'json'>('pdf');
   const [previewData, setPreviewData] = useState<ReportData | null>(null);
@@ -220,7 +222,7 @@ export const TemplateBasedReportGenerator: React.FC = () => {
                   <p className="text-muted-foreground mb-4">
                     Create your first template to get started with template-based reporting
                   </p>
-                  <Button onClick={() => window.location.href = '/reports/templates'}>
+                  <Button onClick={() => navigate('/reports/templates')}>
                     Manage Templates
                   </Button>
                 </div>

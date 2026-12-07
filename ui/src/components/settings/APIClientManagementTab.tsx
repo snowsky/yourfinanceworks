@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -118,6 +119,7 @@ const OAUTH_SCOPES = [
 ];
 
 export const APIClientManagementTab: React.FC = () => {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   return (
     <FeatureGate
@@ -159,7 +161,7 @@ export const APIClientManagementTab: React.FC = () => {
             <div className="flex justify-center gap-4">
               <ProfessionalButton
                 variant="gradient"
-                onClick={() => window.location.href = '/settings?tab=license'}
+                onClick={() => navigate('/settings?tab=license')}
                 size="lg"
               >
                 {t('settings.api_keys.activate_business_license')}

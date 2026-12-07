@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { ReactNode } from 'react';
 import { PluginErrorBoundary } from './PluginErrorBoundary';
 import { usePlugins } from '@/contexts/PluginContext';
@@ -21,6 +22,7 @@ export const PluginWrapper: React.FC<PluginWrapperProps> = ({
   fallbackComponent,
   requiresInitialization = true
 }) => {
+  const navigate = useNavigate();
   const { getPlugin, getPluginInitializationStatus, isPluginEnabled } = usePlugins();
 
   const plugin = getPlugin(pluginId);
@@ -43,7 +45,7 @@ export const PluginWrapper: React.FC<PluginWrapperProps> = ({
           </CardHeader>
           <CardContent>
             <Button
-              onClick={() => window.location.href = '/'}
+              onClick={() => navigate('/')}
               variant="outline"
               className="w-full"
             >
@@ -71,14 +73,14 @@ export const PluginWrapper: React.FC<PluginWrapperProps> = ({
           </CardHeader>
           <CardContent className="space-y-3">
             <Button
-              onClick={() => window.location.href = '/settings?tab=plugins'}
+              onClick={() => navigate('/settings?tab=plugins')}
               variant="default"
               className="w-full"
             >
               Enable in Settings
             </Button>
             <Button
-              onClick={() => window.location.href = '/'}
+              onClick={() => navigate('/')}
               variant="outline"
               className="w-full"
             >
@@ -121,7 +123,7 @@ export const PluginWrapper: React.FC<PluginWrapperProps> = ({
               Retry Initialization
             </Button>
             <Button
-              onClick={() => window.location.href = '/settings?tab=plugins'}
+              onClick={() => navigate('/settings?tab=plugins')}
               variant="outline"
               className="w-full"
             >

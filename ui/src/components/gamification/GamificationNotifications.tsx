@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { ProfessionalCard, ProfessionalCardContent } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
@@ -45,6 +46,7 @@ const habitTypeIcons = {
 };
 
 export function GamificationNotifications() {
+  const navigate = useNavigate();
   const { dashboard, canShowGamification } = useGamification();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [dismissedNotifications, setDismissedNotifications] = useState<Set<string>>(new Set());
@@ -82,11 +84,11 @@ export function GamificationNotifications() {
             onClick: () => {
               // Navigate to appropriate action based on habit type
               if (streak.habit_type === 'daily_expense_tracking') {
-                window.location.href = '/expenses/new';
+                navigate('/expenses/new');
               } else if (streak.habit_type === 'invoice_follow_up') {
-                window.location.href = '/invoices';
+                navigate('/invoices');
               } else {
-                window.location.href = '/';
+                navigate('/');
               }
             }
           },
@@ -113,7 +115,7 @@ export function GamificationNotifications() {
           action: {
             label: 'Get Started',
             onClick: () => {
-              window.location.href = '/expenses/new';
+              navigate('/expenses/new');
             }
           },
           dismissible: true

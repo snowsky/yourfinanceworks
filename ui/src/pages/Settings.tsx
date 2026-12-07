@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -62,13 +63,18 @@ const Settings = () => {
     if (![...personal, ...(isAdmin ? admin : [])].includes(activeTab)) setActiveTab('profile');
   }, [activeTab, isAdmin, permissionChecker.isLoading]);
 
+  // Re-read ?tab= on every router navigation (location.key changes per push),
+  // so in-app links like navigate('/settings?tab=license') switch tabs even
+  // when Settings is already mounted.
+  const location = useLocation();
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const tab = urlParams.get('tab');
     if (tab && tab !== activeTab) {
       setActiveTab(tab);
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);

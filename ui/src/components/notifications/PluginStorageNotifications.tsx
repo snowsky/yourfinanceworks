@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useEffect } from 'react';
 import { useNotifications } from '@/hooks/useNotifications';
 
@@ -6,6 +7,7 @@ import { useNotifications } from '@/hooks/useNotifications';
  * This ensures users are informed about storage issues and the application's fallback behavior
  */
 export const PluginStorageNotifications: React.FC = () => {
+  const navigate = useNavigate();
   const { addNotification } = useNotifications();
 
   useEffect(() => {
@@ -143,7 +145,7 @@ export const PluginStorageNotifications: React.FC = () => {
           {
             label: 'View Settings',
             onClick: () => {
-              window.location.href = '/settings?tab=plugins';
+              navigate('/settings?tab=plugins');
             }
           }
         ]
@@ -183,13 +185,13 @@ export const PluginStorageNotifications: React.FC = () => {
           {
             label: 'Go to Dashboard',
             onClick: () => {
-              window.location.href = '/';
+              navigate('/');
             }
           },
           {
             label: 'Plugin Settings',
             onClick: () => {
-              window.location.href = '/settings?tab=plugins';
+              navigate('/settings?tab=plugins');
             }
           }
         ]

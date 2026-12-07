@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { InAppNotifications } from '../InAppNotifications';
 
@@ -24,23 +25,25 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-describe('InAppNotifications anomaly routing', () => {
-  beforeEach(() => {
-    // jsdom: make window.location.href assignable and observable
-    Object.defineProperty(window, 'location', {
-      writable: true,
-      value: { href: '' },
-    });
-  });
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
 
-  it('routes an anomaly_alert notification to the Slice-1 drawer', async () => {
-    render(<InAppNotifications />);
+describe('InAppNotifications anomaly routing', () => {
+  it('routes an anomaly_alert notification to the Slice-1 drawer via the router', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <InAppNotifications />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
     // Open the popover, then click the notification.
     fireEvent.click(await screen.findByRole('button'));
     const item = await screen.findByText(/duplicate billing/i);
     fireEvent.click(item);
     await waitFor(() => {
-      expect(window.location.href).toBe('/anomalies?selected=42');
+      expect(screen.getByTestId('location')).toHaveTextContent('/anomalies?selected=42');
     });
   });
 });

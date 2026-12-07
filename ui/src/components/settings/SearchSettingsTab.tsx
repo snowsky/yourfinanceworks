@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Search, Shield, Database } from "lucide-react";
@@ -16,6 +17,7 @@ interface SearchSettingsTabProps {
 }
 
 export const SearchSettingsTab: React.FC<SearchSettingsTabProps> = ({ isAdmin }) => {
+  const navigate = useNavigate();
     const { t } = useTranslation();
     return (
         <div className="space-y-6">
@@ -58,7 +60,7 @@ export const SearchSettingsTab: React.FC<SearchSettingsTabProps> = ({ isAdmin })
                         <div className="flex justify-center gap-4">
                             <ProfessionalButton
                                 variant="gradient"
-                                onClick={() => window.location.href = '/settings?tab=license'}
+                                onClick={() => navigate('/settings?tab=license')}
                                 size="lg"
                             >
                                 {t('settings.search_settings.activate_business_license')}
