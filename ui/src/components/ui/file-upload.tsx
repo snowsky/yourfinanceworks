@@ -401,6 +401,8 @@ export function FileUpload({
             <div className="p-4 flex justify-center">
               {previewFile.previewUrl ? (
                 <img
+                  loading="lazy"
+                  decoding="async"
                   src={previewFile.previewUrl}
                   alt={previewFile.name}
                   className="max-w-full max-h-96 object-contain"

@@ -255,6 +255,8 @@ export function InvoiceAttachmentSection({
           <div className="bg-background/50 backdrop-blur-xl p-4 min-h-[50vh] flex items-center justify-center">
             {attachmentPreview.url && (attachmentPreview.contentType || '').startsWith('image/') && (
               <img
+                loading="lazy"
+                decoding="async"
                 src={attachmentPreview.url}
                 alt={attachmentPreview.filename || 'attachment'}
                 className="max-w-full max-h-[70vh] rounded-xl shadow-lg border border-border/50 object-contain"

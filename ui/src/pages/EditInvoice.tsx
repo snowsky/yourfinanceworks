@@ -835,6 +835,8 @@ const EditInvoice = () => {
                   />
                 ) : (
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={previewUrl}
                     alt="Invoice attachment preview"
                     className="max-w-full h-auto mx-auto"

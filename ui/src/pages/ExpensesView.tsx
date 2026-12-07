@@ -750,7 +750,7 @@ export default function ExpensesView() {
                 </div>
               )}
               {preview.url && (preview.contentType || '').startsWith('image/') && (
-                <img src={preview.url} alt={preview.filename || t('expenses.attachment')} className="max-w-full h-auto" />
+                <img loading="lazy" decoding="async" src={preview.url} alt={preview.filename || t('expenses.attachment')} className="max-w-full h-auto" />
               )}
               {preview.url && (preview.contentType || '').startsWith('application/pdf') && (
                 <iframe src={preview.url} className="w-full h-[60vh]" title={preview.filename || t('expenses.attachment')} />
