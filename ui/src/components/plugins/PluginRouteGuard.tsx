@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { usePlugins } from '@/contexts/PluginContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AlertTriangle, Home } from 'lucide-react';
@@ -20,6 +20,7 @@ export const PluginRouteGuard: React.FC<PluginRouteGuardProps> = ({
   pluginName,
   children
 }) => {
+  const navigate = useNavigate();
   const { isPluginEnabled, loading, enabledPlugins } = usePlugins();
 
   // Show loading state while checking plugin status
@@ -61,14 +62,14 @@ export const PluginRouteGuard: React.FC<PluginRouteGuardProps> = ({
             </p>
 
             <Button
-              onClick={() => window.location.href = '/settings?tab=plugins'}
+              onClick={() => navigate('/settings?tab=plugins')}
               className="w-full"
             >
               Go to Plugin Settings
             </Button>
 
             <Button
-              onClick={() => window.location.href = '/'}
+              onClick={() => navigate('/')}
               variant="ghost"
               className="w-full"
             >

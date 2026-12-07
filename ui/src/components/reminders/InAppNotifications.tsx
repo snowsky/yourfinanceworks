@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { format, isToday } from 'date-fns';
 import { Bell, Clock, AlertCircle, Check, X, Loader2 } from 'lucide-react';
@@ -35,6 +36,7 @@ interface InAppNotificationsProps {
 }
 
 export function InAppNotifications({ className }: InAppNotificationsProps) {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [loading, setLoading] = useState(false);
@@ -208,7 +210,7 @@ export function InAppNotifications({ className }: InAppNotificationsProps) {
     if (notification_type === 'join_request') {
       markAsRead(notification.id);
       setOpen(false);
-      window.location.href = '/organization-join-requests';
+      navigate('/organization-join-requests');
       return;
     }
 
@@ -218,7 +220,7 @@ export function InAppNotifications({ className }: InAppNotificationsProps) {
       if (expenseId) {
         markAsRead(notification.id);
         setOpen(false);
-        window.location.href = `/expenses/view/${expenseId}`;
+        navigate(`/expenses/view/${expenseId}`);
       }
       return;
     }
@@ -229,7 +231,7 @@ export function InAppNotifications({ className }: InAppNotificationsProps) {
       if (invoiceId) {
         markAsRead(notification.id);
         setOpen(false);
-        window.location.href = `/invoices/view/${invoiceId}`;
+        navigate(`/invoices/view/${invoiceId}`);
       }
       return;
     }
@@ -240,7 +242,7 @@ export function InAppNotifications({ className }: InAppNotificationsProps) {
       if (anomalyId) {
         markAsRead(notification.id);
         setOpen(false);
-        window.location.href = `/anomalies?selected=${anomalyId}`;
+        navigate(`/anomalies?selected=${anomalyId}`);
       }
       return;
     }
@@ -443,7 +445,7 @@ export function InAppNotifications({ className }: InAppNotificationsProps) {
                   onClick={() => {
                     setOpen(false);
                     // Navigate to reminders page
-                    window.location.href = '/reminders';
+                    navigate('/reminders');
                   }}
                 >
                   {t('reminders.view_all_reminders')}

@@ -196,6 +196,7 @@ const InventoryItemDetail: React.FC = () => {
               <CardContent>
                 <div className="aspect-video bg-muted rounded-lg overflow-hidden">
                   <img
+                    decoding="async"
                     src={imageUrls[primaryImage.id] || `/api/v1/inventory/${item.id}/attachments/${primaryImage.id}/download`}
                     alt={primaryImage.alt_text || primaryImage.filename}
                     className="w-full h-full object-contain"

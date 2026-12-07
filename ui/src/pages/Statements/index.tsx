@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,6 +36,7 @@ import { DuplicateTransactionPanel } from './DuplicateTransactionPanel';
 import { DuplicateStatementPanel } from './DuplicateStatementPanel';
 
 export default function Statements() {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const { isFeatureEnabled, apiAvailable } = useFeatures();
   const { isVisible, toggle, reset, hiddenCount } = useColumnVisibility('statements', STATEMENT_COLUMNS);
@@ -1200,7 +1201,7 @@ export default function Statements() {
           statementId={selected}
           onClose={() => setRollupModalOpen(false)}
           onCreated={async () => { if (selected) await openStatement(selected); }}
-          onOpenExpense={(expenseId) => { window.location.href = `/expenses?id=${expenseId}`; }}
+          onOpenExpense={(expenseId) => { navigate(`/expenses?id=${expenseId}`); }}
         />
       </div>
     </>

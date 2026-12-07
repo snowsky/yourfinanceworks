@@ -362,6 +362,8 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
                     <div className="flex-shrink-0">
                       {item.preview ? (
                         <img
+                          loading="lazy"
+                          decoding="async"
                           src={item.preview}
                           alt={item.file.name}
                           className="w-10 h-10 object-cover rounded"

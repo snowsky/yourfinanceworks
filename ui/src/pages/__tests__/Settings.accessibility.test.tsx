@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import Settings from '../Settings';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -21,7 +22,7 @@ describe('settings navigation', () => {
         first = false;
       }
     });
-    render(<Settings />);
+    render(<MemoryRouter><Settings /></MemoryRouter>);
     const selected = await screen.findByRole('tab', { name: 'settings.tabs.profile', selected: true });
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', selected.id);
     await waitFor(() => expect(window.history.replaceState).toHaveBeenCalledWith({}, '', expect.stringContaining('tab=profile')));

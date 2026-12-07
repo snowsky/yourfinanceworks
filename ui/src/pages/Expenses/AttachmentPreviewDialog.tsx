@@ -90,7 +90,7 @@ export function AttachmentPreviewDialog({
           </DialogHeader>
           <div className="max-h-[70vh] overflow-auto">
             {preview.url && (preview.contentType || '').startsWith('image/') && (
-              <img src={preview.url} alt={preview.filename || 'attachment'} className="max-w-full h-auto" />
+              <img loading="lazy" decoding="async" src={preview.url} alt={preview.filename || 'attachment'} className="max-w-full h-auto" />
             )}
             {preview.url && preview.contentType === 'application/pdf' && (
               <iframe src={preview.url} className="w-full h-[70vh]" title={t('expenses.pdf_preview')} />

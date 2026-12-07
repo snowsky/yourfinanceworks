@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api';
 import { useState, useEffect } from "react";
 import { BarChart, DollarSign, FileText, Users, TrendingDown } from "lucide-react";
@@ -17,6 +18,7 @@ import { CookieConsentBanner } from "@/components/cookie-consent/CookieConsentBa
 import { useTracking, useBusinessTracking } from "@/hooks/useTracking";
 
 const Dashboard = () => {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const useProfessionalMode = true;
   const { showWelcome, setShowWelcome, startTour } = useOnboarding();
@@ -348,12 +350,7 @@ const Dashboard = () => {
               description: t('dashboard.progressive_features.ai_assistant_desc'),
               category: 'automation',
               difficulty: 'beginner',
-              action: () => {
-                const url = new URL('/settings', window.location.origin);
-                url.searchParams.set('tab', 'ai-config');
-                url.searchParams.set('highlight', 'ai_assistant');
-                window.location.href = url.toString();
-              }
+              action: () => navigate('/settings?tab=ai-config&highlight=ai_assistant')
             },
             {
               id: 'email-automation',
@@ -361,7 +358,7 @@ const Dashboard = () => {
               description: t('dashboard.progressive_features.email_automation_desc'),
               category: 'automation',
               difficulty: 'intermediate',
-              action: () => window.location.href = '/settings'
+              action: () => navigate('/settings')
             },
             {
               id: 'advanced-analytics',
@@ -369,7 +366,7 @@ const Dashboard = () => {
               description: t('dashboard.progressive_features.advanced_analytics_desc'),
               category: 'analytics',
               difficulty: 'intermediate',
-              action: () => window.location.href = '/analytics'
+              action: () => navigate('/analytics')
             },
             {
               id: 'api-integration',

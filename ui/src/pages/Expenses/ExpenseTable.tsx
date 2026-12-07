@@ -433,12 +433,16 @@ export function ExpenseTable({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => window.location.href = `/expenses/view/${e.id}`}>
-                          <Eye className="mr-2 w-4 h-4" /> {t('common.view')}
+                        <DropdownMenuItem asChild>
+                          <Link to={`/expenses/view/${e.id}`}>
+                            <Eye className="mr-2 w-4 h-4" /> {t('common.view')}
+                          </Link>
                         </DropdownMenuItem>
                         {canEditExpense(e) && (
-                          <DropdownMenuItem onClick={() => window.location.href = `/expenses/edit/${e.id}`}>
-                            <Edit className="mr-2 w-4 h-4" /> {t('common.edit')}
+                          <DropdownMenuItem asChild>
+                            <Link to={`/expenses/edit/${e.id}`}>
+                              <Edit className="mr-2 w-4 h-4" /> {t('common.edit')}
+                            </Link>
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuItem onClick={() => onSetShareExpenseId(e.id)}>

@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +27,7 @@ interface ExportDestinationsTabProps {
 }
 
 export const ExportDestinationsTab: React.FC<ExportDestinationsTabProps> = ({ isAdmin }) => {
+  const navigate = useNavigate();
   return (
     <FeatureGate
       feature="advanced_export"
@@ -67,7 +69,7 @@ export const ExportDestinationsTab: React.FC<ExportDestinationsTabProps> = ({ is
             <div className="flex justify-center gap-4">
               <ProfessionalButton
                 variant="gradient"
-                onClick={() => window.location.href = '/settings?tab=license'}
+                onClick={() => navigate('/settings?tab=license')}
                 size="lg"
               >
                 Activate Business License

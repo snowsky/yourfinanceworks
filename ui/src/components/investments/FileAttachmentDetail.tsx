@@ -270,6 +270,8 @@ const FileAttachmentDetail: React.FC<FileAttachmentDetailProps> = ({
                         ) : previewType?.startsWith('image/') ? (
                           <div className="flex-1 overflow-auto flex items-center justify-center p-4">
                             <img
+                              loading="lazy"
+                              decoding="async"
                               src={previewUrl || ''}
                               alt="Preview"
                               className="max-w-full max-h-full object-contain"

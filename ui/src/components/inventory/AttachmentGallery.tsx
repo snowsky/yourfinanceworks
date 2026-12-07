@@ -355,6 +355,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
           <div className="aspect-square bg-muted rounded-lg mb-3 flex items-center justify-center overflow-hidden">
             {attachment.attachment_type === 'image' && !imageError ? (
               <img
+                loading="lazy"
+                decoding="async"
                 src={getThumbnailUrl(attachment)}
                 alt={attachment.alt_text || attachment.filename}
                 className="w-full h-full object-cover"
@@ -682,6 +684,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
               {selectedAttachment.attachment_type === 'image' ? (
                 <div className="flex justify-center">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={imageUrls[selectedAttachment.id] || `/api/v1/inventory/${itemId}/attachments/${selectedAttachment.id}/download`}
                     alt={selectedAttachment.alt_text || selectedAttachment.filename}
                     className="max-w-full max-h-96 object-contain rounded-lg"

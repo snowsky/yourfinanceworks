@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch } from '@/components/ui/switch';
@@ -684,6 +685,7 @@ interface PluginsTabProps {
 }
 
 export const PluginsTab: React.FC<PluginsTabProps> = ({ isAdmin }) => {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   return (
     <FeatureGate
@@ -725,7 +727,7 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ isAdmin }) => {
             <div className="flex justify-center gap-4">
               <ProfessionalButton
                 variant="gradient"
-                onClick={() => window.location.href = '/settings?tab=license'}
+                onClick={() => navigate('/settings?tab=license')}
                 size="lg"
               >
                 {t('plugins.activate_business_license')}

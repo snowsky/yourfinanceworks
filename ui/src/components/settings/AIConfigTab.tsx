@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -49,6 +50,7 @@ interface AIConfigTabProps {
 export const AIConfigTab: React.FC<AIConfigTabProps> = ({
     isAdmin,
 }) => {
+    const navigate = useNavigate();
     return (
         <FeatureGate
             feature="ai_chat"
@@ -90,7 +92,7 @@ export const AIConfigTab: React.FC<AIConfigTabProps> = ({
                         <div className="flex justify-center gap-4">
                             <ProfessionalButton
                                 variant="gradient"
-                                onClick={() => window.location.href = '/settings?tab=license'}
+                                onClick={() => navigate('/settings?tab=license')}
                                 size="lg"
                             >
                                 Activate Business License
