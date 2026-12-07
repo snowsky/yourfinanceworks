@@ -492,6 +492,7 @@ export function ReminderForm({
                   type="button"
                   variant="outline"
                   size="icon"
+                  aria-label={t('reminders.form.add_tag')}
                   onClick={addTag}
                   disabled={!newTag.trim() || isLoading}
                 >

@@ -331,7 +331,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
                       <TableCell className="text-right pr-6">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg group-hover:bg-primary/10 group-hover:text-primary transition-all">
+                            <Button variant="ghost" size="icon" aria-label={t('common.actions_for', { ns: 'translation', name: holding.security_symbol })} className="h-8 w-8 rounded-lg group-hover:bg-primary/10 group-hover:text-primary transition-all">
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>

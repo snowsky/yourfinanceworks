@@ -30,6 +30,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { apiRequest } from '@/lib/api';
 
 export interface Attachment {
@@ -72,6 +74,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
   viewMode: initialViewMode = 'grid',
   className
 }) => {
+  const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(initialViewMode);
   const [selectedAttachment, setSelectedAttachment] = useState<Attachment | null>(null);
   const [editingAttachment, setEditingAttachment] = useState<Attachment | null>(null);
@@ -280,7 +284,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
   };
 
   const handleDelete = async (attachment: Attachment) => {
-    if (!confirm(`Are you sure you want to delete "${attachment.filename}"?`)) {
+    if (!(await confirm({ title: t('inventory.delete_attachment_title'), description: t('inventory.confirm_delete_attachment', { filename: attachment.filename }), confirmText: t('common.delete'), destructive: true }))) {
       return;
     }
 
@@ -849,6 +853,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
           )}
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </div>
   );
 };

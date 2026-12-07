@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { CalendarIcon, Upload, X, Package, Eye, AlertCircle, ArrowLeft, CheckCircle, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { expenseApi, approvalApi, Expense, ExpenseAttachmentMeta, linkApi, clientApi } from '@/lib/api';
 import { EXPENSE_CATEGORY_OPTIONS, EXPENSE_STATUS_OPTIONS } from '@/constants/expenses';
 import { canEditExpense } from '@/utils/auth';
@@ -28,6 +29,7 @@ import { ProfessionalButton } from '@/components/ui/professional-button';
 
 export default function ExpensesEdit() {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const { id } = useParams();
   const navigate = useNavigate();
   const categoryOptions = EXPENSE_CATEGORY_OPTIONS;
@@ -759,9 +761,9 @@ export default function ExpensesEdit() {
                               variant="ghost"
                               size="sm"
                               className={`h-8 px-2 ${pendingDelete.has(att.id) ? 'text-primary' : 'text-destructive hover:bg-destructive/10'}`}
-                              onClick={() => {
+                              onClick={async () => {
                                 if ((form as any)?.analysis_status === 'done' && !pendingDelete.has(att.id)) {
-                                  if (!confirm('This expense has been analyzed. Deleting attachments may affect the extracted data. Continue?')) {
+                                  if (!(await confirm({ title: t('expenses.delete_analyzed_attachment_title'), description: t('expenses.confirm_delete_analyzed_attachment'), confirmText: t('common.continue'), destructive: true }))) {
                                     return;
                                   }
                                 }
@@ -956,6 +958,7 @@ export default function ExpensesEdit() {
           </DialogContent>
         </Dialog>
       </div>
+      {confirmDialog}
     </>
   );
 }

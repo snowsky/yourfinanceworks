@@ -830,6 +830,7 @@ function KanbanTaskDrawer({
   onSave: (updates: Partial<ProjectTask>) => Promise<void>;
   saving: boolean;
 }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState({
     name: task.name,
     description: task.description || '',
@@ -864,7 +865,7 @@ function KanbanTaskDrawer({
             <h3 className="text-xl font-bold tracking-tight">Task Details</h3>
             <p className="text-sm text-muted-foreground">Update the card, billing details, and project custom fields.</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose}>
+          <Button variant="ghost" size="icon" aria-label={t('common.close')} onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
         </div>

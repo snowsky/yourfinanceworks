@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, superAdminApi, userApi, authApi } from "@/lib/api";
 import { toast } from "@/components/ui/sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   Select,
   SelectContent,
@@ -77,6 +78,7 @@ type Invite = {
 
 export default function UsersPage() {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const navigate = useNavigate();
   const user = getCurrentUser();
   const { data: userOrganizations = [] } = useOrganizations();
@@ -302,7 +304,7 @@ export default function UsersPage() {
   };
 
   const handleCancelInvite = async (inviteId: number, inviteEmail: string) => {
-    if (!confirm(t('users.confirmCancelInvite', { email: inviteEmail }))) {
+    if (!(await confirm({ title: t('users.cancelInviteTitle'), description: t('users.confirmCancelInvite', { email: inviteEmail }), confirmText: t('common.confirm'), destructive: true }))) {
       return;
     }
 
@@ -321,7 +323,7 @@ export default function UsersPage() {
 
   const handleToggleUserStatus = async (userId: number, userEmail: string, isCurrentlyActive: boolean) => {
     const action = isCurrentlyActive ? t('users.deactivate') : t('users.activate');
-    if (!confirm(t('users.confirmToggleStatus', { email: userEmail, action: action.toLowerCase() }))) {
+    if (!(await confirm({ title: isCurrentlyActive ? t('users.deactivateUserTitle') : t('users.activateUserTitle'), description: t('users.confirmToggleStatus', { email: userEmail, action: action.toLowerCase() }), confirmText: action, destructive: isCurrentlyActive }))) {
       return;
     }
 
@@ -390,7 +392,7 @@ export default function UsersPage() {
 
   const handleDisableUserMFA = async (targetUser: User) => {
     if (!user?.is_superuser) return;
-    if (!confirm(`Disable MFA for ${targetUser.email}? This will clear enrolled authenticators and active MFA sessions.`)) {
+    if (!(await confirm({ title: t('users.disableMFATitle'), description: t('users.confirmDisableMFA', { email: targetUser.email }), confirmText: t('common.confirm'), destructive: true }))) {
       return;
     }
 
@@ -870,6 +872,7 @@ export default function UsersPage() {
         onOpenChange={(open) => !open && setPermissionsTarget(null)}
       />
 
+      {confirmDialog}
     </div>
   );
 }

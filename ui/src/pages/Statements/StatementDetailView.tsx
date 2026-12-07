@@ -22,6 +22,7 @@ import {
   MoreHorizontal, Loader2, RotateCcw, Save, AlertCircle, Columns, ArrowLeftRight, Receipt
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { bankStatementApi, expenseApi, invoiceApi, BankStatementDetail } from '@/lib/api';
 import { sumMoney, roundMoney } from '@/lib/money';
 import { BankRow, CATEGORY_OPTIONS, formatDateToISO, safeParseDateString, formatRowDate } from './types';
@@ -102,6 +103,7 @@ export function StatementDetailView({
   setRowToUnlink, setUnlinkModalOpen,
 }: StatementDetailViewProps) {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const [hoveredRowIdx, setHoveredRowIdx] = useState<number | null>(null);
 
   // Derive search data from the hovered transaction
@@ -845,7 +847,7 @@ export function StatementDetailView({
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                               onClick={async () => {
-                                                if (!confirm(t('common.confirm_delete'))) return;
+                                                if (!(await confirm({ title: t('statements.delete_linked_expense_title'), description: t('statements.delete_linked_expense_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                                 try {
                                                   const expId = (r as any).expense_id;
                                                   await expenseApi.deleteExpense(expId);
@@ -896,7 +898,7 @@ export function StatementDetailView({
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                               onClick={async () => {
-                                                if (!confirm(t('common.confirm_delete'))) return;
+                                                if (!(await confirm({ title: t('statements.delete_linked_invoice_title'), description: t('statements.delete_linked_invoice_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                                 try {
                                                   const invId = Number((r as any).invoice_id);
                                                   await invoiceApi.deleteInvoice(invId);
@@ -992,7 +994,7 @@ export function StatementDetailView({
                                 </ContextMenuItem>
                                 <ContextMenuItem
                                   onClick={async () => {
-                                    if (!confirm(t('common.confirm_delete'))) return;
+                                    if (!(await confirm({ title: t('statements.delete_linked_expense_title'), description: t('statements.delete_linked_expense_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                     try {
                                       const expId = (r as any).expense_id;
                                       await expenseApi.deleteExpense(expId);
@@ -1040,7 +1042,7 @@ export function StatementDetailView({
                                 </ContextMenuItem>
                                 <ContextMenuItem
                                   onClick={async () => {
-                                    if (!confirm(t('common.confirm_delete'))) return;
+                                    if (!(await confirm({ title: t('statements.delete_linked_invoice_title'), description: t('statements.delete_linked_invoice_desc'), confirmText: t('common.delete'), destructive: true }))) return;
                                     try {
                                       const invId = Number((r as any).invoice_id);
                                       await invoiceApi.deleteInvoice(invId);
@@ -1099,6 +1101,7 @@ export function StatementDetailView({
           </ProfessionalCard>
         </div>
       </div>
+      {confirmDialog}
     </div>
   );
 }

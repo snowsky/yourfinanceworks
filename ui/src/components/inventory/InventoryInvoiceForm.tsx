@@ -16,6 +16,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { cn, formatDateTime } from "@/lib/utils";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { clientApi, invoiceApi, paymentApi, Invoice, InvoiceItem, InvoiceStatus, INVOICE_STATUSES, isValidInvoiceStatus, formatStatus, settingsApi, discountRulesApi, DiscountCalculation, DiscountRule, tenantApi, API_BASE_URL, expenseApi, Expense, Settings } from "@/lib/api";
 import { CurrencySelector } from "@/components/ui/currency-selector";
 import { apiRequest } from "@/lib/api";
@@ -142,6 +143,7 @@ export const InventoryInvoiceForm: React.FC<InventoryInvoiceFormProps> = ({
   prefillNewClient
 }) => {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const navigate = useNavigate();
   const [clients, setClients] = useState([]);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -422,9 +424,13 @@ export const InventoryInvoiceForm: React.FC<InventoryInvoiceFormProps> = ({
           if (!(stockValidation as { is_valid: boolean; items: any[] }).is_valid) {
             const warnings = (stockValidation as { is_valid: boolean; items: any[] }).items.filter((item: any) => !item.is_available);
             if (warnings.length > 0) {
-              const proceed = window.confirm(
-                `Warning: Some items have insufficient stock:\n${warnings.map((w: any) => `- ${w.item_name}: ${w.message}`).join('\n')}\n\nDo you want to proceed anyway?`
-              );
+              const proceed = await confirm({
+                title: t('inventory.insufficient_stock_title'),
+                description: t('inventory.insufficient_stock_confirm', {
+                  items: warnings.map((w: any) => `- ${w.item_name}: ${w.message}`).join('\n'),
+                }),
+                confirmText: t('inventory.proceed_anyway'),
+              });
               if (!proceed) {
                 setSaving(false);
                 return;
@@ -919,6 +925,7 @@ export const InventoryInvoiceForm: React.FC<InventoryInvoiceFormProps> = ({
           </div>
         </form>
       </Form>
+      {confirmDialog}
     </div>
   );
 };
