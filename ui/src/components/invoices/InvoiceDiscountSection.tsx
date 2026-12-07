@@ -272,11 +272,11 @@ export function InvoiceDiscountSection({
             <div className="pt-4 border-t border-border/50 flex justify-between items-end">
               <div>
                 <span className="text-sm font-bold text-muted-foreground uppercase tracking-widest leading-none block mb-1">{t('invoices.total_amount')}</span>
-                <span className="text-4xl font-black tracking-tight bg-gradient-to-br from-foreground to-foreground/70 bg-clip-text text-transparent">
+                <span className="text-4xl font-black tracking-tight text-foreground tabular-nums">
                   ${calculateTotal().toFixed(2)}
                 </span>
               </div>
-              <Badge className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-3 py-1 rounded-full animate-pulse shadow-lg shadow-primary/20">
+              <Badge className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-3 py-1 rounded-full shadow-sm">
                 Final Total
               </Badge>
             </div>

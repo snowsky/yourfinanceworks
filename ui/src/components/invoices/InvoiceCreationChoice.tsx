@@ -268,15 +268,15 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
             className="professional-card group cursor-pointer relative overflow-hidden h-full interactive-lift"
             onClick={onInventoryCreate}
           >
-            <div className="absolute inset-0 bg-gradient-to-br from-purple-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+            <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
             <CardContent className="p-8 space-y-6 relative z-10 flex flex-col h-full">
-              <div className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-br from-purple-500 to-purple-600 shadow-lg shadow-purple-500/30 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
-                <Package className="w-10 h-10 text-white" />
+              <div className="mx-auto w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
+                <Package className="w-10 h-10 text-primary" />
               </div>
 
               <div className="text-center space-y-2 flex-grow">
-                <h3 className="text-xl font-bold text-foreground group-hover:text-purple-600 transition-colors">
+                <h3 className="text-xl font-bold text-foreground group-hover:text-primary transition-colors">
                   {t('invoices.create_with_inventory')}
                 </h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
@@ -307,7 +307,7 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
                     e.stopPropagation();
                     onInventoryCreate();
                   }}
-                  className="w-full bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white shadow-lg shadow-purple-500/20"
+                  className="w-full"
                 >
                   <Package className="w-4 h-4 mr-2" />
                   {t('invoices.create_with_inventory')}

@@ -43,14 +43,14 @@ const InvoiceAnalysisCard = ({ data }: { data: any }) => {
 
   return (
     <div className="space-y-4">
-      <div className="bg-gradient-to-br from-blue-50 to-purple-50 dark:from-blue-900/10 dark:to-purple-900/10 p-4 rounded-2xl border border-blue-200/50 dark:border-blue-800/30">
+      <div className="bg-muted/40 p-4 rounded-2xl border border-border">
         <h3 className="text-lg font-bold text-primary mb-3 flex items-center gap-2">
           <BarChart3 className="h-5 w-5" />
           {t('aiAssistant.invoicePatternAnalysis')}
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <div className="bg-white/80 dark:bg-black/30 backdrop-blur-sm p-3 rounded-xl shadow-sm border border-border/50">
+          <div className="bg-card p-3 rounded-xl border border-border">
             <h4 className="font-semibold text-foreground mb-2">{t('aiAssistant.summary')}</h4>
             <div className="space-y-1 text-sm">
               <div className="flex justify-between">
@@ -76,7 +76,7 @@ const InvoiceAnalysisCard = ({ data }: { data: any }) => {
             </div>
           </div>
 
-          <div className="bg-white/80 dark:bg-black/30 backdrop-blur-sm p-3 rounded-xl shadow-sm border border-border/50">
+          <div className="bg-card p-3 rounded-xl border border-border">
             <h4 className="font-semibold text-foreground mb-2">{t('aiAssistant.revenue')}</h4>
             <div className="space-y-1 text-sm">
               <div className="flex justify-between">
@@ -91,7 +91,7 @@ const InvoiceAnalysisCard = ({ data }: { data: any }) => {
           </div>
         </div>
 
-        <div className="bg-gradient-to-r from-emerald-50 to-blue-50 dark:from-emerald-900/10 dark:to-blue-900/10 p-3 rounded-xl border border-emerald-200/50 dark:border-emerald-800/30">
+        <div className="bg-success/10 p-3 rounded-xl border border-success/20">
           <h4 className="font-semibold text-success mb-2 flex items-center gap-2">
             <Lightbulb className="h-4 w-4" />
             Recommendations
@@ -114,15 +114,15 @@ const SuggestedActionsCard = ({ data }: { data: any }) => {
   const { t } = useTranslation();
   return (
     <div className="space-y-4">
-      <div className="bg-gradient-to-br from-pink-50 to-purple-50 dark:from-pink-900/10 dark:to-purple-900/10 p-4 rounded-2xl border border-pink-200/50 dark:border-pink-800/30">
-        <h3 className="text-lg font-bold text-pink-900 dark:text-pink-200 mb-3 flex items-center gap-2">
-          <Target className="h-5 w-5" />
-          🎯 Suggested Actions
+      <div className="bg-muted/40 p-4 rounded-2xl border border-border">
+        <h3 className="text-lg font-bold text-foreground mb-3 flex items-center gap-2">
+          <Target className="h-5 w-5 text-primary" />
+          Suggested Actions
         </h3>
 
         <div className="space-y-3 mb-4">
           {data.suggested_actions.map((action: any, index: number) => (
-            <div key={index} className="bg-white/80 dark:bg-black/30 backdrop-blur-sm p-3 rounded-xl shadow-sm border-l-4 border-pink-400">
+            <div key={index} className="bg-card p-3 rounded-xl border border-border">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <h4 className="font-semibold text-foreground mb-1">{action.action}</h4>
@@ -141,21 +141,21 @@ const SuggestedActionsCard = ({ data }: { data: any }) => {
           ))}
         </div>
 
-        <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/10 dark:to-purple-900/10 p-3 rounded-xl border border-blue-200/50 dark:border-blue-800/30">
+        <div className="bg-primary/5 p-3 rounded-xl border border-primary/20">
           <h4 className="font-semibold text-primary mb-2 flex items-center gap-2">
             <BarChart3 className="h-4 w-4" />
             Quick Summary
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-            <div className="bg-white/60 dark:bg-black/20 p-2 rounded-lg text-center backdrop-blur-sm">
+            <div className="bg-card p-2 rounded-lg text-center border border-border">
               <div className="text-2xl font-bold text-destructive">{data.overdue_count}</div>
               <div className="text-xs text-muted-foreground">{t('aiAssistant.overdueInvoices')}</div>
             </div>
-            <div className="bg-white/60 dark:bg-black/20 p-2 rounded-lg text-center backdrop-blur-sm">
+            <div className="bg-card p-2 rounded-lg text-center border border-border">
               <div className="text-2xl font-bold text-warning">{data.clients_with_balance}</div>
               <div className="text-xs text-muted-foreground">{t('aiAssistant.clientsWithBalance')}</div>
             </div>
-            <div className="bg-white/60 dark:bg-black/20 p-2 rounded-lg text-center backdrop-blur-sm">
+            <div className="bg-card p-2 rounded-lg text-center border border-border">
               <div className="text-2xl font-bold text-primary">{data.recent_invoices_count}</div>
               <div className="text-xs text-muted-foreground">{t('aiAssistant.recentInvoices')}</div>
             </div>

@@ -193,7 +193,7 @@ export function TourOverlay() {
       >
         <CardHeader className="pb-3 space-y-1">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-lg font-bold tracking-tight bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+            <CardTitle className="text-lg font-bold tracking-tight text-foreground">
               {step.title}
             </CardTitle>
             <Button

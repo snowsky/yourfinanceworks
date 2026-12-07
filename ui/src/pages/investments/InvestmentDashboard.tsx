@@ -752,7 +752,7 @@ const InvestmentDashboard: React.FC = () => {
             {t('portfolio.strategic_actions')}
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-primary hover:border-l-primary/100 transition-all shadow-md">
+            <ProfessionalCard variant="elevated" className="group p-6 hover:border-primary/40 transition-colors">
               <Link to="/investments/portfolio/new" className="flex flex-col gap-4">
                 <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
                   <Plus className="w-6 h-6" />
@@ -764,7 +764,7 @@ const InvestmentDashboard: React.FC = () => {
               </Link>
             </ProfessionalCard>
 
-            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-primary hover:border-l-primary/100 transition-all shadow-md">
+            <ProfessionalCard variant="elevated" className="group p-6 hover:border-primary/40 transition-colors">
               <Link to="/investments/analytics" className="flex flex-col gap-4">
                 <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
                   <BarChart3 className="w-6 h-6" />
@@ -776,7 +776,7 @@ const InvestmentDashboard: React.FC = () => {
               </Link>
             </ProfessionalCard>
 
-            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-primary hover:border-l-primary/100 transition-all shadow-md">
+            <ProfessionalCard variant="elevated" className="group p-6 hover:border-primary/40 transition-colors">
               <Link to="/investments/tax-export" className="flex flex-col gap-4">
                 <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
                   <Calendar className="w-6 h-6" />
@@ -788,7 +788,7 @@ const InvestmentDashboard: React.FC = () => {
               </Link>
             </ProfessionalCard>
 
-            <ProfessionalCard variant="elevated" className="group p-6 border-l-4 border-l-primary hover:border-l-primary/100 transition-all shadow-md">
+            <ProfessionalCard variant="elevated" className="group p-6 hover:border-primary/40 transition-colors">
               <Link to="/investments/cross-portfolio" className="flex flex-col gap-4">
                 <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
                   <Layers className="w-6 h-6" />
