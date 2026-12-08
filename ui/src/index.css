@@ -100,6 +100,7 @@
 
     /* Deep green — the single brand accent */
     --primary: 155 79% 27%;
+    --primary-text: 155 79% 27%;
     --primary-foreground: 60 10% 98%;
 
     /* Quiet warm-gray secondary (secondary buttons, chips) */
@@ -115,12 +116,17 @@
 
     /* Brick red destructive */
     --destructive: 7 76% 40%;
+    --destructive-text: 7 76% 40%;
     --destructive-foreground: 60 10% 98%;
 
     --success: 155 70% 30%;
+
+    --success-text: 155 70% 28.5%;  /* text-only: AA on background/card/muted */
     --success-foreground: 0 0% 100%;
 
     --warning: 43 96% 30%;
+
+    --warning-text: 43 96% 28%;  /* text-only: AA on background/card/muted */
     --warning-foreground: 0 0% 100%;
 
     --border: 60 7% 89%;
@@ -166,6 +172,7 @@
 
     /* Brightened green for dark surfaces */
     --primary: 153 60% 53%;
+    --primary-text: 153 60% 53%;
     --primary-foreground: 155 50% 8%;
 
     --secondary: 60 4% 16%;
@@ -183,12 +190,17 @@
        light-fill/dark-ink pattern as primary and success in this theme.
        Guarded by src/__tests__/themeContrast.test.ts. */
     --destructive: 0 72% 60%;
+    --destructive-text: 0 72% 64.5%;  /* text-only: AA on background/card/muted */
     --destructive-foreground: 0 60% 8%;
 
     --success: 153 60% 48%;
+
+    --success-text: 153 60% 48%;
     --success-foreground: 155 50% 8%;
 
     --warning: 43 96% 56%;
+
+    --warning-text: 43 96% 56%;
     --warning-foreground: 60 4% 10%;
 
     --border: 60 5% 17%;
@@ -230,6 +242,7 @@
 
     /* Indigo primary */
     --primary: 239 84% 64%;
+    --primary-text: 239 84% 71%;  /* text-only: AA on background/card/muted */
     --primary-foreground: 0 0% 100%;
 
     --secondary: 228 16% 16%;
@@ -243,12 +256,18 @@
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 72% 53%;
+
+    --destructive-text: 0 72% 62%;  /* text-only: AA on background/card/muted */
     --destructive-foreground: 0 0% 100%;
 
     --success: 160 64% 52%;
+
+    --success-text: 160 64% 52%;
     --success-foreground: 160 60% 8%;
 
     --warning: 43 96% 56%;
+
+    --warning-text: 43 96% 56%;
     --warning-foreground: 30 40% 8%;
 
     --border: 222 19% 20%;
@@ -294,6 +313,7 @@
 
     /* Bright phosphor green */
     --primary: 142 84% 52%;
+    --primary-text: 142 84% 52%;
     --primary-foreground: 150 40% 5%;
 
     --secondary: 150 22% 12%;
@@ -308,12 +328,17 @@
 
     /* Alarm red for destructive states; dark ink label (white is 3.6:1) */
     --destructive: 0 90% 62%;
+    --destructive-text: 0 90% 62%;
     --destructive-foreground: 150 40% 5%;
 
     --success: 142 84% 50%;
+
+    --success-text: 142 84% 50%;
     --success-foreground: 150 40% 5%;
 
     --warning: 40 96% 56%;
+
+    --warning-text: 40 96% 56%;
     --warning-foreground: 40 50% 8%;
 
     --border: 150 36% 16%;
@@ -360,6 +385,7 @@
 
     /* Bright amber phosphor */
     --primary: 38 96% 56%;
+    --primary-text: 38 96% 56%;
     --primary-foreground: 30 45% 6%;
 
     --secondary: 30 24% 12%;
@@ -373,12 +399,18 @@
     --accent-foreground: 142 45% 6%;
 
     --destructive: 0 90% 62%;
+
+    --destructive-text: 0 90% 62%;
     --destructive-foreground: 30 45% 6%;
 
     --success: 142 78% 48%;
+
+    --success-text: 142 78% 48%;
     --success-foreground: 142 45% 6%;
 
     --warning: 38 96% 56%;
+
+    --warning-text: 38 96% 56%;
     --warning-foreground: 30 45% 6%;
 
     --border: 34 44% 16%;
@@ -419,6 +451,7 @@
 
     /* Deep forest green ink for the money-positive primary */
     --primary: 154 38% 30%;
+    --primary-text: 154 38% 30%;
     --primary-foreground: 42 44% 95%;
 
     --secondary: 36 32% 82%;
@@ -433,12 +466,17 @@
 
     /* Brick red */
     --destructive: 8 62% 44%;
+    --destructive-text: 8 62% 40.5%;  /* text-only: AA on background/card/muted */
     --destructive-foreground: 42 44% 96%;
 
     --success: 154 44% 32%;
+
+    --success-text: 154 44% 28.5%;  /* text-only: AA on background/card/muted */
     --success-foreground: 42 44% 96%;
 
     --warning: 36 72% 46%;
+
+    --warning-text: 36 72% 29%;  /* text-only: AA on background/card/muted */
     --warning-foreground: 42 44% 96%;
 
     --border: 36 28% 78%;
@@ -549,11 +587,11 @@
 
   /* Professional Financial UI Utilities */
   .text-success {
-    color: hsl(var(--success));
+    color: hsl(var(--success-text));
   }
 
   .text-warning {
-    color: hsl(var(--warning));
+    color: hsl(var(--warning-text));
   }
 
   .bg-success {

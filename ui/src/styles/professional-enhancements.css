@@ -277,11 +277,11 @@
 /* Enhanced Typography */
 .text-gradient-primary {
   /* Solid colour: emphasis comes from weight/size, not gradient fills */
-  color: hsl(var(--primary));
+  color: hsl(var(--primary-text));
 }
 
 .text-gradient-success {
-  color: hsl(var(--success));
+  color: hsl(var(--success-text));
 }
 
 /* Professional Borders */

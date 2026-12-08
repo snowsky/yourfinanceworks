@@ -52,6 +52,19 @@ light-fill/dark-ink pattern `--primary` and `--success` already use in dark.
 `ui/src/__tests__/themeContrast.test.ts` now guards these pairs in all themes.
 Previously accepted as option A; original analysis kept below for context.
 
+**Follow-up (2026-12): text tokens split from fill tokens.** Coloured *text*
+still failed on some surfaces (dark red text on card 4.0–4.4:1, premium-dark
+`text-primary` 3.2:1, sepia `text-warning` 2.2:1, light `text-warning`/
+`text-success` on muted ~4.2:1). Every theme now defines `--primary-text`,
+`--destructive-text`, `--warning-text`, `--success-text` next to its fill
+token; `tailwind.config.ts` `textColor` maps `text-primary|destructive|warning|
+success` to them, while `bg-*`/`border-*`/`ring-*` keep the fill tokens. Text
+tokens equal the fill where it already passed and are adjusted in lightness
+only (hue kept) where it did not. `themeContrast.test.ts` asserts each text
+token ≥4.5:1 on background, card and muted in all six themes. Rule going
+forward: never colour text with `hsl(var(--primary))` etc. in raw CSS — use
+the `--*-text` token.
+
 A genuine single-token tension. Dark theme uses `--destructive: 0 72% 60%` with a
 white foreground (`ui/src/index.css` line ~180).
 

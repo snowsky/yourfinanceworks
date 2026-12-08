@@ -36,6 +36,18 @@ const PAIRS: Array<[string, string]> = [
   ['primary-foreground', 'primary'],
   ['destructive-foreground', 'destructive'],
   ['foreground', 'background'],
+  ['primary-text', 'background'],
+  ['primary-text', 'card'],
+  ['primary-text', 'muted'],
+  ['destructive-text', 'background'],
+  ['destructive-text', 'card'],
+  ['destructive-text', 'muted'],
+  ['warning-text', 'background'],
+  ['warning-text', 'card'],
+  ['warning-text', 'muted'],
+  ['success-text', 'background'],
+  ['success-text', 'card'],
+  ['success-text', 'muted'],
 ];
 
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
