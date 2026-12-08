@@ -67,6 +67,27 @@ export default {
 				'wider': '0.05em',
 				'widest': '0.1em',
 			},
+			// Coloured TEXT uses its own tokens (--*-text) so that text-destructive,
+			// text-primary etc. meet WCAG AA on background/card/muted in every theme,
+			// while bg-/border-/ring- keep the fill tokens tuned for buttons and badges.
+			textColor: {
+				primary: {
+					DEFAULT: 'hsl(var(--primary-text))',
+					foreground: 'hsl(var(--primary-foreground))'
+				},
+				destructive: {
+					DEFAULT: 'hsl(var(--destructive-text))',
+					foreground: 'hsl(var(--destructive-foreground))'
+				},
+				success: {
+					DEFAULT: 'hsl(var(--success-text))',
+					foreground: 'hsl(var(--success-foreground))'
+				},
+				warning: {
+					DEFAULT: 'hsl(var(--warning-text))',
+					foreground: 'hsl(var(--warning-foreground))'
+				},
+			},
 			colors: {
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
