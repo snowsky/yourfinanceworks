@@ -26,7 +26,7 @@ const ProfessionalCard = React.forwardRef<HTMLDivElement, ProfessionalCardProps>
     };
 
     const interactiveStyles = interactive
-      ? "transition-all duration-200 hover:shadow-lg hover:shadow-black/10 hover:-translate-y-0.5 cursor-pointer"
+      ? "transition-[box-shadow,transform] duration-200 hover:shadow-lg hover:shadow-black/10 hover:-translate-y-0.5 cursor-pointer"
       : "";
 
     return (
@@ -118,10 +118,12 @@ interface MetricCardProps {
   variant?: 'default' | 'success' | 'warning' | 'danger';
   loading?: boolean;
   className?: string;
+  /** Makes the card clickable; without it the card is static (no hover lift or pointer). */
+  onClick?: React.MouseEventHandler<HTMLDivElement>;
 }
 
 const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
-  ({ title, value, change, icon: Icon, description, variant = 'default', loading = false, className }, ref) => {
+  ({ title, value, change, icon: Icon, description, variant = 'default', loading = false, className, onClick }, ref) => {
     const variantStyles = {
       default: "border-l-4 border-l-primary bg-primary/5",
       success: "border-l-4 border-l-success bg-success/5",
@@ -153,8 +155,19 @@ const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
     return (
       <ProfessionalCard
         variant="elevated"
-        className={cn("group hover:shadow-xl transition-all duration-300", variantStyles[variant], className)}
-        interactive
+        className={cn("group", onClick && "hover:shadow-xl", variantStyles[variant], className)}
+        interactive={!!onClick}
+        onClick={onClick}
+        {...(onClick && {
+          role: "button",
+          tabIndex: 0,
+          onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.currentTarget.click();
+            }
+          },
+        })}
         ref={ref}
       >
         <div className="space-y-4">

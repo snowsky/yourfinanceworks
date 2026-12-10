@@ -510,7 +510,7 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
   }
@@ -523,6 +523,14 @@
   }
 
   /* Typography Hierarchy */
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   h1 {
     @apply text-4xl font-bold leading-tight tracking-tight;
     font-size: 2.5rem; /* 40px */
@@ -745,7 +753,7 @@
   box-shadow:
     0 4px 16px rgba(0, 0, 0, 0.08),
     0 1px 3px rgba(0, 0, 0, 0.12);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
 }
 
@@ -832,7 +840,7 @@
   background: hsl(var(--card) / 0.85);
   backdrop-filter: blur(10px);
   border-radius: 12px;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .professional-dashboard .grid > div > div[class*="border-l-4"]:hover {
@@ -842,7 +850,7 @@
 
 /* Professional button enhancements */
 .professional-dashboard button {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .professional-dashboard button:hover {

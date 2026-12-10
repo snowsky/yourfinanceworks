@@ -5,23 +5,23 @@ import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
 const professionalButtonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow hover:bg-primary/90 hover:shadow-md active:scale-[0.98]",
-        destructive: "bg-destructive text-destructive-foreground shadow hover:bg-destructive/90 hover:shadow-md active:scale-[0.98]",
-        outline: "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground hover:shadow-md active:scale-[0.98]",
-        secondary: "bg-secondary text-secondary-foreground shadow hover:bg-secondary/80 hover:shadow-md active:scale-[0.98]",
-        ghost: "hover:bg-accent hover:text-accent-foreground active:scale-[0.98]",
+        default: "bg-primary text-primary-foreground shadow hover:bg-primary/90 hover:shadow-md active:scale-[0.96]",
+        destructive: "bg-destructive text-destructive-foreground shadow hover:bg-destructive/90 hover:shadow-md active:scale-[0.96]",
+        outline: "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground hover:shadow-md active:scale-[0.96]",
+        secondary: "bg-secondary text-secondary-foreground shadow hover:bg-secondary/80 hover:shadow-md active:scale-[0.96]",
+        ghost: "hover:bg-accent hover:text-accent-foreground active:scale-[0.96]",
         link: "text-primary underline-offset-4 hover:underline",
 
         // Professional variants
-        gradient: "bg-gradient-to-r from-primary to-primary/80 text-primary-foreground shadow-lg hover:shadow-xl hover:from-primary/90 hover:to-primary/70 active:scale-[0.98]",
-        success: "bg-success text-success-foreground shadow hover:bg-success/90 hover:shadow-md active:scale-[0.98]",
-        warning: "bg-warning text-warning-foreground shadow hover:bg-warning/90 hover:shadow-md active:scale-[0.98]",
-        glass: "bg-background/80 backdrop-blur-sm border border-border/50 shadow-lg hover:bg-background/90 hover:shadow-xl active:scale-[0.98]",
-        minimal: "text-foreground hover:bg-muted/50 active:scale-[0.98]",
+        gradient: "bg-gradient-to-r from-primary to-primary/80 text-primary-foreground shadow-lg hover:shadow-xl hover:from-primary/90 hover:to-primary/70 active:scale-[0.96]",
+        success: "bg-success text-success-foreground shadow hover:bg-success/90 hover:shadow-md active:scale-[0.96]",
+        warning: "bg-warning text-warning-foreground shadow hover:bg-warning/90 hover:shadow-md active:scale-[0.96]",
+        glass: "bg-background/80 backdrop-blur-sm border border-border/50 shadow-lg hover:bg-background/90 hover:shadow-xl active:scale-[0.96]",
+        minimal: "text-foreground hover:bg-muted/50 active:scale-[0.96]",
       },
       size: {
         default: "h-9 px-4 py-2",
