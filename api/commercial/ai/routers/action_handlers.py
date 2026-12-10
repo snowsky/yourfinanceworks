@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from commercial.ai.routers.llm import llm_acompletion
+from core.utils.llm_structured import structured_completion
 
 logger = logging.getLogger(__name__)
 
@@ -141,9 +141,9 @@ async def _extract_onboarding_action(message: str, ai_config: Any, db) -> Option
 
     Returns {"action": str, "params": dict} or None when no action is clearly intended.
 
-    Routes the LLM round-trip through ``llm_acompletion(db, ...)``, which releases the
-    tenant DB connection (rollback) before the call so it isn't held idle while waiting
-    on the model, and runs it async so the event loop isn't blocked.
+    Uses ``structured_completion(db=...)``, which releases the tenant DB connection
+    (rollback) before the call so it isn't held idle while waiting on the model, and
+    runs it async so the event loop isn't blocked.
     """
     system = (
         "You map a user's onboarding message to ONE setup action. "
@@ -163,18 +163,21 @@ async def _extract_onboarding_action(message: str, ai_config: Any, db) -> Option
         "Use null when the message is a question or no action is clearly intended. "
         "Never invent IDs you were not given."
     )
-    model = f"ollama/{ai_config.model_name}" if ai_config.provider_name == "ollama" else ai_config.model_name
     try:
-        resp = await llm_acompletion(
-            db,
-            model=model,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": message}],
+        # structured_completion releases the tenant connection (db.rollback())
+        # before the model call, like llm_acompletion, and parses JSON leniently:
+        # a code fence or a sentence around the object no longer drops the
+        # proposal on the floor.
+        parsed, raw = await structured_completion(
+            db=db,
+            provider_name=getattr(ai_config, "provider_name", None),
+            model_name=getattr(ai_config, "model_name", "") or "",
             api_key=getattr(ai_config, "api_key", None),
             api_base=getattr(ai_config, "provider_url", None),
-            temperature=0,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": message}],
+            max_tokens=300,
+            temperature=0.0,
         )
-        content = resp["choices"][0]["message"]["content"].strip()
-        parsed = json.loads(content)
     except Exception as exc:
         logger.warning("Onboarding action extraction failed: %s", exc)
         return None

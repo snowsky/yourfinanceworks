@@ -14,6 +14,7 @@ from commercial.ai.services.ocr_service import track_ai_usage, track_ocr_usage, 
 from commercial.prompt_management.services.prompt_service import get_prompt_service
 from core.utils.file_validation import validate_file_path
 from core.utils.json_extract import extract_json_payload
+from core.utils.llm_structured import ollama_num_ctx, parse_json_object, sampling_kwargs
 
 from ._shared import (
     BankLLMUnavailableError,
@@ -173,12 +174,8 @@ class UniversalBankTransactionExtractor:
             kwargs = self._prepare_litellm_kwargs()
 
             # Simple test call
-            kwargs.update({
-                "model": model_name,
-                "messages": [{"role": "user", "content": "Hello"}],
-                "max_tokens": 10,
-                "temperature": 0.1
-            })
+            kwargs.update({"model": model_name, "messages": [{"role": "user", "content": "Hello"}]})
+            kwargs.update(self._sampling(10, 0.1))
 
             logger.info(f"🔍 Testing connection to {self.provider_name} with model {model_name}")
             response = completion(**kwargs)
@@ -200,6 +197,17 @@ class UniversalBankTransactionExtractor:
             return f"openrouter/{self.model_name}"  # OpenRouter requires "openrouter/" prefix for proper routing
         else:
             return self.model_name  # OpenAI, Anthropic, etc. use model names directly
+
+    def _sampling(self, max_tokens: int, temperature: float, messages=None, json_mode: bool = False) -> Dict[str, Any]:
+        """Token budget/temperature/num_ctx/JSON mode for this provider and model."""
+        return sampling_kwargs(
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            json_mode=json_mode,
+            messages=messages,
+        )
 
     def _prepare_litellm_kwargs(self) -> Dict[str, Any]:
         """Prepare LiteLLM kwargs based on provider"""
@@ -303,12 +311,9 @@ class UniversalBankTransactionExtractor:
 
             prompt = BANK_STATEMENT_CLASSIFICATION_PROMPT.replace("{{text}}", text[:4000])
 
-            kwargs.update({
-                "model": model_name,
-                "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 100,
-                "temperature": 0.0
-            })
+            messages = [{"role": "user", "content": prompt}]
+            kwargs.update({"model": model_name, "messages": messages})
+            kwargs.update(self._sampling(100, 0.0, messages, json_mode=True))
 
             logger.info(f"🔍 Detecting card type via LLM for {self.provider_name}")
             response = completion(**kwargs)
@@ -416,12 +421,10 @@ class UniversalBankTransactionExtractor:
                 logger.warning(f"Failed to get metadata extraction prompt from service: {e}")
                 prompt = BANK_STATEMENT_METADATA_EXTRACTION_PROMPT.replace("{{header_text}}", header_text)
 
-            kwargs.update({
-                "model": model_name,
-                "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 200,
-                "temperature": 0.0
-            })
+            messages = [{"role": "user", "content": prompt}]
+            kwargs.update({"model": model_name, "messages": messages})
+            # 400 tokens leaves room for chatty models' preamble around the JSON.
+            kwargs.update(self._sampling(400, 0.0, messages, json_mode=True))
 
             logger.info(f"🔍 Extracting statement metadata using {self.provider_name}...")
             response = completion(**kwargs)
@@ -430,14 +433,11 @@ class UniversalBankTransactionExtractor:
                 result_text = response.choices[0].message.content
                 logger.debug(f"📄 RAW METADATA RESPONSE from {self.provider_name}: {result_text}")
                 
-                # Basic JSON extraction from response - handles conversational filler
-                match = re.search(r'(\{[\s\S]*\})', result_text)
-                if match:
+                # Lenient JSON extraction - handles code fences and conversational filler
+                parsed_metadata = parse_json_object(result_text)
+                if parsed_metadata is not None:
                     try:
-                        json_str = match.group(0)
-                        # Clean up common OCR/LLM hallucinations in JSON
-                        json_str = json_str.replace('```json', '').replace('```', '')
-                        self.statement_metadata = json.loads(json_str)
+                        self.statement_metadata = parsed_metadata
                         
                         logger.info(f"✨ [AI SMARTS] Successfully detected statement metadata:")
                         logger.info(f"   - Year: {self.statement_metadata.get('year')}")
@@ -482,12 +482,10 @@ class UniversalBankTransactionExtractor:
             # Use provided temperature or default
             current_temp = temperature if temperature is not None else self.temperature
 
-            kwargs.update({
-                "model": model_name,
-                "messages": [{"role": "user", "content": self._render_extraction_prompt(text)}],
-                "max_tokens": 8000,
-                "temperature": current_temp
-            })
+            messages = [{"role": "user", "content": self._render_extraction_prompt(text)}]
+            kwargs.update({"model": model_name, "messages": messages})
+            # No JSON mode: the extraction prompt may answer with a top-level array.
+            kwargs.update(self._sampling(8000, current_temp))
 
             logger.info(f"🔄 Processing text chunk with {self.provider_name} ({len(text)} chars)")
             response = completion(**kwargs)
@@ -1204,6 +1202,7 @@ class BankTransactionExtractor:
                 model=model_name,
                 base_url=ollama_base_url,
                 temperature=temperature,
+                num_ctx=ollama_num_ctx(),
                 timeout=request_timeout,
                 callbacks=[self.callback_handler]
             )
@@ -1213,6 +1212,7 @@ class BankTransactionExtractor:
                 model=model_name,
                 base_url=ollama_base_url,
                 temperature=temperature,
+                num_ctx=ollama_num_ctx(),
                 timeout=request_timeout,
                 callbacks=[self.callback_handler]
             )

@@ -19,6 +19,7 @@ from commercial.ai.services.ai_config_service import AIConfigService
 from commercial.ai.services.unified_ocr_service import UnifiedOCRService, DocumentType, OCRConfig
 from commercial.prompt_management.services.prompt_service import get_prompt_service
 from core.constants.default_prompts import DEFAULT_PROMPT_TEMPLATES
+from core.utils.llm_structured import ollama_num_ctx
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,10 @@ class LLMExtractionService:
                     base_url=self.ai_config.get("provider_url", "http://localhost:11434"),
                     model=self.ai_config.get("model_name"),
                     temperature=0.1,
-                    num_predict=4000
+                    num_predict=4000,
+                    # Full statement + ~1.3k-token prompt overflows Ollama's default
+                    # context, which silently drops the instructions.
+                    num_ctx=ollama_num_ctx(),
                 )
                 logger.info(f"✓ Ollama LLM initialized: {self.ai_config.get('model_name')}")
 

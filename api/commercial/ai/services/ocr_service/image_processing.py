@@ -9,6 +9,8 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
+from core.utils.llm_structured import ollama_num_ctx, sampling_kwargs
+
 from ._shared import _get_ai_config_from_env, logger
 from .text_parsers import _extract_json_from_text, _heuristic_parse_text
 
@@ -141,7 +143,13 @@ async def _convert_raw_ocr_to_json(
                 response = await asyncio.wait_for(
                     asyncio.get_event_loop().run_in_executor(
                         None,
-                        lambda: client.chat(model=model_name, messages=messages, stream=False),
+                        lambda: client.chat(
+                            model=model_name,
+                            messages=messages,
+                            format="json",
+                            options={"temperature": 0.0, "num_ctx": ollama_num_ctx()},
+                            stream=False,
+                        ),
                     ),
                     timeout=90.0,
                 )
@@ -156,6 +164,15 @@ async def _convert_raw_ocr_to_json(
                 if "model" in kwargs:
                     del kwargs["model"]
                 kwargs["request_timeout"] = 90.0
+                kwargs.update(
+                    sampling_kwargs(
+                        provider_name=provider_name,
+                        model_name=model_name,
+                        temperature=0.0,
+                        json_mode=True,
+                        messages=messages,
+                    )
+                )
                 response = await asyncio.get_event_loop().run_in_executor(
                     None,
                     lambda: completion(
@@ -361,7 +378,7 @@ async def _run_ocr(
                     }
                 ]
 
-                options = {"temperature": 0.1}
+                options = {"temperature": 0.1, "num_ctx": ollama_num_ctx()}
                 t0 = time.time()
                 response = await asyncio.wait_for(
                     asyncio.get_event_loop().run_in_executor(
@@ -369,7 +386,9 @@ async def _run_ocr(
                         lambda: client.chat(
                             model=model_name,
                             messages=messages,
-                            format="json" if custom_prompt is None else None,
+                            # JSON mode whenever JSON is expected, including custom
+                            # JSON prompts (previously off for any custom prompt).
+                            format="json" if expect_json else None,
                             options=options,
                             stream=False,
                         ),
@@ -527,6 +546,11 @@ async def _run_ocr(
 
             t0 = time.time()
             kwargs["request_timeout"] = 90.0
+            # Low temperature for extraction (OpenAI's default is 1.0); dropped
+            # automatically for reasoning models.
+            kwargs.update(
+                sampling_kwargs(provider_name=provider_name, model_name=model_name, temperature=0.1)
+            )
             response = await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: completion(messages=messages, **kwargs),

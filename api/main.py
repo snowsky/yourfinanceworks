@@ -393,6 +393,12 @@ async def app_lifespan(app: FastAPI):
         except Exception:
             logger.warning("Failed to flush Kafka producers on shutdown", exc_info=True)
 
+# Drop params a model doesn't support (e.g. temperature on reasoning models)
+# instead of failing the whole LLM call. Workers call this in their __main__.
+from core.utils.llm_structured import configure_litellm
+
+configure_litellm()
+
 app = FastAPI(
     title="Invoice API",
     description="API for the YourFinanceWORKS",

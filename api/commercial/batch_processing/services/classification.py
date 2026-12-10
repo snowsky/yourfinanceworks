@@ -11,6 +11,29 @@ from typing import List, Optional, Dict, Any
 
 logger = logging.getLogger(__name__)
 
+_DOCUMENT_TYPE_WORDS = {
+    "invoice": "invoice",
+    "expense": "expense",
+    "receipt": "expense",
+    "statement": "statement",
+}
+
+
+def _parse_document_type(reply: str) -> Optional[str]:
+    """Return the first document-type word in the model's reply.
+
+    Uses word order rather than substring priority, so a reply like
+    "expense (a receipt, not an invoice)" is read as expense.
+    """
+    import re
+
+    for word in re.findall(r"[a-z]+", (reply or "").lower()):
+        if word.endswith("s"):
+            word = word[:-1]
+        if word in _DOCUMENT_TYPE_WORDS:
+            return _DOCUMENT_TYPE_WORDS[word]
+    return None
+
 
 class BatchClassificationMixin:
     """Mixin providing document type detection and LLM-based classification."""
@@ -130,16 +153,10 @@ class BatchClassificationMixin:
     async def _classify_text_with_llm(
         self, text: str, ai_config: Dict[str, Any]
     ) -> str:
-        try:
-            from litellm import completion
-        except ImportError:
-            logger.warning("LiteLLM not available for classification")
-            raise Exception("LiteLLM not available")
+        from core.utils.llm_structured import text_completion
 
         provider_name = ai_config.get("provider_name", "ollama")
         model_name = ai_config.get("model_name", "llama3.2-vision:11b")
-        base_url = ai_config.get("provider_url")
-        api_key = ai_config.get("api_key")
 
         classification_prompt = f"""Analyze the following document text and classify it as one of these types:
 - invoice: A document requesting payment for goods/services provided (bills, invoices, bills of sale)
@@ -151,46 +168,22 @@ Document text (first 2000 characters):
 
 Respond with ONLY one word: invoice, expense, or statement. Do not include any explanation or additional text."""
 
-        if provider_name == "ollama":
-            model = model_name
-        elif provider_name == "openai":
-            model = model_name
-        elif provider_name == "anthropic":
-            model = f"anthropic/{model_name}"
-        elif provider_name == "openrouter":
-            model = f"openrouter/{model_name}"
-        else:
-            model = f"{provider_name}/{model_name}"
-
-        kwargs = {
-            "model": model,
-            "messages": [{"role": "user", "content": classification_prompt}],
-            "max_tokens": 10,
-            "temperature": 0.1,
-        }
-
-        if api_key:
-            kwargs["api_key"] = api_key
-        if base_url:
-            kwargs["api_base"] = base_url
-
-        import asyncio
-        loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(None, lambda: completion(**kwargs))
-
-        if hasattr(response, 'choices') and len(response.choices) > 0:
-            classification = response.choices[0].message.content.strip().lower()
-        else:
-            classification = str(response).strip().lower()
-
-        if 'invoice' in classification:
-            return 'invoice'
-        elif 'expense' in classification or 'receipt' in classification:
-            return 'expense'
-        elif 'statement' in classification:
-            return 'statement'
-        else:
+        # text_completion adds the ollama/ prefix (previously missing, so every
+        # Ollama call failed and fell back to 'expense'), num_ctx, and a
+        # reasoning-model budget.
+        reply = await text_completion(
+            provider_name=provider_name,
+            model_name=model_name,
+            api_key=ai_config.get("api_key"),
+            api_base=ai_config.get("provider_url"),
+            messages=[{"role": "user", "content": classification_prompt}],
+            max_tokens=10,
+            temperature=0.0,
+        )
+        classification = _parse_document_type(reply)
+        if classification is None:
             logger.warning(
-                f"Unclear LLM classification: '{classification}'. Defaulting to 'expense'"
+                f"Unclear LLM classification: '{reply[:80]}'. Defaulting to 'expense'"
             )
             return 'expense'
+        return classification

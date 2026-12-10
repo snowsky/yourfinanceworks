@@ -1,7 +1,6 @@
 """Voice-to-expense: audio transcription and NLP extraction from spoken expense notes."""
 
 import io
-import json
 import logging
 import re
 from datetime import date, timedelta
@@ -72,16 +71,14 @@ def _get_ai_config(db: Session) -> Optional[Any]:
         return None
 
 
-def _build_litellm_kwargs(ai_config: Any, model_name: str, **extra: Any) -> Dict[str, Any]:
-    """Build litellm call kwargs from an AI config object, mirroring the chat/OCR pattern."""
-    kwargs: Dict[str, Any] = {"model": model_name, **extra}
-    if ai_config.provider_name == "ollama" and ai_config.provider_url:
-        kwargs["api_base"] = ai_config.provider_url
-    elif ai_config.api_key:
-        kwargs["api_key"] = ai_config.api_key
-    if ai_config.provider_url and ai_config.provider_name != "ollama":
-        kwargs["api_base"] = ai_config.provider_url
-    return kwargs
+def _completion_options(ai_config: Any) -> Dict[str, Any]:
+    """Provider/model/credentials for core.utils.llm_structured from an AI config object."""
+    return {
+        "provider_name": ai_config.provider_name,
+        "model_name": ai_config.model_name,
+        "api_key": ai_config.api_key,
+        "api_base": ai_config.provider_url,
+    }
 
 
 # ── Heuristic fallback parser ─────────────────────────────────────────────────
@@ -170,14 +167,8 @@ async def parse_voice_expense(
 
     if ai_config:
         try:
-            from litellm import acompletion
-            from commercial.ai.services.ai_config_service import AIConfigService
+            from core.utils.llm_structured import parse_json_object, text_completion
 
-            model_name = (
-                f"ollama/{ai_config.model_name}"
-                if ai_config.provider_name == "ollama"
-                else ai_config.model_name
-            )
             today_str = date.today().isoformat()
             messages = [
                 {
@@ -193,14 +184,16 @@ async def parse_voice_expense(
                 },
                 {"role": "user", "content": f"Parse this expense: {transcript}"},
             ]
-            base_params = AIConfigService.get_model_parameters(model_name, max_tokens=256, temperature=0.1)
-            kwargs = _build_litellm_kwargs(ai_config, model_name, messages=messages, **base_params)
-
-            response = await acompletion(**kwargs)
-            raw = (response.choices[0].message.content or "").strip()
-            raw = re.sub(r"^```(?:json)?\n?", "", raw)
-            raw = re.sub(r"\n?```$", "", raw)
-            parsed = json.loads(raw)
+            raw = await text_completion(
+                **_completion_options(ai_config),
+                messages=messages,
+                max_tokens=256,
+                temperature=0.1,
+                json_mode=True,
+            )
+            parsed = parse_json_object(raw)
+            if parsed is None:
+                raise ValueError(f"no JSON object in LLM reply: {raw[:120]!r}")
 
             return ParsedVoiceExpenseResponse(
                 transcript=transcript,

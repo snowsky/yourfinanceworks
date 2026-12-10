@@ -2,7 +2,6 @@ from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from sqlalchemy.orm import Session
 import tempfile
 import os
-import json
 from typing import Dict, Any, Optional
 from types import SimpleNamespace
 import logging
@@ -14,7 +13,7 @@ from core.routers.auth import get_current_user
 from commercial.ai.services.ocr_service import track_ai_usage
 from commercial.prompt_management.services.prompt_service import get_prompt_service
 from core.utils.feature_gate import require_feature
-from commercial.ai.services.ai_config_service import AIConfigService
+from core.utils.llm_structured import ollama_num_ctx, parse_json_object, sampling_kwargs
 
 router = APIRouter(prefix="/invoices", tags=["pdf-processing"])
 logger = logging.getLogger(__name__)
@@ -205,11 +204,20 @@ Respond with JSON only:"""
             model_name = f"anthropic/{ai_config.model_name}"
 
         # Prepare completion arguments
-        model_params = AIConfigService.get_model_parameters(model_name, max_tokens=1500, temperature=0.1)
+        messages = [{"role": "user", "content": prompt}]
+        # 4000 tokens: 1500 truncated the JSON on invoices with many line items.
+        model_params = sampling_kwargs(
+            provider_name=ai_config.provider_name,
+            model_name=ai_config.model_name,
+            max_tokens=4000,
+            temperature=0.1,
+            json_mode=True,
+            messages=messages,
+        )
 
         kwargs = {
             "model": model_name,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "timeout": 120,  # 120 second timeout for PDF processing
             **model_params
         }
@@ -236,12 +244,14 @@ Respond with JSON only:"""
                 kwargs["api_base"] = ollama_base
                 if not str(kwargs.get("model", "")).startswith("ollama/"):
                     kwargs["model"] = f"ollama/{ai_config.model_name}"
+                    kwargs["num_ctx"] = ollama_num_ctx()
                 logger.info("Falling back to Ollama provider via environment variables")
             elif not hasattr(ai_config, 'tested') or not ai_config.tested:
                 # This is likely a manual fallback config
                 logger.warning("Using untested manual configuration - this may fail")
 
-        logger.info(f"Final kwargs for AI request: {kwargs}")
+        loggable = {k: v for k, v in kwargs.items() if k not in ("api_key", "messages")}
+        logger.info(f"Final kwargs for AI request: {loggable}")
 
         # Log the request for debugging
         logger.info(f"Making AI request with model: {model_name}")
@@ -290,21 +300,14 @@ Respond with JSON only:"""
                     logger.info(f"AI response text length: {len(response_text)}")
                     logger.info(f"Raw AI response: {response_text}")
 
-                    # Try to extract JSON from response
-                    try:
-                        # Remove any markdown code block formatting
-                        if response_text.startswith("```json"):
-                            response_text = response_text[7:]
-                        if response_text.endswith("```"):
-                            response_text = response_text[:-3]
-                        response_text = response_text.strip()
-
-                        extracted_data = json.loads(response_text)
-                        logger.info(f"Successfully parsed JSON: {extracted_data}")
-                        return extracted_data
-                    except json.JSONDecodeError as e:
+                    # Lenient JSON extraction: tolerates code fences (with or
+                    # without a language tag) and prose around the object.
+                    extracted_data = parse_json_object(response_text)
+                    if extracted_data is None:
                         logger.error(f"Failed to parse AI response as JSON: {response_text}")
                         raise Exception(f"AI returned invalid JSON format. The model may not be suitable for structured data extraction. Response: {response_text[:200]}...")
+                    logger.info(f"Successfully parsed JSON: {extracted_data}")
+                    return extracted_data
                 else:
                     logger.error(f"Message content is empty or None: {message.content}")
                     raise Exception(f"AI returned empty response. This may indicate an issue with the {ai_config.provider_name} model or prompt.")

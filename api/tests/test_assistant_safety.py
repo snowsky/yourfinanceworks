@@ -27,7 +27,7 @@ def load_module(monkeypatch, name, path, dependencies):
 @pytest.fixture
 def actions(monkeypatch):
     return load_module(monkeypatch, 'tested_actions', 'commercial/ai/routers/action_handlers.py', {
-        'commercial.ai.routers.llm': {'llm_acompletion': AsyncMock()},
+        'core.utils.llm_structured': {'structured_completion': AsyncMock(return_value=(None, ''))},
     })
 
 
@@ -43,9 +43,6 @@ async def test_normal_chat_never_writes_without_confirmation(actions, monkeypatc
     monkeypatch.setattr(actions, '_extract_onboarding_action', AsyncMock(return_value={
         'action': 'create_client', 'params': {'name': 'Example', 'email': 'example@example.com'},
     }))
-    actions.llm_acompletion.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
-        content='{"name":"Example","email":"example@example.com","amount":20,"category":"travel","expense_date":"2026-11-12"}'
-    ))])
     result = await actions.handle_early_actions(message, message.lower(), None,
         SimpleNamespace(provider_name='openai', model_name='test', api_key=None), None, None)
     tools.create_client.assert_not_awaited()

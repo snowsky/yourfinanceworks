@@ -1,10 +1,10 @@
 import logging
-import json
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from sqlalchemy.orm import Session
 
 from commercial.ai.services.ai_config_service import AIConfigService
 from commercial.prompt_management.services.prompt_service import get_prompt_service
+from core.utils.llm_structured import coerce_bool
 
 logger = logging.getLogger(__name__)
 
@@ -162,59 +162,34 @@ Respond with ONLY valid JSON in this exact format:
     ) -> Dict[str, Any]:
         """Call LLM API for classification."""
         try:
-            import asyncio
-            from litellm import completion
-            
-            # Prepare LLM request
-            provider_name = ai_config.get("provider_name", "ollama")
-            model_name = ai_config.get("model_name")
+            from core.utils.llm_structured import structured_completion
 
-            # Build model string for litellm
-            if provider_name == "ollama":
-                model = f"ollama/{model_name}"
-                api_base = ai_config.get("provider_url", "http://localhost:11434")
-            elif provider_name == "openai":
-                model = model_name
-                api_base = ai_config.get("provider_url", "https://api.openai.com/v1")
-            else:
-                model = f"{provider_name}/{model_name}"
-                api_base = ai_config.get("provider_url")
+            result, _raw = await structured_completion(
+                provider_name=ai_config.get("provider_name", "ollama"),
+                model_name=ai_config.get("model_name") or "",
+                api_key=ai_config.get("api_key"),
+                api_base=ai_config.get("provider_url"),
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.0,  # consistent classification
+                max_tokens=200,   # short response expected
+                timeout=60,
+            )
 
-            kwargs = {
-                "model": model,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.1,  # Low temperature for consistent classification
-                "max_tokens": 200,   # Short response expected
-                "timeout": 60        # 60 second timeout for email classification
-            }
-
-            if api_base:
-                kwargs["api_base"] = api_base
-            
-            if ai_config.get("api_key"):
-                kwargs["api_key"] = ai_config["api_key"]
-            
-            # Run in executor to avoid blocking
-            loop = asyncio.get_event_loop()
-            response = await loop.run_in_executor(None, lambda: completion(**kwargs))
-            
-            # Parse response
-            content = response.choices[0].message.content.strip()
-            
-            # Extract JSON from response
-            result = self._extract_json_from_response(content)
-            
             # Validate result
             if not isinstance(result, dict):
                 raise ValueError("LLM response is not a valid JSON object")
             
-            # Ensure required fields
-            result.setdefault("is_expense", False)
-            result.setdefault("confidence", 0.0)
+            # Ensure required fields. Coerce is_expense strictly: the string
+            # "false" is truthy and used to let non-expense emails through.
+            result["is_expense"] = coerce_bool(result.get("is_expense")) is True
             result.setdefault("reasoning", "Unknown")
-            
+
             # Clamp confidence to 0-1 range
-            result["confidence"] = max(0.0, min(1.0, float(result["confidence"])))
+            try:
+                confidence = float(result.get("confidence", 0.0))
+            except (TypeError, ValueError):
+                confidence = 0.0
+            result["confidence"] = max(0.0, min(1.0, confidence))
             
             logger.info(
                 f"Email classified: is_expense={result['is_expense']}, "
@@ -230,29 +205,3 @@ Respond with ONLY valid JSON in this exact format:
                 "confidence": 0.0,
                 "reasoning": f"LLM error: {str(e)[:50]}"
             }
-    
-    def _extract_json_from_response(self, text: str) -> Optional[Dict[str, Any]]:
-        """Extract JSON from LLM response (handles markdown code blocks)."""
-        import re
-        
-        # Remove markdown code blocks
-        text = re.sub(r'```json\s*', '', text)
-        text = re.sub(r'```\s*', '', text)
-        text = text.strip()
-        
-        # Try direct JSON parse
-        try:
-            return json.loads(text)
-        except:
-            pass
-        
-        # Try to find JSON object in text
-        start = text.find('{')
-        end = text.rfind('}')
-        if start != -1 and end != -1 and end > start:
-            try:
-                return json.loads(text[start:end+1])
-            except:
-                pass
-        
-        return None
