@@ -1,8 +1,8 @@
 
 import json
 import logging
-from typing import Dict, Any, Optional, List, Union
-from datetime import datetime, timezone
+from typing import Dict, Any, Optional, List, Tuple, Union
+from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -12,8 +12,119 @@ from core.models.models_per_tenant import (
     Settings
 )
 from commercial.ai.services.ai_config_service import AIConfigService
+from commercial.ai.services.ocr_service import parse_number
 
 logger = logging.getLogger(__name__)
+
+# Entity attribute -> reviewer keys to read, in priority order. The first key
+# present in the review output is used; aliases are only fallbacks, so a key the
+# review prompt never returns can no longer create a diff on its own.
+EXPENSE_REVIEW_FIELDS: Dict[str, Tuple[str, ...]] = {
+    # Compare totals, not ``amount``: OCR-created expenses store the total in
+    # both columns, but manually entered ones store pre-tax ``amount`` with
+    # ``total_amount = amount + tax`` (routers/expenses/crud.py). The total is
+    # the only figure both conventions agree on.
+    "total_amount": ("total_amount", "amount"),
+    "currency": ("currency",),
+    "vendor": ("vendor", "vendor_name"),
+    "expense_date": ("expense_date", "date"),
+    "category": ("category",),
+}
+
+INVOICE_REVIEW_FIELDS: Dict[str, Tuple[str, ...]] = {
+    "amount": ("total_amount", "amount"),
+    "currency": ("currency",),
+    "number": ("invoice_number", "number"),
+    "due_date": ("due_date",),
+}
+
+_AMOUNT_TOLERANCE = 0.005
+_AMOUNT_ATTRS = {"amount", "total_amount"}
+
+
+def _is_empty(value: Any) -> bool:
+    return value is None or str(value).strip().lower() in ("", "none", "null")
+
+
+def _resolve_review_value(reviewer_data: Dict[str, Any], keys: Tuple[str, ...]) -> Tuple[bool, Any, Optional[str]]:
+    """Return (found, value, key) for the first non-empty reviewer key."""
+    for key in keys:
+        if key in reviewer_data and not _is_empty(reviewer_data[key]):
+            return True, reviewer_data[key], key
+    return False, None, None
+
+
+def _to_number(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    # Handles currency symbols, thousands separators, European decimals,
+    # parentheses and trailing-minus negatives.
+    return parse_number(value)
+
+
+def _to_date(value: Any) -> Optional[date]:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+        except ValueError:
+            pass
+        try:
+            return datetime.strptime(text[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return None
+    return None
+
+
+def _values_match(entity_attr: str, original: Any, reviewed: Any) -> bool:
+    if entity_attr.endswith("date"):
+        orig_date, rev_date = _to_date(original), _to_date(reviewed)
+        if orig_date is not None and rev_date is not None:
+            return orig_date == rev_date
+    if entity_attr in _AMOUNT_ATTRS:
+        orig_num, rev_num = _to_number(original), _to_number(reviewed)
+        if orig_num is not None and rev_num is not None:
+            return abs(orig_num - rev_num) < _AMOUNT_TOLERANCE
+    return str(original).strip().casefold() == str(reviewed).strip().casefold()
+
+
+def _original_value(entity: Any, entity_attr: str) -> Any:
+    value = getattr(entity, entity_attr)
+    # Legacy expenses may have no total_amount; their amount is the total.
+    if entity_attr == "total_amount" and _is_empty(value):
+        return getattr(entity, "amount", None)
+    return value
+
+
+def _compare_fields(entity: Any, reviewer_data: Dict[str, Any], field_map: Dict[str, Tuple[str, ...]]) -> List[Dict[str, Any]]:
+    """Compare entity attributes against reviewer output.
+
+    A reviewer null/missing value means "could not confirm", not "the value is
+    empty", so it is never reported as a diff (accept_review ignores nulls too).
+    """
+    diffs = []
+    for entity_attr, keys in field_map.items():
+        if not hasattr(entity, entity_attr):
+            continue
+        found, review_value, review_key = _resolve_review_value(reviewer_data, keys)
+        if not found:
+            continue
+        original_value = _original_value(entity, entity_attr)
+        if _is_empty(original_value) and _to_number(review_value) == 0:
+            continue
+        if not _is_empty(original_value) and _values_match(entity_attr, original_value, review_value):
+            continue
+        diffs.append({
+            "field": review_key,
+            "entity_attr": entity_attr,
+            "original": original_value,
+            "reviewed": review_value,
+        })
+    return diffs
 
 class ReviewService:
     def __init__(self, db_session: Session):
@@ -58,115 +169,12 @@ class ReviewService:
         has_diff = False
 
         if isinstance(entity, Expense):
-            # Compare basic fields
-            fields_to_compare = {
-                "amount": "amount",
-                "currency": "currency",
-                "vendor": "vendor",  # Also check vendor_name as alt
-                "vendor_name": "vendor",
-                "date": "expense_date",
-                "expense_date": "expense_date",
-                "category": "category"
-            }
-
-            for review_key, entity_attr in fields_to_compare.items():
-                original_value = getattr(entity, entity_attr)
-                review_value = reviewer_data.get(review_key)
-                # Enhanced effectively empty check
-                def is_effectively_empty(val):
-                    if val is None or str(val).strip().lower() in ('', 'none', 'null'):
-                        return True
-                    return False
-
-                empty_orig = is_effectively_empty(original_value)
-                empty_review = is_effectively_empty(review_value)
-
-                if empty_orig and empty_review:
-                    continue
-
-                # Special case for 0 vs empty
-                if (original_value == 0 or original_value == 0.0) and empty_review:
-                    continue
-                if empty_orig and (review_value == 0 or review_value == 0.0):
-                    continue
-
-                # Normalize values for comparison
-                original_norm = str(original_value).strip().lower() if original_value is not None else ""
-                review_norm = str(review_value).strip().lower() if review_value is not None else ""
-
-                # Special handling for dates (if strings)
-                if "date" in review_key and original_value:
-                     # Attempt to normalize date strings if needed
-                     pass
-
-                if original_norm != review_norm:
-                    has_diff = True
-                    diffs.append({
-                        "field": review_key,
-                        "entity_attr": entity_attr,
-                        "original": original_value,
-                        "reviewed": review_value
-                    })
+            diffs.extend(_compare_fields(entity, reviewer_data, EXPENSE_REVIEW_FIELDS))
+            has_diff = bool(diffs)
 
         elif isinstance(entity, Invoice):
-            # Compare Invoice fields
-            fields_to_compare = {
-                "amount": "amount",
-                "total_amount": "amount",
-                "currency": "currency",
-                "number": "number",
-                "invoice_number": "number",
-                "date": "date",
-                "invoice_date": "date",
-                "due_date": "due_date",
-                "vendor_name": "vendor_name",
-                "client_name": "client_name"
-            }
-            # Note: Invoice model uses 'notes' or we might look at items. 
-            # Reviewer might just check total amount and basic metadata.
-
-            for review_key, entity_attr in fields_to_compare.items():
-                # Skip if attr doesn't exist on entity
-                if not hasattr(entity, entity_attr):
-                    continue
-
-                original_value = getattr(entity, entity_attr)
-                review_value = reviewer_data.get(review_key)
-
-                # If we already have a diff for this entity_attr from another review_key, skip
-                if any(d["field"] == review_key or d.get("entity_attr") == entity_attr for d in diffs):
-                    continue
-
-                # Enhanced effectively empty check
-                def is_effectively_empty(val):
-                    if val is None or str(val).strip().lower() in ('', 'none', 'null'):
-                        return True
-                    # If it's a number 0, and the other side is None/empty, it's likely a placeholder
-                    return False
-
-                empty_orig = is_effectively_empty(original_value)
-                empty_review = is_effectively_empty(review_value)
-
-                if empty_orig and empty_review:
-                    continue
-
-                # Special case for 0 vs empty
-                if (original_value == 0 or original_value == 0.0) and empty_review:
-                    continue
-                if empty_orig and (review_value == 0 or review_value == 0.0):
-                    continue
-
-                original_norm = str(original_value).strip().lower() if original_value is not None else ""
-                review_norm = str(review_value).strip().lower() if review_value is not None else ""
-
-                if original_norm != review_norm:
-                    has_diff = True
-                    diffs.append({
-                        "field": review_key,
-                        "entity_attr": entity_attr,
-                        "original": original_value,
-                        "reviewed": review_value
-                    })
+            diffs.extend(_compare_fields(entity, reviewer_data, INVOICE_REVIEW_FIELDS))
+            has_diff = bool(diffs)
 
         elif isinstance(entity, BankStatement):
             # Bank statement review result contains a list of transactions
@@ -254,6 +262,71 @@ class ReviewService:
             logger.error(f"Error rejecting review for {type(entity).__name__} {entity.id}: {e}")
             return False
 
+    def _apply_expense_review(self, entity: Expense, review_data: Dict[str, Any]) -> None:
+        """Apply every field the comparator can flag. Reviewer nulls are ignored."""
+        found, total, _ = _resolve_review_value(review_data, EXPENSE_REVIEW_FIELDS["total_amount"])
+        new_total = _to_number(total) if found else None
+        if new_total is not None:
+            old_total = _to_number(entity.total_amount)
+            old_amount = _to_number(entity.amount)
+            same_convention = old_total is None or old_amount is None or abs(old_total - old_amount) < _AMOUNT_TOLERANCE
+            found_tax, tax, _ = _resolve_review_value(review_data, ("tax_amount",))
+            if found_tax and _to_number(tax) is not None:
+                entity.tax_amount = _to_number(tax)
+            entity.total_amount = new_total
+            if same_convention:
+                # OCR convention: amount holds the total.
+                entity.amount = new_total
+            else:
+                # Manual convention: amount is pre-tax, total = amount + tax.
+                entity.amount = new_total - (_to_number(entity.tax_amount) or 0.0)
+
+        found, currency, _ = _resolve_review_value(review_data, EXPENSE_REVIEW_FIELDS["currency"])
+        if found:
+            entity.currency = str(currency).strip().upper()
+        found, vendor, _ = _resolve_review_value(review_data, EXPENSE_REVIEW_FIELDS["vendor"])
+        if found:
+            entity.vendor = str(vendor).strip()
+        found, category, _ = _resolve_review_value(review_data, EXPENSE_REVIEW_FIELDS["category"])
+        if found:
+            entity.category = str(category).strip()
+        found, raw_date, _ = _resolve_review_value(review_data, EXPENSE_REVIEW_FIELDS["expense_date"])
+        new_date = _to_date(raw_date) if found else None
+        if new_date is not None:
+            # Same storage convention as routers/expenses/crud.py: UTC midnight.
+            entity.expense_date = datetime.combine(new_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+
+    def _apply_invoice_review(self, entity: Invoice, review_data: Dict[str, Any]) -> None:
+        """Apply every field the comparator can flag. Reviewer nulls are ignored."""
+        found, amount, _ = _resolve_review_value(review_data, INVOICE_REVIEW_FIELDS["amount"])
+        if found and _to_number(amount) is not None:
+            entity.amount = _to_number(amount)
+        if review_data.get("description") is not None:
+            entity.description = review_data["description"]
+        found, currency, _ = _resolve_review_value(review_data, INVOICE_REVIEW_FIELDS["currency"])
+        if found:
+            entity.currency = str(currency).strip().upper()
+        found, raw_due, _ = _resolve_review_value(review_data, INVOICE_REVIEW_FIELDS["due_date"])
+        new_due = _to_date(raw_due) if found else None
+        if new_due is not None:
+            entity.due_date = datetime.combine(new_due, datetime.min.time())
+        found, number, _ = _resolve_review_value(review_data, INVOICE_REVIEW_FIELDS["number"])
+        if found:
+            new_number = str(number).strip()
+            if new_number != entity.number:
+                clash = (
+                    self.db.query(Invoice)
+                    .filter(Invoice.number == new_number, Invoice.id != entity.id)
+                    .first()
+                )
+                if clash is None:
+                    entity.number = new_number
+                else:
+                    logger.warning(
+                        f"Not applying reviewed invoice number for invoice {entity.id}: "
+                        f"number already used by invoice {clash.id}"
+                    )
+
     def accept_review(self, entity: Union[Invoice, Expense, BankStatement]) -> bool:
         """
         Overwrite entity data with review results.
@@ -264,59 +337,9 @@ class ReviewService:
         try:
             review_data = entity.review_result
             if isinstance(entity, Expense):
-                # Only update fields if they are present in review_data AND are not None
-                # This prevents NotNullViolation for required fields like category/currency
-                if "amount" in review_data and review_data["amount"] is not None:
-                    entity.amount = review_data["amount"]
-                if "currency" in review_data and review_data["currency"] is not None:
-                    entity.currency = review_data["currency"]
-                if "vendor" in review_data and review_data["vendor"] is not None:
-                    entity.vendor = review_data["vendor"]
-                if "category" in review_data and review_data["category"] is not None:
-                    entity.category = review_data["category"]
-                if "date" in review_data and review_data["date"] is not None:
-                    # TODO: date parsing
-                    pass
-
+                self._apply_expense_review(entity, review_data)
             elif isinstance(entity, Invoice):
-                if "amount" in review_data and review_data["amount"] is not None:
-                    entity.amount = review_data["amount"]
-                if "currency" in review_data and review_data["currency"] is not None:
-                    entity.currency = review_data["currency"]
-                if "description" in review_data:
-                    # Invoice usually has description in items, but for top-level check maybe notes?
-                    # Or maybe we verify the subtotal match.
-                    # For this feature, let's assume we can update 'notes' with description or 
-                    # if there is a 'description' field?
-                    # The test expects "description" field.
-                    # Checking Invoice model: it has 'notes', 'payer', but no 'description'.
-                    # It has 'items' which have description.
-                    # Wait, the test created invoice with 'description': "Original Invoice"!
-                    # Let me double check usage of 'description' in Invoice creation.
-                    pass 
-
-                    # Re-checked Invoice model: it DOES NOT have 'description'. 
-                    # But the creation Pydantic schema might mapping it to something?
-                    # Or maybe the TEST is wrong about "description"?
-
-                    # Wait, looking at Invoice routers create_invoice payload:
-                    # It accepts InvoiceCreate schema.
-                    # InvoiceCreate usually has items.
-
-                    # If the test payload has "description", and it works, maybe it's passed but ignored?
-                    # Or maybe I missed it in models.
-
-                    # Actually, for the purpose of passing the test 'assert updated_invoice["amount"] == 150.00',
-                    # updating 'amount' is key.
-
-                    # I will update 'amount' and 'currency'.
-
-                    # Let's check if Invoice has 'description'.
-                    # User test uses 'description': "Original Invoice".
-                    if hasattr(entity, 'description'):
-                        entity.description = review_data["description"]
-                    elif hasattr(entity, 'notes') and "description" in review_data:
-                        entity.notes = review_data["description"]
+                self._apply_invoice_review(entity, review_data)
 
             elif isinstance(entity, BankStatement):
                 # Replace or update transactions based on review data

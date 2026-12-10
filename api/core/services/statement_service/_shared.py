@@ -102,6 +102,30 @@ class Transaction:
     category: Optional[str] = None
 
 
+_CREDIT_CARD_TYPES = {"credit", "credit card", "credit_card", "creditcard"}
+_DEBIT_CARD_TYPES = {
+    "debit", "debit card", "debit_card", "checking", "checking account",
+    "chequing", "chequing account", "current", "current account",
+    "savings", "savings account", "bank account",
+}
+
+
+def normalize_card_type(value: Any) -> Optional[str]:
+    """Map a free-form card/account type (e.g. from an LLM) to 'credit' or 'debit'.
+
+    Returns None when the value is missing, 'auto', or unrecognised, so callers
+    can keep their existing default instead of trusting a garbled label.
+    """
+    if not isinstance(value, str):
+        return None
+    key = re.sub(r"\s+", " ", value.strip().lower())
+    if key in _CREDIT_CARD_TYPES:
+        return "credit"
+    if key in _DEBIT_CARD_TYPES:
+        return "debit"
+    return None
+
+
 class TransactionModel(BaseModel):
     """Pydantic model for individual transactions"""
     date: str = Field(description="Transaction date in YYYY-MM-DD format")
@@ -117,7 +141,8 @@ class TransactionModel(BaseModel):
     def fix_transaction_type_by_amount(cls, data: Any) -> Any:
         if isinstance(data, dict):
             amount = data.get('amount')
-            card_type = data.get('card_type', 'debit')
+            card_type = normalize_card_type(data.get('card_type')) or 'debit'
+            data['card_type'] = card_type
             if amount is not None:
                 try:
                     amt = float(amount)
