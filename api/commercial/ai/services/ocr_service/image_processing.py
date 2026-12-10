@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -30,6 +31,65 @@ def _pdf_pages_to_png_bytes(file_path: str, max_pages: int = 5) -> List[bytes]:
         return []
 
 
+_FALLBACK_OCR_CONVERSION_PROMPT = (
+    "You are a data extraction expert. The following is OCR output from a receipt or invoice "
+    "in various formats (markdown, text, etc.). "
+    "Convert it to a compact JSON object with these keys: amount, currency, expense_date (YYYY-MM-DD), "
+    "category, vendor, tax_rate, tax_amount, total_amount, payment_method, reference_number, notes, "
+    "receipt_timestamp (YYYY-MM-DD HH:MM:SS if available). "
+    "For receipt_timestamp, use the exact time from the receipt if visible. "
+    "If a field is unknown or not present, set it to null. "
+    "Return ONLY the JSON object, no markdown, no explanations.\n\n"
+    "OCR Output:\n{{raw_content}}"
+)
+
+DEFAULT_CONVERSION_PROMPT_NAME = "ocr_data_conversion"
+
+# Templates name the document-text variable either {{raw_content}} or {{text}}.
+_TEXT_PLACEHOLDER_RE = re.compile(r"\{\{\s*(raw_content|text)\s*\}\}")
+
+
+def _build_conversion_prompt(
+    raw_content: str,
+    custom_prompt: Optional[str],
+    prompt_name: str = DEFAULT_CONVERSION_PROMPT_NAME,
+    prompt_service: Any = None,
+    provider_name: Optional[str] = None,
+) -> Optional[str]:
+    """Build the prompt that turns raw OCR/PDF text into structured JSON.
+
+    - ``custom_prompt`` (a caller's or reviewer's override) wins. Its text
+      placeholder is filled in; if it has none (e.g. a vision prompt written
+      for an image), the raw text is appended so it still reaches the model.
+    - Otherwise the managed template ``prompt_name`` is rendered, so each
+      document type gets its own schema instead of the expense one.
+    """
+    if custom_prompt:
+        if _TEXT_PLACEHOLDER_RE.search(custom_prompt):
+            return _TEXT_PLACEHOLDER_RE.sub(lambda _m: raw_content, custom_prompt)
+        return f"{custom_prompt.rstrip()}\n\nDocument text:\n{raw_content}"
+
+    # The built-in fallback is expense-shaped, so it is only valid for the
+    # expense conversion prompt. Any other named prompt that can't be loaded
+    # returns None rather than silently extracting the wrong schema.
+    is_default = prompt_name == DEFAULT_CONVERSION_PROMPT_NAME
+    variables = {"raw_content": raw_content, "text": raw_content}
+    if prompt_service is not None:
+        try:
+            return prompt_service.get_prompt(
+                name=prompt_name,
+                variables=variables,
+                provider_name=provider_name,
+                fallback_prompt=_FALLBACK_OCR_CONVERSION_PROMPT if is_default else None,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to get prompt '{prompt_name}' from service: {e}")
+    if is_default:
+        return _FALLBACK_OCR_CONVERSION_PROMPT.replace("{{raw_content}}", raw_content)
+    logger.error(f"Conversion prompt '{prompt_name}' unavailable; refusing expense-schema fallback")
+    return None
+
+
 async def _convert_raw_ocr_to_json(
     raw_content: str,
     model_name: str,
@@ -37,41 +97,36 @@ async def _convert_raw_ocr_to_json(
     kwargs: Dict[str, Any],
     db_session: Session,
     custom_prompt: Optional[str] = None,
+    prompt_name: str = DEFAULT_CONVERSION_PROMPT_NAME,
 ) -> Optional[Dict[str, Any]]:
     """Use LLM to convert raw OCR output (markdown, text, etc.) to structured JSON.
-    This is a second-pass conversion when the first OCR attempt returns non-JSON format.
+
+    Used as a second pass when first-pass OCR returns non-JSON, and by the
+    review worker (with ``prompt_name`` set to the per-document review prompt).
     """
     try:
-        logger.info(f"Converting raw OCR output to JSON using {provider_name}/{model_name}")
+        logger.info(
+            f"Converting raw OCR output to JSON using {provider_name}/{model_name} (prompt: {prompt_name})"
+        )
 
-        if custom_prompt:
-            conversion_prompt = custom_prompt.replace("{{raw_content}}", raw_content)
-        else:
-            fallback_ocr_prompt = (
-                "You are a data extraction expert. The following is OCR output from a receipt or invoice "
-                "in various formats (markdown, text, etc.). "
-                "Convert it to a compact JSON object with these keys: amount, currency, expense_date (YYYY-MM-DD), "
-                "category, vendor, tax_rate, tax_amount, total_amount, payment_method, reference_number, notes, "
-                "receipt_timestamp (YYYY-MM-DD HH:MM:SS if available). "
-                "For receipt_timestamp, use the exact time from the receipt if visible. "
-                "If a field is unknown or not present, set it to null. "
-                "Return ONLY the JSON object, no markdown, no explanations.\n\n"
-                "OCR Output:\n{{raw_content}}"
-            )
-
+        prompt_service = None
+        if not custom_prompt and db_session is not None:
             try:
                 from commercial.prompt_management.services.prompt_service import get_prompt_service
 
                 prompt_service = get_prompt_service(db_session)
-                conversion_prompt = prompt_service.get_prompt(
-                    name="ocr_data_conversion",
-                    variables={"raw_content": raw_content},
-                    provider_name=provider_name,
-                    fallback_prompt=fallback_ocr_prompt,
-                )
             except Exception as e:
-                logger.warning(f"Failed to get OCR conversion prompt from service: {e}")
-                conversion_prompt = fallback_ocr_prompt.replace("{{raw_content}}", raw_content)
+                logger.warning(f"Prompt service unavailable for OCR conversion: {e}")
+
+        conversion_prompt = _build_conversion_prompt(
+            raw_content,
+            custom_prompt,
+            prompt_name=prompt_name,
+            prompt_service=prompt_service,
+            provider_name=provider_name,
+        )
+        if conversion_prompt is None:
+            return None
 
         messages = [{"role": "user", "content": conversion_prompt}]
 
@@ -162,8 +217,14 @@ async def _run_ocr(
     custom_prompt: Optional[str] = None,
     ai_config: Optional[Dict[str, Any]] = None,
     db_session: Optional[Session] = None,
+    expect_json: bool = True,
 ) -> Dict[str, Any]:
-    """Run OCR using the configured AI provider. Supports multiple providers via LiteLLM."""
+    """Run OCR using the configured AI provider. Supports multiple providers via LiteLLM.
+
+    Set ``expect_json=False`` for plain-text transcription prompts: the model's
+    output is then returned as ``{"raw": text}`` with no JSON parsing or
+    second-pass conversion.
+    """
     OCR_VERSION = "2024.01.24.03"
 
     prompt_service = None
@@ -333,6 +394,8 @@ async def _run_ocr(
                     )
 
                 if result:
+                    if not expect_json:
+                        return {"raw": result}
                     parsed = _extract_json_from_text(result)
                     if parsed is not None:
                         return parsed
@@ -495,13 +558,19 @@ async def _run_ocr(
                         logger.error(f"Failed to log usage: {log_error}")
 
                 if isinstance(content, str):
+                    if not expect_json:
+                        return {"raw": content}
+
                     parsed = _extract_json_from_text(content)
                     if parsed is not None:
                         return parsed
 
                     logger.info("First-pass OCR returned non-JSON format, attempting second-pass conversion...")
+                    # Keep the caller's prompt so invoice/classification requests are
+                    # not converted into the expense schema.
                     json_conversion_result = await _convert_raw_ocr_to_json(
-                        content, model_name, provider_name, kwargs, db_session
+                        content, model_name, provider_name, kwargs, db_session,
+                        custom_prompt=custom_prompt,
                     )
                     if json_conversion_result and "error" not in json_conversion_result:
                         logger.info("Successfully converted raw OCR output to JSON via second-pass LLM")

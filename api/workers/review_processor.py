@@ -41,13 +41,24 @@ class ReviewProcessorWorker:
         self._kafka_consumer = None
         self._setup_signal_handlers()
 
-    async def _get_statement_service(self, db: Session, config: dict, prompt_name: str = "raw_text_extraction"):
-        """Get a configured StatementService instance."""
+    async def _get_statement_service(
+        self,
+        db: Session,
+        config: dict,
+        prompt_name: str = "raw_text_extraction",
+        card_type: str = "auto",
+    ):
+        """Get a configured StatementService instance.
+
+        ``card_type`` drives the sign rules in the extraction prompt; pass the
+        statement's stored type so a credit-card review is not read as debit.
+        """
         try:
             return StatementService(
                 ai_config=config,
                 db_session=db,
-                prompt_name=prompt_name
+                prompt_name=prompt_name,
+                card_type=card_type or "auto",
             )
         except Exception as e:
             logger.error(f"Failed to initialize StatementService: {e}")
@@ -734,7 +745,9 @@ class ReviewProcessorWorker:
                 )
 
                 # Always use OCR config for vision-capable Pass 1
-                first_pass_result = await _run_ocr(file_path=local_path, ai_config=ocr_config, custom_prompt=raw_text_prompt)
+                first_pass_result = await _run_ocr(
+                    file_path=local_path, ai_config=ocr_config, custom_prompt=raw_text_prompt, expect_json=False
+                )
                 if isinstance(first_pass_result, dict):
                     raw_context = first_pass_result.get("raw") or first_pass_result.get("text") or json.dumps(first_pass_result, indent=2)
                 else:
@@ -755,7 +768,8 @@ class ReviewProcessorWorker:
                         "base_url": config.get("provider_url")
                     },
                     db_session=db,
-                    custom_prompt=config.get("prompt_override")
+                    custom_prompt=config.get("prompt_override"),
+                    prompt_name="invoice_review_extraction",
                 )
 
                 if review_data and "error" not in review_data:
@@ -888,7 +902,9 @@ class ReviewProcessorWorker:
                 )
 
                 # Always use OCR config for vision-capable Pass 1
-                first_pass_result = await _run_ocr(file_path=local_path, ai_config=ocr_config, custom_prompt=raw_text_prompt)
+                first_pass_result = await _run_ocr(
+                    file_path=local_path, ai_config=ocr_config, custom_prompt=raw_text_prompt, expect_json=False
+                )
                 if isinstance(first_pass_result, dict):
                     raw_context = first_pass_result.get("raw") or first_pass_result.get("text") or json.dumps(first_pass_result, indent=2)
                 else:
@@ -908,7 +924,8 @@ class ReviewProcessorWorker:
                         "base_url": config.get("provider_url")
                     },
                     db_session=db,
-                    custom_prompt=config.get("prompt_override")
+                    custom_prompt=config.get("prompt_override"),
+                    prompt_name="expense_review_extraction",
                 )
 
                 if result and "error" not in result:
@@ -1011,7 +1028,9 @@ class ReviewProcessorWorker:
         db.commit()
 
         try:
-            statement_service = await self._get_statement_service(db, config, "bank_statement_review_extraction")
+            statement_service = await self._get_statement_service(
+                db, config, "bank_statement_review_extraction", card_type=stmt.card_type or "auto"
+            )
             if not statement_service:
                 raise Exception("StatementService not available")
 

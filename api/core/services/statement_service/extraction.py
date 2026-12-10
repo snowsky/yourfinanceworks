@@ -24,8 +24,25 @@ from ._shared import (
     RecursiveCharacterTextSplitter,
     TransactionModel,
     _normalize_date,
+    normalize_card_type,
     pd,
 )
+
+
+def clean_page_text(content: str) -> str:
+    """Clean one PDF page's text before it is sent to the LLM.
+
+    Collapses runs of spaces/tabs but keeps line breaks: statement tables are
+    one transaction per line, and flattening a page into a single line lets the
+    model attach amounts to the wrong row and lose debit/credit columns.
+    """
+    content = content.replace('\r\n', '\n').replace('\r', '\n')
+    content = re.sub(r'Page \d+ of \d+', '', content)
+    content = re.sub(r'[ \t\f\v\u00a0]+', ' ', content)
+    content = re.sub(r' *\n *', '\n', content)
+    content = re.sub(r'\n{3,}', '\n\n', content)
+    return content.strip()
+
 
 # Conditional imports that require LANGCHAIN_AVAILABLE
 if LANGCHAIN_AVAILABLE:
@@ -297,17 +314,21 @@ class UniversalBankTransactionExtractor:
             response = completion(**kwargs)
 
             if response and response.choices:
-                result_text = response.choices[0].message.content
-                # Simple parsing for 'credit' or 'debit'
-                if '"card_type": "credit"' in result_text.lower() or "'card_type': 'credit'" in result_text.lower():
-                    return "credit"
-                elif '"card_type": "debit"' in result_text.lower() or "'card_type': 'debit'" in result_text.lower():
-                    return "debit"
+                result_text = response.choices[0].message.content or ""
+                parsed = extract_json_payload(result_text)
+                if isinstance(parsed, dict):
+                    detected = normalize_card_type(parsed.get("card_type"))
+                    if detected:
+                        return detected
 
-                # Fallback to keyword search in result
-                if "credit" in result_text.lower():
+                # Keyword fallback only when the answer is unambiguous: a reply like
+                # "not a credit card, it's a debit account" mentions both words.
+                lowered = result_text.lower()
+                has_credit = "credit" in lowered
+                has_debit = "debit" in lowered
+                if has_credit and not has_debit:
                     return "credit"
-                if "debit" in result_text.lower():
+                if has_debit and not has_credit:
                     return "debit"
 
             return "debit"  # Fallback
@@ -425,9 +446,10 @@ class UniversalBankTransactionExtractor:
                         logger.info(f"   - Bank: {self.statement_metadata.get('bank_name')}")
 
                         # Update card_type if it was auto and we detected it here
-                        if self.card_type == "auto" and self.statement_metadata.get('card_type'):
-                            self.detected_card_type = self.statement_metadata['card_type']
-                            self.card_type = self.detected_card_type
+                        detected = normalize_card_type(self.statement_metadata.get('card_type'))
+                        if self.card_type == "auto" and detected:
+                            self.detected_card_type = detected
+                            self.card_type = detected
                             logger.info(f"   - Card type set to: {self.card_type}")
                     except json.JSONDecodeError as e:
                         logger.warning(f"🔍 [AI SMARTS] Found JSON-like block but it was invalid: {e}")
@@ -627,9 +649,7 @@ class UniversalBankTransactionExtractor:
         for doc in documents:
             content = doc.page_content
 
-            # Clean PDF artifacts
-            content = re.sub(r'Page \d+ of \d+', '', content)
-            content = re.sub(r'\s+', ' ', content)
+            content = clean_page_text(content)
 
             full_text += content + "\n\n"
 
@@ -1512,9 +1532,7 @@ JSON:"""
         for doc in documents:
             content = doc.page_content
 
-            # Clean PDF artifacts
-            content = re.sub(r'Page \d+ of \d+', '', content)
-            content = re.sub(r'\s+', ' ', content)
+            content = clean_page_text(content)
 
             full_text += content + "\n\n"
 
