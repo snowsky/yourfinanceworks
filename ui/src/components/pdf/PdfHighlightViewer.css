@@ -4,6 +4,10 @@
   overflow-y: auto;
   overflow-x: hidden;
   scroll-behavior: smooth;
+  /* Always reserve the scrollbar's space. Without this, a page whose height is
+     right at the pane height oscillates: scrollbar appears → content narrower →
+     page re-rendered smaller → fits → scrollbar disappears → wider → repeat. */
+  scrollbar-gutter: stable;
 }
 
 .pdf-highlight-viewer .react-pdf__Document {

@@ -55,7 +55,10 @@ export function PdfHighlightViewer({
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         // Leave some padding
-        setContainerWidth(Math.max(entry.contentRect.width - 28, 300));
+        // Round, and ignore sub-pixel jitter, so a re-layout can't feed back
+        // into another width change (see scrollbar-gutter in the CSS).
+        const next = Math.max(Math.floor(entry.contentRect.width) - 28, 300);
+        setContainerWidth((prev) => (Math.abs(prev - next) < 2 ? prev : next));
       }
     });
     observer.observe(el);
@@ -211,7 +214,15 @@ export function PdfHighlightViewer({
     if (bestPage) {
       const pageEl = pageRefs.current.get(bestPage);
       if (pageEl) {
-        pageEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Scroll only the PDF pane — scrollIntoView would also scroll the
+        // window and make the page jump on every row hover.
+        const mark = pageEl.querySelector<HTMLElement>('mark.pdf-text-match');
+        const target = mark ?? pageEl;
+        const containerRect = container.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const offset =
+          targetRect.top - containerRect.top - container.clientHeight / 2 + targetRect.height / 2;
+        container.scrollTo({ top: container.scrollTop + offset, behavior: 'smooth' });
       }
     }
   }, [numPages, searchPhrase, scoringTokens, amountStr, dateTokens]);
@@ -244,17 +255,33 @@ export function PdfHighlightViewer({
       setNumPages(n);
       setRenderedTextLayers(new Set());
       setMatchedPage(null);
+      textLayerSuccessCallbacks.current.clear();
     },
     []
   );
 
-  // Track when text layers are ready
-  const handleTextLayerSuccess = useCallback((pageNum: number) => {
-    setRenderedTextLayers((prev) => {
-      const next = new Set(prev);
-      next.add(pageNum);
-      return next;
-    });
+  // Track when text layers are ready.
+  //
+  // react-pdf's TextLayer lists onRenderTextLayerSuccess as a dependency of its
+  // render effect, which wipes and redraws the layer. The callback must
+  // therefore be referentially stable per page, and the state update must be a
+  // no-op once the page is recorded — otherwise render → setState → new
+  // callback → re-render loops forever (visible flashing, highlights wiped).
+  const textLayerSuccessCallbacks = useRef<Map<number, () => void>>(new Map());
+  const getTextLayerSuccessHandler = useCallback((pageNum: number) => {
+    let handler = textLayerSuccessCallbacks.current.get(pageNum);
+    if (!handler) {
+      handler = () => {
+        setRenderedTextLayers((prev) => {
+          if (prev.has(pageNum)) return prev;
+          const next = new Set(prev);
+          next.add(pageNum);
+          return next;
+        });
+      };
+      textLayerSuccessCallbacks.current.set(pageNum, handler);
+    }
+    return handler;
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -298,7 +325,7 @@ export function PdfHighlightViewer({
                 renderTextLayer={true}
                 renderAnnotationLayer={false}
                 customTextRenderer={hasAnySearch ? customTextRenderer : undefined}
-                onRenderTextLayerSuccess={() => handleTextLayerSuccess(pageNum)}
+                onRenderTextLayerSuccess={getTextLayerSuccessHandler(pageNum)}
                 loading={
                   <div
                     style={{
