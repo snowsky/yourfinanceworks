@@ -55,7 +55,10 @@ export function PdfHighlightViewer({
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         // Leave some padding
-        setContainerWidth(Math.max(entry.contentRect.width - 28, 300));
+        // Round, and ignore sub-pixel jitter, so a re-layout can't feed back
+        // into another width change (see scrollbar-gutter in the CSS).
+        const next = Math.max(Math.floor(entry.contentRect.width) - 28, 300);
+        setContainerWidth((prev) => (Math.abs(prev - next) < 2 ? prev : next));
       }
     });
     observer.observe(el);
