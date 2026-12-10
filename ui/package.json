@@ -83,7 +83,7 @@
     "tailwind-merge": "^2.5.2",
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^1.1.2",
-    "ws": ">=8.21.0",
+    "ws": ">=8.23.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {
@@ -115,7 +115,7 @@
     "typescript-eslint": "^8.0.1",
     "vite": ">=8.2.4",
     "vitest": "^4.1.12",
-    "ws": ">=8.21.0"
+    "ws": ">=8.23.0"
   },
   "overrides": {
     "sharp": "^0.35.5",
