@@ -3,19 +3,18 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
-  BarChart3, PieChart, TrendingUp, Activity,
-  Target, Info, ArrowUpRight,
+  Activity, BarChart3, PieChart, Target, TrendingUp,
   Filter, Calendar, Layers
 } from 'lucide-react';
 import { PageHeader, ContentSection } from '@/components/ui/professional-layout';
 import { ProfessionalCard, MetricCard } from '@/components/ui/professional-card';
 import { investmentApi } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { InvestmentLoadError } from '@/components/investments/InvestmentLoadError';
 
 const InvestmentAnalytics: React.FC = () => {
   const { t } = useTranslation();
 
-  const { data: analytics, isLoading } = useQuery({
+  const { data: analytics, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['investments', 'aggregated-analytics', 'all'],
     queryFn: () => investmentApi.getAggregatedAnalytics(),
   });
@@ -28,6 +27,22 @@ const InvestmentAnalytics: React.FC = () => {
       </div>
     );
   }
+
+  if (!analytics) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title={t('Investment Analytics')} />
+        <InvestmentLoadError
+          message={t('Unable to load investment analytics.')}
+          retry={() => void refetch()}
+          isRetrying={isFetching}
+        />
+      </div>
+    );
+  }
+
+  const allocation = Object.entries(analytics.asset_allocation ?? {});
+  const topAssetClasses = [...allocation].sort((a, b) => b[1].value - a[1].value).slice(0, 3);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -104,9 +119,9 @@ const InvestmentAnalytics: React.FC = () => {
         <div className="lg:col-span-2 space-y-8">
           <ProfessionalCard title={t('Asset Allocation')} variant="elevated" className="border-border/40">
             <div className="pt-6">
-              {analytics?.asset_allocation && Object.keys(analytics.asset_allocation).length > 0 ? (
+              {allocation.length > 0 ? (
                 <div className="space-y-6">
-                  {Object.entries(analytics.asset_allocation).map(([assetClass, data]: [string, any]) => (
+                  {allocation.map(([assetClass, data]) => (
                     <div key={assetClass} className="space-y-2">
                       <div className="flex justify-between items-center text-sm">
                         <span className="font-bold uppercase tracking-wider text-xs">{assetClass}</span>
@@ -134,73 +149,12 @@ const InvestmentAnalytics: React.FC = () => {
             </div>
           </ProfessionalCard>
 
-          <ProfessionalCard title={t('Growth Trajectory')} className="border-border/40 overflow-hidden relative" variant="elevated">
-            <div className="relative z-10 space-y-6">
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-sm">
-                  <TrendingUp className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold tracking-tight">{t('Growth Trajectory')}</h3>
-                  <p className="text-muted-foreground text-sm">{t('Cumulative wealth trend across all active portfolios')}</p>
-                </div>
-              </div>
-
-              <div className="h-64 flex flex-col items-center justify-center bg-muted/20 rounded-3xl border border-border/50 backdrop-blur-sm">
-                <div className="text-center space-y-2">
-                   <div className="inline-block p-4 rounded-full bg-primary/5 mb-2">
-                     <Activity className="w-12 h-12 text-primary/30" />
-                   </div>
-                   <p className="text-muted-foreground font-medium px-8">{t('Historical trend charts integration pending backend historical data points.')}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-primary/5 rounded-full blur-3xl"></div>
-          </ProfessionalCard>
         </div>
 
         <div className="space-y-6">
-          <ProfessionalCard title={t('Performance Insights')} className="border-border/40">
-            <div className="space-y-6 pt-4">
-              <div className="p-4 rounded-xl bg-success/10 border border-success/30 flex gap-4">
-                <ArrowUpRight className="w-5 h-5 text-success flex-shrink-0" />
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-success">{t('Above Average Return')}</p>
-                  <p className="text-xs text-success/80 leading-relaxed">
-                    {t('Your combined portfolio is outperforming the broad market benchmarks (S&P 500) over the current period.')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-primary/10 border border-primary/30 flex gap-4">
-                <Target className="w-5 h-5 text-primary flex-shrink-0" />
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-primary">{t('Allocation Diversified')}</p>
-                  <p className="text-xs text-primary/80 leading-relaxed">
-                    {t('You have healthy exposure across 3+ asset classes, reducing single-point-of-failure risk.')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-warning/10 border border-warning/30 flex gap-4">
-                <Info className="w-5 h-5 text-warning flex-shrink-0" />
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-warning">{t('Rebalancing Suggestion')}</p>
-                  <p className="text-xs text-warning/80 leading-relaxed">
-                    {t('Some asset classes have drifted from target weights. Consider rebalancing to maintain your risk profile.')}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </ProfessionalCard>
-
           <ProfessionalCard title={t('Top Asset Classes')} className="border-border/40 overflow-hidden">
              <div className="space-y-2 mt-2">
-               {analytics?.asset_allocation && Object.entries(analytics.asset_allocation)
-                 .sort((a, b) => (b[1] as any).value - (a[1] as any).value)
-                 .slice(0, 3)
-                 .map(([name, data]: [string, any]) => (
+               {topAssetClasses.map(([name, data]) => (
                  <div key={name} className="flex items-center justify-between p-3 rounded-xl hover:bg-muted/50 transition-colors">
                    <div className="flex items-center gap-3">
                      <div className="w-2 h-10 bg-primary rounded-full" />
@@ -215,7 +169,7 @@ const InvestmentAnalytics: React.FC = () => {
                    </div>
                  </div>
                ))}
-               {!analytics?.asset_allocation && (
+               {topAssetClasses.length === 0 && (
                  <p className="text-center py-8 text-muted-foreground text-sm italic">{t('No data to display')}</p>
                )}
              </div>

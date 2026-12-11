@@ -9,6 +9,7 @@ import {
 import { PageHeader, ContentSection } from '@/components/ui/professional-layout';
 import { ProfessionalCard, MetricCard } from '@/components/ui/professional-card';
 import { investmentApi } from '@/lib/api';
+import { InvestmentLoadError } from '@/components/investments/InvestmentLoadError';
 import { cn } from '@/lib/utils';
 
 // ──────────────────────────────────────────────
@@ -279,32 +280,33 @@ const MonthlySection: React.FC<{ data: any }> = ({ data }) => {
 // ──────────────────────────────────────────────
 const CrossPortfolioAnalysis: React.FC = () => {
   // Fetch all data in parallel
-  const { data: summary, isLoading: summaryLoading } = useQuery({
+  const summaryQuery = useQuery({
     queryKey: ['cross-portfolio', 'summary'],
     queryFn: () => investmentApi.getCrossPortfolioSummary(),
   });
 
-  const { data: consolidated, isLoading: consolidatedLoading } = useQuery({
+  const consolidatedQuery = useQuery({
     queryKey: ['cross-portfolio', 'consolidated'],
     queryFn: () => investmentApi.getConsolidatedHoldings(),
   });
 
-  const { data: overlap } = useQuery({
+  const overlapQuery = useQuery({
     queryKey: ['cross-portfolio', 'overlap'],
     queryFn: () => investmentApi.getOverlapAnalysis(),
   });
 
-  const { data: exposure } = useQuery({
+  const exposureQuery = useQuery({
     queryKey: ['cross-portfolio', 'exposure'],
     queryFn: () => investmentApi.getExposureReport(),
   });
 
-  const { data: monthly } = useQuery({
+  const monthlyQuery = useQuery({
     queryKey: ['cross-portfolio', 'monthly'],
     queryFn: () => investmentApi.getMonthlyComparison(6),
   });
 
-  const isLoading = summaryLoading || consolidatedLoading;
+  const { data: summary } = summaryQuery;
+  const isLoading = summaryQuery.isLoading || consolidatedQuery.isLoading;
 
   if (isLoading) {
     return (
@@ -332,53 +334,93 @@ const CrossPortfolioAnalysis: React.FC = () => {
       />
 
       {/* ── KPI Cards ─────────────────────────── */}
-      <ContentSection>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <MetricCard
-            title="Total Combined Value"
-            value={fmt(summary?.total_combined_value ?? 0)}
-            icon={Activity}
-            description={`Across ${summary?.portfolio_count ?? 0} portfolios`}
-          />
-          <MetricCard
-            title="Total Gain / Loss"
-            value={pct(summary?.total_gain_loss_pct ?? 0)}
-            change={{
-              value: summary?.total_gain_loss ?? 0,
-              type: (summary?.total_gain_loss ?? 0) >= 0 ? 'increase' : 'decrease',
-            }}
-            icon={TrendingUp}
-            variant={(summary?.total_gain_loss_pct ?? 0) >= 0 ? 'success' : 'danger'}
-            description="Unrealised across all portfolios"
-          />
-          <MetricCard
-            title="Unique Securities"
-            value={summary?.total_unique_securities ?? 0}
-            icon={Layers}
-            description={`${summary?.overlapping_securities_count ?? 0} overlap between portfolios`}
-          />
-          <MetricCard
-            title="Concentration Alerts"
-            value={summary?.concentration_warnings?.length ?? 0}
-            icon={ShieldAlert}
-            variant={(summary?.concentration_warnings?.length ?? 0) > 0 ? 'warning' : 'default'}
-            description="Stocks above 20% exposure"
-          />
-        </div>
-      </ContentSection>
+      {summary ? (
+        <ContentSection>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <MetricCard
+              title="Total Combined Value"
+              value={fmt(summary?.total_combined_value ?? 0)}
+              icon={Activity}
+              description={`Across ${summary?.portfolio_count ?? 0} portfolios`}
+            />
+            <MetricCard
+              title="Total Gain / Loss"
+              value={pct(summary?.total_gain_loss_pct ?? 0)}
+              change={{
+                value: summary?.total_gain_loss ?? 0,
+                type: (summary?.total_gain_loss ?? 0) >= 0 ? 'increase' : 'decrease',
+              }}
+              icon={TrendingUp}
+              variant={(summary?.total_gain_loss_pct ?? 0) >= 0 ? 'success' : 'danger'}
+              description="Unrealised across all portfolios"
+            />
+            <MetricCard
+              title="Unique Securities"
+              value={summary?.total_unique_securities ?? 0}
+              icon={Layers}
+              description={`${summary?.overlapping_securities_count ?? 0} overlap between portfolios`}
+            />
+            <MetricCard
+              title="Concentration Alerts"
+              value={summary?.concentration_warnings?.length ?? 0}
+              icon={ShieldAlert}
+              variant={(summary?.concentration_warnings?.length ?? 0) > 0 ? 'warning' : 'default'}
+              description="Stocks above 20% exposure"
+            />
+          </div>
+        </ContentSection>
+      ) : (
+        <InvestmentLoadError
+          message="Unable to load the portfolio summary."
+          retry={() => void summaryQuery.refetch()}
+          isRetrying={summaryQuery.isFetching}
+        />
+      )}
 
       {/* ── Main Content ──────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left column — 2/3 */}
         <div className="lg:col-span-2 space-y-8">
-          <ConsolidatedHoldings data={consolidated} />
-          <MonthlySection data={monthly} />
+          {consolidatedQuery.isError && !consolidatedQuery.data ? (
+            <InvestmentLoadError
+              message="Unable to load consolidated holdings."
+              retry={() => void consolidatedQuery.refetch()}
+              isRetrying={consolidatedQuery.isFetching}
+            />
+          ) : (
+            <ConsolidatedHoldings data={consolidatedQuery.data} />
+          )}
+          {monthlyQuery.isError && !monthlyQuery.data ? (
+            <InvestmentLoadError
+              message="Unable to load the monthly comparison."
+              retry={() => void monthlyQuery.refetch()}
+              isRetrying={monthlyQuery.isFetching}
+            />
+          ) : (
+            <MonthlySection data={monthlyQuery.data} />
+          )}
         </div>
 
         {/* Right column — 1/3 */}
         <div className="space-y-8">
-          <OverlapSection data={overlap} />
-          <ExposureSection data={exposure} />
+          {overlapQuery.isError && !overlapQuery.data ? (
+            <InvestmentLoadError
+              message="Unable to load overlap analysis."
+              retry={() => void overlapQuery.refetch()}
+              isRetrying={overlapQuery.isFetching}
+            />
+          ) : (
+            <OverlapSection data={overlapQuery.data} />
+          )}
+          {exposureQuery.isError && !exposureQuery.data ? (
+            <InvestmentLoadError
+              message="Unable to load the exposure report."
+              retry={() => void exposureQuery.refetch()}
+              isRetrying={exposureQuery.isFetching}
+            />
+          ) : (
+            <ExposureSection data={exposureQuery.data} />
+          )}
         </div>
       </div>
     </div>
