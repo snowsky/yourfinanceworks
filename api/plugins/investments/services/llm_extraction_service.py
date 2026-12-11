@@ -82,11 +82,16 @@ class LLMExtractionService:
 
             elif provider == "anthropic":
                 from langchain_anthropic import ChatAnthropic
+                from core.utils.llm_structured import claude_rejects_sampling
+
+                model = self.ai_config.get("model_name")
+                # Current Claude models return a 400 when temperature is sent.
+                sampling = {} if claude_rejects_sampling(model) else {"temperature": 0.1}
                 self.llm = ChatAnthropic(
                     api_key=self.ai_config.get("api_key"),
-                    model=self.ai_config.get("model_name"),
-                    temperature=0.1,
-                    max_tokens=4000
+                    model=model,
+                    max_tokens=4000,
+                    **sampling,
                 )
                 logger.info(f"✓ Anthropic LLM initialized: {self.ai_config.get('model_name')}")
 

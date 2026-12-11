@@ -257,3 +257,37 @@ def test_configure_litellm_sets_drop_params():
     litellm.drop_params = False
     ls.configure_litellm()
     assert litellm.drop_params is True
+
+
+@pytest.mark.parametrize(
+    "model, rejects",
+    [
+        ("claude-haiku-5-5", True),
+        ("anthropic/claude-sonnet-5-5", True),
+        ("claude-opus-5-5", True),
+        ("claude-opus-4-8", True),
+        ("claude-opus-4-7", True),
+        ("claude-fable-5-2", True),
+        ("anthropic.claude-opus-5-5", True),
+        ("claude-sonnet-4-6", False),
+        ("claude-haiku-4-5", False),
+        ("claude-sonnet-4-5-20250929", False),
+        ("claude-3-5-sonnet-20241022", False),
+        ("gpt-4.1-mini", False),
+        ("qwen3:8b", False),
+    ],
+)
+def test_claude_rejects_sampling(model, rejects):
+    from core.utils.llm_structured import claude_rejects_sampling
+
+    assert claude_rejects_sampling(model) is rejects
+
+
+def test_current_claude_gets_no_temperature_and_room_for_thinking():
+    from core.utils.llm_structured import sampling_kwargs
+
+    kwargs = sampling_kwargs(provider_name="anthropic", model_name="claude-haiku-5-5", max_tokens=10, temperature=0.0)
+    assert "temperature" not in kwargs and "top_p" not in kwargs
+    assert kwargs["max_tokens"] >= 2048
+    legacy = sampling_kwargs(provider_name="anthropic", model_name="claude-sonnet-4-6", max_tokens=500, temperature=0.0)
+    assert legacy == {"max_tokens": 500, "temperature": 0.0}

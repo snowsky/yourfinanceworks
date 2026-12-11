@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -92,6 +93,24 @@ def _mentions_json(messages: List[Dict[str, Any]]) -> bool:
     return False
 
 
+_CLAUDE_MODEL_RE = re.compile(r"claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)")
+
+
+def claude_rejects_sampling(model_name: Optional[str]) -> bool:
+    """True for Claude models that reject temperature/top_p/top_k with a 400.
+
+    That is Claude Opus 4.7 and later, every 5.x model, Fable and Mythos.
+    Earlier Claude models (3.x, 4.0-4.6) still accept temperature.
+    """
+    match = _CLAUDE_MODEL_RE.search((model_name or "").lower())
+    if not match:
+        return False
+    family, major, minor = match.group(1), int(match.group(2)), int(match.group(3) or 0)
+    if family in ("fable", "mythos") or major >= 5:
+        return True
+    return major == 4 and minor >= 7
+
+
 def sampling_kwargs(
     *,
     provider_name: Optional[str],
@@ -113,6 +132,10 @@ def sampling_kwargs(
         # Sampling is fixed on reasoning models; give reasoning room to finish.
         kwargs["max_completion_tokens"] = max(max_tokens or 0, REASONING_MIN_COMPLETION_TOKENS)
         kwargs["reasoning_effort"] = "low"
+    elif claude_rejects_sampling(model_name):
+        # Thinking is on by default and counts toward max_tokens, and
+        # temperature/top_p/top_k return a 400 (drop_params does not strip it).
+        kwargs["max_tokens"] = max(max_tokens or 0, REASONING_MIN_COMPLETION_TOKENS)
     else:
         if max_tokens:
             kwargs["max_tokens"] = max_tokens
