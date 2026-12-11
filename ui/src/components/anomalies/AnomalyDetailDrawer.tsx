@@ -19,11 +19,13 @@ import { RISK_BADGE, STATUS_BADGE, entityHref, entityLabel, renderDetailEntries 
 interface Props {
   anomaly: Anomaly | null;
   open: boolean;
+  detailState: 'loading' | 'error' | 'unavailable';
+  onRetry: () => void;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-export function AnomalyDetailDrawer({ anomaly, open, onClose, onCloseAutoFocus }: Props) {
+export function AnomalyDetailDrawer({ anomaly, open, detailState, onRetry, onClose, onCloseAutoFocus }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -46,19 +48,20 @@ export function AnomalyDetailDrawer({ anomaly, open, onClose, onCloseAutoFocus }
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent onCloseAutoFocus={onCloseAutoFocus} className="w-full overflow-y-auto sm:max-w-lg">
-        {anomaly && (
+      <SheetContent onCloseAutoFocus={onCloseAutoFocus} aria-describedby={undefined} className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader className="pr-10">
+          <SheetTitle>{t('anomalies.detail_title', 'Anomaly details')}</SheetTitle>
+        </SheetHeader>
+        {anomaly ? (
           <>
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-2">
-                <Badge variant="outline" className={RISK_BADGE[anomaly.risk_level] ?? ''}>
-                  {t(`dashboard.anomalies.level.${anomaly.risk_level}`, anomaly.risk_level)}
-                </Badge>
-                <Badge variant="outline" className={STATUS_BADGE[anomaly.status] ?? ''}>
-                  {t(`anomalies.status.${anomaly.status}`, anomaly.status)}
-                </Badge>
-              </SheetTitle>
-            </SheetHeader>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className={RISK_BADGE[anomaly.risk_level] ?? ''}>
+                {t(`dashboard.anomalies.level.${anomaly.risk_level}`, anomaly.risk_level)}
+              </Badge>
+              <Badge variant="outline" className={STATUS_BADGE[anomaly.status] ?? ''}>
+                {t(`anomalies.status.${anomaly.status}`, anomaly.status)}
+              </Badge>
+            </div>
 
             <div className="mt-4 space-y-4">
               <div>
@@ -130,6 +133,25 @@ export function AnomalyDetailDrawer({ anomaly, open, onClose, onCloseAutoFocus }
               </div>
             </div>
           </>
+        ) : (
+          <div className="mt-4 space-y-3 text-sm">
+            {detailState === 'loading' && (
+              <p role="status" className="text-muted-foreground">
+                {t('anomalies.detail_loading', 'Loading anomaly details…')}
+              </p>
+            )}
+            {detailState === 'error' && (
+              <>
+                <p role="alert">{t('anomalies.detail_load_failed', 'Could not load anomaly details.')}</p>
+                <ProfessionalButton variant="outline" onClick={onRetry}>
+                  {t('common.retry', 'Try again')}
+                </ProfessionalButton>
+              </>
+            )}
+            {detailState === 'unavailable' && (
+              <p role="status">{t('anomalies.detail_unavailable', 'This anomaly is unavailable.')}</p>
+            )}
+          </div>
         )}
       </SheetContent>
     </Sheet>

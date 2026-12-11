@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -34,14 +34,15 @@ vi.mock('@/components/FeatureGate', () => ({
 
 // vi.mock factories are hoisted above top-level const declarations, so the
 // mocks used inside the factory below must be created via vi.hoisted().
-const { listMock, resolveMock } = vi.hoisted(() => ({
+const { listMock, getMock, resolveMock } = vi.hoisted(() => ({
   listMock: vi.fn(),
+  getMock: vi.fn(),
   resolveMock: vi.fn().mockResolvedValue({ id: 1, status: 'confirmed' }),
 }));
 vi.mock('@/lib/api', () => ({
   anomaliesApi: {
     list: (...a: unknown[]) => listMock(...a),
-    get: vi.fn(),
+    get: getMock,
     resolve: (...a: unknown[]) => resolveMock(...a),
   },
 }));
@@ -52,11 +53,11 @@ const row = {
   created_at: '2026-06-01T00:00:00Z', status: 'open', statement_id: null,
 };
 
-function renderPage() {
+function renderPage(path = '/anomalies') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/anomalies']}>
+      <MemoryRouter initialEntries={[path]}>
         <Anomalies />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -66,8 +67,49 @@ function renderPage() {
 describe('Anomalies triage page', () => {
   beforeEach(() => {
     listMock.mockReset();
+    getMock.mockReset();
     listMock.mockResolvedValue({ total: 1, summary: {}, skip: 0, limit: 20, items: [row] });
     resolveMock.mockClear();
+  });
+
+  it('names the deep-link drawer while details are loading', async () => {
+    getMock.mockReturnValue(new Promise(() => {}));
+    renderPage('/anomalies?selected=42');
+
+    const drawer = await screen.findByRole('dialog', { name: 'Anomaly details' });
+    expect(within(drawer).getByRole('status')).toHaveTextContent('Loading anomaly details');
+    expect(getMock).toHaveBeenCalledWith(42);
+  });
+
+  it('recovers from a failed deep link using the retry button', async () => {
+    getMock
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValue({ ...row, id: 42, reason: 'Unexpected charge' });
+    const user = userEvent.setup();
+    renderPage('/anomalies?selected=42');
+
+    const drawer = await screen.findByRole('dialog', { name: 'Anomaly details' });
+    expect(await within(drawer).findByRole('alert')).toHaveTextContent('Could not load anomaly details.');
+    await user.click(within(drawer).getByRole('button', { name: 'Try again' }));
+    expect(await within(drawer).findByText('Unexpected charge')).toBeInTheDocument();
+  });
+
+  it('explains when the selected anomaly no longer exists', async () => {
+    getMock.mockRejectedValue(Object.assign(new Error('Not found'), { response: { status: 404 } }));
+    renderPage('/anomalies?selected=42');
+
+    const drawer = await screen.findByRole('dialog', { name: 'Anomaly details' });
+    expect(await within(drawer).findByText('This anomaly is unavailable.')).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles an invalid deep-link ID without requesting it', async () => {
+    renderPage('/anomalies?selected=invalid');
+
+    const drawer = await screen.findByRole('dialog', { name: 'Anomaly details' });
+    expect(within(drawer).getByText('This anomaly is unavailable.')).toBeInTheDocument();
+    expect(getMock).not.toHaveBeenCalled();
   });
 
   it('lists with the default open status filter', async () => {
