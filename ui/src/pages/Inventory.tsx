@@ -147,6 +147,8 @@ const Inventory = () => {
       limit: INVENTORY_PAGE_SIZE,
     }),
     enabled: search === searchQuery.trim(),
+    // Item forms navigate back here after saving, so refresh even a fresh cached page.
+    refetchOnMount: 'always',
   });
   const items = itemsQuery.data?.items ?? [];
   const total = itemsQuery.data?.total ?? 0;

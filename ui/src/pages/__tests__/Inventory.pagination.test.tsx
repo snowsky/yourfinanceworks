@@ -55,4 +55,21 @@ describe('Inventory pagination and search', () => {
     expect(await screen.findByText('Late catalogue item')).toBeInTheDocument();
     expect(screen.queryByText('First catalogue item')).not.toBeInTheDocument();
   });
+
+  it('refreshes the list on return even when its cached page is fresh', async () => {
+    getItems.mockResolvedValueOnce({ items: [lateItem], total: 1, has_more: false });
+    const { rerender } = render(<Inventory />);
+    expect(await screen.findByText('Late catalogue item')).toBeInTheDocument();
+
+    rerender(<div>Item form</div>);
+    getItems.mockResolvedValueOnce({
+      items: [{ ...lateItem, name: 'Updated catalogue item' }],
+      total: 1,
+      has_more: false,
+    });
+    rerender(<Inventory />);
+
+    expect(await screen.findByText('Updated catalogue item')).toBeInTheDocument();
+    expect(getItems).toHaveBeenCalledTimes(2);
+  });
 });
