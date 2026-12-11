@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Database, FileText, Landmark, Save, ShieldAlert } from "lucide-react";
@@ -62,6 +63,7 @@ const parseCategoryList = (value: string): string[] =>
 const formatCategoryList = (value: string[]): string => value.join(", ");
 
 export const CashFlowSettingsTab: React.FC = () => {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { isFeatureEnabled } = useFeatures();
   const cashflowEnabled = isFeatureEnabled("cash_flow");
@@ -69,7 +71,7 @@ export const CashFlowSettingsTab: React.FC = () => {
   const [inflowCategories, setInflowCategories] = useState("");
   const [outflowCategories, setOutflowCategories] = useState("");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["cashflow-settings"],
     queryFn: () => cashflowApi.getThresholds(),
     enabled: cashflowEnabled,
@@ -139,6 +141,12 @@ export const CashFlowSettingsTab: React.FC = () => {
       upgradeMessage="Cash Flow settings require a commercial license."
       showExpiredContent={false}
     >
+      {isError ? (
+        <div className="space-y-3 py-4">
+          <p role="alert">{t("settings.cashflow.load_failed", "Could not load cash flow settings.")}</p>
+          <ProfessionalButton variant="outline" onClick={() => refetch()}>{t("common.retry", "Try again")}</ProfessionalButton>
+        </div>
+      ) : (
       <div className="space-y-5">
       <ProfessionalCard variant="elevated">
         <ProfessionalCardHeader>
@@ -304,6 +312,7 @@ export const CashFlowSettingsTab: React.FC = () => {
         </ProfessionalCardContent>
       </ProfessionalCard>
       </div>
+      )}
     </FeatureGate>
   );
 };
@@ -325,7 +334,7 @@ const SourceToggle: React.FC<{
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
       </div>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
+      <Switch aria-label={title} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
     </div>
   </div>
 );

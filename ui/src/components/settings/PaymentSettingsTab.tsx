@@ -53,7 +53,7 @@ export const PaymentSettingsTab: React.FC = () => {
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<PaymentSettings>(defaultPaymentSettings);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["settings", PAYMENT_SETTINGS_KEY],
     queryFn: () => settingsApi.getSetting(PAYMENT_SETTINGS_KEY),
   });
@@ -85,6 +85,19 @@ export const PaymentSettingsTab: React.FC = () => {
       },
     }));
   };
+
+  if (isError) {
+    return (
+      <div className="space-y-3 py-4">
+        <p role="alert">{t("settings.payment_settings.load_failed", "Could not load payment settings.")}</p>
+        <ProfessionalButton variant="outline" onClick={() => refetch()}>{t("common.retry", "Try again")}</ProfessionalButton>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return <p role="status" className="py-4 text-muted-foreground">{t("common.loading")}</p>;
+  }
 
   const isConfigured = Boolean(
     settings.stripe.enabled &&
@@ -123,9 +136,9 @@ export const PaymentSettingsTab: React.FC = () => {
         <div className="rounded-xl border border-border/50 bg-muted/20 p-4">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-1">
-              <p className="font-medium text-foreground">
+              <Label htmlFor="stripe-enabled" className="font-medium text-foreground">
                 {t("settings.payment_settings.enable_stripe", "Enable Stripe")}
-              </p>
+              </Label>
               <p className="text-sm text-muted-foreground">
                 {t(
                   "settings.payment_settings.enable_stripe_description",
@@ -134,6 +147,7 @@ export const PaymentSettingsTab: React.FC = () => {
               </p>
             </div>
             <Switch
+              id="stripe-enabled"
               checked={settings.stripe.enabled}
               onCheckedChange={(checked) => handleStripeChange("enabled", checked)}
               disabled={isLoading || saveMutation.isPending}
