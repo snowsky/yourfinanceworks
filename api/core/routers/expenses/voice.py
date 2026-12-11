@@ -1,5 +1,6 @@
 """Voice-to-expense: audio transcription and NLP extraction from spoken expense notes."""
 
+from core.constants.expense_categories import normalize_expense_category
 import io
 import logging
 import re
@@ -200,7 +201,7 @@ async def parse_voice_expense(
                 amount=parsed.get("amount"),
                 currency=parsed.get("currency", "USD"),
                 expense_date=parsed.get("expense_date", date.today().isoformat()),
-                category=parsed.get("category", "General"),
+                category=normalize_expense_category(parsed.get("category")) or "General",
                 vendor=parsed.get("vendor"),
                 notes=parsed.get("notes"),
                 confidence=float(parsed.get("confidence", 0.85)),

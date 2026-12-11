@@ -126,6 +126,67 @@ def normalize_card_type(value: Any) -> Optional[str]:
     return None
 
 
+def _iso_date(value: Any) -> Optional["datetime"]:
+    if not value:
+        return None
+    try:
+        return datetime.strptime(str(value).strip()[:10], "%Y-%m-%d")
+    except ValueError:
+        return None
+
+
+def build_statement_context(metadata: Optional[Dict[str, Any]]) -> str:
+    """The STATEMENT CONTEXT block injected into bank_transaction_extraction.
+
+    Gives the model the period boundaries (not a single "year"), so a
+    statement spanning Dec -> Jan gets the right year on each side.
+    """
+    if not metadata:
+        return ""
+    lines: List[str] = []
+    start, end = _iso_date(metadata.get("period_start")), _iso_date(metadata.get("period_end"))
+    if start and end:
+        lines.append(f"- Statement period: {start:%Y-%m-%d} to {end:%Y-%m-%d}")
+        if start.year != end.year:
+            lines.append(
+                f"- This period crosses a year boundary: dates in "
+                f"{start:%B} belong to {start.year}, dates in {end:%B} belong to {end.year}."
+            )
+    elif metadata.get("period"):
+        lines.append(f"- Statement period: {metadata['period']}")
+    if metadata.get("year") and not (start and end):
+        lines.append(f"- Statement year: {metadata['year']}")
+    bank = metadata.get("bank_name")
+    if bank and str(bank).strip().lower() not in ("unknown", "null", "none"):
+        lines.append(f"- Bank: {bank}")
+    return "STATEMENT CONTEXT:\n" + "\n".join(lines) + "\n" if lines else ""
+
+
+def align_year_to_period(date_str: Any, period_start: Any, period_end: Any, slack_days: int = 10) -> Any:
+    """Move a YYYY-MM-DD date into the statement period by adjusting only its year.
+
+    Models often stamp one year on every row of a Dec -> Jan statement. A date
+    already inside the period (+/- slack for posting lag) is left alone, as is
+    anything that can't be parsed.
+    """
+    from datetime import timedelta
+
+    day, start, end = _iso_date(date_str), _iso_date(period_start), _iso_date(period_end)
+    if not (day and start and end) or start > end:
+        return date_str
+    low, high = start - timedelta(days=slack_days), end + timedelta(days=slack_days)
+    if low <= day <= high:
+        return date_str
+    for year in range(start.year - 1, end.year + 2):
+        try:
+            candidate = day.replace(year=year)
+        except ValueError:  # Feb 29 in a non-leap year
+            continue
+        if low <= candidate <= high:
+            return candidate.strftime("%Y-%m-%d")
+    return date_str
+
+
 class TransactionModel(BaseModel):
     """Pydantic model for individual transactions"""
     date: str = Field(description="Transaction date in YYYY-MM-DD format")

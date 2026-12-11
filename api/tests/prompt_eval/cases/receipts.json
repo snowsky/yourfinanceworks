@@ -1,0 +1,98 @@
+[
+  {
+    "id": "receipt_toronto_restaurant_hst_tip",
+    "prompt": "ocr_data_conversion",
+    "description": "Ontario restaurant: HST 13%, tip added on the slip, '$' only (CAD implied by address/HST), YYYY/MM/DD date, 24h time",
+    "variables": {
+      "raw_content": "THE ROSEDALE DINER\n1104 Yonge St, Toronto ON M4W 2L6\n(416) 555-0182\nHST# 79821 4410 RT0001\n\nServer: Priya    Table 12    Guests 2\nDate: 2026/11/14          Time: 19:42\nChk 0291\n\n1  Classic Burger            18.50\n1  Caesar Salad              14.00\n2  Sparkling Water @3.75      7.50\n\nSubtotal                    40.00\nHST 13%                      5.20\nTOTAL                      $45.20\n\nVISA ************4417\nAUTH 08812C\nTIP                          6.00\nTOTAL PAID                 $51.20\n\nThank you! Come again."
+    },
+    "expected": {
+      "vendor": "The Rosedale Diner",
+      "expense_date": "2026-11-14",
+      "currency": "CAD",
+      "amount": 40.00,
+      "tax_amount": 5.20,
+      "tax_rate": 13,
+      "total_amount": 51.20,
+      "category": "Meals",
+      "payment_method": {"contains": "visa"},
+      "receipt_timestamp": {"any_of": ["2026-11-14 19:42:00", "2026-11-14 19:42"]}
+    }
+  },
+  {
+    "id": "receipt_vancouver_gst_pst_supplies",
+    "prompt": "expense_review_extraction",
+    "description": "BC office supplies: GST 5% + PST 7% printed separately, Interac debit, month-name date",
+    "variables": {
+      "raw_content": "COASTLINE OFFICE SUPPLY\n1020 Granville St, Vancouver BC V6Z 1L5\nGST Reg #: 81774 2093 RT0001\n\nOct 3, 2026  11:08 AM    Reg 02  Trans 55821\n\nPRINTER PAPER LTR 500SH\n  2 @ 9.99                   19.98\nINK CARTRIDGE 64XL BLACK      49.99\nBINDER CLIPS MED 24PK          6.49\n\nSUBTOTAL                     76.46\nGST 5%                        3.82\nPST 7%                        5.35\nTOTAL                        85.63\n\nINTERAC DEBIT            85.63\nCARD #: ************2210\nAPPROVED 004417\n\nReturns accepted within 30 days with receipt."
+    },
+    "expected": {
+      "vendor": "Coastline Office Supply",
+      "expense_date": "2026-10-03",
+      "currency": "CAD",
+      "amount": 76.46,
+      "tax_amount": 9.17,
+      "tax_rate": 12,
+      "total_amount": 85.63,
+      "category": "Supplies",
+      "payment_method": {"contains": "debit"}
+    }
+  },
+  {
+    "id": "receipt_montreal_cafe_tps_tvq_french",
+    "prompt": "ocr_data_conversion",
+    "description": "Quebec cafe receipt in French: TPS 5% + TVQ 9.975%, comma decimals, '$' after the number",
+    "variables": {
+      "raw_content": "CAFÉ DU PLATEAU\n4250, rue Saint-Denis, Montréal (QC) H2J 2K8\nTPS: 74512 3301 RT0001   TVQ: 1221450987 TQ0001\n\n8 sept. 2026   14:05\nFacture no 30118\n\n2 x Latté          5,25 $    10,50 $\n1 x Croissant aux amandes     4,75 $\n1 x Sandwich végé             8,25 $\n\nSous-total                   23,50 $\nTPS (5 %)                     1,18 $\nTVQ (9,975 %)                 2,34 $\nTOTAL                        27,02 $\n\nMastercard  **** 9031\nMerci et à bientôt !"
+    },
+    "expected": {
+      "vendor": "Café du Plateau",
+      "expense_date": "2026-09-08",
+      "currency": "CAD",
+      "amount": 23.50,
+      "tax_amount": 3.52,
+      "tax_rate": 14.975,
+      "total_amount": 27.02,
+      "category": "Meals",
+      "payment_method": {"contains": "mastercard"},
+      "receipt_timestamp": {"any_of": ["2026-09-08 14:05:00", "2026-09-08 14:05"]}
+    }
+  },
+  {
+    "id": "receipt_austin_fuel_tax_included",
+    "prompt": "ocr_data_conversion",
+    "description": "Texas gas station: tax included in the pump price (no tax line), US MM/DD/YYYY date",
+    "variables": {
+      "raw_content": "LONE STAR FUEL #2231\n8800 Research Blvd\nAustin, TX 78758\n\n11/02/2026   07:16 AM\nPUMP # 6\nREGULAR UNLEADED\n  12.418 GAL @ $3.059/GAL\nFUEL SALE               $37.99\n\nTOTAL                   $37.99\nMASTERCARD   XXXXXXXXXXXX5520\nAPPROVAL 551902\n\nPRICES INCLUDE ALL APPLICABLE TAXES"
+    },
+    "expected": {
+      "vendor": "Lone Star Fuel",
+      "expense_date": "2026-11-02",
+      "currency": "USD",
+      "total_amount": 37.99,
+      "tax_amount": null,
+      "tax_rate": null,
+      "category": "Transportation",
+      "payment_method": {"contains": "mastercard"}
+    }
+  },
+  {
+    "id": "receipt_nyc_restaurant_ambiguous_date_tip",
+    "prompt": "expense_review_extraction",
+    "description": "NYC restaurant: 8.875% sales tax, handwritten tip and total, 03/04/2026 must be March 4 (US)",
+    "variables": {
+      "raw_content": "HUDSON & PINE\n212 W 14th St, New York, NY 10011\n\n03/04/2026  8:31 PM   Table 7   Server: Marco\n\n2  Margherita Pizza      @18.00    36.00\n1  Burrata                         16.00\n2  Iced Tea              @6.00     12.00\n\nSubtotal                           64.00\nSales Tax 8.875%                    5.68\nAmount Due                       $69.68\n\nAMEX ***********1009\nTip: ____12.00____\nTotal: ____81.68____\n(handwritten)"
+    },
+    "expected": {
+      "vendor": "Hudson & Pine",
+      "expense_date": "2026-03-04",
+      "currency": "USD",
+      "amount": 64.00,
+      "tax_amount": 5.68,
+      "tax_rate": 8.875,
+      "total_amount": 81.68,
+      "category": "Meals",
+      "payment_method": {"any_of_contains": ["amex", "american express"]}
+    }
+  }
+]

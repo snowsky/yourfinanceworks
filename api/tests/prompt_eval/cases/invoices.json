@@ -1,0 +1,73 @@
+[
+  {
+    "id": "invoice_us_consulting_discount_net30",
+    "prompt": "pdf_invoice_extraction",
+    "description": "US consulting invoice (PDF text): 3 lines, 5% discount, no sales tax, month-name dates, Net 30",
+    "variables": {
+      "text": "BLUEBIRD ANALYTICS LLC\n2150 NW Lovejoy St, Suite 400\nPortland, OR 97210\nbilling@bluebirdanalytics.example | (503) 555-0147\n\nINVOICE\n\nInvoice #: INV-2026-0147\nInvoice Date: November 3, 2026\nDue Date: December 3, 2026\nTerms: Net 30\n\nBILL TO:\nNorthwind Dental Group\nAttn: Accounts Payable\n901 5th Ave, Suite 1200\nSeattle, WA 98164\nap@northwinddental.example\n\nDESCRIPTION                         QTY      RATE        AMOUNT\nData pipeline setup (hours)          12    $150.00     $1,800.00\nDashboard design (hours)              8    $125.00     $1,000.00\nMonthly hosting - November            1    $240.00       $240.00\n\n                                  Subtotal              $3,040.00\n                                  Discount (5%)          -$152.00\n                                  Sales Tax (0%)            $0.00\n                                  TOTAL DUE (USD)       $2,888.00\n\nPlease pay by ACH to account ending 3391.\nThank you for your business!"
+    },
+    "expected": {
+      "invoice_number": "INV-2026-0147",
+      "date": "2026-11-03",
+      "due_date": "2026-12-03",
+      "currency": "USD",
+      "client_name": "Northwind Dental Group",
+      "client_email": "ap@northwinddental.example",
+      "subtotal": 3040.00,
+      "total_discount": 152.00,
+      "total_amount": 2888.00,
+      "items": {"list": {"key": ["amount"], "items": [
+        {"description": {"contains": "pipeline"}, "quantity": 12, "price": 150.00, "amount": 1800.00},
+        {"description": {"contains": "dashboard"}, "quantity": 8, "price": 125.00, "amount": 1000.00},
+        {"description": {"contains": "hosting"}, "quantity": 1, "price": 240.00, "amount": 240.00}
+      ]}}
+    }
+  },
+  {
+    "id": "invoice_ottawa_hst_cad",
+    "prompt": "invoice_review_extraction",
+    "description": "Ontario web studio: HST 13%, ISO dates, fractional hours, CAD stated in header",
+    "variables": {
+      "text": "Maple Leaf Web Studio Inc.\n77 Bank St, Ottawa ON K1P 5N2\nHST# 81234 5678 RT0001\n\nINVOICE No. 1042\nInvoice date: 2026-10-15\nDue date: 2026-10-30\nPayment terms: Net 15\nCurrency: CAD\n\nBilled to:\nRideau Physiotherapy\n350 Rideau St, Ottawa ON K1N 5Y6\n\nItem                               Qty     Unit price       Total\nWebsite redesign (fixed fee)         1      3,200.00      3,200.00\nManaged hosting (monthly)           12         25.00        300.00\nContent updates (hours)            4.5         90.00        405.00\n\nSubtotal                                                3,905.00\nHST (13%)                                                 507.65\nTotal                                                   4,412.65\n\nE-transfer to accounts@mapleleafweb.example"
+    },
+    "expected": {
+      "invoice_number": "1042",
+      "invoice_date": "2026-10-15",
+      "due_date": "2026-10-30",
+      "vendor_name": "Maple Leaf Web Studio Inc.",
+      "client_name": "Rideau Physiotherapy",
+      "currency": "CAD",
+      "subtotal": 3905.00,
+      "tax_amount": 507.65,
+      "tax_rate": 13,
+      "total_amount": 4412.65,
+      "line_items": {"list": {"key": ["total"], "items": [
+        {"description": {"contains": "redesign"}, "quantity": 1, "unit_price": 3200.00, "total": 3200.00},
+        {"description": {"contains": "hosting"}, "quantity": 12, "unit_price": 25.00, "total": 300.00},
+        {"description": {"contains": "content"}, "quantity": 4.5, "unit_price": 90.00, "total": 405.00}
+      ]}}
+    }
+  },
+  {
+    "id": "invoice_vancouver_vendor_billing_usd",
+    "prompt": "invoice_review_extraction",
+    "description": "Canadian vendor billing a US client in USD (stated in footer), zero-rated export, DD Mon YYYY dates",
+    "variables": {
+      "text": "NORTHERN PIXEL LABS\n555 W Hastings St, Vancouver, BC V6B 4N6, Canada\n\nInvoice: NPL-0088\nIssued: 15 Nov 2026\nDue: 15 Dec 2026\n\nClient: Front Range Outdoor Co.\n1600 Wynkoop St, Denver, CO 80202, USA\n\nDescription                       Qty      Price        Amount\nMobile app QA sprint               1    $4,500.00    $4,500.00\nDevice lab rental (weeks)          2      $350.00      $700.00\n\nTotal                                               $5,200.00\n\nGST: zero-rated export of services (0%)\nAll amounts are in US dollars (USD). Wire transfer details on request."
+    },
+    "expected": {
+      "invoice_number": "NPL-0088",
+      "invoice_date": "2026-11-15",
+      "due_date": "2026-12-15",
+      "vendor_name": "Northern Pixel Labs",
+      "client_name": "Front Range Outdoor Co.",
+      "currency": "USD",
+      "total_amount": 5200.00,
+      "tax_amount": {"any_of": [0, null]},
+      "line_items": {"list": {"key": ["total"], "items": [
+        {"description": {"contains": "qa"}, "quantity": 1, "unit_price": 4500.00, "total": 4500.00},
+        {"description": {"contains": "device"}, "quantity": 2, "unit_price": 350.00, "total": 700.00}
+      ]}}
+    }
+  }
+]

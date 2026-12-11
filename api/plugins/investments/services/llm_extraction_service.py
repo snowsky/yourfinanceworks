@@ -82,11 +82,16 @@ class LLMExtractionService:
 
             elif provider == "anthropic":
                 from langchain_anthropic import ChatAnthropic
+                from core.utils.llm_structured import claude_rejects_sampling
+
+                model = self.ai_config.get("model_name")
+                # Current Claude models return a 400 when temperature is sent.
+                sampling = {} if claude_rejects_sampling(model) else {"temperature": 0.1}
                 self.llm = ChatAnthropic(
                     api_key=self.ai_config.get("api_key"),
-                    model=self.ai_config.get("model_name"),
-                    temperature=0.1,
-                    max_tokens=4000
+                    model=model,
+                    max_tokens=4000,
+                    **sampling,
                 )
                 logger.info(f"✓ Anthropic LLM initialized: {self.ai_config.get('model_name')}")
 
@@ -432,90 +437,10 @@ class LLMExtractionService:
             raise ValueError(f"Failed to parse extracted portfolio data: {str(e)}")
 
     def _get_default_extraction_prompt(self) -> str:
-        """Fallback prompt if prompt management system is unavailable. Always extracts both holdings and transactions."""
-        return """You are a financial data extraction specialist. Extract investment holdings and transaction history from the provided document.
+        """Fallback if prompt management is unavailable: the shipped default.
 
-IMPORTANT: Your response MUST be ONLY a valid raw JSON object.
-DO NOT include any markdown formatting (like ```json).
-DO NOT include any explanations, introduction, or concluding prose.
-ONLY return the JSON.
+        The old inline copy listed uppercase enum values the import rejects.
+        """
+        from core.constants.default_prompts import PORTFOLIO_DATA_EXTRACTION_PROMPT
 
-=== FIELD DEFINITIONS (read carefully before extracting) ===
-
-For each holding, extract these fields:
-
-1. security_symbol: The ticker symbol (e.g., AAPL, AMD, COIN)
-2. security_name: Full name of the security
-3. security_type: STOCK, BOND, ETF, MUTUAL_FUND, CASH
-4. asset_class: STOCKS, BONDS, CASH, REAL_ESTATE, COMMODITIES
-
-5. quantity: Number of shares or units held
-   - Column names: "Quantity", "Shares", "Units", "Position", "Qty"
-
-6. cost_basis: The TOTAL book cost for ALL shares combined (not per-share price)
-   - Column names: "Book Cost", "Total Cost", "Cost Basis", "Adjusted Cost Base", "ACB", "Book Value"
-   - Example: 40 shares with book cost of $128.84 total -> cost_basis = 128.84
-   - WARNING: Do NOT put the market price or current price here
-
-7. market_price: The CURRENT market price PER SHARE as of the statement date
-   - Column names: "Market Price", "Current Price", "Last Price", "Price", "Mkt Price", "Unit Price"
-   - Example: AMD trading at $214.16/share -> market_price = 214.16
-   - Sanity check: market_price x quantity should approximately equal the "Market Value" column
-   - WARNING: Do NOT put the book cost or total cost here
-
-8. purchase_date: Date of purchase (YYYY-MM-DD, or null if not shown)
-9. asset_class: STOCKS, BONDS, CASH, REAL_ESTATE, COMMODITIES
-
-=== COLUMN DISAMBIGUATION TABLE ===
-
-| PDF Column Label                              | Maps to JSON field |
-|-----------------------------------------------|--------------------|
-| Book Cost / Book Value / ACB / Adjusted Cost  | cost_basis         |
-| Market Price / Current Price / Last Price     | market_price       |
-| Market Value / Current Value / Mkt Value      | (do not store)     |
-| Quantity / Shares / Position / Units          | quantity           |
-
-For each transaction found, extract:
-- transaction_date: Date of the transaction
-- transaction_type: BUY, SELL, DIVIDEND, SPLIT, TRANSFER
-- security_symbol: The ticker symbol
-- security_name: The full name
-- quantity: Number of shares (positive for buy, negative for sell)
-- price: Price per share
-- amount: Total transaction amount
-- fees: Transaction fees (if any)
-
-The JSON structure must be:
-{
-  "holdings": [
-    {
-      "security_symbol": "AMD",
-      "security_name": "Advanced Micro Devices Inc.",
-      "quantity": 40,
-      "cost_basis": 128.84,
-      "market_price": 214.16,
-      "purchase_date": null,
-      "security_type": "STOCK",
-      "asset_class": "STOCKS"
-    }
-  ],
-  "transactions": [
-    {
-      "transaction_date": "...",
-      "transaction_type": "...",
-      "security_symbol": "...",
-      "security_name": "...",
-      "quantity": 0,
-      "price": 0,
-      "amount": 0,
-      "fees": 0
-    }
-  ]
-}
-
-Document content:
-{{ document_content }}
-
-Document type: {{ document_type }}
-
-JSON ONLY:"""
+        return PORTFOLIO_DATA_EXTRACTION_PROMPT
