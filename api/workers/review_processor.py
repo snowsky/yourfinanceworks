@@ -760,10 +760,10 @@ class ReviewProcessorWorker:
                 from commercial.ai.services.ocr_service import _convert_raw_ocr_to_json
                 review_data = await _convert_raw_ocr_to_json(
                     raw_content=raw_context,
-                    model_name=config.get("model_name", "gpt-4"),
+                    model_name=config.get("model_name", "gpt-5.4-mini"),
                     provider_name=config.get("provider_name", "openai"),
                     kwargs={
-                        "model": config.get("model_name", "gpt-4"),
+                        "model": config.get("model_name", "gpt-5.4-mini"),
                         "api_key": config.get("api_key"),
                         "base_url": config.get("provider_url")
                     },
@@ -916,10 +916,10 @@ class ReviewProcessorWorker:
                 from commercial.ai.services.ocr_service import _convert_raw_ocr_to_json
                 result = await _convert_raw_ocr_to_json(
                     raw_content=raw_context,
-                    model_name=config.get("model_name", "gpt-4"),
+                    model_name=config.get("model_name", "gpt-5.4-mini"),
                     provider_name=config.get("provider_name", "openai"),
                     kwargs={
-                        "model": config.get("model_name", "gpt-4"),
+                        "model": config.get("model_name", "gpt-5.4-mini"),
                         "api_key": config.get("api_key"),
                         "base_url": config.get("provider_url")
                     },

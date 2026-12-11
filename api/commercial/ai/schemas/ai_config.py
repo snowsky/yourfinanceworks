@@ -98,10 +98,10 @@ SUPPORTED_PROVIDERS = {
         display_name="OpenAI",
         description="Industry-leading AI models with excellent OCR capabilities",
         website="https://openai.com",
-        models=["gpt-4", "gpt-4-turbo", "gpt-3.5-turbo"],
+        models=["gpt-5.4-mini", "gpt-5.4", "gpt-5.5"],
         supports_ocr=True,
         requires_api_key=True,
-        default_model="gpt-4",
+        default_model="gpt-5.4-mini",
         default_max_tokens=4096
     ),
     "openrouter": AIProviderInfo(
@@ -109,10 +109,10 @@ SUPPORTED_PROVIDERS = {
         display_name="OpenRouter",
         description="Access 100+ AI models through a single API with competitive pricing",
         website="https://openrouter.ai",
-        models=["openai/gpt-4", "openai/gpt-4-turbo", "anthropic/claude-3-sonnet", "anthropic/claude-3-opus", "meta-llama/llama-3.1-8b-instruct"],
+        models=["openai/gpt-5.4-mini", "anthropic/claude-haiku-5.5", "openai/gpt-5.4", "anthropic/claude-sonnet-5.5", "meta-llama/llama-3.1-8b-instruct"],
         supports_ocr=True,
         requires_api_key=True,
-        default_model="openai/gpt-4",
+        default_model="openai/gpt-5.4-mini",
         default_max_tokens=4096
     ),
     "anthropic": AIProviderInfo(
@@ -120,10 +120,10 @@ SUPPORTED_PROVIDERS = {
         display_name="Anthropic",
         description="Claude AI models with strong reasoning and OCR capabilities",
         website="https://anthropic.com",
-        models=["claude-3-opus-20240229", "claude-3-sonnet-20240229", "claude-3-haiku-20240307"],
+        models=["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
         supports_ocr=True,
         requires_api_key=True,
-        default_model="claude-3-sonnet-20240229",
+        default_model="claude-haiku-5-5",
         default_max_tokens=4096
     ),
     "ollama": AIProviderInfo(
@@ -131,23 +131,15 @@ SUPPORTED_PROVIDERS = {
         display_name="Ollama (Local)",
         description="Run AI models locally with Ollama for privacy and offline use",
         website="https://ollama.ai",
-        models=["gemma4", "llama3.2-vision:11b", "llama3.2:3b", "mistral:7b", "codellama:7b"],
+        # gemma4 stays the default: it reads images (receipt OCR); qwen3:8b is text-only.
+        models=["gemma4", "qwen3:8b", "llama3.2-vision:11b", "llama3.2:3b", "mistral:7b"],
         supports_ocr=True,
         requires_api_key=False,
         default_model="gemma4",
         default_max_tokens=4096
     ),
-    "google": AIProviderInfo(
-        name="google",
-        display_name="Google AI",
-        description="Google's AI models including Gemini with OCR capabilities",
-        website="https://ai.google",
-        models=["gemini-pro", "gemini-pro-vision"],
-        supports_ocr=True,
-        requires_api_key=True,
-        default_model="gemini-pro",
-        default_max_tokens=4096
-    ),
+    # Google is hidden from new configs: its listed models (gemini-pro*) were retired
+    # and no current Gemini model has been tested. Existing Google configs still work.
     "custom": AIProviderInfo(
         name="custom",
         display_name="Custom Provider",
