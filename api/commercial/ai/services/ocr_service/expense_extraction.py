@@ -26,6 +26,24 @@ from .text_parsers import (
 from .usage_tracking import track_ocr_usage
 
 
+def extracted_total(extracted: Dict[str, Any]) -> Optional[float]:
+    """The amount actually charged, from an AI extraction.
+
+    The prompts define amount as the PRE-tax subtotal and total_amount as the
+    final charge. Prefer an explicit total; if the model left it null but gave
+    amount and tax_amount, the charge is their sum (using the subtotal alone
+    would under-record the expense by the tax).
+    """
+    total = parse_number(first_key(extracted, ["total_amount", "total", "grand_total"]))
+    if total is not None:
+        return total
+    amount = parse_number(first_key(extracted, ["amount", "subtotal"]))
+    tax = parse_number(first_key(extracted, ["tax_amount", "tax", "vat_amount"]))
+    if amount is not None and tax is not None:
+        return round(amount + tax, 4)
+    return amount
+
+
 def map_extraction_to_fields(extracted: Any) -> Dict[str, Any]:
     """Map a clean OCR ``structured_data`` dict to a stable expense-field dict.
 
@@ -44,9 +62,7 @@ def map_extraction_to_fields(extracted: Any) -> Dict[str, Any]:
     if isinstance(vendor, str) and vendor.strip():
         fields["vendor"] = vendor.strip()
 
-    total = parse_number(first_key(extracted, ["total_amount", "total", "amount", "grand_total", "subtotal"]))
-    amount = parse_number(first_key(extracted, ["amount", "total_amount", "total", "grand_total", "subtotal"]))
-    primary = total if total is not None else amount
+    primary = extracted_total(extracted)
     if primary is not None:
         fields["amount"] = primary
         fields["total_amount"] = primary
@@ -212,9 +228,7 @@ async def apply_ocr_extraction_to_expense(
                 else:
                     logger.info("AI LLM retry not available (already attempted)")
 
-    extracted_amount = parse_number(
-        first_key(extracted, ["total_amount", "total", "amount", "grand_total", "subtotal"])
-    )
+    extracted_amount = extracted_total(extracted)
 
     cur = first_key(extracted, ["currency", "currency_code", "iso_currency", "total_currency"]) or None
     if isinstance(cur, str) and len(cur) <= 5:
@@ -269,7 +283,10 @@ async def apply_ocr_extraction_to_expense(
     if cat:
         category_str = str(cat).strip()
         if category_str and not _looks_like_base64_encrypted(category_str):
-            expense.category = category_str
+            # Map to the UI's fixed list (free text showed as an unknown option).
+            from core.constants.expense_categories import normalize_expense_category
+
+            expense.category = normalize_expense_category(category_str) or "General"
         else:
             logger.warning("Invalid category data detected, using default")
             expense.category = "General"

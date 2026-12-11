@@ -303,3 +303,13 @@ async def structured_completion(
     if parsed is None:
         logger.warning("LLM response contained no JSON object: %r", raw[:300])
     return parsed, raw
+
+
+def truncate_middle(text: str, max_chars: int = 12000, tail_chars: int = 4000) -> str:
+    """Shorten long text by dropping the middle, keeping the head and the tail."""
+    if len(text) <= max_chars:
+        return text
+    head = text[: max_chars - tail_chars]
+    tail = text[-tail_chars:]
+    logger.info("Truncated text from %d to ~%d characters (kept head and tail)", len(text), max_chars)
+    return f"{head}\n...[middle of document omitted]...\n{tail}"

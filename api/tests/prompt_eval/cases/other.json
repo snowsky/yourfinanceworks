@@ -1,0 +1,59 @@
+[
+  {
+    "id": "portfolio_tfsa_cad_acb",
+    "prompt": "portfolio_data_extraction",
+    "description": "Canadian TFSA: ETFs + a stock in CAD with ACB (total book cost) vs per-unit market price; cash line; Sept transactions",
+    "variables": {
+      "document_type": "pdf",
+      "document_content": "TAX-FREE SAVINGS ACCOUNT (TFSA)  -  Account 5XK-2291-A\nStatement for the period September 1 - 30, 2026   (all values in CAD)\n\nHOLDINGS\nSymbol  Description                              Quantity   Book Cost (ACB)   Market Price   Market Value\nXEQT    iShares Core Equity ETF Portfolio           210         6,342.00          33.48        7,030.80\nZAG     BMO Aggregate Bond Index ETF                150         2,166.00          14.02        2,103.00\nRY      Royal Bank of Canada                         12         1,512.36         186.40        2,236.80\n        Cash                                                                                      412.55\n                                                                         Total Market Value  11,783.15\n\nACTIVITY\nDate        Activity       Symbol   Quantity   Price     Amount\n2026-09-15  Buy            XEQT         20     31.85    -637.00\n2026-09-24  Dividend       RY                              18.48\n2026-09-30  Contribution                                  500.00"
+    },
+    "expected": {
+      "holdings": {"list": {"key": ["security_symbol"], "items": [
+        {"security_symbol": "XEQT", "security_type": "etf", "asset_class": "stocks", "quantity": 210, "cost_basis": 6342.00, "market_price": 33.48, "currency": "CAD"},
+        {"security_symbol": "ZAG", "security_type": "etf", "asset_class": "bonds", "quantity": 150, "cost_basis": 2166.00, "market_price": 14.02, "currency": "CAD"},
+        {"security_symbol": "RY", "security_type": "stock", "asset_class": "stocks", "quantity": 12, "cost_basis": 1512.36, "market_price": 186.40, "currency": "CAD"}
+      ], "allow_extra": true}},
+      "transactions": {"list": {"key": ["transaction_date", "transaction_type"], "items": [
+        {"transaction_date": "2026-09-15", "transaction_type": {"any_of": ["BUY", "buy"]}, "security_symbol": "XEQT", "quantity": 20, "price": 31.85, "amount": {"abs": 637.00}},
+        {"transaction_date": "2026-09-24", "transaction_type": {"any_of": ["DIVIDEND", "dividend"]}, "security_symbol": "RY", "amount": 18.48},
+        {"transaction_date": "2026-09-30", "transaction_type": {"any_of": ["CONTRIBUTION", "DEPOSIT", "contribution", "deposit"]}, "amount": 500.00}
+      ]}}
+    }
+  },
+  {
+    "id": "email_ride_receipt",
+    "prompt": "email_expense_classification",
+    "description": "Ride-share receipt email: expense",
+    "variables": {
+      "subject": "Your Thursday evening trip with Uber",
+      "sender": "Uber Receipts <noreply@uber.com>",
+      "has_attachments": "False",
+      "body": "Thanks for riding, Alex. Total CA$23.48. Trip fare CA$18.90, Booking fee CA$2.75, HST CA$1.83. Paid with Visa ••••4417. Pickup 6:12 PM 120 Front St W, Toronto. Download PDF receipt."
+    },
+    "expected": {"is_expense": true}
+  },
+  {
+    "id": "email_security_alert",
+    "prompt": "email_expense_classification",
+    "description": "Account security notification that mentions a card: not an expense",
+    "variables": {
+      "subject": "Your password was changed",
+      "sender": "Security <no-reply@accounts.example>",
+      "has_attachments": "False",
+      "body": "The password for your account was changed on Nov 12, 2026 at 9:14 AM. If this was you, no action is needed. If you didn't make this change, reset your password and review the cards saved to your account."
+    },
+    "expected": {"is_expense": false}
+  },
+  {
+    "id": "email_black_friday_promo",
+    "prompt": "email_expense_classification",
+    "description": "Retailer marketing with prices and 'order' language but no purchase: not an expense",
+    "variables": {
+      "subject": "Black Friday starts NOW - 40% off sitewide",
+      "sender": "Northern Outfitters <deals@northernoutfitters.example>",
+      "has_attachments": "False",
+      "body": "Don't miss our biggest sale of the year! Parkas from $179.99 (reg. $299.99). Order by Sunday for free shipping across Canada. Unsubscribe | View in browser"
+    },
+    "expected": {"is_expense": false}
+  }
+]

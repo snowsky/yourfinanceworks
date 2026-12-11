@@ -25,6 +25,8 @@ from ._shared import (
     RecursiveCharacterTextSplitter,
     TransactionModel,
     _normalize_date,
+    align_year_to_period,
+    build_statement_context,
     normalize_card_type,
     pd,
 )
@@ -361,16 +363,7 @@ class UniversalBankTransactionExtractor:
                     has_placeholder = placeholder in template_str or "{statement_context}" in template_str
 
                     # Inject metadata context if available
-                    context_str = ""
-                    if self.statement_metadata:
-                        year = self.statement_metadata.get('year')
-                        period = self.statement_metadata.get('period')
-                        if year or period:
-                            context_str = f"STATEMENT CONTEXT:\n"
-                            if year:
-                                context_str += f"- Year: {year}\n"
-                            if period:
-                                context_str += f"- Statement Period: {period}\n"
+                    context_str = build_statement_context(self.statement_metadata)
 
                     logger.info(f"📄 Using {prompt_info} (Placeholder: {'FOUND' if has_placeholder else 'MISSING'})")
 
@@ -517,10 +510,16 @@ class UniversalBankTransactionExtractor:
                             break
 
                 # Inject card_type and bank_name for TransactionModel validation
+                period_start = self.statement_metadata.get('period_start')
+                period_end = self.statement_metadata.get('period_end')
                 for t in txns:
                     t['card_type'] = self.card_type
                     if meta_bank:
                         t['bank_name'] = meta_bank
+                    if period_start and period_end and t.get('date'):
+                        # Deterministic guard: Dec -> Jan statements often come
+                        # back with one year stamped on every row.
+                        t['date'] = align_year_to_period(t['date'], period_start, period_end)
                 return txns
             else:
                 logger.warning("No response received from LLM")
@@ -1358,8 +1357,8 @@ TEXT:
 
 Return ONLY a JSON array like this:
 [
-  {"date": "2024-01-15", "description": "WALMART", "amount": -45.67, "transaction_type": "debit", "balance": 1234.56},
-  {"date": "2024-01-16", "description": "ABC CORP SALARY", "amount": 2500.00, "transaction_type": "credit", "balance": 3734.56}
+  {"date": "YYYY-MM-DD", "description": "MERCHANT NAME", "amount": -45.67, "transaction_type": "debit", "balance": 1234.56},
+  {"date": "YYYY-MM-DD", "description": "EMPLOYER PAYROLL", "amount": 2500.00, "transaction_type": "credit", "balance": 3734.56}
 ]
 
 JSON:"""

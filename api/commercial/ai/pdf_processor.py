@@ -134,37 +134,12 @@ async def process_pdf_with_ai(pdf_path: str, ai_config, db: Optional[Session] = 
         if not text.strip():
             raise Exception("Could not extract text from PDF - extracted text is empty")
 
-        # Truncate text if too long to avoid token limits
-        max_text_length = 8000  # Conservative limit for most models
-        if len(text) > max_text_length:
-            text = text[:max_text_length] + "..."
-            logger.info(f"Truncated text to {max_text_length} characters")
+        # Keep the start AND the end: totals, tax and due dates sit at the bottom.
+        from core.utils.llm_structured import truncate_middle
 
-        # Prepare prompt for invoice data extraction
-        # Use a template string that works with both Jinja2 and simple formatting
-        # We avoid f-strings here to keep the JSON braces literal for the next formatting step
-        fallback_pdf_prompt = """Extract invoice information from this text and return ONLY valid JSON:
+        text = truncate_middle(text, max_chars=12000)
 
-{
-  "date": "YYYY-MM-DD",
-  "bills_to": "Client name and email",
-  "items": [
-    {
-      "description": "Item description", 
-      "quantity": 1,
-      "price": 0.00,
-      "amount": 0.00,
-      "discount": 0.0
-    }
-  ],
-  "total_amount": 0.00,
-  "total_discount": 0.0
-}
-
-Invoice text:
-{{text}}
-
-Respond with JSON only:"""
+        from core.constants.default_prompts import PDF_INVOICE_EXTRACTION_PROMPT as fallback_pdf_prompt
 
         try:
             # Get database session for prompt service if not provided

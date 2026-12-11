@@ -1,3 +1,4 @@
+from core.constants.expense_categories import EXPENSE_CATEGORIES, normalize_expense_category
 import imaplib
 import email
 from email.header import decode_header
@@ -500,7 +501,7 @@ Extract the following fields if present:
 - currency: 3-letter code (USD, EUR, etc.)
 - expense_date: YYYY-MM-DD format
 - vendor: merchant/store name
-- category: expense category (e.g., Food, Transportation, Shopping, etc.)
+- category: exactly one of {", ".join(EXPENSE_CATEGORIES)}
 
 Respond with ONLY valid JSON:
 {{
@@ -576,7 +577,7 @@ Respond with ONLY valid JSON:
             user_id=self.user_id,
             status=ExpenseStatus.RECORDED.value,
             expense_date=expense_data.get("expense_date") or raw_email.date or datetime.now(),
-            category=expense_data.get("category") or "Uncategorized",
+            category=normalize_expense_category(expense_data.get("category")) or "General",
             vendor=expense_data.get("vendor"),
             amount=expense_data.get("amount"),
             currency=expense_data.get("currency") or "USD",

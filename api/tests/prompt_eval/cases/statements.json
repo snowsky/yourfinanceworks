@@ -1,0 +1,88 @@
+[
+  {
+    "id": "metadata_cc_dec_jan",
+    "prompt": "bank_statement_metadata_extraction",
+    "description": "Credit card statement spanning Dec 2025 -> Jan 2026; bank name only in the footer",
+    "variables": {
+      "header_text": "VISA INFINITE STATEMENT\nAccount ending in 4417\nStatement period: Dec 16, 2025 - Jan 15, 2026\nStatement date: Jan 15, 2026\nPayment due date: Feb 05, 2026\nCredit limit: $10,000.00   Available credit: $9,469.48\nMinimum payment: $10.00\n\nPrevious balance                 $1,423.18\nPayments & credits              -$1,224.99\nPurchases & charges               $332.33\nNew balance                        $530.52\n\nTrueNorth Credit Union | Visa is a trademark of Visa Int. | truenorthcu.example"
+    },
+    "expected": {
+      "card_type": "credit",
+      "period_start": "2025-12-16",
+      "period_end": "2026-01-15",
+      "bank_name": {"contains": "truenorth"}
+    }
+  },
+  {
+    "id": "metadata_chequing_no_bank_name",
+    "prompt": "bank_statement_metadata_extraction",
+    "description": "Chequing statement whose header never names the bank: bank_name must be null, not a guess",
+    "variables": {
+      "header_text": "ACCOUNT STATEMENT\nEveryday Chequing   Account no. ****7781\nStatement period: 2026-08-01 to 2026-08-31\n\nOpening balance       $3,120.55\nTotal deposits        $4,880.00\nTotal withdrawals     $4,102.37\nClosing balance       $3,898.18\n\nDeposits are eligible for CDIC protection. Questions? Call 1-800-555-0100."
+    },
+    "expected": {
+      "card_type": "debit",
+      "period_start": "2026-08-01",
+      "period_end": "2026-08-31",
+      "bank_name": null
+    }
+  },
+  {
+    "id": "transactions_cc_dec_jan_year_rollover",
+    "prompt": "bank_transaction_extraction",
+    "description": "Credit card Dec->Jan: years must follow the period; payment/refund negative, purchases positive; balances not extracted",
+    "json_mode": false,
+    "statement_metadata": {
+      "card_type": "credit",
+      "year": 2026,
+      "period": "Dec 16, 2025 - Jan 15, 2026",
+      "period_start": "2025-12-16",
+      "period_end": "2026-01-15",
+      "bank_name": "TrueNorth Credit Union"
+    },
+    "variables": {
+      "card_type": "credit",
+      "text": "TrueNorth Credit Union Visa Infinite - Account ending 4417\nStatement period: Dec 16, 2025 - Jan 15, 2026\n\nTRANS   POST    DESCRIPTION                                   AMOUNT($)\nDATE    DATE\n        Previous balance                                       1,423.18\nDEC 17  DEC 18  TIM HORTONS #4471 TORONTO ON                       4.85\nDEC 20  DEC 21  AMAZON.CA MARKETPLACE AMAZON.CA ON                89.97\nDEC 24  DEC 26  LOBLAWS #1023 TORONTO ON                         156.42\nDEC 31  JAN 02  PETRO-CANADA 88231 TORONTO ON                     62.10\nJAN 03  JAN 05  PAYMENT - THANK YOU                           1,200.00-\nJAN 07  JAN 08  AMAZON.CA REFUND AMAZON.CA ON                     24.99-\nJAN 12  JAN 13  NETFLIX.COM 866-579-7172 CA                       18.99\n        New balance                                              530.52"
+    },
+    "expected": {
+      "transactions": {"list": {"key": ["date", "amount"], "items": [
+        {"date": "2025-12-17", "amount": 4.85, "transaction_type": "debit"},
+        {"date": "2025-12-20", "amount": 89.97, "transaction_type": "debit"},
+        {"date": "2025-12-24", "amount": 156.42, "transaction_type": "debit"},
+        {"date": "2025-12-31", "amount": 62.10, "transaction_type": "debit"},
+        {"date": "2026-01-03", "amount": -1200.00, "transaction_type": "credit"},
+        {"date": "2026-01-07", "amount": -24.99, "transaction_type": "credit"},
+        {"date": "2026-01-12", "amount": 18.99, "transaction_type": "debit"}
+      ]}}
+    }
+  },
+  {
+    "id": "transactions_us_checking_columns",
+    "prompt": "bank_transaction_extraction",
+    "description": "US checking with Withdrawals/Deposits columns and running balance; debit signs; fee on same day as ATM",
+    "json_mode": false,
+    "statement_metadata": {
+      "card_type": "debit",
+      "year": 2026,
+      "period": "10/01/2026 through 10/31/2026",
+      "period_start": "2026-10-01",
+      "period_end": "2026-10-31",
+      "bank_name": "Cascade Federal Savings"
+    },
+    "variables": {
+      "card_type": "debit",
+      "text": "CASCADE FEDERAL SAVINGS - EVERYDAY CHECKING ...6620\nStatement Period: 10/01/2026 through 10/31/2026\n\nDATE   DESCRIPTION                         WITHDRAWALS   DEPOSITS    BALANCE\n       Beginning Balance                                            2,510.40\n10/01  DIRECT DEP ACME PAYROLL PPD                       3,250.00   5,760.40\n10/03  ZELLE TO J. RIVERA                       120.00              5,640.40\n10/05  CHECK #1043                            1,850.00              3,790.40\n10/12  POS PURCHASE TRADER JOE'S #552 SEATTLE    87.36              3,703.04\n10/15  ATM WITHDRAWAL 7-ELEVEN 3321              60.00              3,643.04\n10/15  NON-NETWORK ATM FEE                        3.00              3,640.04\n10/31  INTEREST PAYMENT                                      0.42   3,640.46\n       Ending Balance                                               3,640.46"
+    },
+    "expected": {
+      "transactions": {"list": {"key": ["date", "amount"], "items": [
+        {"date": "2026-10-01", "amount": 3250.00, "transaction_type": "credit", "balance": 5760.40},
+        {"date": "2026-10-03", "amount": -120.00, "transaction_type": "debit", "balance": 5640.40},
+        {"date": "2026-10-05", "amount": -1850.00, "transaction_type": "debit", "balance": 3790.40},
+        {"date": "2026-10-12", "amount": -87.36, "transaction_type": "debit", "balance": 3703.04},
+        {"date": "2026-10-15", "amount": -60.00, "transaction_type": "debit", "balance": 3643.04},
+        {"date": "2026-10-15", "amount": -3.00, "transaction_type": "debit", "balance": 3640.04},
+        {"date": "2026-10-31", "amount": 0.42, "transaction_type": "credit", "balance": 3640.46}
+      ]}}
+    }
+  }
+]

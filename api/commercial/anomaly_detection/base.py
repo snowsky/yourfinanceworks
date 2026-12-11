@@ -4,6 +4,41 @@ from sqlalchemy.orm import Session
 from dataclasses import dataclass
 
 
+_RISK_LEVELS = ("low", "medium", "high", "critical")
+
+
+def normalize_audit_result(result: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Make an LLM audit verdict safe to branch on.
+
+    The string "false" is truthy, so `if result.get("is_phantom")` fired an
+    alert on an explicit "no". Flags become real booleans, risk_score is
+    clamped to 0-100, and an unknown risk_level is derived from the score.
+    """
+    if not isinstance(result, dict):
+        return None
+    from core.utils.llm_structured import coerce_bool
+
+    cleaned = dict(result)
+    for key, value in result.items():
+        if key.startswith("is_"):
+            cleaned[key] = coerce_bool(value) is True
+    try:
+        score = float(result.get("risk_score"))
+        cleaned["risk_score"] = max(0.0, min(100.0, score))
+    except (TypeError, ValueError):
+        cleaned.pop("risk_score", None)
+    level = str(result.get("risk_level") or "").strip().lower()
+    if level not in _RISK_LEVELS:
+        score = cleaned.get("risk_score")
+        if score is None:
+            cleaned.pop("risk_level", None)
+        else:
+            cleaned["risk_level"] = "high" if score >= 70 else "medium" if score >= 40 else "low"
+    else:
+        cleaned["risk_level"] = level
+    return cleaned
+
+
 @dataclass
 class AnomalyResult:
     """Result of a single anomaly detection rule."""
@@ -139,7 +174,7 @@ class BaseAnomalyRule(ABC):
 
             # 5. Parse result
             if isinstance(content_resp, str):
-                return parse_json_object(content_resp)
+                return normalize_audit_result(parse_json_object(content_resp))
             return None
 
         except Exception as e:
