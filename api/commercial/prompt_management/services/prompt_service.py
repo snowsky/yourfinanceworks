@@ -5,18 +5,55 @@ Centralized service for managing AI prompts with template support,
 variable substitution, and provider-specific customization.
 """
 
+import hashlib
 import json
 import logging
 from typing import Dict, Any, Optional, List
 from datetime import datetime
 from sqlalchemy.orm import Session
-from jinja2 import Template, TemplateError
+from jinja2 import TemplateError
+from jinja2.sandbox import SandboxedEnvironment
 
 from commercial.prompt_management.models.prompt_templates import PromptTemplate, PromptUsageLog
 from core.models.database import get_tenant_context
 from core.utils.data_helpers import ensure_dict, ensure_list
 
 logger = logging.getLogger(__name__)
+
+# Tenant-editable templates are rendered sandboxed: a plain jinja2.Template
+# lets a template reach Python internals (server-side template injection).
+_JINJA = SandboxedEnvironment()
+
+
+def default_prompt_sha(content: Optional[str]) -> str:
+    return hashlib.sha256((content or "").encode("utf-8")).hexdigest()
+
+
+def shipped_default(name: str) -> Optional[Dict[str, Any]]:
+    from core.constants.default_prompts import DEFAULT_PROMPT_TEMPLATES
+
+    return next((t for t in DEFAULT_PROMPT_TEMPLATES if t["name"] == name), None)
+
+
+def is_customized(template: Optional[PromptTemplate]) -> bool:
+    """User-written rows (create/edit/restore/AI-improve) carry created_by;
+    seeded, synced and reset-to-default rows don't."""
+    return bool(template is not None and template.created_by is not None)
+
+
+def default_update_available(template: Optional[PromptTemplate]) -> bool:
+    """A customised prompt whose shipped default changed since it was based on it."""
+    if not is_customized(template):
+        return False
+    default = shipped_default(template.name)
+    if not default:
+        return False
+    current_sha = default_prompt_sha(default["template_content"])
+    if template.based_on_default_sha:
+        return template.based_on_default_sha != current_sha
+    # No base recorded yet (the next startup sync stamps one): don't guess.
+    return False
+
 
 
 class PromptService:
@@ -210,8 +247,7 @@ class PromptService:
     ) -> str:
         """Render template using Jinja2."""
         try:
-            jinja_template = Template(template.template_content)
-            rendered = jinja_template.render(**variables)
+            rendered = _JINJA.from_string(template.template_content).render(**variables)
             return rendered.strip()
         except TemplateError as e:
             logger.error(f"Template rendering failed for '{template.name}': {e}")
@@ -221,7 +257,7 @@ class PromptService:
     def _format_simple_prompt(self, prompt: str, variables: Dict[str, Any]) -> str:
         """Simple formatting fallback using Jinja2."""
         try:
-            return Template(prompt).render(**variables).strip()
+            return _JINJA.from_string(prompt).render(**variables).strip()
         except Exception as e:
             logger.warning(f"Jinja2 fallback formatting failed: {e}")
             try:
@@ -376,6 +412,10 @@ class PromptService:
                 version=1,
                 created_by=created_by,
                 is_active=True,
+                based_on_default_sha=(
+                    default_prompt_sha(shipped_default(name)["template_content"])
+                    if shipped_default(name) else None
+                ),
             )
 
             self.db_session.add(template)
@@ -456,8 +496,14 @@ class PromptService:
             if not self.db_session or not hasattr(self.db_session, 'query'):
                 return None
 
-            # Get latest existing template
+            # Build on the live (latest active) version, not on a newer
+            # inactive draft; fall back to the latest row of any state.
             existing = (
+                self.db_session.query(PromptTemplate)
+                .filter(PromptTemplate.name == name, PromptTemplate.is_active == True)
+                .order_by(PromptTemplate.version.desc())
+                .first()
+            ) or (
                 self.db_session.query(PromptTemplate)
                 .filter(PromptTemplate.name == name)
                 .order_by(PromptTemplate.version.desc())
@@ -468,11 +514,18 @@ class PromptService:
                 logger.warning(f"Template '{name}' not found for update")
                 return None
 
+            latest_version = (
+                self.db_session.query(PromptTemplate.version)
+                .filter(PromptTemplate.name == name)
+                .order_by(PromptTemplate.version.desc())
+                .first()
+            )[0]
+
             # Enforce version limit
             self._enforce_version_limit(name)
 
             # Create NEW version
-            new_version = existing.version + 1
+            new_version = latest_version + 1
 
             # If this is a default prompt (created_by is None) being customized, set created_by to the user
             created_by = existing.created_by if existing.created_by is not None else updated_by
@@ -493,9 +546,11 @@ class PromptService:
                     "provider_overrides", existing.provider_overrides
                 ),
                 version=new_version,
-                is_active=updates.get("is_active", existing.is_active),
+                # Edits go live unless explicitly saved as a draft.
+                is_active=updates.get("is_active", True),
                 created_by=created_by,  # Set to user ID if customizing a default prompt
                 updated_by=updated_by,
+                based_on_default_sha=existing.based_on_default_sha,
                 created_at=datetime.utcnow(),
             )
 
@@ -598,29 +653,28 @@ class PromptService:
         """
         Sync default prompt templates from default_prompts.py into the database.
 
-        For each default prompt:
-        - If not in DB: insert it
-        - If in DB but content differs: update the active record in-place
-
-        This is called at startup so that any changes to default_prompts.py
-        are automatically reflected in the DB without manual SQL.
+        Runs at every API startup. For each default prompt:
+        - not in DB: insert it
+        - system-managed (not customised) and stale: update it in place
+        - customised by the tenant: NEVER overwritten. If a newer default has
+          shipped it's counted as "customized" and flagged in the API
+          (default_update_available); "Reset to default" opts back in.
 
         Returns:
-            Dict with counts: {"inserted": N, "updated": N, "unchanged": N, "errors": N}
+            Dict with counts: inserted, updated, unchanged, customized, errors
         """
         from core.constants.default_prompts import DEFAULT_PROMPT_TEMPLATES
 
+        counts = {"inserted": 0, "updated": 0, "unchanged": 0, "customized": 0, "errors": 0}
         if not self.db_session or not hasattr(self.db_session, 'query'):
             logger.warning("sync_default_prompts: no DB session, skipping")
-            return {"inserted": 0, "updated": 0, "unchanged": 0, "errors": 0}
-
-        counts = {"inserted": 0, "updated": 0, "unchanged": 0, "errors": 0}
+            return counts
 
         for default_data in DEFAULT_PROMPT_TEMPLATES:
             name = default_data["name"]
             new_content = default_data["template_content"]
+            new_sha = default_prompt_sha(new_content)
             try:
-                # Find the currently active record (highest version)
                 existing = (
                     self.db_session.query(PromptTemplate)
                     .filter(PromptTemplate.name == name, PromptTemplate.is_active == True)
@@ -629,43 +683,40 @@ class PromptService:
                 )
 
                 if not existing:
-                    # Insert new record
-                    provider_overrides = ensure_dict(
-                        default_data.get("provider_overrides"), "provider_overrides"
+                    self.db_session.add(
+                        PromptTemplate(version=1, is_active=True, **self._default_fields(default_data))
                     )
-                    default_values = ensure_dict(
-                        default_data.get("default_values"), "default_values"
-                    )
-                    template = PromptTemplate(
-                        name=name,
-                        category=default_data["category"],
-                        description=default_data["description"],
-                        template_content=new_content,
-                        template_variables=default_data["template_variables"],
-                        output_format=default_data["output_format"],
-                        default_values=default_values,
-                        provider_overrides=provider_overrides,
-                        version=1,
-                        is_active=True,
-                    )
-                    self.db_session.add(template)
                     self.db_session.commit()
                     self._clear_template_cache(name)
                     logger.info(f"sync_default_prompts: inserted '{name}'")
                     counts["inserted"] += 1
+                    continue
 
-                elif existing.template_content != new_content:
-                    # Update the active record in-place (system sync, not a user edit)
-                    existing.template_content = new_content
-                    existing.description = default_data.get("description", existing.description)
-                    existing.template_variables = default_data.get(
-                        "template_variables", existing.template_variables
-                    )
+                if is_customized(existing):
+                    if not existing.based_on_default_sha:
+                        # Customised before base tracking existed: take today's
+                        # default as the baseline so only LATER defaults are flagged.
+                        existing.based_on_default_sha = new_sha
+                        self.db_session.commit()
+                    if default_update_available(existing):
+                        logger.info(
+                            f"sync_default_prompts: '{name}' is customised; newer default "
+                            f"available, not overwriting"
+                        )
+                        counts["customized"] += 1
+                    else:
+                        counts["unchanged"] += 1
+                    continue
+
+                if existing.template_content != new_content or existing.based_on_default_sha != new_sha:
+                    # System-managed row: refresh in place (a sync, not a user edit).
+                    for field, value in self._default_fields(default_data).items():
+                        if field != "name":
+                            setattr(existing, field, value)
                     self.db_session.commit()
                     self._clear_template_cache(name)
-                    logger.info(f"sync_default_prompts: updated '{name}' (content changed)")
+                    logger.info(f"sync_default_prompts: updated '{name}'")
                     counts["updated"] += 1
-
                 else:
                     counts["unchanged"] += 1
 
@@ -675,73 +726,81 @@ class PromptService:
                 counts["errors"] += 1
 
         logger.info(
-            f"sync_default_prompts complete: "
-            f"{counts['inserted']} inserted, {counts['updated']} updated, "
-            f"{counts['unchanged']} unchanged, {counts['errors']} errors"
+            "sync_default_prompts complete: "
+            + ", ".join(f"{value} {key}" for key, value in counts.items())
         )
         return counts
+
+    @staticmethod
+    def _default_fields(default_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Column values for a system-managed row built from a shipped default."""
+        return {
+            "name": default_data["name"],
+            "category": default_data["category"],
+            "description": default_data.get("description"),
+            "template_content": default_data["template_content"],
+            "template_variables": default_data.get("template_variables"),
+            "output_format": default_data.get("output_format", "text"),
+            "default_values": ensure_dict(default_data.get("default_values"), "default_values"),
+            "provider_overrides": ensure_dict(default_data.get("provider_overrides"), "provider_overrides"),
+            "based_on_default_sha": default_prompt_sha(default_data["template_content"]),
+        }
 
     def reset_prompt_to_default(
         self, name: str, updated_by: Optional[int] = None
     ) -> Optional[PromptTemplate]:
-        """Reset a prompt template to its default version."""
+        """Reset a prompt to the LATEST shipped default.
+
+        The new row is system-managed (created_by NULL), so future default
+        updates apply to it again; updated_by records who reset it.
+        """
         try:
             if not self.db_session or not hasattr(self.db_session, 'query'):
                 return None
 
-            # Find the default version (version 1)
-            default_template = (
-                self.db_session.query(PromptTemplate)
-                .filter(
-                    PromptTemplate.name == name,
-                    PromptTemplate.version == 1,
-                    PromptTemplate.is_active == True,
+            default_data = shipped_default(name)
+            if default_data:
+                fields = self._default_fields(default_data)
+            else:
+                # Not a shipped prompt: fall back to its first version, active or not.
+                first = (
+                    self.db_session.query(PromptTemplate)
+                    .filter(PromptTemplate.name == name, PromptTemplate.version == 1)
+                    .first()
                 )
-                .first()
-            )
+                if not first:
+                    logger.warning(f"Default template '{name}' not found")
+                    return None
+                fields = {
+                    column: getattr(first, column)
+                    for column in (
+                        "name", "category", "description", "template_content", "template_variables",
+                        "output_format", "default_values", "provider_overrides", "based_on_default_sha",
+                    )
+                }
 
-            if not default_template:
-                logger.warning(f"Default template '{name}' not found")
-                return None
-
-            # Enforce version limit
             self._enforce_version_limit(name)
 
-            # Get the latest version to determine new version number
             latest_template = (
                 self.db_session.query(PromptTemplate)
                 .filter(PromptTemplate.name == name)
                 .order_by(PromptTemplate.version.desc())
                 .first()
             )
+            new_version = (latest_template.version + 1) if latest_template else 1
 
-            new_version = (latest_template.version + 1) if latest_template else 2
-
-            # Create new version with default content
             reset_template = PromptTemplate(
-                name=default_template.name,
-                category=default_template.category,
-                description=default_template.description,
-                template_content=default_template.template_content,
-                template_variables=default_template.template_variables,
-                output_format=default_template.output_format,
-                default_values=default_template.default_values,
-                provider_overrides=default_template.provider_overrides,
                 version=new_version,
                 is_active=True,
-                created_by=updated_by,
+                created_by=None,
                 updated_by=updated_by,
+                **fields,
             )
-
             self.db_session.add(reset_template)
             self.db_session.commit()
-
-            # Clear cache
             self._clear_template_cache(name)
 
-            logger.info(
-                f"Reset prompt '{name}' to default, created version {new_version}"
-            )
+            logger.info(f"Reset prompt '{name}' to default, created version {new_version}")
             return reset_template
 
         except Exception as e:
@@ -798,6 +857,7 @@ class PromptService:
                 is_active=True,
                 created_by=updated_by,
                 updated_by=updated_by,
+                based_on_default_sha=source_template.based_on_default_sha,
             )
 
             self.db_session.add(restored_template)

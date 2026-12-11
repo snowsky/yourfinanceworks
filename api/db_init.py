@@ -234,6 +234,16 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                     )
                     conn.commit()
 
+            # prompt_templates: based_on_default_sha (mirrors alembic 032).
+            if "prompt_templates" in inspector.get_table_names():
+                existing = {c["name"] for c in inspector.get_columns("prompt_templates")}
+                if "based_on_default_sha" not in existing:
+                    logger.info(f"[tenant {tenant_id}] Adding prompt_templates.based_on_default_sha")
+                    conn.execute(
+                        text("ALTER TABLE prompt_templates ADD COLUMN based_on_default_sha VARCHAR(64)")
+                    )
+                    conn.commit()
+
             # invoices: payment-reminder (dunning) bookkeeping columns.
             if "invoices" in inspector.get_table_names():
                 existing = {c["name"] for c in inspector.get_columns("invoices")}

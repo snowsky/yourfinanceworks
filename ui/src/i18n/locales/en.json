@@ -2233,6 +2233,8 @@
     "update": "Update",
     "discount": "Discount",
     "promptManagement": {
+      "updateAvailable": "Update available",
+      "updateAvailableHint": "A newer default version of this prompt has shipped. Your customised version is still in use. Reset to default to switch to the new one (this replaces your edits; earlier versions stay in version history).",
       "title": "Prompt Management",
       "pageDescription": "Manage and customize AI prompt templates for different processing tasks. Update prompts to improve AI performance and accuracy.",
       "promptTemplates": "Prompt Templates",
