@@ -455,14 +455,14 @@ async def _run_ocr(
                 if "gpt-oss-20b" in model_name or "free" in model_name:
                     logger.warning(
                         f"Model {model_name} may not support vision. "
-                        "Consider using a vision-capable model like 'openai/gpt-4-vision-preview' "
-                        "or 'anthropic/claude-3-haiku'"
+                        "Consider using a vision-capable model like 'gpt-5.4-mini' "
+                        "or 'claude-haiku-5-5'"
                     )
                     return {
                         "error": (
                             f"Model '{model_name}' does not support vision capabilities. "
-                            "Please configure a vision-capable model like 'openai/gpt-4-vision-preview', "
-                            "'anthropic/claude-3-haiku', or 'google/gemini-pro-vision'."
+                            "Please configure a vision-capable model like 'gpt-5.4-mini', "
+                            "'claude-haiku-5-5', or Ollama 'gemma4'."
                         )
                     }
                 litellm_model = f"openrouter/{model_name}"
@@ -654,7 +654,7 @@ async def _run_ocr(
                 return {
                     "error": (
                         f"Vision model '{model_name}' does not support image input. "
-                        "Please configure a vision-capable model like 'gpt-4-vision-preview' or 'claude-3-haiku'."
+                        "Please configure a vision-capable model like 'gpt-5.4-mini' or 'claude-haiku-5-5'."
                     )
                 }
             return {"error": f"LiteLLM OCR failed: {error_msg}"}

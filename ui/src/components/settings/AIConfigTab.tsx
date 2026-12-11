@@ -128,7 +128,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
         provider_name: "openai",
         provider_url: "",
         api_key: "",
-        model_name: "gpt-4",
+        model_name: "gpt-5.4-mini",
         is_active: true,
         is_default: false,
         ocr_enabled: false,
@@ -195,6 +195,13 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
     }, [isAdmin]);
 
     const supportedProviders = providersData?.providers || {};
+    // Providers hidden from new configs (e.g. Google) stay selectable for a config
+    // that already uses one, so its edit dialog doesn't show a blank provider.
+    const providerOptions = (current?: string): AIProviderInfo[] => {
+        const listed = Object.values(supportedProviders) as AIProviderInfo[];
+        if (!current || supportedProviders[current]) return listed;
+        return [...listed, { name: current, display_name: current } as AIProviderInfo];
+    };
 
     const toggleAssistantMutation = useMutation({
         mutationFn: (checked: boolean) => settingsApi.updateSettings({ enable_ai_assistant: checked }),
@@ -295,7 +302,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
             provider_name: "openai",
             provider_url: "",
             api_key: "",
-            model_name: "gpt-4",
+            model_name: "gpt-5.4-mini",
             is_active: true,
             is_default: false,
             ocr_enabled: false,
@@ -656,7 +663,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                     <SelectValue placeholder="Select provider" />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    {(Object.values(supportedProviders) as AIProviderInfo[]).map((p) => (
+                                                    {providerOptions(reviewerConfig.config.provider_name).map((p) => (
                                                         <SelectItem key={p.name} value={p.name}>
                                                             {p.display_name}
                                                         </SelectItem>
@@ -673,7 +680,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                     ...prev,
                                                     config: { ...prev.config, model_name: e.target.value }
                                                 }))}
-                                                placeholder="e.g. gpt-4"
+                                                placeholder="e.g. gpt-5.4-mini"
                                             />
                                         </div>
                                         <div className="space-y-2 md:col-span-2">
@@ -736,7 +743,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {(Object.values(supportedProviders) as AIProviderInfo[]).map((p) => (
+                                        {providerOptions(newAIConfig.provider_name).map((p) => (
                                             <SelectItem key={p.name} value={p.name}>
                                                 {p.display_name}
                                             </SelectItem>
@@ -754,7 +761,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                     onChange={handleAIConfigChange}
                                     placeholder={
                                         newAIConfig.provider_name === "openai" ? t('settings.ai_config.openai_model_example') :
-                                            newAIConfig.provider_name === "openrouter" ? "openai/gpt-4, anthropic/claude-3-sonnet" :
+                                            newAIConfig.provider_name === "openrouter" ? "openai/gpt-5.4-mini, anthropic/claude-haiku-5.5" :
                                                 newAIConfig.provider_name === "ollama" ? t('settings.ai_config.ollama_model_example') :
                                                     newAIConfig.provider_name === "anthropic" ? t('settings.ai_config.anthropic_model_example') :
                                                         newAIConfig.provider_name === "google" ? t('settings.ai_config.google_model_example') :
@@ -763,7 +770,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 />
                                 <p className="text-sm text-muted-foreground">
                                     {newAIConfig.provider_name === "openai" && t('settings.ai_config.openai_model_hint')}
-                                    {newAIConfig.provider_name === "openrouter" && "Access 100+ models via OpenRouter. Use format: provider/model (e.g., openai/gpt-4, anthropic/claude-3-sonnet)"}
+                                    {newAIConfig.provider_name === "openrouter" && "Access 100+ models via OpenRouter. Use format: provider/model (e.g., openai/gpt-5.4-mini, anthropic/claude-haiku-5.5)"}
                                     {newAIConfig.provider_name === "ollama" && t('settings.ai_config.ollama_model_hint')}
                                     {newAIConfig.provider_name === "anthropic" && t('settings.ai_config.anthropic_model_hint')}
                                     {newAIConfig.provider_name === "google" && t('settings.ai_config.google_model_hint')}

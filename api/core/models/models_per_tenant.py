@@ -503,7 +503,7 @@ class AIConfig(Base):
     provider_name = Column(String, nullable=False)  # e.g., "openai", "ollama"
     provider_url = Column(EncryptedColumn(), nullable=True)  # Encrypted for security
     api_key = Column(EncryptedColumn(), nullable=True)  # Encrypted for security - API keys are sensitive
-    model_name = Column(String, nullable=False)  # e.g., "gpt-4", "llama2"
+    model_name = Column(String, nullable=False)  # e.g., "gpt-5.4-mini", "claude-haiku-5-5", "gemma4"
     is_active = Column(Boolean, default=True)
     is_default = Column(Boolean, default=False)  # Only one default per tenant
     tested = Column(Boolean, default=False)  # Track if configuration has been successfully tested

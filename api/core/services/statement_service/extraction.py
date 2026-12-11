@@ -99,7 +99,7 @@ class UniversalBankTransactionExtractor:
 
         self.ai_config = ai_config
         self.provider_name = ai_config.get("provider_name", "openai")
-        self.model_name = ai_config.get("model_name", "gpt-4")
+        self.model_name = ai_config.get("model_name", "gpt-5.4-mini")
         self.api_key = ai_config.get("api_key")
         self.provider_url = ai_config.get("provider_url")
         self.temperature = temperature

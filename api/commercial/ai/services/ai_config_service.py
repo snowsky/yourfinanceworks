@@ -46,7 +46,14 @@ class AIConfigService:
 
         # 2. Handle temperature restrictions
         # Reasoning models often restrict temperature to 1.0 or don't support it
-        if model_lower.startswith("o1") or model_lower.startswith("o3") or "gpt-5" in model_lower:
+        from core.utils.llm_structured import claude_rejects_sampling
+
+        if (
+            model_lower.startswith("o1")
+            or model_lower.startswith("o3")
+            or "gpt-5" in model_lower
+            or claude_rejects_sampling(model_lower)  # 400 on temperature
+        ):
             # Reasoning models usually handle their own temperature/sampling
             if "temperature" in params:
                 del params["temperature"]
@@ -94,10 +101,9 @@ class AIConfigService:
     # Default models for each provider
     DEFAULT_MODELS = {
         "ollama": "gemma4",
-        "openai": "gpt-4-vision-preview",
-        "anthropic": "claude-3-haiku",
-        "google": "gemini-pro-vision",
-        "openrouter": "openai/gpt-4-vision-preview",
+        "openai": "gpt-5.4-mini",
+        "anthropic": "claude-haiku-5-5",
+        "openrouter": "openai/gpt-5.4-mini",
     }
 
     # Default API bases for each provider
@@ -379,7 +385,7 @@ class AIConfigService:
         # Model validation
         model_name = config.get("model_name", "")
         if provider == "openrouter" and not ("/" in model_name or "gpt" in model_name.lower()):
-            validation["warnings"].append("OpenRouter models typically use format 'provider/model' (e.g., 'openai/gpt-4-vision-preview')")
+            validation["warnings"].append("OpenRouter models typically use format 'provider/model' (e.g., 'openai/gpt-5.4-mini')")
 
         return validation
 
