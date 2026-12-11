@@ -61,6 +61,8 @@ interface PromptTemplate {
   updated_at: string;
   created_by: number | null;
   updated_by: number | null;
+  is_customized?: boolean;
+  default_update_available?: boolean;
 }
 
 interface PromptVersion extends PromptTemplate {
@@ -643,7 +645,18 @@ const PromptManagementContent = () => {
                       </Badge>
                     </ProfessionalTableCell>
                     <ProfessionalTableCell>
-                      <Badge variant="secondary" className="font-mono text-xs">v{prompt.version}</Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="secondary" className="font-mono text-xs">v{prompt.version}</Badge>
+                        {prompt.default_update_available && (
+                          <Badge
+                            variant="outline"
+                            className="font-normal text-xs"
+                            title={t('settings.promptManagement.updateAvailableHint')}
+                          >
+                            {t('settings.promptManagement.updateAvailable')}
+                          </Badge>
+                        )}
+                      </div>
                     </ProfessionalTableCell>
                     <ProfessionalTableCell>
                       <StatusBadge status={prompt.is_active ? 'success' : 'neutral'}>

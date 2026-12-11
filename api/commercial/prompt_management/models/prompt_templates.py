@@ -39,6 +39,10 @@ class PromptTemplate(Base):
     # Versioning
     version = Column(Integer, default=1)
     is_active = Column(Boolean, default=True)
+
+    # sha256 of the shipped default this row was derived from. Lets the startup
+    # sync tell "tenant customised it" from "a newer default shipped".
+    based_on_default_sha = Column(String(64), nullable=True)
     
     # Provider-specific overrides (optional)
     provider_overrides = Column(JSON, nullable=True)  # {"openai": "...", "ollama": "..."}

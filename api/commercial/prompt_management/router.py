@@ -15,7 +15,12 @@ from pydantic import BaseModel, Field, field_validator
 from core.models.database import get_db, get_tenant_context
 from commercial.prompt_management.models.prompt_templates import PromptTemplate
 from commercial.prompt_management.models.prompt_improvement_job import PromptImprovementJob
-from commercial.prompt_management.services.prompt_service import PromptService, get_prompt_service
+from commercial.prompt_management.services.prompt_service import (
+    PromptService,
+    default_update_available,
+    get_prompt_service,
+    is_customized,
+)
 from core.routers.auth import get_current_user
 from core.models.models import MasterUser
 from core.utils.feature_gate import require_feature
@@ -72,6 +77,10 @@ class PromptTemplateResponse(BaseModel):
     updated_at: Optional[str] = None
     created_by: Optional[int] = None
     updated_by: Optional[int] = None
+    # Tenant edited this prompt; shipped-default updates no longer apply to it.
+    is_customized: bool = False
+    # A newer shipped default exists than the one this customisation was based on.
+    default_update_available: bool = False
 
     class Config:
         from_attributes = True
@@ -145,7 +154,9 @@ async def list_prompts(
             created_at=t.created_at.isoformat() if t.created_at else "",
             updated_at=t.updated_at.isoformat() if t.updated_at else None,
             created_by=t.created_by,
-            updated_by=t.updated_by
+            updated_by=t.updated_by,
+            is_customized=is_customized(t),
+            default_update_available=default_update_available(t),
         )
         for t in templates
     ]

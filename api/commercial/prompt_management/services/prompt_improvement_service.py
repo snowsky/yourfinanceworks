@@ -7,8 +7,12 @@ tests them against real documents, evaluates results, and saves the winner.
 
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, Tuple
+
+from jinja2 import TemplateSyntaxError, meta
+from jinja2.sandbox import SandboxedEnvironment
 
 from sqlalchemy.orm import Session
 
@@ -16,6 +20,7 @@ from commercial.prompt_management.models.prompt_improvement_job import PromptImp
 from commercial.prompt_management.services.prompt_service import get_prompt_service
 from commercial.ai.services.ai_config_service import AIConfigService
 from core.services.tenant_database_manager import tenant_db_manager
+from core.utils.llm_structured import coerce_bool, parse_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +52,85 @@ DOCUMENT_TYPE_TO_PROMPTS = {
 }
 
 
+GENERATION_SYSTEM_PROMPT = """You are an expert at writing AI extraction prompts.
+You will be given a prompt template and a user complaint about extraction failures.
+Generate an improved version of the prompt that addresses the complaint.
+
+The template is consumed by code, so these MUST stay exactly as they are:
+- every {{ placeholder }} and {% ... %} block (same variable names; they insert the document)
+- every JSON key name and the output structure the prompt asks for
+- every allowed enum value (categories, types, statuses)
+Change only the instructions around them. Keep the whole prompt; do not shorten it.
+Return ONLY the full improved prompt text: no explanations, no preamble, no markdown fences."""
+
+_GENERATION_MIN_TOKENS = 2000
+_GENERATION_MAX_TOKENS = 8000
+# A rewrite much shorter than the original was truncated or summarised.
+_MIN_LENGTH_RATIO = 0.4
+_FENCE_RE = re.compile(r"^```[\w-]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
+_PREAMBLE_RE = re.compile(
+    r"^\s*(here is|here's|below is|sure|certainly)?[^\n]{0,60}\bprompt\b[^\n]{0,30}:\s*\n",
+    re.IGNORECASE,
+)
+_TEMPLATE_ENV = SandboxedEnvironment()
+
+
+def generation_max_tokens(current_content: str) -> int:
+    """Enough room to rewrite the whole template (~4 chars/token, 2x headroom)."""
+    return max(_GENERATION_MIN_TOKENS, min(_GENERATION_MAX_TOKENS, len(current_content) // 2))
+
+
+def clean_candidate(text: Optional[str]) -> str:
+    """Strip markdown fences and a leading "Here is the improved prompt:" line."""
+    candidate = (text or "").strip()
+    fenced = _FENCE_RE.match(candidate)
+    if fenced:
+        candidate = fenced.group(1).strip()
+    preamble = _PREAMBLE_RE.match(candidate)
+    if preamble:
+        candidate = candidate[preamble.end():].strip()
+        fenced = _FENCE_RE.match(candidate)
+        if fenced:
+            candidate = fenced.group(1).strip()
+    return candidate
+
+
+def _template_variables(content: str) -> set:
+    return meta.find_undeclared_variables(_TEMPLATE_ENV.parse(content))
+
+
+def validate_candidate(original: str, candidate: str) -> Optional[str]:
+    """Reason the candidate can't be used, or None if it's safe to test.
+
+    A rewrite that drops {{ text }} would make extraction run with no document.
+    """
+    if not candidate or not candidate.strip():
+        return "Rewrite was empty"
+    try:
+        candidate_vars = _template_variables(candidate)
+    except TemplateSyntaxError as exc:
+        return f"Rewrite is not a valid template: {exc}"
+    try:
+        original_vars = _template_variables(original)
+    except TemplateSyntaxError:
+        original_vars = candidate_vars  # can't compare against a broken original
+    missing = sorted(original_vars - candidate_vars)
+    added = sorted(candidate_vars - original_vars)
+    if missing or added:
+        parts = []
+        if missing:
+            parts.append(f"dropped placeholders {missing}")
+        if added:
+            parts.append(f"added unknown placeholders {added}")
+        return "Rewrite " + " and ".join(parts) + "; placeholders must be kept exactly"
+    if len(candidate) < len(original) * _MIN_LENGTH_RATIO:
+        return (
+            f"Rewrite is too short ({len(candidate)} vs {len(original)} characters); "
+            "it was likely cut off or summarised"
+        )
+    return None
+
+
 class PromptImprovementService:
     """Manages the agentic prompt improvement loop."""
 
@@ -54,7 +138,7 @@ class PromptImprovementService:
         self.db = db
         self.ai_config = AIConfigService.get_ai_config(db, component="chat")
 
-    def _call_llm(self, system_prompt: str, user_content: str) -> str:
+    def _call_llm(self, system_prompt: str, user_content: str, max_tokens: int = 2000) -> str:
         """Call LLM and return text response."""
         if not self.ai_config:
             raise ValueError("No AI configuration available")
@@ -68,7 +152,7 @@ class PromptImprovementService:
                 api_key=self.ai_config.get("api_key"),
                 model=self.ai_config.get("model_name"),
                 temperature=0.3,
-                max_tokens=2000,
+                max_tokens=max_tokens,
             )
             response = llm.invoke([SystemMessage(content=system_prompt), HumanMessage(content=user_content)])
             return response.content
@@ -80,7 +164,7 @@ class PromptImprovementService:
                 api_key=self.ai_config.get("api_key"),
                 model=self.ai_config.get("model_name"),
                 temperature=0.3,
-                max_tokens=2000,
+                max_tokens=max_tokens,
             )
             response = llm.invoke([SystemMessage(content=system_prompt), HumanMessage(content=user_content)])
             return response.content
@@ -91,7 +175,7 @@ class PromptImprovementService:
                 base_url=self.ai_config.get("provider_url", "http://localhost:11434"),
                 model=self.ai_config.get("model_name"),
                 temperature=0.3,
-                num_predict=2000,
+                num_predict=max_tokens,
             )
             full_prompt = f"SYSTEM: {system_prompt}\n\nUSER: {user_content}"
             return llm.invoke(full_prompt)
@@ -129,12 +213,9 @@ Respond ONLY with a JSON object:
 
         response = self._call_llm(system_prompt, f"User complaint: {message}")
 
-        # Parse JSON from response
-        text = response.strip()
-        if "```" in text:
-            text = text.split("```json")[-1].split("```")[0].strip() if "```json" in text else text.split("```")[1].split("```")[0].strip()
-
-        result = json.loads(text)
+        result = parse_json_object(response)
+        if not result or not result.get("prompt_name"):
+            raise ValueError(f"Could not identify the prompt from the model reply: {response[:200]!r}")
         logger.info(f"Identified prompt: {result}")
         return result
 
@@ -148,11 +229,6 @@ Respond ONLY with a JSON object:
         """Generate an improved version of the prompt."""
         failure_context = f"\n\nPrevious attempt failed: {prior_failure}" if prior_failure else ""
 
-        system_prompt = """You are an expert at writing AI extraction prompts.
-You will be given a prompt template and a user complaint about extraction failures.
-Generate an improved version of the prompt that addresses the complaint.
-Return ONLY the improved prompt text — no explanations, no markdown fences."""
-
         user_content = f"""Prompt name: {prompt_name}
 
 Current prompt:
@@ -162,7 +238,10 @@ User complaint: {user_message}{failure_context}
 
 Write an improved prompt that fixes the extraction problem described:"""
 
-        return self._call_llm(system_prompt, user_content)
+        raw = self._call_llm(
+            GENERATION_SYSTEM_PROMPT, user_content, max_tokens=generation_max_tokens(current_content)
+        )
+        return clean_candidate(raw)
 
     async def test_prompt_on_document(
         self,
@@ -244,11 +323,13 @@ Extraction result (truncated):
 Does this result fix the problem? JSON only:"""
 
         response = self._call_llm(system_prompt, user_content)
-        text = response.strip()
-        if "```" in text:
-            text = text.split("```json")[-1].split("```")[0].strip() if "```json" in text else text.split("```")[1].split("```")[0].strip()
-
-        return json.loads(text)
+        verdict = parse_json_object(response) or {}
+        # Strict: "false" (a truthy string) or a missing verdict is a fail.
+        passed = coerce_bool(verdict.get("passed")) is True
+        reason = verdict.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            reason = "Evaluator gave no reason" if verdict else "Evaluator reply was not valid JSON"
+        return {"passed": passed, "reason": reason}
 
     async def _resolve_document(
         self, doc_type: str, doc_id: Optional[int], db: Session
@@ -338,6 +419,9 @@ async def run_improvement_loop(job_id: int, tenant_id: int) -> None:
             return
 
         current_content = template.template_content
+        # Placeholders and length are always checked against the live prompt,
+        # not against the previous (failed) candidate.
+        original_content = template.template_content
         prior_failure: Optional[str] = None
         iteration_log = []
 
@@ -355,6 +439,22 @@ async def run_improvement_loop(job_id: int, tenant_id: int) -> None:
                     user_message=job.user_message,
                     prior_failure=prior_failure,
                 )
+
+                candidate = clean_candidate(candidate)
+                problem = validate_candidate(original_content, candidate)
+                if problem:
+                    # Never test, save or build on a rewrite that breaks the template.
+                    logger.info(f"Job {job_id}: iteration {iteration} rejected: {problem}")
+                    prior_failure = problem
+                    iteration_log.append({
+                        "iteration": iteration,
+                        "prompt_preview": candidate[:200],
+                        "evaluation": "fail",
+                        "reason": problem,
+                    })
+                    job.iteration_log = list(iteration_log)
+                    db.commit()
+                    continue
 
                 # Test on document
                 extraction_result = await svc.test_prompt_on_document(
@@ -386,19 +486,28 @@ async def run_improvement_loop(job_id: int, tenant_id: int) -> None:
 
                 if passed:
                     # Save the winning prompt as a new version
+                    # Saved as an inactive draft: the live prompt is unchanged
+                    # until an admin activates it (Restore in version history).
                     updated_template = prompt_service.update_prompt(
                         name=job.prompt_name,
-                        updates={"template_content": candidate},
+                        updates={"template_content": candidate, "is_active": False},
                         updated_by=job.user_id,
                     )
-                    new_version = updated_template.version if updated_template else "?"
+                    if not updated_template:
+                        raise RuntimeError(
+                            f"The improved prompt passed but could not be saved as a draft of "
+                            f"'{job.prompt_name}'"
+                        )
+                    new_version = updated_template.version
 
                     job.status = "succeeded"
                     job.final_prompt_content = candidate
                     job.final_prompt_version = new_version if isinstance(new_version, int) else None
                     job.result_summary = (
-                        f"Prompt '{job.prompt_name}' improved and saved as v{new_version} "
-                        f"after {iteration} iteration(s). {reason}"
+                        f"Improved prompt '{job.prompt_name}' saved as draft v{new_version} "
+                        f"after {iteration} iteration(s); it is NOT live yet. Review it in "
+                        f"Settings > Prompt Management > version history and click Restore "
+                        f"to activate it. {reason}"
                     )
                     job.completed_at = datetime.now(timezone.utc)
                     db.commit()
