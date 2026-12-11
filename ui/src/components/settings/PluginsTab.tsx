@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -272,6 +272,8 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
     }
   };
 
+  const pluginNameId = useId();
+
   return (
     <Card className={`transition-all duration-200 ${plugin.enabled ? 'ring-2 ring-primary/20 bg-primary/5' : ''}`}>
       <CardHeader className="pb-3">
@@ -280,7 +282,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
             {getPluginIcon(plugin)}
             <div className="flex-1">
               <div className="flex items-center gap-2">
-                <CardTitle className="text-lg">{plugin.name}</CardTitle>
+                <CardTitle id={pluginNameId} className="text-lg">{plugin.name}</CardTitle>
                 {getStatusIcon(plugin)}
               </div>
               <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -313,6 +315,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
           <div className="flex items-center gap-2">
             {isToggling && <Loader2 className="w-4 h-4 animate-spin" />}
             <Switch
+              aria-labelledby={pluginNameId}
               checked={plugin.enabled}
               onCheckedChange={handleToggle}
               disabled={isToggling || !canToggle}

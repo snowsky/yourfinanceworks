@@ -174,11 +174,12 @@ const RebalancingTool: React.FC = () => {
               {ASSET_CLASSES.map(ac => (
                 <div key={ac}>
                   <div className="flex justify-between items-center mb-1">
-                    <label className="text-sm font-medium text-muted-foreground capitalize">
+                    <label id={`allocation-label-${ac}`} htmlFor={`allocation-target-${ac}`} className="text-sm font-medium text-muted-foreground capitalize">
                       {ac.replace('_', ' ')}
                     </label>
                     <div className="relative rounded-md shadow-sm w-24">
                       <input
+                        id={`allocation-target-${ac}`}
                         type="number"
                         min="0"
                         max="100"
@@ -193,6 +194,7 @@ const RebalancingTool: React.FC = () => {
                     </div>
                   </div>
                   <input
+                    aria-labelledby={`allocation-label-${ac}`}
                     type="range"
                     min="0"
                     max="100"

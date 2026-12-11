@@ -59,12 +59,12 @@ const TaxExport: React.FC = () => {
           <ProfessionalCard title="Export Configuration" className="border-border/40">
             <div className="space-y-6 pt-2">
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
+                <label htmlFor="tax-export-portfolio" className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
                   <Wallet className="w-4 h-4" />
                   Select Portfolio
                 </label>
                 <Select value={selectedPortfolioId} onValueChange={setSelectedPortfolioId}>
-                  <SelectTrigger className="rounded-xl border-border/50 h-11">
+                  <SelectTrigger id="tax-export-portfolio" className="rounded-xl border-border/50 h-11">
                     <SelectValue placeholder="Select a portfolio" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
@@ -81,12 +81,12 @@ const TaxExport: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
+                <label htmlFor="tax-export-year" className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
                   <Calendar className="w-4 h-4" />
                   Tax Year
                 </label>
                 <Select value={selectedYear} onValueChange={setSelectedYear}>
-                  <SelectTrigger className="rounded-xl border-border/50 h-11">
+                  <SelectTrigger id="tax-export-year" className="rounded-xl border-border/50 h-11">
                     <SelectValue placeholder="Select year" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">

@@ -23,6 +23,8 @@ import { ProfessionalCard, MetricCard } from '@/components/ui/professional-card'
 import { ProfessionalButton } from '@/components/ui/professional-button';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 
 import { useCostAccess } from '@/plugins/time_tracking/plugin/ui/profitability-hooks';
 import { ProjectProfitability } from '@/plugins/time_tracking/plugin/ui/components/ProjectProfitability';
@@ -45,6 +47,7 @@ export default function ProjectDetailInternal() {
   const [editClientId, setEditClientId] = useState<number | undefined>(undefined);
   const [editHourlyRate, setEditHourlyRate] = useState('');
   // Timer start dialog
+  const timerTrigger = React.useRef<HTMLButtonElement>(null);
   const [showTimerDialog, setShowTimerDialog] = useState(false);
   const [timerTaskId, setTimerTaskId] = useState<number | undefined>(undefined);
   const [timerDesc, setTimerDesc] = useState('');
@@ -235,6 +238,7 @@ export default function ProjectDetailInternal() {
                 )}
                 {!timerActive && project.status === 'active' && (
                   <ProfessionalButton
+                    ref={timerTrigger}
                     onClick={openTimerDialog}
                     variant="gradient"
                     className="shadow-lg shadow-primary/20 font-bold"
@@ -300,111 +304,114 @@ export default function ProjectDetailInternal() {
       </ContentSection>
 
       {/* ── Timer Start Dialog ─────────────────────────────────────────── */}
-      {showTimerDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <ProfessionalCard variant="elevated" className="w-full max-w-md mx-4 p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-bold flex items-center gap-2">
-                <Play className="w-5 h-5 text-primary" /> Start Timer
-              </h3>
-              <Button variant="ghost" size="icon" onClick={() => setShowTimerDialog(false)}>
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
+      <Dialog open={showTimerDialog} onOpenChange={setShowTimerDialog}>
+        <DialogContent
+          className="max-h-[calc(100dvh-2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            timerTrigger.current?.focus();
+          }}
+        >
+          <DialogTitle className="flex items-center gap-2 pr-10">
+            <Play className="h-5 w-5 text-primary" /> Start Timer
+          </DialogTitle>
+          <DialogDescription className="sr-only">Start tracking time for this project.</DialogDescription>
 
-            {tasks.length === 0 ? (
-              /* No tasks — allow general project timer using the project rate */
-              <div className="space-y-4">
-                <div className="flex items-start gap-3 p-4 rounded-xl bg-primary/5 border border-primary/20">
-                  <Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-foreground text-sm">
-                      General project time
-                    </p>
-                    <p className="text-muted-foreground text-xs mt-1">
-                      This timer will use the project hourly rate: {project.hourly_rate != null ? `${project.currency} ${project.hourly_rate}/hr` : 'not set, so $0 will be charged'}.
-                    </p>
-                  </div>
+          {tasks.length === 0 ? (
+            /* No tasks — allow general project timer using the project rate */
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 p-4 rounded-xl bg-primary/5 border border-primary/20">
+                <Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-foreground text-sm">
+                    General project time
+                  </p>
+                  <p className="text-muted-foreground text-xs mt-1">
+                    This timer will use the project hourly rate: {project.hourly_rate != null ? `${project.currency} ${project.hourly_rate}/hr` : 'not set, so $0 will be charged'}.
+                  </p>
                 </div>
+              </div>
+              <Input
+                aria-label="Description (optional)"
+                placeholder={`Working on ${project?.name ?? 'project'}…`}
+                value={timerDesc}
+                onChange={(e) => setTimerDesc(e.target.value)}
+                className="bg-background/50 border-border/50 rounded-xl text-sm"
+              />
+              <div className="flex gap-2 justify-end">
+                <ProfessionalButton variant="ghost" onClick={() => setShowTimerDialog(false)}>Cancel</ProfessionalButton>
+                <ProfessionalButton
+                  variant="gradient"
+                  className="shadow-lg shadow-primary/20"
+                  leftIcon={<Play className="w-3.5 h-3.5" />}
+                  onClick={handleStartTimer}
+                >
+                  Start
+                </ProfessionalButton>
+              </div>
+            </div>
+          ) : (
+            /* Task picker + optional description */
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="timer-task" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
+                  Task <span className="text-destructive">*</span>
+                </label>
+                <select
+                  id="timer-task"
+                  className="flex h-10 w-full rounded-xl border border-border/50 bg-background/50 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 transition-all cursor-pointer"
+                  value={timerTaskId ?? ''}
+                  onChange={(e) => setTimerTaskId(e.target.value ? Number(e.target.value) : undefined)}
+                >
+                  <option value="">General project time</option>
+                  {tasks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}{t.hourly_rate ? ` — $${t.hourly_rate}/hr` : ' — inherits project rate'}
+                    </option>
+                  ))}
+                </select>
+                {/* Rate preview */}
+                {(() => {
+                  const sel = tasks.find((t) => t.id === timerTaskId);
+                  const rate = sel?.hourly_rate ?? project.hourly_rate ?? null;
+                  return (
+                    <p className="text-xs text-muted-foreground mt-1.5">
+                      Hourly rate: <span className={cn("font-semibold", rate != null ? 'text-foreground' : 'text-warning')}>
+                        {rate != null ? `$${rate}/hr` : 'not set — time tracked but $0 charged'}
+                      </span>
+                    </p>
+                  );
+                })()}
+              </div>
+
+              <div>
+                <label htmlFor="timer-description" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
+                  Description <span className="text-muted-foreground font-normal">(optional)</span>
+                </label>
                 <Input
+                  id="timer-description"
                   placeholder={`Working on ${project?.name ?? 'project'}…`}
                   value={timerDesc}
                   onChange={(e) => setTimerDesc(e.target.value)}
                   className="bg-background/50 border-border/50 rounded-xl text-sm"
                 />
-                <div className="flex gap-2 justify-end">
-                  <ProfessionalButton variant="ghost" onClick={() => setShowTimerDialog(false)}>Cancel</ProfessionalButton>
-                  <ProfessionalButton
-                    variant="gradient"
-                    className="shadow-lg shadow-primary/20"
-                    leftIcon={<Play className="w-3.5 h-3.5" />}
-                    onClick={handleStartTimer}
-                  >
-                    Start
-                  </ProfessionalButton>
-                </div>
               </div>
-            ) : (
-              /* Task picker + optional description */
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
-                    Task <span className="text-destructive">*</span>
-                  </label>
-                  <select
-                    className="flex h-10 w-full rounded-xl border border-border/50 bg-background/50 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 transition-all cursor-pointer"
-                    value={timerTaskId ?? ''}
-                    onChange={(e) => setTimerTaskId(e.target.value ? Number(e.target.value) : undefined)}
-                  >
-                    <option value="">General project time</option>
-                    {tasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}{t.hourly_rate ? ` — $${t.hourly_rate}/hr` : ' — inherits project rate'}
-                      </option>
-                    ))}
-                  </select>
-                  {/* Rate preview */}
-                  {(() => {
-                    const sel = tasks.find((t) => t.id === timerTaskId);
-                    const rate = sel?.hourly_rate ?? project.hourly_rate ?? null;
-                    return (
-                      <p className="text-xs text-muted-foreground mt-1.5">
-                        Hourly rate: <span className={cn("font-semibold", rate != null ? 'text-foreground' : 'text-warning')}>
-                          {rate != null ? `$${rate}/hr` : 'not set — time tracked but $0 charged'}
-                        </span>
-                      </p>
-                    );
-                  })()}
-                </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
-                    Description <span className="text-muted-foreground font-normal">(optional)</span>
-                  </label>
-                  <Input
-                    placeholder={`Working on ${project?.name ?? 'project'}…`}
-                    value={timerDesc}
-                    onChange={(e) => setTimerDesc(e.target.value)}
-                    className="bg-background/50 border-border/50 rounded-xl text-sm"
-                  />
-                </div>
-
-                <div className="flex gap-2 justify-end pt-2">
-                  <ProfessionalButton variant="ghost" onClick={() => setShowTimerDialog(false)}>Cancel</ProfessionalButton>
-                  <ProfessionalButton
-                    variant="gradient"
-                    className="shadow-lg shadow-primary/20"
-                    leftIcon={<Play className="w-3.5 h-3.5" />}
-                    onClick={handleStartTimer}
-                  >
-                    Start
-                  </ProfessionalButton>
-                </div>
+              <div className="flex gap-2 justify-end pt-2">
+                <ProfessionalButton variant="ghost" onClick={() => setShowTimerDialog(false)}>Cancel</ProfessionalButton>
+                <ProfessionalButton
+                  variant="gradient"
+                  className="shadow-lg shadow-primary/20"
+                  leftIcon={<Play className="w-3.5 h-3.5" />}
+                  onClick={handleStartTimer}
+                >
+                  Start
+                </ProfessionalButton>
               </div>
-            )}
-          </ProfessionalCard>
-        </div>
-      )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -502,6 +509,7 @@ function KanbanTab({ projectId, project }: { projectId: number; project: Project
   const createField = useCreateCustomField(projectId);
   const reorderTasks = useReorderKanbanTasks(projectId);
   const { startTimer, active: timerActive } = useTimer();
+  const taskTrigger = React.useRef<HTMLButtonElement>(null);
   const [selectedTask, setSelectedTask] = useState<ProjectTask | null>(null);
   const [newTaskNames, setNewTaskNames] = useState<Record<string, string>>({});
   const [showFieldForm, setShowFieldForm] = useState(false);
@@ -629,7 +637,10 @@ function KanbanTab({ projectId, project }: { projectId: number; project: Project
               newTaskName={newTaskNames[column.key] || ''}
               onNewTaskName={(value) => setNewTaskNames((prev) => ({ ...prev, [column.key]: value }))}
               onCreateTask={() => handleCreateTask(column.key)}
-              onOpenTask={setSelectedTask}
+              onOpenTask={(task, trigger) => {
+                taskTrigger.current = trigger;
+                setSelectedTask(task);
+              }}
               onStartTimer={handleStartTimer}
             />
           ))}
@@ -642,6 +653,7 @@ function KanbanTab({ projectId, project }: { projectId: number; project: Project
           customFields={data.custom_fields}
           project={project}
           onClose={() => setSelectedTask(null)}
+          onRestoreFocus={() => taskTrigger.current?.focus()}
           onSave={async (updates) => {
             await updateTask.mutateAsync({ taskId: selectedTask.id, data: updates });
             setSelectedTask(null);
@@ -673,7 +685,7 @@ function KanbanColumnPanel({
   newTaskName: string;
   onNewTaskName: (value: string) => void;
   onCreateTask: () => void;
-  onOpenTask: (task: ProjectTask) => void;
+  onOpenTask: (task: ProjectTask, trigger: HTMLButtonElement) => void;
   onStartTimer: (task: ProjectTask) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: column.key });
@@ -702,7 +714,7 @@ function KanbanColumnPanel({
             customFields={customFields}
             currency={currency}
             timerActive={timerActive}
-            onOpen={() => onOpenTask(task)}
+            onOpen={(trigger) => onOpenTask(task, trigger)}
             onStartTimer={() => onStartTimer(task)}
           />
         ))}
@@ -738,7 +750,7 @@ function KanbanTaskCard({
   customFields: ProjectCustomField[];
   currency: string;
   timerActive: boolean;
-  onOpen: () => void;
+  onOpen: (trigger: HTMLButtonElement) => void;
   onStartTimer: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -765,7 +777,7 @@ function KanbanTaskCard({
         >
           <GripVertical className="h-4 w-4" />
         </button>
-        <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
+        <button type="button" className="min-w-0 flex-1 text-left" onClick={(event) => onOpen(event.currentTarget)}>
           <div className="font-bold text-sm tracking-tight text-foreground">{task.name}</div>
           {task.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.description}</p>}
         </button>
@@ -820,6 +832,7 @@ function KanbanTaskDrawer({
   customFields,
   project,
   onClose,
+  onRestoreFocus,
   onSave,
   saving,
 }: {
@@ -827,10 +840,10 @@ function KanbanTaskDrawer({
   customFields: ProjectCustomField[];
   project: Project;
   onClose: () => void;
+  onRestoreFocus: () => void;
   onSave: (updates: Partial<ProjectTask>) => Promise<void>;
   saving: boolean;
 }) {
-  const { t } = useTranslation();
   const [form, setForm] = useState({
     name: task.name,
     description: task.description || '',
@@ -858,26 +871,29 @@ function KanbanTaskDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm">
-      <ProfessionalCard variant="elevated" className="h-full w-full max-w-xl overflow-y-auto rounded-none p-6 shadow-2xl">
-        <div className="mb-6 flex items-start justify-between gap-4">
-          <div>
-            <h3 className="text-xl font-bold tracking-tight">Task Details</h3>
-            <p className="text-sm text-muted-foreground">Update the card, billing details, and project custom fields.</p>
-          </div>
-          <Button variant="ghost" size="icon" aria-label={t('common.close')} onClick={onClose}>
-            <X className="h-4 w-4" />
-          </Button>
+    <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <SheetContent
+        className="w-full overflow-y-auto sm:max-w-xl"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus();
+        }}
+      >
+        <div className="mb-6 space-y-1 pr-8">
+          <SheetTitle>Task Details</SheetTitle>
+          <SheetDescription>Update the card, billing details, and project custom fields.</SheetDescription>
         </div>
 
         <div className="space-y-4">
           <Input
+            aria-label="Task name"
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
             className="bg-background/50 border-border/50 rounded-xl"
             placeholder="Task name"
           />
           <textarea
+            aria-label="Description"
             value={form.description}
             onChange={(event) => setForm({ ...form, description: event.target.value })}
             className="min-h-28 w-full rounded-xl border border-border/50 bg-background/50 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
@@ -887,6 +903,7 @@ function KanbanTaskDrawer({
             <Input
               type="number"
               step="0.25"
+              aria-label="Estimated hours"
               value={form.estimated_hours}
               onChange={(event) => setForm({ ...form, estimated_hours: event.target.value })}
               className="bg-background/50 border-border/50 rounded-xl"
@@ -895,12 +912,14 @@ function KanbanTaskDrawer({
             <Input
               type="number"
               step="0.01"
+              aria-label="Hourly rate"
               value={form.hourly_rate}
               onChange={(event) => setForm({ ...form, hourly_rate: event.target.value })}
               className="bg-background/50 border-border/50 rounded-xl"
               placeholder={`Hourly rate (${project.currency})`}
             />
             <select
+              aria-label="Priority"
               value={form.priority}
               onChange={(event) => setForm({ ...form, priority: event.target.value })}
               className="flex h-10 w-full rounded-xl border border-border/50 bg-background/50 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
@@ -913,6 +932,7 @@ function KanbanTaskDrawer({
             </select>
             <Input
               type="date"
+              aria-label="Due date"
               value={form.due_date}
               onChange={(event) => setForm({ ...form, due_date: event.target.value })}
               className="bg-background/50 border-border/50 rounded-xl"
@@ -957,8 +977,8 @@ function KanbanTaskDrawer({
             <Save className="mr-2 h-4 w-4" /> Save Card
           </ProfessionalButton>
         </div>
-      </ProfessionalCard>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 

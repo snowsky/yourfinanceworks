@@ -12,6 +12,7 @@ import { PageHeader, ContentSection } from '@/components/ui/professional-layout'
 import { ProfessionalCard, MetricCard } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
 import { investmentApi, InvestmentPortfolio, PerformanceMetrics } from '@/lib/api';
+import { InvestmentLoadError } from '@/components/investments/InvestmentLoadError';
 import { cn } from '@/lib/utils';
 
 const PortfolioPerformance: React.FC = () => {
@@ -20,13 +21,13 @@ const PortfolioPerformance: React.FC = () => {
   const { t } = useTranslation();
   const formatter = useLocaleFormatter();
 
-  const { data: portfolio, isLoading: portfolioLoading } = useQuery<InvestmentPortfolio>({
+  const { data: portfolio, isLoading: portfolioLoading, isFetching: portfolioFetching, refetch: retryPortfolio } = useQuery<InvestmentPortfolio>({
     queryKey: ['portfolio', portfolioId],
     queryFn: () => investmentApi.get(portfolioId),
     enabled: !!portfolioId,
   });
 
-  const { data: performance, isLoading: performanceLoading } = useQuery<PerformanceMetrics>({
+  const { data: performance, isLoading: performanceLoading, isFetching: performanceFetching, refetch: retryPerformance } = useQuery<PerformanceMetrics>({
     queryKey: ['portfolio', portfolioId, 'performance'],
     queryFn: () => investmentApi.getPerformance(portfolioId),
     enabled: !!portfolioId,
@@ -39,6 +40,22 @@ const PortfolioPerformance: React.FC = () => {
       <div className="flex flex-col items-center justify-center p-12 min-h-[400px] space-y-4">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
         <p className="text-muted-foreground animate-pulse font-medium">{t('Calculating performance...')}</p>
+      </div>
+    );
+  }
+
+  if (!portfolio || !performance) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title={t('Portfolio Performance')} />
+        <InvestmentLoadError
+          message={t('Unable to load portfolio performance.')}
+          isRetrying={portfolioFetching || performanceFetching}
+          retry={portfolioId ? () => {
+            if (!portfolio) void retryPortfolio();
+            if (!performance) void retryPerformance();
+          } : undefined}
+        />
       </div>
     );
   }

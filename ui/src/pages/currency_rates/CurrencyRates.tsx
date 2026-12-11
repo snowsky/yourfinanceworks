@@ -32,7 +32,7 @@
  *  • Security: keeps the API URL and any future API key server-side.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { apiRequest } from '@/lib/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -65,38 +65,44 @@ const COMMON_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY
 // ---------------------------------------------------------------------------
 
 const CurrencyRates: React.FC = () => {
-  const [data, setData] = useState<RatesResponse | null>(null);
+  const [response, setResponse] = useState<RatesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshCount, setRefreshCount] = useState(0);
 
   const [base, setBase] = useState('USD');
   const [amount, setAmount] = useState<number>(100);
   const [targetCurrency, setTargetCurrency] = useState('EUR');
 
-  const fetchRates = useCallback(async (baseCurrency: string) => {
+  useEffect(() => {
+    let active = true;
     setLoading(true);
     setError(null);
-    try {
-      const result = await apiRequest<RatesResponse>(
-        `/currency-rates?base=${baseCurrency}`,
-        { method: 'GET' }
-      );
-      setData(result);
-    } catch (err: any) {
-      setError(err?.message ?? 'Failed to fetch rates');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
-  useEffect(() => {
-    fetchRates(base);
-  }, [base, fetchRates]);
+    void apiRequest<RatesResponse>(`/currency-rates?base=${base}`)
+      .then(result => {
+        if (!active) return;
+        if (result.base !== base) {
+          setError('The server returned rates for a different base currency.');
+          return;
+        }
+        setResponse(result);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to fetch rates');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [base, refreshCount]);
 
   // ---------------------------------------------------------------------------
   // Derived values
   // ---------------------------------------------------------------------------
-  const rate = data?.rates?.[targetCurrency] ?? null;
+  const data = !error && response?.base === base ? response : null;
+  const rate = loading ? null : (data?.rates[targetCurrency] ?? null);
   const converted = rate !== null ? (amount * rate).toFixed(4) : null;
 
   const fetchedAt = data?.fetched_at
@@ -105,9 +111,9 @@ const CurrencyRates: React.FC = () => {
       : 'Static fallback'
     : null;
 
-  const availableCurrencies = data
-    ? [...new Set([...COMMON_CURRENCIES, ...Object.keys(data.rates)])].sort()
-    : COMMON_CURRENCIES;
+  const availableCurrencies = [
+    ...new Set([...COMMON_CURRENCIES, base, targetCurrency, ...Object.keys(response?.rates ?? {})]),
+  ].sort();
 
   // ---------------------------------------------------------------------------
   // Render
@@ -165,13 +171,12 @@ const CurrencyRates: React.FC = () => {
         </Card>
 
         {/* ── Status bar ── */}
-        {data && (
-          <div className="flex items-center gap-3 text-sm text-muted-foreground">
-            {data.source === 'live' ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+            {data?.source === 'live' ? (
               <Badge variant="outline" className="text-success border-success/30 gap-1">
                 <Wifi className="h-3 w-3" /> Live rates
               </Badge>
-            ) : (
+            ) : data?.source === 'fallback' && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Badge variant="outline" className="text-warning border-warning/30 gap-1 cursor-help">
@@ -188,17 +193,16 @@ const CurrencyRates: React.FC = () => {
               variant="ghost"
               size="sm"
               className="ml-auto h-7 gap-1 text-xs"
-              onClick={() => fetchRates(base)}
+              onClick={() => setRefreshCount(count => count + 1)}
               disabled={loading}
             >
-              <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3 w-3 ${loading ? 'motion-safe:animate-spin' : ''}`} />
               Refresh
             </Button>
-          </div>
-        )}
+        </div>
 
         {error && (
-          <p className="text-sm text-destructive bg-destructive/10 rounded p-3">{error}</p>
+          <p role="alert" className="text-sm text-destructive bg-destructive/10 rounded p-3">{error}</p>
         )}
 
         {/* ── Converter ── */}
@@ -208,21 +212,22 @@ const CurrencyRates: React.FC = () => {
             <CardDescription>Enter an amount and pick currencies to convert.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
 
               {/* From */}
               <div className="space-y-1">
-                <label className="text-xs text-muted-foreground font-medium">From</label>
+                <label htmlFor="currency-amount" className="text-xs text-muted-foreground font-medium">From amount</label>
                 <div className="flex gap-2">
                   <Input
+                    id="currency-amount"
                     type="number"
                     min={0}
                     value={amount}
                     onChange={e => setAmount(parseFloat(e.target.value) || 0)}
-                    className="w-28"
+                    className="min-w-0 flex-1"
                   />
                   <Select value={base} onValueChange={setBase}>
-                    <SelectTrigger className="w-24">
+                    <SelectTrigger aria-label="From currency" className="w-20 shrink-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -234,17 +239,17 @@ const CurrencyRates: React.FC = () => {
                 </div>
               </div>
 
-              <ArrowRight className="h-4 w-4 text-muted-foreground mt-5" />
+              <ArrowRight aria-hidden="true" className="mt-5 hidden h-4 w-4 text-muted-foreground sm:block" />
 
               {/* To */}
               <div className="space-y-1">
-                <label className="text-xs text-muted-foreground font-medium">To</label>
+                <label htmlFor="converted-amount" className="text-xs text-muted-foreground font-medium">Converted amount</label>
                 <div className="flex gap-2">
-                  <div className="w-28 flex items-center px-3 rounded-md border bg-muted font-mono text-sm">
+                  <output id="converted-amount" htmlFor="currency-amount" className="flex min-w-0 flex-1 items-center break-all rounded-md border bg-muted px-3 font-mono text-sm">
                     {loading ? '…' : (converted ?? '—')}
-                  </div>
+                  </output>
                   <Select value={targetCurrency} onValueChange={setTargetCurrency}>
-                    <SelectTrigger className="w-24">
+                    <SelectTrigger aria-label="To currency" className="w-20 shrink-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
