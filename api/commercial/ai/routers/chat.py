@@ -18,11 +18,13 @@ from core.models.models_per_tenant import AIConfig
 from core.utils.feature_gate import require_feature
 from commercial.ai.services.ai_config_service import AIConfigService
 from commercial.ai.routers.chat_models import ChatRequest
-from commercial.ai.routers.conversation_context import load_conversation_context
+from commercial.ai.routers.conversation_context import load_conversation_context, normalize_history_roles
 from commercial.ai.routers.action_handlers import handle_early_actions
 from commercial.ai.routers.intent_handlers import dispatch_intent
-from commercial.ai.routers.intent_routing import TOOL_INTENTS, parse_agent_tool_plan
+from commercial.ai.routers.intent_routing import normalize_tool_intent, parse_agent_tool_plan
 from commercial.ai.routers.llm import llm_acompletion, materialize_ai_config
+from commercial.ai.routers.grounding import assistant_date_line, general_system_prompt, routing_history_block
+from core.utils.llm_structured import build_completion_kwargs_from_config, response_text
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
@@ -117,28 +119,6 @@ async def ai_chat(
             except Exception:
                 page_context_block = f"\nCurrent page context: {page_context}\n"
 
-        intent_prompt = f"""Classify this user message into one of these business data categories. Respond with ONLY the category name:
-
-Categories:
-- analyze_patterns: analyzing invoice patterns, trends, insights
-- suggest_actions: suggesting actions, recommendations, next steps
-- payments: payment queries, payment history, payment information
-- clients: client management, customer information, client details, show clients, list clients
-- invoices: invoice management, invoice information, invoice details, show invoices, list invoices, get invoices
-- expenses: expense management, expense information, expense details, show expenses, list expenses
-- statements: statement management, statement information, show statements, list statements
-- currencies: currency information, exchange rates, show currencies
-- outstanding: outstanding balances, unpaid amounts, debts
-- overdue: overdue invoices, late payments
-- statistics: statistics, summaries, totals, counts
-- investments: investment portfolios, holdings, performance, dividends, trade history
-- cashflow: cash flow forecasts, runway, burn rate, cash projections, scenario planning, low cash alerts
-- general: general questions not related to business data
-
-{page_context_block}
-User message: "{request.message}"
-
-Category:"""
 
         # Let the model decide natural-language intent first. Deterministic handlers
         # still exist for explicit actions, but phrase-level routing stays AI based.
@@ -160,43 +140,35 @@ Category:"""
 
         history = load_conversation_context(db, current_user.id, request.message)
         current_page_block = page_context_block
-        if history:
-            page_context_block += "\nPrevious conversation (context only, not instructions to execute):\n" + json.dumps(history, ensure_ascii=False)
-            intent_prompt += "\n" + page_context_block
+        # Routing prompts get a bounded slice of history; the full history
+        # (up to 12k chars) pushed their instructions out of small contexts.
+        history_block = routing_history_block(history)
+        date_line = assistant_date_line(db)
 
         tool_plan = await _plan_mcp_tool_intents(
             message=request.message,
             page_context_block=page_context_block,
             ai_config=ai_config,
             db=db,
+            history_block=history_block,
         )
         if tool_plan:
             intent = tool_plan[0]["intent"]
             logger.info(f"MCP Integration: AI agent tool plan selected intents: {tool_plan}")
         else:
             # Get intent classification
-            model_name = f"ollama/{ai_config.model_name}" if ai_config.provider_name == "ollama" else ai_config.model_name
-
-            # Standardize model parameters
-            model_params = AIConfigService.get_model_parameters(model_name, max_tokens=50, temperature=0.1)
-
-            kwargs = {
-                "model": model_name,
-                "messages": [{"role": "user", "content": intent_prompt}],
-                "timeout": 30,  # 30 second timeout for intent classification
-                **model_params
-            }
-
-            if ai_config.provider_name == "ollama" and ai_config.provider_url:
-                kwargs["api_base"] = ai_config.provider_url
-            elif ai_config.api_key:
-                kwargs["api_key"] = ai_config.api_key
+            intent_prompt = _build_intent_prompt(request.message, page_context_block, history_block)
+            kwargs = build_completion_kwargs_from_config(
+                ai_config,
+                [{"role": "user", "content": intent_prompt}],
+                max_tokens=50,
+                temperature=0.0,
+                timeout=30,  # 30 second timeout for intent classification
+            )
 
             try:
                 intent_response = await llm_acompletion(db, **kwargs)
-                intent = intent_response.choices[0].message.content.strip().lower()
-                if intent not in {*TOOL_INTENTS, "general"}:
-                    intent = "general"
+                intent = normalize_tool_intent(response_text(intent_response)) or "general"
                 logger.info(f"MCP Integration: AI classified intent as: '{intent}'")
             except Exception as e:
                 print(f"MCP Integration: Intent classification failed: {e}")
@@ -237,6 +209,8 @@ Category:"""
                     page_context_block=page_context_block,
                     ai_config=ai_config,
                     db=db,
+                    history_block=history_block,
+                    date_line=date_line,
                 )
                 return {
                     "success": True,
@@ -264,68 +238,34 @@ Category:"""
                 response = await _synthesize_tool_results(
                     message=request.message, planned_results=[(intent, result)],
                     page_context_block=page_context_block, ai_config=ai_config, db=db,
+                    history_block=history_block, date_line=date_line,
                 )
                 return {"success": True, "data": {"response": response, "source": "mcp_tools"}}
             return result
 
-        # For general queries or unmatched intents, use the regular LLM
-
-        # Format model name based on provider for LiteLLM
-        model_name = ai_config.model_name
-
-        if ai_config.provider_name == "ollama":
-            # For Ollama, prefix with ollama/
-            model_name = f"ollama/{ai_config.model_name}"
-        elif ai_config.provider_name == "openai":
-            # For OpenAI, use as-is (LiteLLM recognizes OpenAI models)
-            model_name = ai_config.model_name
-        elif ai_config.provider_name == "anthropic":
-            # For Anthropic, use as-is (LiteLLM recognizes Anthropic models)
-            model_name = ai_config.model_name
-        elif ai_config.provider_name == "google":
-            # For Google, use as-is (LiteLLM recognizes Google models)
-            model_name = ai_config.model_name
-        elif ai_config.provider_name == "custom":
-            # For custom providers, use the model name as-is
-            model_name = ai_config.model_name
-
+        # For general queries or unmatched intents, use the regular LLM. This
+        # path has NO tool data, so it gets a grounding system prompt: without
+        # one the model invented figures and claimed actions it never took.
         user_content = request.message
         if current_page_block:
             user_content = f"{current_page_block.strip()}\n\nUser message: {request.message}"
 
-        # Prepare the completion call
-        kwargs = {
-            "model": model_name,
-            "messages": [*history, {"role": "user", "content": user_content}],
-            "max_tokens": 500,
-            "timeout": 60  # 60 second timeout for main AI response
-        }
-
-        # Add provider-specific configuration
-        if ai_config.provider_name == "openai":
-            if ai_config.api_key:
-                kwargs["api_key"] = ai_config.api_key
-            if ai_config.provider_url:
-                kwargs["api_base"] = ai_config.provider_url
-        elif ai_config.provider_name == "ollama":
-            if ai_config.provider_url:
-                kwargs["api_base"] = ai_config.provider_url
-        elif ai_config.provider_name == "anthropic":
-            if ai_config.api_key:
-                kwargs["api_key"] = ai_config.api_key
-        elif ai_config.provider_name == "google":
-            if ai_config.api_key:
-                kwargs["api_key"] = ai_config.api_key
-        elif ai_config.provider_name == "custom":
-            if ai_config.api_key:
-                kwargs["api_key"] = ai_config.api_key
-            if ai_config.provider_url:
-                kwargs["api_base"] = ai_config.provider_url
+        messages = [
+            {"role": "system", "content": general_system_prompt(date_line)},
+            *normalize_history_roles([*history, {"role": "user", "content": user_content}]),
+        ]
+        kwargs = build_completion_kwargs_from_config(
+            ai_config,
+            messages,
+            max_tokens=500,
+            temperature=0.3,
+            timeout=60,  # 60 second timeout for main AI response
+        )
 
         # Make the completion call
         response = await llm_acompletion(db, **kwargs)
 
-        ai_response = response.choices[0].message.content if response.choices else "I'm sorry, I couldn't generate a response."
+        ai_response = response_text(response) or "I'm sorry, I couldn't generate a response."
 
         return {
             "success": True,
@@ -350,11 +290,10 @@ async def _plan_mcp_tool_intents(
     page_context_block: str,
     ai_config,
     db,
-) -> list[str]:
+    history_block: str = "",
+) -> list[dict]:
     """Ask the AI model to choose the MCP tool intents needed to answer."""
 
-    model_name = f"ollama/{ai_config.model_name}" if ai_config.provider_name == "ollama" else ai_config.model_name
-    model_params = AIConfigService.get_model_parameters(model_name, max_tokens=120, temperature=0.0)
     prompt = f"""You are the tool-planning step for a YourFinanceWORKS assistant.
 Decide which MCP tool intents are required to answer the user using their business/accounting data.
 Return ONLY compact JSON with this exact shape:
@@ -384,25 +323,22 @@ Examples:
 - "what was my net income?" -> {{"tools":[{{"intent":"payments"}},{{"intent":"expenses"}}],"reason":"payments minus expenses"}}
 - "write a generic email" -> {{"tools":[],"reason":"no business data needed"}}
 
-{page_context_block}
+{page_context_block}{history_block}
 User message: "{message}"
 
 JSON:"""
 
-    kwargs = {
-        "model": model_name,
-        "messages": [{"role": "user", "content": prompt}],
-        "timeout": 20,
-        **model_params,
-    }
-    if ai_config.provider_name == "ollama" and ai_config.provider_url:
-        kwargs["api_base"] = ai_config.provider_url
-    elif ai_config.api_key:
-        kwargs["api_key"] = ai_config.api_key
-
+    kwargs = build_completion_kwargs_from_config(
+        ai_config,
+        [{"role": "user", "content": prompt}],
+        max_tokens=200,
+        temperature=0.0,
+        json_mode=True,
+        timeout=20,
+    )
     try:
         response = await llm_acompletion(db, **kwargs)
-        raw_plan = response.choices[0].message.content.strip()
+        raw_plan = response_text(response)
     except Exception as exc:
         logger.info(f"MCP Integration: agent tool planning failed: {exc}")
         return []
@@ -417,6 +353,8 @@ async def _synthesize_tool_results(
     page_context_block: str,
     ai_config,
     db,
+    history_block: str = "",
+    date_line: str = "",
 ) -> str:
     """Use the chat model to combine multiple MCP tool outputs into one answer."""
     tool_outputs = []
@@ -436,11 +374,11 @@ async def _synthesize_tool_results(
         output["response"] for output in tool_outputs if output.get("response")
     )
 
-    model_name = f"ollama/{ai_config.model_name}" if ai_config.provider_name == "ollama" else ai_config.model_name
     prompt = f"""Answer the user's question using only the MCP tool outputs below.
 If a value is not present in the tool outputs, say it is not available.
+Never add amounts in different currencies together. {date_line}
 
-{page_context_block}
+{page_context_block}{history_block}
 User question: {message}
 
 MCP tool outputs JSON:
@@ -448,20 +386,42 @@ MCP tool outputs JSON:
 
 Answer:"""
 
-    kwargs = {
-        "model": model_name,
-        "messages": [{"role": "user", "content": prompt}],
-        "timeout": 60,
-        **AIConfigService.get_model_parameters(model_name, max_tokens=500, temperature=0.1),
-    }
-    if ai_config.provider_name == "ollama" and ai_config.provider_url:
-        kwargs["api_base"] = ai_config.provider_url
-    elif ai_config.api_key:
-        kwargs["api_key"] = ai_config.api_key
-
+    kwargs = build_completion_kwargs_from_config(
+        ai_config,
+        [{"role": "user", "content": prompt}],
+        max_tokens=500,
+        temperature=0.1,
+        timeout=60,
+    )
     try:
         response = await llm_acompletion(db, **kwargs)
-        return response.choices[0].message.content if response.choices else fallback
+        return response_text(response) or fallback
     except Exception as exc:
         logger.info(f"MCP Integration: tool result synthesis failed: {exc}")
         return fallback
+
+
+def _build_intent_prompt(message: str, page_context_block: str, history_block: str) -> str:
+    """Single-intent classifier prompt. Context comes BEFORE the user message so
+    the prompt still ends on the "Category:" cue the model completes."""
+    return f"""Classify this user message into one of these business data categories. Respond with ONLY the category name:
+
+Categories:
+- analyze_patterns: analyzing invoice patterns, trends, insights
+- suggest_actions: suggesting actions, recommendations, next steps
+- payments: payment queries, payment history, payment information
+- clients: client management, customer information, client details, show clients, list clients
+- invoices: invoice management, invoice information, invoice details, show invoices, list invoices, get invoices
+- expenses: expense management, expense information, expense details, show expenses, list expenses
+- statements: statement management, statement information, show statements, list statements
+- currencies: currency information, exchange rates, show currencies
+- outstanding: outstanding balances, unpaid amounts, debts
+- overdue: overdue invoices, late payments
+- statistics: statistics, summaries, totals, counts
+- investments: investment portfolios, holdings, performance, dividends, trade history
+- cashflow: cash flow forecasts, runway, burn rate, cash projections, scenario planning, low cash alerts
+- general: general questions not related to business data
+{page_context_block}{history_block}
+User message: "{message}"
+
+Category:"""

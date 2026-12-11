@@ -26,3 +26,19 @@ def load_conversation_context(db, user_id: int, current_message: str) -> list[di
         remaining -= len(content)
         result.append({'role': 'assistant' if row.sender == 'ai' else 'user', 'content': content})
     return list(reversed(result))
+
+
+def normalize_history_roles(history: list[dict]) -> list[dict]:
+    """Merge consecutive same-role turns (e.g. when an AI reply was never saved).
+
+    Some providers reject transcripts that repeat a role. A leading assistant
+    turn is kept: it is what follow-ups like "explain the second one" refer to.
+    """
+    cleaned: list[dict] = []
+    for turn in history:
+        role, content = turn.get('role'), turn.get('content') or ''
+        if cleaned and cleaned[-1]['role'] == role:
+            cleaned[-1] = {'role': role, 'content': f"{cleaned[-1]['content']}\n\n{content}"}
+        else:
+            cleaned.append({'role': role, 'content': content})
+    return cleaned
