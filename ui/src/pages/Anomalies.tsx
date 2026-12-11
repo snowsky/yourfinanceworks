@@ -262,6 +262,8 @@ function AnomaliesList() {
   const [page, setPage] = useState(0);
 
   const selectedId = searchParams.get('selected');
+  const detailId = Number(selectedId);
+  const isValidDetailId = /^[1-9]\d*$/.test(selectedId ?? '') && Number.isSafeInteger(detailId);
 
   const detailsTrigger = useRef<HTMLButtonElement | null>(null);
   const { data, isLoading, isError, refetch } = useQuery({
@@ -272,12 +274,17 @@ function AnomaliesList() {
 
   // The selected anomaly: prefer the row already in the list; else fetch by id.
   const listItem = data?.items.find((a) => String(a.id) === selectedId) ?? null;
-  const { data: fetched } = useQuery({
+  const detailQuery = useQuery({
     queryKey: ['anomalies', 'detail', selectedId],
-    queryFn: () => anomaliesApi.get(Number(selectedId)),
-    enabled: !!selectedId && !listItem,
+    queryFn: () => anomaliesApi.get(detailId),
+    enabled: isValidDetailId && !listItem,
+    retry: false,
   });
-  const selected = listItem ?? fetched ?? null;
+  const selected = listItem ?? detailQuery.data ?? null;
+  const detailStatus = (detailQuery.error as { response?: { status?: number } } | null)?.response?.status;
+  const detailState = !isValidDetailId || detailStatus === 404 || detailQuery.isSuccess
+    ? 'unavailable'
+    : detailQuery.isError ? 'error' : 'loading';
 
   const openDrawer = (id: number, trigger: HTMLButtonElement | null = null) => {
     detailsTrigger.current = trigger;
@@ -424,12 +431,19 @@ function AnomaliesList() {
           </>
         )}
       </ProfessionalCardContent>
-      <AnomalyDetailDrawer anomaly={selected} open={!!selectedId} onClose={closeDrawer} onCloseAutoFocus={(event) => {
-        if (detailsTrigger.current?.isConnected) {
-          event.preventDefault();
-          detailsTrigger.current.focus();
-        }
-      }} />
+      <AnomalyDetailDrawer
+        anomaly={selected}
+        open={selectedId !== null}
+        detailState={detailState}
+        onRetry={() => detailQuery.refetch()}
+        onClose={closeDrawer}
+        onCloseAutoFocus={(event) => {
+          if (detailsTrigger.current?.isConnected) {
+            event.preventDefault();
+            detailsTrigger.current.focus();
+          }
+        }}
+      />
     </ProfessionalCard>
   );
 }
