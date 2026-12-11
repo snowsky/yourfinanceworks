@@ -277,13 +277,13 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
   const [settings, setSettings] = useState<ExpenseSettings>(defaultExpenseSettings);
   const [expenseMobile, setExpenseMobile] = useState<ExpenseMobileServiceSettings>(defaultExpenseMobileSettings);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["settings", EXPENSE_SETTINGS_KEY],
     queryFn: () => settingsApi.getSetting(EXPENSE_SETTINGS_KEY),
     enabled: isAdmin,
   });
 
-  const { data: organizationSettings, isLoading: isOrganizationSettingsLoading } = useQuery({
+  const { data: organizationSettings, isLoading: isOrganizationSettingsLoading, isError: isOrganizationSettingsError, refetch: refetchOrganizationSettings } = useQuery({
     queryKey: ["settings"],
     queryFn: () => settingsApi.getSettings(),
     enabled: isAdmin,
@@ -303,17 +303,15 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
 
   const saveMutation = useMutation({
     mutationFn: (nextSettings: ExpenseSettings) =>
-      Promise.all([
+      Promise.allSettled([
         settingsApi.updateSetting(EXPENSE_SETTINGS_KEY, nextSettings),
         settingsApi.updateSettings({ expense_mobile: expenseMobile }),
       ]),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["settings", EXPENSE_SETTINGS_KEY] });
-      queryClient.invalidateQueries({ queryKey: ["settings"] });
-      toast.success(t("settings.settings_saved_successfully", "Settings saved successfully"));
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, t));
+    onSuccess: ([expenseResult, mobileResult]) => {
+      if (expenseResult.status === "fulfilled" && mobileResult.status === "fulfilled") {
+        queryClient.invalidateQueries({ queryKey: ["settings"] });
+        toast.success(t("settings.settings_saved_successfully", "Settings saved successfully"));
+      }
     },
   });
 
@@ -358,6 +356,19 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
     },
   });
 
+  if (isError || isOrganizationSettingsError) {
+    return (
+      <div className="space-y-3 py-4">
+        <p role="alert">{t("settings.expenses.load_failed", "Could not load expense settings.")}</p>
+        <ProfessionalButton variant="outline" onClick={() => { if (isError) void refetch(); if (isOrganizationSettingsError) void refetchOrganizationSettings(); }}>{t("common.retry", "Try again")}</ProfessionalButton>
+      </div>
+    );
+  }
+
+  if (isLoading || isOrganizationSettingsLoading) {
+    return <p role="status" className="py-4 text-muted-foreground">{t("common.loading")}</p>;
+  }
+
   return (
     <div className="space-y-6">
       <ProfessionalCard variant="elevated">
@@ -376,9 +387,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
         <ProfessionalCardContent className="space-y-6">
           <div className="flex items-center justify-between gap-4 rounded-xl border border-border/50 bg-muted/20 p-4">
             <div className="space-y-1">
-              <p className="font-medium">
+              <Label htmlFor="expense-mobile-enabled">
                 {t("settings.expenses.mobile.enabled", "Enable organization-bound mobile service")}
-              </p>
+              </Label>
               <p className="text-sm text-muted-foreground">
                 {t(
                   "settings.expenses.mobile.enabled_description",
@@ -387,6 +398,7 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               </p>
             </div>
             <Switch
+              id="expense-mobile-enabled"
               checked={expenseMobile.enabled}
               onCheckedChange={(checked) => updateExpenseMobile({ enabled: checked })}
             />
@@ -427,7 +439,7 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
 
           <div className="flex items-center justify-between gap-4 rounded-xl border border-border/50 bg-muted/20 p-4">
             <div className="space-y-1">
-              <p className="font-medium">{t("settings.expenses.mobile.signup", "Allow direct sign up")}</p>
+              <Label htmlFor="settings-expenses-mobile-signup">{t("settings.expenses.mobile.signup", "Allow direct sign up")}</Label>
               <p className="text-sm text-muted-foreground">
                 {t(
                   "settings.expenses.mobile.signup_description",
@@ -436,6 +448,7 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               </p>
             </div>
             <Switch
+              id="settings-expenses-mobile-signup"
               checked={expenseMobile.signup_enabled}
               onCheckedChange={(checked) => updateExpenseMobile({ signup_enabled: checked })}
             />
@@ -518,12 +531,13 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
           <div className="rounded-xl border border-border/50 bg-muted/20 p-4">
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
-                <p className="font-medium">{t("settings.expenses.digest.enabled", "Enable Expense Digest")}</p>
+                <Label htmlFor="expense-digest-enabled">{t("settings.expenses.digest.enabled", "Enable Expense Digest")}</Label>
                 <p className="text-sm text-muted-foreground">
                   {t("settings.expenses.digest.enabled_description", "Send recurring expense summaries by email.")}
                 </p>
               </div>
               <Switch
+                id="expense-digest-enabled"
                 checked={settings.digest.enabled}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({ ...prev, digest: { ...prev.digest, enabled: checked } }))
@@ -615,8 +629,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
 
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.digest.include_totals", "Include totals by category")}</Label>
+              <Label htmlFor="expense-digest-totals">{t("settings.expenses.digest.include_totals", "Include totals by category")}</Label>
               <Switch
+                id="expense-digest-totals"
                 checked={settings.digest.include_sections.totals_by_category}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -630,8 +645,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.digest.include_top_vendors", "Include top vendors")}</Label>
+              <Label htmlFor="settings-expenses-digest-include-top-vendors">{t("settings.expenses.digest.include_top_vendors", "Include top vendors")}</Label>
               <Switch
+                id="settings-expenses-digest-include-top-vendors"
                 checked={settings.digest.include_sections.top_vendors}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -645,8 +661,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.digest.include_pending", "Include pending approvals")}</Label>
+              <Label htmlFor="settings-expenses-digest-include-pending">{t("settings.expenses.digest.include_pending", "Include pending approvals")}</Label>
               <Switch
+                id="settings-expenses-digest-include-pending"
                 checked={settings.digest.include_sections.pending_approvals}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -660,8 +677,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.digest.include_rejected", "Include rejected expenses")}</Label>
+              <Label htmlFor="settings-expenses-digest-include-rejected">{t("settings.expenses.digest.include_rejected", "Include rejected expenses")}</Label>
               <Switch
+                id="settings-expenses-digest-include-rejected"
                 checked={settings.digest.include_sections.rejected_expenses}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -675,8 +693,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3 md:col-span-2">
-              <Label>{t("settings.expenses.digest.include_no_activity", "Send email when there is no activity")}</Label>
+              <Label htmlFor="settings-expenses-digest-include-no-activity">{t("settings.expenses.digest.include_no_activity", "Send email when there is no activity")}</Label>
               <Switch
+                id="settings-expenses-digest-include-no-activity"
                 checked={settings.digest.include_no_activity}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({ ...prev, digest: { ...prev.digest, include_no_activity: checked } }))
@@ -685,7 +704,7 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
             </div>
             <div className="flex items-center justify-between gap-4 rounded-lg border border-border/40 p-3 md:col-span-2">
               <div className="space-y-1">
-                <Label>
+                <Label htmlFor="expense-digest-user-overrides">
                   {t(
                     "settings.expenses.digest.allow_user_overrides",
                     "Allow each user to override this digest in the mobile app"
@@ -699,6 +718,7 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
                 </p>
               </div>
               <Switch
+                id="expense-digest-user-overrides"
                 checked={settings.digest.allow_user_overrides}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({ ...prev, digest: { ...prev.digest, allow_user_overrides: checked } }))
@@ -715,8 +735,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
         </ProfessionalCardHeader>
         <ProfessionalCardContent className="grid gap-4 md:grid-cols-2">
           <div className="flex items-center justify-between rounded-lg border border-border/40 p-3 md:col-span-2">
-            <Label>{t("settings.expenses.policy.auto_approve", "Enable auto-approval below threshold")}</Label>
+            <Label htmlFor="settings-expenses-policy-auto-approve">{t("settings.expenses.policy.auto_approve", "Enable auto-approval below threshold")}</Label>
             <Switch
+              id="settings-expenses-policy-auto-approve"
               checked={settings.policy.auto_approve_enabled}
               onCheckedChange={(checked) =>
                 setSettings((prev) => ({ ...prev, policy: { ...prev.policy, auto_approve_enabled: checked } }))
@@ -757,8 +778,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
             }
           />
           <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-            <Label>{t("settings.expenses.policy.require_rejection_comment", "Require comment on rejection")}</Label>
+            <Label htmlFor="settings-expenses-policy-require-rejection-comment">{t("settings.expenses.policy.require_rejection_comment", "Require comment on rejection")}</Label>
             <Switch
+              id="settings-expenses-policy-require-rejection-comment"
               checked={settings.policy.require_rejection_comment}
               onCheckedChange={(checked) =>
                 setSettings((prev) => ({ ...prev, policy: { ...prev.policy, require_rejection_comment: checked } }))
@@ -801,8 +823,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
             />
           </div>
           <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-            <Label>{t("settings.expenses.validation.allowed_categories_only", "Restrict to allowed categories")}</Label>
+            <Label htmlFor="settings-expenses-validation-allowed-categories-only">{t("settings.expenses.validation.allowed_categories_only", "Restrict to allowed categories")}</Label>
             <Switch
+              id="settings-expenses-validation-allowed-categories-only"
               checked={settings.validation.enforce_allowed_categories}
               onCheckedChange={(checked) =>
                 setSettings((prev) => ({
@@ -911,8 +934,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
             }
           />
           <div className="flex items-center justify-between rounded-lg border border-border/40 p-3 md:col-span-2">
-            <Label>{t("settings.expenses.defaults.reimbursable", "Reimbursable by default")}</Label>
+            <Label htmlFor="expense-reimbursable-default">{t("settings.expenses.defaults.reimbursable", "Reimbursable by default")}</Label>
             <Switch
+              id="expense-reimbursable-default"
               checked={settings.defaults.reimbursable_default}
               onCheckedChange={(checked) =>
                 setSettings((prev) => ({
@@ -968,8 +992,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
 
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.submission.lock_after_close", "Lock edits after month close")}</Label>
+              <Label htmlFor="expense-lock-after-close">{t("settings.expenses.submission.lock_after_close", "Lock edits after month close")}</Label>
               <Switch
+                id="expense-lock-after-close"
                 checked={settings.submission.lock_after_month_close}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -980,8 +1005,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.submission.require_fields", "Require mandatory fields before submit")}</Label>
+              <Label htmlFor="settings-expenses-submission-require-fields">{t("settings.expenses.submission.require_fields", "Require mandatory fields before submit")}</Label>
               <Switch
+                id="settings-expenses-submission-require-fields"
                 checked={settings.submission.require_fields_before_submit}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -992,8 +1018,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.submission.allow_edit_after_approval", "Allow edit after approval")}</Label>
+              <Label htmlFor="settings-expenses-submission-allow-edit-after-approval">{t("settings.expenses.submission.allow_edit_after_approval", "Allow edit after approval")}</Label>
               <Switch
+                id="settings-expenses-submission-allow-edit-after-approval"
                 checked={settings.submission.allow_edit_after_approval}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -1004,8 +1031,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.notifications.manager_on_submit", "Notify manager on submission")}</Label>
+              <Label htmlFor="settings-expenses-notifications-manager-on-submit">{t("settings.expenses.notifications.manager_on_submit", "Notify manager on submission")}</Label>
               <Switch
+                id="settings-expenses-notifications-manager-on-submit"
                 checked={settings.notifications.notify_manager_on_submission}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -1016,8 +1044,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.notifications.employee_on_approval", "Notify employee on approval")}</Label>
+              <Label htmlFor="settings-expenses-notifications-employee-on-approval">{t("settings.expenses.notifications.employee_on_approval", "Notify employee on approval")}</Label>
               <Switch
+                id="settings-expenses-notifications-employee-on-approval"
                 checked={settings.notifications.notify_employee_on_approval}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -1028,8 +1057,9 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
               />
             </div>
             <div className="flex items-center justify-between rounded-lg border border-border/40 p-3">
-              <Label>{t("settings.expenses.notifications.employee_on_rejection", "Notify employee on rejection")}</Label>
+              <Label htmlFor="settings-expenses-notifications-employee-on-rejection">{t("settings.expenses.notifications.employee_on_rejection", "Notify employee on rejection")}</Label>
               <Switch
+                id="settings-expenses-notifications-employee-on-rejection"
                 checked={settings.notifications.notify_employee_on_rejection}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({
@@ -1043,6 +1073,16 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
         </ProfessionalCardContent>
       </ProfessionalCard>
 
+      {saveMutation.data?.some((result) => result.status === "rejected") && (
+        <div role="alert" className="space-y-1 text-sm text-destructive">
+          {saveMutation.data[0].status === "rejected" && (
+            <p>{t("settings.expenses.save_failed", "Expense settings could not be saved. Try saving again.")}</p>
+          )}
+          {saveMutation.data[1].status === "rejected" && (
+            <p>{t("settings.expenses.mobile.save_failed", "Mobile expense settings could not be saved. Try saving again.")}</p>
+          )}
+        </div>
+      )}
       <div className="flex justify-end">
         <ProfessionalButton
           onClick={() => testDigestMutation.mutate()}

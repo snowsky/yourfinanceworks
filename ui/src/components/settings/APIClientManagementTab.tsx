@@ -232,7 +232,7 @@ const APIClientManagementContent: React.FC = () => {
   const licenseFeatures: string[] = licenseData?.features || [];
 
   // Fetch clients
-  const { data: clientsData, isLoading: loading } = useQuery<APIClient[]>({
+  const { data: clientsData, isLoading: loading, isError, refetch } = useQuery<APIClient[]>({
     queryKey: ['api-clients'],
     queryFn: () => api.get('/external-auth/api-keys'),
   });
@@ -468,6 +468,15 @@ const APIClientManagementContent: React.FC = () => {
       });
     }
   };
+
+  if (isError) {
+    return (
+      <div className="space-y-3 py-4">
+        <p role="alert">{t('settings.api_keys.load_failed', 'Could not load API clients.')}</p>
+        <ProfessionalButton variant="outline" onClick={() => refetch()}>{t("common.retry", "Try again")}</ProfessionalButton>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

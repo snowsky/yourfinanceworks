@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { Link, MemoryRouter } from 'react-router-dom';
 import Settings from '../Settings';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -14,18 +15,24 @@ vi.mock('../PromptManagement', () => ({ default: () => null }));
 
 describe('settings navigation', () => {
   it.each(['unknown', 'company'])('falls back from unavailable tab %s and exposes a selected tab and labelled panel', async (tab) => {
-    const NativeSearchParams = URLSearchParams;
-    let first = true;
-    vi.stubGlobal('URLSearchParams', class extends NativeSearchParams {
-      constructor(init?: string) {
-        super(first ? `tab=${tab}` : init);
-        first = false;
-      }
-    });
-    render(<MemoryRouter><Settings /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[`/settings?tab=${tab}`]}><Settings /></MemoryRouter>);
     const selected = await screen.findByRole('tab', { name: 'settings.tabs.profile', selected: true });
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', selected.id);
-    await waitFor(() => expect(window.history.replaceState).toHaveBeenCalledWith({}, '', expect.stringContaining('tab=profile')));
-    vi.unstubAllGlobals();
+  });
+
+  it('updates selection from the mobile picker and resets on navigation to bare Settings', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/settings?tab=appearance']}>
+        <Link to="/settings">Open settings</Link>
+        <Settings />
+      </MemoryRouter>,
+    );
+    const picker = screen.getByRole('combobox', { name: 'settings.section' });
+    expect(picker).toHaveValue('appearance');
+    await user.selectOptions(picker, 'cookies');
+    expect(screen.getByRole('tab', { name: 'settings.tabs.cookies', selected: true })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Open settings' }));
+    expect(picker).toHaveValue('profile');
   });
 });

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -50,45 +50,7 @@ const Settings = () => {
     (permissionChecker.isLoading ||
       permissionChecker.hasPermission('settings', 'admin'));
 
-  const [activeTab, setActiveTab] = useState(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const defaultTab = 'profile';
-    return urlParams.get('tab') || defaultTab;
-  });
-
-  useEffect(() => {
-    if (permissionChecker.isLoading) return;
-    const personal = ['profile', 'appearance', 'cookies'];
-    const admin = ['company', 'invoices', 'expenses', 'cashflow', 'sharing', 'discount-rules', 'ai-config', 'gamification', 'plugins', 'search', 'export', 'notifications', 'currencies', 'payments', 'api-integrations', 'api-clients', 'prompts', 'license', 'data'];
-    if (![...personal, ...(isAdmin ? admin : [])].includes(activeTab)) setActiveTab('profile');
-  }, [activeTab, isAdmin, permissionChecker.isLoading]);
-
-  // Re-read ?tab= on every router navigation (location.key changes per push),
-  // so in-app links like navigate('/settings?tab=license') switch tabs even
-  // when Settings is already mounted.
-  const location = useLocation();
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const tab = urlParams.get('tab');
-    if (tab && tab !== activeTab) {
-      setActiveTab(tab);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.key]);
-
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const currentTab = urlParams.get('tab');
-    if (activeTab !== currentTab) {
-      if (activeTab) {
-        urlParams.set('tab', activeTab);
-      } else {
-        urlParams.delete('tab');
-      }
-      const newUrl = `${window.location.pathname}${urlParams.toString() ? '?' + urlParams.toString() : ''}`;
-      window.history.replaceState({}, '', newUrl);
-    }
-  }, [activeTab]);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const activeTabLabelMap: Record<string, string> = {
     profile: t('settings.tabs.profile'),
@@ -113,6 +75,17 @@ const Settings = () => {
     prompts: t('settings.tabs.prompts'),
     license: t('settings.license.tabTitle'),
     data: t('settings.tabs.export'),
+  };
+
+  const availableTabs = Object.keys(activeTabLabelMap).filter(
+    (tab) => isAdmin || ['profile', 'appearance', 'cookies'].includes(tab),
+  );
+  const requestedTab = searchParams.get('tab');
+  const activeTab = requestedTab && availableTabs.includes(requestedTab) ? requestedTab : 'profile';
+  const setActiveTab = (tab: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab);
+    setSearchParams(next, { replace: true });
   };
 
   const activeTabLabel = activeTabLabelMap[activeTab] || t('settings.title');
@@ -147,12 +120,26 @@ const Settings = () => {
         </div>
       </div>
 
+      <div className="space-y-2 md:hidden">
+        <label htmlFor="settings-section" className="block text-sm font-medium">
+          {t('settings.section', 'Settings section')}
+        </label>
+        <select
+          id="settings-section"
+          value={activeTab}
+          onChange={(event) => setActiveTab(event.target.value)}
+          className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+        >
+          {availableTabs.map((tab) => <option key={tab} value={tab}>{activeTabLabelMap[tab]}</option>)}
+        </select>
+      </div>
+
       {/* Sidebar + Content */}
       <Tabs value={activeTab} onValueChange={setActiveTab} orientation="vertical" className="w-full">
         <div className="flex flex-col md:flex-row gap-6 items-start">
 
           {/* Vertical Sidebar */}
-          <div className="w-full md:w-[220px] md:flex-shrink-0 md:sticky md:top-6">
+          <div className="hidden md:sticky md:top-6 md:block md:w-[220px] md:shrink-0">
             <TabsList aria-label={t('settings.title')} className="dashboard-highlight-block dashboard-highlight-block-primary w-full h-auto items-stretch justify-start flex flex-col gap-0.5 bg-muted/20 p-2 rounded-xl border border-border/40 shadow-sm">
 
               {/* Personal */}
@@ -213,98 +200,98 @@ const Settings = () => {
           </div>
 
           {/* Content Area */}
-          <div className="flex-1 min-w-0 dashboard-highlight-block dashboard-highlight-block-primary rounded-2xl border border-border/40 bg-card/70 p-4 md:p-5 shadow-sm">
+          <div className="w-full md:w-auto flex-1 min-w-0 dashboard-highlight-block dashboard-highlight-block-primary rounded-2xl border border-border/40 bg-card/70 p-4 md:p-5 shadow-sm">
             <div className="pb-4 mb-4 border-b border-border/40">
               <h2 className="text-lg md:text-xl font-semibold tracking-tight">{activeTabLabel}</h2>
               <p className="text-sm text-muted-foreground">{activeTabDescription}</p>
             </div>
-            <TabsContent value="profile" className="m-0 focus-visible:outline-none">
+            <TabsContent value="profile" className="m-0">
               <UserProfileTab />
             </TabsContent>
 
-            <TabsContent value="appearance" className="m-0 focus-visible:outline-none">
+            <TabsContent value="appearance" className="m-0">
               <AppearanceTab />
             </TabsContent>
 
-            <TabsContent value="cookies" className="m-0 focus-visible:outline-none">
+            <TabsContent value="cookies" className="m-0">
               <CookieSettingsTab />
             </TabsContent>
 
             {isAdmin && (
               <>
-                <TabsContent value="company" className="m-0 focus-visible:outline-none">
+                <TabsContent value="company" className="m-0">
                   <CompanyInfoTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="invoices" className="m-0 focus-visible:outline-none">
+                <TabsContent value="invoices" className="m-0">
                   <InvoiceSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="expenses" className="m-0 focus-visible:outline-none">
+                <TabsContent value="expenses" className="m-0">
                   <ExpensesSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="cashflow" className="m-0 focus-visible:outline-none">
+                <TabsContent value="cashflow" className="m-0">
                   <CashFlowSettingsTab />
                 </TabsContent>
 
-                <TabsContent value="sharing" className="m-0 focus-visible:outline-none">
+                <TabsContent value="sharing" className="m-0">
                   <SharingSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="discount-rules" className="m-0 focus-visible:outline-none">
+                <TabsContent value="discount-rules" className="m-0">
                   <DiscountRulesTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="ai-config" className="m-0 focus-visible:outline-none">
+                <TabsContent value="ai-config" className="m-0">
                   <AIConfigTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="gamification" className="m-0 focus-visible:outline-none">
+                <TabsContent value="gamification" className="m-0">
                   <GamificationTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="plugins" className="m-0 focus-visible:outline-none">
+                <TabsContent value="plugins" className="m-0">
                   <PluginsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="notifications" className="m-0 focus-visible:outline-none">
+                <TabsContent value="notifications" className="m-0">
                   <NotificationsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="currencies" className="m-0 focus-visible:outline-none">
+                <TabsContent value="currencies" className="m-0">
                   <CurrenciesTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="payments" className="m-0 focus-visible:outline-none">
+                <TabsContent value="payments" className="m-0">
                   <PaymentSettingsTab />
                 </TabsContent>
 
-                <TabsContent value="search" className="m-0 focus-visible:outline-none">
+                <TabsContent value="search" className="m-0">
                   <SearchSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="export" className="m-0 focus-visible:outline-none">
+                <TabsContent value="export" className="m-0">
                   <ExportDestinationsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="api-integrations" className="m-0 focus-visible:outline-none">
+                <TabsContent value="api-integrations" className="m-0">
                   <EmailIntegrationSettingsTab />
                 </TabsContent>
 
-                <TabsContent value="api-clients" className="m-0 focus-visible:outline-none">
+                <TabsContent value="api-clients" className="m-0">
                   <APIClientManagementTab />
                 </TabsContent>
 
-                <TabsContent value="prompts" className="m-0 focus-visible:outline-none">
+                <TabsContent value="prompts" className="m-0">
                   <PromptManagement />
                 </TabsContent>
 
-                <TabsContent value="license" className="m-0 focus-visible:outline-none">
+                <TabsContent value="license" className="m-0">
                   <LicenseManagementTab />
                 </TabsContent>
 
-                <TabsContent value="data" className="m-0 focus-visible:outline-none">
+                <TabsContent value="data" className="m-0">
                   <DataManagementTab isAdmin={isAdmin} />
                 </TabsContent>
               </>
