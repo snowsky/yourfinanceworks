@@ -393,4 +393,7 @@ def main():
 
 
 if __name__ == "__main__":
+    from core.utils.llm_structured import configure_litellm
+
+    configure_litellm()
     exit(main())

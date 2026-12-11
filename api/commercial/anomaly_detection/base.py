@@ -65,7 +65,6 @@ class BaseAnomalyRule(ABC):
 
         from commercial.prompt_management.services.prompt_service import PromptService
         from litellm import acompletion as completion
-        import json
         import logging
         import base64
         import os
@@ -128,6 +127,11 @@ class BaseAnomalyRule(ABC):
                 kwargs["api_key"] = api_key
             if api_base and provider != "openai":
                 kwargs["api_base"] = api_base
+            # Deterministic scoring (no temperature was set, so results varied
+            # run to run) plus num_ctx for Ollama and reasoning-model budgets.
+            from core.utils.llm_structured import parse_json_object, sampling_kwargs
+
+            kwargs.update(sampling_kwargs(provider_name=provider, model_name=model, temperature=0.0))
 
             # 4. Call LLM
             response = await completion(**kwargs)
@@ -135,15 +139,7 @@ class BaseAnomalyRule(ABC):
 
             # 5. Parse result
             if isinstance(content_resp, str):
-                try:
-                    return json.loads(content_resp)
-                except json.JSONDecodeError:
-                    # Attempt heal if string has markdown
-                    import re
-
-                    match = re.search(r"\{.*\}", content_resp, re.DOTALL)
-                    if match:
-                        return json.loads(match.group())
+                return parse_json_object(content_resp)
             return None
 
         except Exception as e:

@@ -389,6 +389,7 @@ def _extractor_with_llm_reply(monkeypatch, reply: str):
 
     extractor = UniversalBankTransactionExtractor.__new__(UniversalBankTransactionExtractor)
     extractor.provider_name = "openai"
+    extractor.model_name = "gpt-test"
     monkeypatch.setattr(extractor, "_detect_card_type_from_text", lambda text: "", raising=False)
     monkeypatch.setattr(extractor, "_format_model_name", lambda: "gpt-test", raising=False)
     monkeypatch.setattr(extractor, "_prepare_litellm_kwargs", lambda: {}, raising=False)

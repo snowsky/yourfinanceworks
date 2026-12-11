@@ -6,7 +6,6 @@ import asyncio
 from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime, timedelta, timezone
 import os
-import json
 import ssl
 import time
 from sqlalchemy.orm import Session
@@ -513,40 +512,17 @@ Respond with ONLY valid JSON:
 }}"""
 
             # Call LLM
-            from litellm import completion
+            from core.utils.llm_structured import structured_completion
 
-            provider_name = ai_config.get("provider_name", "ollama")
-            model_name = ai_config.get("model_name")
-
-            if provider_name == "ollama":
-                model = f"ollama/{model_name}"
-                api_base = ai_config.get("provider_url", "http://localhost:11434")
-            elif provider_name == "openai":
-                model = model_name
-                api_base = ai_config.get("provider_url", "https://api.openai.com/v1")
-            else:
-                model = f"{provider_name}/{model_name}"
-                api_base = ai_config.get("provider_url")
-
-            kwargs = {
-                "model": model,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.1,
-                "max_tokens": 300,
-            }
-
-            if api_base:
-                kwargs["api_base"] = api_base
-            if ai_config.get("api_key"):
-                kwargs["api_key"] = ai_config["api_key"]
-
-            # Run in executor
-            loop = asyncio.get_event_loop()
-            response = await loop.run_in_executor(None, lambda: completion(**kwargs))
-
-            # Parse response
-            content = response.choices[0].message.content.strip()
-            result = self._extract_json_from_llm_response(content)
+            result, _raw = await structured_completion(
+                provider_name=ai_config.get("provider_name", "ollama"),
+                model_name=ai_config.get("model_name") or "",
+                api_key=ai_config.get("api_key"),
+                api_base=ai_config.get("provider_url"),
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.0,
+                max_tokens=300,
+            )
 
             if result:
                 # Parse date if present
@@ -583,31 +559,6 @@ Respond with ONLY valid JSON:
         except Exception as e:
             logger.error(f"PDF extraction failed: {e}", exc_info=True)
             return {}
-    
-    def _extract_json_from_llm_response(self, text: str) -> Optional[Dict[str, Any]]:
-        """Extract JSON from LLM response."""
-        import re
-
-        # Remove markdown
-        text = re.sub(r'```json\s*', '', text)
-        text = re.sub(r'```\s*', '', text)
-        text = text.strip()
-
-        try:
-            return json.loads(text)
-        except:
-            pass
-
-        # Find JSON object
-        start = text.find('{')
-        end = text.rfind('}')
-        if start != -1 and end != -1 and end > start:
-            try:
-                return json.loads(text[start:end+1])
-            except:
-                pass
-
-        return None
     
     def _create_expense_from_email(self, msg, raw_email, body: str = None) -> Expense:
         """Create expense from email with AI-powered extraction."""

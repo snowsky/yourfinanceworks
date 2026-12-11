@@ -1047,5 +1047,8 @@ class ReviewProcessorWorker:
             db.commit()
 
 if __name__ == "__main__":
+    from core.utils.llm_structured import configure_litellm
+
+    configure_litellm()
     worker = ReviewProcessorWorker()
     asyncio.run(worker.start())
