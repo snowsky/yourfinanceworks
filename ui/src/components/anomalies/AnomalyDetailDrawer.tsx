@@ -20,9 +20,10 @@ interface Props {
   anomaly: Anomaly | null;
   open: boolean;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
-export function AnomalyDetailDrawer({ anomaly, open, onClose }: Props) {
+export function AnomalyDetailDrawer({ anomaly, open, onClose, onCloseAutoFocus }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -45,7 +46,7 @@ export function AnomalyDetailDrawer({ anomaly, open, onClose }: Props) {
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+      <SheetContent onCloseAutoFocus={onCloseAutoFocus} className="w-full overflow-y-auto sm:max-w-lg">
         {anomaly && (
           <>
             <SheetHeader>

@@ -11,6 +11,7 @@ import Anomalies from '@/pages/Anomalies';
 // tab labels (the page passes the lowercase status as its fallback, but the
 // real translation is capitalized).
 const I18N_FIXTURES: Record<string, string> = {
+  'anomalies.view_details_for': 'View details for anomaly 1',
   'anomalies.confirm_real': 'Confirm real',
   'anomalies.dismiss_false': 'False positive',
   'anomalies.tab.open': 'Open',
@@ -81,6 +82,29 @@ describe('Anomalies triage page', () => {
     await screen.findByText('Duplicate billing');
     await user.click(screen.getByText('Confirmed'));
     await waitFor(() => expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'confirmed' })));
+  });
+
+  it('shows a retryable error instead of a clear queue', async () => {
+    listMock.mockRejectedValueOnce(new Error('Unavailable'));
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load anomalies.');
+    expect(screen.queryByText('Nothing needs review right now.', { exact: false })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Duplicate billing')).toBeInTheDocument();
+  });
+
+  it('opens details via keyboard and restores focus after Escape', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const trigger = await screen.findByRole('button', { name: 'View details for anomaly 1' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it('opens the drawer and resolves as confirmed', async () => {

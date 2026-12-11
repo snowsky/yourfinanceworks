@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import React, { useState, useEffect, useCallback } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -45,6 +46,7 @@ const SuperAdminDashboardContent: React.FC = () => {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [databases, setDatabases] = useState<DatabaseStatus[]>([]);
+  const [databaseStatus, setDatabaseStatus] = useState<'loading' | 'available' | 'unavailable'>('loading');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('tenants');
@@ -71,11 +73,13 @@ const SuperAdminDashboardContent: React.FC = () => {
   }, []);
 
   const fetchDatabaseOverview = useCallback(async () => {
+    setDatabaseStatus('loading');
     try {
       const data = await apiRequest<{ databases: DatabaseStatus[] }>('/super-admin/database/overview', {}, { skipTenant: true });
       setDatabases(data.databases || []);
-    } catch (err) {
-      setError('Failed to fetch database overview');
+      setDatabaseStatus('available');
+    } catch {
+      setDatabaseStatus('unavailable');
     }
   }, []);
 
@@ -114,6 +118,11 @@ const SuperAdminDashboardContent: React.FC = () => {
   const superUsers = users.filter(u => u.is_superuser).length;
   const unhealthyDatabases = databases.filter(db => db.status !== 'connected');
   const systemHealthy = unhealthyDatabases.length === 0;
+  const healthLabel = {
+    loading: t('common.loading'),
+    unavailable: t('superAdmin.database_health_unavailable', 'Database health unavailable'),
+    available: systemHealthy ? t('superAdmin.all_systems_operational') : `${unhealthyDatabases.length} ${t('superAdmin.issues_detected')}`,
+  }[databaseStatus];
 
   const tenantEmailsMissingUsers = selectedTenantForUsers
     ? []
@@ -150,6 +159,16 @@ const SuperAdminDashboardContent: React.FC = () => {
         </Alert>
       )}
 
+      {databaseStatus === 'unavailable' && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            {t('superAdmin.database_overview_failed', 'Could not load the database overview.')}
+            <Button variant="outline" onClick={fetchDatabaseOverview}>{t('common.retry', 'Try again')}</Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <MetricCard
           title={t('superAdmin.total_organizations_label')}
@@ -165,16 +184,16 @@ const SuperAdminDashboardContent: React.FC = () => {
         />
         <MetricCard
           title={t('superAdmin.databases_label')}
-          value={databases.length}
+          value={databaseStatus === 'available' ? databases.length : "—"}
           icon={Database}
-          description={`${healthyDatabases} ${t('superAdmin.healthy_databases')}`}
+          description={databaseStatus === 'available' ? `${healthyDatabases} ${t('superAdmin.healthy_databases')}` : undefined}
           variant={healthyDatabases < databases.length ? 'warning' : 'default'}
         />
         <MetricCard
           title={t('superAdmin.system_status_label')}
-          value={systemHealthy ? t('superAdmin.all_systems_operational') : `${unhealthyDatabases.length} ${t('superAdmin.issues_detected')}`}
-          icon={systemHealthy ? ShieldCheck : AlertTriangle}
-          variant={systemHealthy ? 'success' : 'danger'}
+          value={healthLabel}
+          icon={databaseStatus === 'available' && systemHealthy ? ShieldCheck : AlertTriangle}
+          variant={databaseStatus === 'available' ? (systemHealthy ? 'success' : 'danger') : 'default'}
         />
       </div>
 

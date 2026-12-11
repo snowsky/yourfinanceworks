@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -263,7 +263,8 @@ function AnomaliesList() {
 
   const selectedId = searchParams.get('selected');
 
-  const { data, isLoading } = useQuery({
+  const detailsTrigger = useRef<HTMLButtonElement | null>(null);
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['anomalies', 'page', statusTab, page],
     queryFn: () => anomaliesApi.list({ skip: page * PAGE_SIZE, limit: PAGE_SIZE, status: statusTab }),
     staleTime: 30_000,
@@ -278,7 +279,8 @@ function AnomaliesList() {
   });
   const selected = listItem ?? fetched ?? null;
 
-  const openDrawer = (id: number) => {
+  const openDrawer = (id: number, trigger: HTMLButtonElement | null = null) => {
+    detailsTrigger.current = trigger;
     searchParams.set('selected', String(id));
     setSearchParams(searchParams, { replace: false });
   };
@@ -319,6 +321,11 @@ function AnomaliesList() {
         {isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+          </div>
+        ) : isError ? (
+          <div className="space-y-3 py-6">
+            <p role="alert">{t('anomalies.load_failed', 'Could not load anomalies.')}</p>
+            <ProfessionalButton variant="outline" onClick={() => refetch()}>{t('common.retry', 'Try again')}</ProfessionalButton>
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-12 text-center">
@@ -380,6 +387,17 @@ function AnomaliesList() {
                           <Badge variant="outline" className={STATUS_BADGE[a.status] ?? ''}>
                             {t(`anomalies.status.${a.status}`, a.status)}
                           </Badge>
+                          <ProfessionalButton
+                            variant="ghost"
+                            size="sm"
+                            aria-label={t('anomalies.view_details_for', { defaultValue: 'View details for anomaly {{id}}', id: a.id })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openDrawer(a.id, event.currentTarget);
+                            }}
+                          >
+                            {t('anomalies.view_details', 'View details')}
+                          </ProfessionalButton>
                         </TableCell>
                       </TableRow>
                     );
@@ -406,7 +424,12 @@ function AnomaliesList() {
           </>
         )}
       </ProfessionalCardContent>
-      <AnomalyDetailDrawer anomaly={selected} open={!!selectedId} onClose={closeDrawer} />
+      <AnomalyDetailDrawer anomaly={selected} open={!!selectedId} onClose={closeDrawer} onCloseAutoFocus={(event) => {
+        if (detailsTrigger.current?.isConnected) {
+          event.preventDefault();
+          detailsTrigger.current.focus();
+        }
+      }} />
     </ProfessionalCard>
   );
 }

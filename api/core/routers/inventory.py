@@ -236,14 +236,14 @@ async def get_items(
         )
 
         items = inventory_service.get_items(filters, skip, limit)
-        total = len(items)  # TODO: Implement proper count query
+        total = inventory_service.count_items(filters)
 
         return InventoryListResponse(
             items=items,
             total=total,
             page=skip // limit + 1,
             page_size=limit,
-            has_more=len(items) == limit
+            has_more=skip + len(items) < total
         )
     except Exception as e:
         logger.error(f"Error fetching items: {e}")

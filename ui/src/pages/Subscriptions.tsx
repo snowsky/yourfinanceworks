@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -165,17 +165,17 @@ const SubscriptionsPage: React.FC = () => {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
           <MetricCard
             title="Active"
-            value={String(summaryQuery.data?.active_count ?? 0)}
+            value={summaryQuery.data ? String(summaryQuery.data.active_count) : "—"}
             icon={Calendar}
           />
           <MetricCard
             title="Monthly cost"
-            value={formatCurrency(summaryQuery.data?.monthly_cost ?? 0)}
+            value={summaryQuery.data ? formatCurrency(summaryQuery.data.monthly_cost) : "—"}
             icon={DollarSign}
           />
           <MetricCard
             title="Annual cost"
-            value={formatCurrency(summaryQuery.data?.annual_cost ?? 0)}
+            value={summaryQuery.data ? formatCurrency(summaryQuery.data.annual_cost) : "—"}
             icon={DollarSign}
           />
           <MetricCard
@@ -185,7 +185,7 @@ const SubscriptionsPage: React.FC = () => {
           />
           <MetricCard
             title="Needs review"
-            value={String(summaryQuery.data?.needs_review_count ?? 0)}
+            value={summaryQuery.data ? String(summaryQuery.data.needs_review_count) : "—"}
             icon={AlertTriangle}
           />
         </div>
@@ -229,6 +229,11 @@ const SubscriptionsPage: React.FC = () => {
               <div className="py-12 text-center text-sm text-muted-foreground">
                 Loading…
               </div>
+            ) : summaryQuery.isError ? (
+              <div className="space-y-3 py-6">
+                <p role="alert">{t('subscriptions.load_failed', 'Could not load subscriptions.')}</p>
+                <ProfessionalButton variant="outline" onClick={() => summaryQuery.refetch()}>{t('common.retry', 'Try again')}</ProfessionalButton>
+              </div>
             ) : sortedItems.length === 0 ? (
               <div className="space-y-2 py-12 text-center">
                 <p className="text-sm text-muted-foreground">
@@ -263,7 +268,13 @@ const SubscriptionsPage: React.FC = () => {
                         onClick={() => navigate(`/subscriptions/${sub.id}`)}
                       >
                         <TableCell>
-                          <div className="font-medium">{sub.label}</div>
+                          <Link
+                            to={`/subscriptions/${sub.id}`}
+                            className="font-medium text-primary underline-offset-4 hover:underline"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {sub.label}
+                          </Link>
                           {sub.category ? (
                             <div className="text-xs text-muted-foreground">
                               {sub.category}

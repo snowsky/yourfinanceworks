@@ -511,7 +511,8 @@ const WorkflowRecentRuns: React.FC<{
   workflowId: number;
   onViewAll: () => void;
 }> = ({ workflowId, onViewAll }) => {
-  const { data, isLoading } = useQuery({
+  const { t } = useTranslation();
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['workflow-executions', { workflow_id: workflowId, limit: WORKFLOW_RECENT_RUNS_LIMIT }],
     queryFn: () => workflowsApi.listWorkflowExecutions(workflowId, { limit: WORKFLOW_RECENT_RUNS_LIMIT }),
   });
@@ -521,6 +522,15 @@ const WorkflowRecentRuns: React.FC<{
       <div className="rounded-xl border border-border/50 bg-muted/20 px-4 py-3 text-xs text-muted-foreground flex items-center gap-2">
         <RefreshCw className="h-3 w-3 animate-spin" />
         Loading recent runs…
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="space-y-2">
+        <p role="alert">{t('workflows.runs_load_failed', 'Could not load workflow runs.')}</p>
+        <ProfessionalButton variant="outline" size="sm" onClick={() => refetch()}>{t('common.retry', 'Try again')}</ProfessionalButton>
       </div>
     );
   }
@@ -1005,14 +1015,14 @@ const Workflows: React.FC = () => {
   const setWorkflowFilter = (next: string) => updateParams({ workflow: next, page: null });
   const setPage = (next: number) => updateParams({ page: String(next) });
 
-  const { data: workflows = [], isLoading: isWorkflowsLoading, refetch: refetchWorkflows, isFetching: isWorkflowsFetching } = useQuery({
+  const { data: workflows = [], isLoading: isWorkflowsLoading, isError: isWorkflowsError, refetch: refetchWorkflows, isFetching: isWorkflowsFetching } = useQuery({
     queryKey: ['workflows'],
     queryFn: () => workflowsApi.list(),
   });
 
   const selectedWorkflowId = workflowFilter === 'all' ? null : Number(workflowFilter);
 
-  const { data: executionData, isLoading: isExecutionsLoading, refetch: refetchExecutions, isFetching: isExecutionsFetching } = useQuery({
+  const { data: executionData, isLoading: isExecutionsLoading, isError: isExecutionsError, refetch: refetchExecutions, isFetching: isExecutionsFetching } = useQuery({
     queryKey: [
       'workflow-executions',
       { status: statusFilter, workflow_id: selectedWorkflowId, limit, offset },
@@ -1090,6 +1100,11 @@ const Workflows: React.FC = () => {
                     Loading workflows...
                   </ProfessionalCardContent>
                 </ProfessionalCard>
+              ) : isWorkflowsError ? (
+                <div className="space-y-2 py-6">
+                  <p role="alert">{t('workflows.load_failed', 'Could not load workflows.')}</p>
+                  <ProfessionalButton variant="outline" onClick={() => refetchWorkflows()}>{t('common.retry', 'Try again')}</ProfessionalButton>
+                </div>
               ) : workflows.length === 0 ? (
                 <div className="py-12 flex flex-col items-center justify-center text-center space-y-3 opacity-60 border border-dashed rounded-xl bg-card">
                   <FolderKanban className="h-12 w-12 text-muted-foreground" />
@@ -1158,6 +1173,11 @@ const Workflows: React.FC = () => {
                     Loading executions...
                   </ProfessionalCardContent>
                 </ProfessionalCard>
+              ) : isExecutionsError ? (
+                <div className="space-y-2 py-6">
+                  <p role="alert">{t('workflows.runs_load_failed', 'Could not load workflow runs.')}</p>
+                  <ProfessionalButton variant="outline" onClick={() => refetchExecutions()}>{t('common.retry', 'Try again')}</ProfessionalButton>
+                </div>
               ) : !executionData || executionData.logs.length === 0 ? (
                 <div className="py-12 flex flex-col items-center justify-center text-center space-y-3 opacity-60 border border-dashed rounded-xl bg-card">
                   <AlertCircle className="h-12 w-12 text-muted-foreground" />
