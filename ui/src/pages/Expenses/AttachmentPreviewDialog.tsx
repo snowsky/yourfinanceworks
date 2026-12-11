@@ -33,16 +33,16 @@ export function AttachmentPreviewDialog({
           <DialogHeader>
             <DialogTitle>{t('expenses.attachments')}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             {(attachments[attachmentPreviewOpen.expenseId || -1] || []).length === 0 ? (
               <div className="text-sm text-muted-foreground">{t('expenses.no_attachments')}</div>
             ) : (
               <ul className="space-y-2">
                 {(attachments[attachmentPreviewOpen.expenseId || -1] || []).map((att) => (
-                  <li key={att.id} className="flex items-center justify-between gap-3 border rounded p-2">
-                    <div className="truncate text-sm">
-                      {att.filename}
-                      {att.file_size ? <span className="ml-2 text-xs text-muted-foreground">({Math.round(att.file_size / 1024)} KB)</span> : null}
+                  <li key={att.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded border p-2">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                      <span className="min-w-0 max-w-full truncate text-sm" title={att.filename}>{att.filename}</span>
+                      {att.file_size ? <span className="text-xs text-muted-foreground">({Math.round(att.file_size / 1024)} KB)</span> : null}
                     </div>
                     <div className="flex items-center gap-2">
                       <Button
@@ -63,8 +63,8 @@ export function AttachmentPreviewDialog({
                       >
                         {previewLoading?.expenseId === attachmentPreviewOpen.expenseId && previewLoading?.attachmentId === att.id ? (
                           <>
-                            <div className="w-4 h-4 mr-1 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                            Loading...
+                            <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" />
+                            {t('common.loading')}
                           </>
                         ) : (
                           t('expenses.preview')
