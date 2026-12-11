@@ -200,6 +200,7 @@ async def test_chat_passes_history_to_completion(monkeypatch):
     class Router:
         def post(self, *args):
             return lambda fn: fn
+    grounding = load_module(monkeypatch, 'tested_grounding', 'commercial/ai/routers/grounding.py', {})
     module = load_module(monkeypatch, 'tested_chat', 'commercial/ai/routers/chat.py', {
         'fastapi': {'APIRouter': Router, 'Depends': lambda fn: None},
         'core.models.database': {'get_db': lambda: None},
@@ -209,11 +210,16 @@ async def test_chat_passes_history_to_completion(monkeypatch):
         'core.utils.feature_gate': {'require_feature': lambda feature: lambda fn: fn},
         'commercial.ai.services.ai_config_service': {'AIConfigService': SimpleNamespace(get_model_parameters=lambda *a, **kw: {})},
         'commercial.ai.routers.chat_models': {'ChatRequest': object},
-        'commercial.ai.routers.conversation_context': {'load_conversation_context': load_history},
+        'commercial.ai.routers.conversation_context': {'load_conversation_context': load_history, 'normalize_history_roles': lambda turns: turns},
         'commercial.ai.routers.action_handlers': {'handle_early_actions': AsyncMock(return_value=None)},
         'commercial.ai.routers.intent_handlers': {'dispatch_intent': AsyncMock(return_value=None)},
-        'commercial.ai.routers.intent_routing': {'TOOL_INTENTS': set(), 'parse_agent_tool_plan': lambda value: []},
+        'commercial.ai.routers.intent_routing': {'normalize_tool_intent': lambda value: None, 'parse_agent_tool_plan': lambda value: []},
         'commercial.ai.routers.llm': {'llm_acompletion': complete, 'materialize_ai_config': lambda value: value},
+        'commercial.ai.routers.grounding': {
+            'assistant_date_line': lambda db: 'Today is X.',
+            'general_system_prompt': grounding.general_system_prompt,
+            'routing_history_block': grounding.routing_history_block,
+        },
         'commercial.ai.inprocess.base': {'InProcessAPIClient': lambda **kw: None},
         'MCP.tools': {'InvoiceTools': lambda client: None},
     })
@@ -222,7 +228,10 @@ async def test_chat_passes_history_to_completion(monkeypatch):
     result = await module.ai_chat(request, db, SimpleNamespace(id=7, email='test@example.com'))
     assert result['data']['response'] == 'B explained'
     load_history.assert_called_once_with(db, 7, request.message)
-    assert complete.call_args.kwargs['messages'] == [*history, {'role': 'user', 'content': request.message}]
+    messages = complete.call_args.kwargs['messages']
+    # The general path is grounded: a system prompt that forbids invented data.
+    assert messages[0]['role'] == 'system' and 'NOT retrieved' in messages[0]['content']
+    assert messages[1:] == [*history, {'role': 'user', 'content': request.message}]
 
 
 @pytest.mark.asyncio
