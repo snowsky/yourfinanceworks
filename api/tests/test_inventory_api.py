@@ -154,22 +154,24 @@ class TestInventoryAPI:
             Mock(id=2, name="Item 2", sku="SKU-002", unit_price=20.99, is_active=True)
         ]
         mock_service.get_items.return_value = mock_items
+        mock_service.count_items.return_value = 152
         mock_get_service.return_value = mock_service
 
         params = {
             "query": "test",
             "category_id": 1,
             "limit": 50,
-            "skip": 0
+            "skip": 150
         }
 
         response = self.client.get("/api/inventory/items", params=params)
 
         assert response.status_code == 200
         data = response.json()
-        assert data["total"] == 2
+        assert data["total"] == 152
+        assert data["has_more"] is False
         assert len(data["items"]) == 2
-        assert data["page"] == 1
+        assert data["page"] == 4
         assert data["page_size"] == 50
 
     @patch('routers.inventory.get_current_user')

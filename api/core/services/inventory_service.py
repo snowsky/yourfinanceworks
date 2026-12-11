@@ -243,16 +243,30 @@ class InventoryService:
     def get_items(self, filters: Optional[InventorySearchFilters] = None,
                   skip: int = 0, limit: int = 100) -> List[InventoryItem]:
         """Get inventory items with optional filtering"""
-        query = self.db.query(InventoryItem).options(joinedload(InventoryItem.category))
+        return (
+            self._filtered_items(filters)
+            .options(joinedload(InventoryItem.category))
+            .order_by(InventoryItem.name, InventoryItem.id)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+
+    def count_items(self, filters: Optional[InventorySearchFilters] = None) -> int:
+        return self._filtered_items(filters).count()
+
+    def _filtered_items(self, filters: Optional[InventorySearchFilters]):
+        query = self.db.query(InventoryItem)
 
         if filters:
             if filters.query:
-                search_term = f"%{filters.query}%"
+                escaped_query = filters.query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+                search_term = f"%{escaped_query}%"
                 query = query.filter(
                     or_(
-                        InventoryItem.name.ilike(search_term),
-                        InventoryItem.description.ilike(search_term),
-                        InventoryItem.sku.ilike(search_term)
+                        InventoryItem.name.ilike(search_term, escape="!"),
+                        InventoryItem.description.ilike(search_term, escape="!"),
+                        InventoryItem.sku.ilike(search_term, escape="!")
                     )
                 )
 
@@ -282,7 +296,7 @@ class InventoryService:
             if filters.max_price:
                 query = query.filter(InventoryItem.unit_price <= filters.max_price)
 
-        return query.order_by(InventoryItem.name).offset(skip).limit(limit).all()
+        return query
 
     def search_items(self, query: str, limit: int = 50) -> List[InventoryItem]:
         """Search inventory items by name, description, or SKU"""

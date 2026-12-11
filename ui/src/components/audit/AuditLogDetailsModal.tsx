@@ -10,10 +10,11 @@ import { toast } from 'sonner';
 interface AuditLogDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   auditLog: any;
 }
 
-export function AuditLogDetailsModal({ isOpen, onClose, auditLog }: AuditLogDetailsModalProps) {
+export function AuditLogDetailsModal({ isOpen, onClose, onCloseAutoFocus, auditLog }: AuditLogDetailsModalProps) {
   const { t } = useTranslation();
 
   const copyToClipboard = (text: string) => {
@@ -55,7 +56,7 @@ export function AuditLogDetailsModal({ isOpen, onClose, auditLog }: AuditLogDeta
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[80vh]">
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="max-w-2xl max-h-[80vh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <span>{getActionIcon(auditLog.action)}</span>

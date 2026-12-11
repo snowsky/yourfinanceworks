@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -90,6 +90,7 @@ export default function AuditLogPage() {
   const [resourceType, setResourceType] = useState('');
   const [startDate, setStartDate] = useState<DateOrNull>(null);
   const [endDate, setEndDate] = useState<DateOrNull>(null);
+  const detailsTrigger = useRef<HTMLButtonElement | null>(null);
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
   // Organization state for super admin
@@ -499,9 +500,25 @@ export default function AuditLogPage() {
                     <ProfessionalTableRow
                       key={log.id}
                       className="cursor-pointer hover:bg-muted/50 transition-colors"
-                      onClick={() => setSelectedLog(log)}
+                      onClick={() => {
+                        detailsTrigger.current = null;
+                        setSelectedLog(log);
+                      }}
                     >
-                      <ProfessionalTableCell className="font-mono">{log.id}</ProfessionalTableCell>
+                      <ProfessionalTableCell className="font-mono">
+                        <ProfessionalButton
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t('auditLog.view_details_for', { defaultValue: 'View audit log {{id}}', id: log.id })}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            detailsTrigger.current = event.currentTarget;
+                            setSelectedLog(log);
+                          }}
+                        >
+                          {log.id}
+                        </ProfessionalButton>
+                      </ProfessionalTableCell>
                       <ProfessionalTableCell>{log.user_email}</ProfessionalTableCell>
                       <ProfessionalTableCell>{getActionBadge(log.action)}</ProfessionalTableCell>
                       <ProfessionalTableCell><span className="text-muted-foreground">{toCamelCase(log.resource_type)}</span></ProfessionalTableCell>
@@ -570,6 +587,12 @@ export default function AuditLogPage() {
           isOpen={!!selectedLog}
           onClose={() => setSelectedLog(null)}
           auditLog={selectedLog}
+          onCloseAutoFocus={(event) => {
+            if (detailsTrigger.current?.isConnected) {
+              event.preventDefault();
+              detailsTrigger.current.focus();
+            }
+          }}
         />
       </div>
     </div>

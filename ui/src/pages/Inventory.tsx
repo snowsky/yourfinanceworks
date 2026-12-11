@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Search, Loader2, Pencil, Trash2, Eye, Package, AlertTriangle, TrendingUp, DollarSign, BarChart3, Zap, Target, Lightbulb, Image as ImageIcon, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useState, useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDebounce } from "@/hooks/use-debounce";
 import { inventoryApi, InventoryItem, InventoryCategory, InventoryAnalytics, getErrorMessage } from "@/lib/api";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
@@ -21,6 +23,8 @@ import { ProfessionalCard, MetricCard } from "@/components/ui/professional-card"
 import { ProfessionalButton } from "@/components/ui/professional-button";
 import { useColumnVisibility, type ColumnDef } from "@/hooks/useColumnVisibility";
 import { ColumnPicker } from "@/components/ui/column-picker";
+
+const INVENTORY_PAGE_SIZE = 100;
 
 const INVENTORY_COLUMNS: ColumnDef[] = [
   { key: 'name', label: 'Name', essential: true },
@@ -37,13 +41,13 @@ const INVENTORY_COLUMNS: ColumnDef[] = [
 const Inventory = () => {
   const { t } = useTranslation();
   const { isVisible, toggle, reset, hiddenCount } = useColumnVisibility('inventory', INVENTORY_COLUMNS);
-  const [items, setItems] = useState<InventoryItem[]>([]);
+  const queryClient = useQueryClient();
+  const [page, setPage] = useState(0);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [analytics, setAnalytics] = useState<InventoryAnalytics | null>(null);
   const [advancedAnalytics, setAdvancedAnalytics] = useState<any>(null);
   const [salesVelocity, setSalesVelocity] = useState<any>(null);
   const [forecasting, setForecasting] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<number | "all">("all");
@@ -80,7 +84,7 @@ const Inventory = () => {
       const userStr = localStorage.getItem('user');
       if (userStr) {
         const user = JSON.parse(userStr);
-        return user?.tenant_id?.toString();
+        return user?.tenant_id?.toString() ?? null;
       }
     } catch (e) {
       console.error('Error getting tenant ID:', e);
@@ -88,7 +92,7 @@ const Inventory = () => {
     return null;
   };
 
-  const [currentTenantId, setCurrentTenantId] = useState<string | null>(null);
+  const [currentTenantId, setCurrentTenantId] = useState<string | null>(getCurrentTenantId);
 
   // Update tenant ID when it changes
   useEffect(() => {
@@ -97,6 +101,7 @@ const Inventory = () => {
       if (tenantId !== currentTenantId) {
         console.log(`🔄 Inventory: Tenant ID changed from ${currentTenantId} to ${tenantId}`);
         setCurrentTenantId(tenantId);
+        setPage(0);
       }
     };
 
@@ -132,17 +137,36 @@ const Inventory = () => {
     }
   };
 
+  const search = useDebounce(searchQuery.trim(), 300);
+  const itemsQuery = useQuery({
+    queryKey: ['inventory-items', currentTenantId, search, selectedCategory, page],
+    queryFn: () => inventoryApi.getItems({
+      query: search || undefined,
+      category_id: selectedCategory === 'all' ? undefined : selectedCategory,
+      skip: page * INVENTORY_PAGE_SIZE,
+      limit: INVENTORY_PAGE_SIZE,
+    }),
+    enabled: search === searchQuery.trim(),
+    // Item forms navigate back here after saving, so refresh even a fresh cached page.
+    refetchOnMount: 'always',
+  });
+  const items = itemsQuery.data?.items ?? [];
+  const total = itemsQuery.data?.total ?? 0;
+
+  useEffect(() => {
+    if (itemsQuery.data && page > 0 && page * INVENTORY_PAGE_SIZE >= total) {
+      setPage(Math.max(0, Math.ceil(total / INVENTORY_PAGE_SIZE) - 1));
+    }
+  }, [itemsQuery.data, page, total]);
+
   useEffect(() => {
     const fetchData = async () => {
-      setLoading(true);
       try {
-        const [itemsData, categoriesData, analyticsData] = await Promise.all([
-          inventoryApi.getItems({ limit: 100 }),
+        const [categoriesData, analyticsData] = await Promise.all([
           inventoryApi.getCategories(),
           inventoryApi.getAnalytics()
         ]);
 
-        setItems(itemsData.items);
         setCategories(categoriesData);
         setAnalytics(analyticsData);
 
@@ -151,23 +175,11 @@ const Inventory = () => {
       } catch (error) {
         console.error("Failed to fetch inventory data:", error);
         toast.error(getErrorMessage(error, t));
-      } finally {
-        setLoading(false);
       }
     };
 
     fetchData();
   }, [currentTenantId]);
-
-  const filteredItems = items.filter(item => {
-    const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.sku?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description?.toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesCategory = selectedCategory === "all" || item.category_id === selectedCategory;
-
-    return matchesSearch && matchesCategory;
-  });
 
   const handleDelete = async () => {
     if (!itemToDelete) return;
@@ -175,7 +187,7 @@ const Inventory = () => {
     setDeleting(true);
     try {
       await inventoryApi.deleteItem(itemToDelete.id);
-      setItems(items.filter(i => i.id !== itemToDelete.id));
+      await queryClient.invalidateQueries({ queryKey: ['inventory-items', currentTenantId] });
       toast.success(t('inventory.item_deleted', { name: itemToDelete.name }));
     } catch (error) {
       console.error("Failed to delete item:", error);
@@ -215,7 +227,7 @@ const Inventory = () => {
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span className="inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                  {t('common.total')}: {analytics?.total_items ?? items.length}
+                  {t('common.total')}: {analytics?.total_items ?? (!search && selectedCategory === 'all' && itemsQuery.isSuccess ? total : '—')}
                 </span>
                 <span className="inline-flex items-center rounded-md border border-warning/20 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
                   {t('inventory.analytics.low_stock_items')}: {analytics?.low_stock_items ?? 0}
@@ -302,7 +314,10 @@ const Inventory = () => {
                   <div className="flex gap-2">
                     <Select
                       value={String(selectedCategory)}
-                      onValueChange={(val) => setSelectedCategory(val === "all" ? "all" : parseInt(val))}
+                      onValueChange={(val) => {
+                        setSelectedCategory(val === 'all' ? 'all' : Number(val));
+                        setPage(0);
+                      }}
                     >
                       <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
                         <SelectValue placeholder={t('inventory.all_categories')} />
@@ -322,7 +337,11 @@ const Inventory = () => {
                         placeholder={t('inventory.search_placeholder')}
                         className="pl-8"
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        aria-label={t('inventory.search_placeholder')}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          setPage(0);
+                        }}
                       />
                     </div>
                     <ColumnPicker
@@ -352,7 +371,7 @@ const Inventory = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {loading ? (
+                      {itemsQuery.isPending || search !== searchQuery.trim() ? (
                         <TableRow>
                           <TableCell colSpan={9} className="h-24 text-center">
                             <div className="flex justify-center items-center">
@@ -361,8 +380,15 @@ const Inventory = () => {
                             </div>
                           </TableCell>
                         </TableRow>
-                      ) : filteredItems.length > 0 ? (
-                        filteredItems.map((item) => {
+                      ) : itemsQuery.isError ? (
+                        <TableRow>
+                          <TableCell colSpan={9} className="text-center">
+                            <p role="alert">{t('inventory.items_load_failed', 'Could not load inventory items.')}</p>
+                            <Button variant="outline" onClick={() => itemsQuery.refetch()}>{t('common.retry', 'Try again')}</Button>
+                          </TableCell>
+                        </TableRow>
+                      ) : items.length > 0 ? (
+                        items.map((item) => {
                           const stockStatus = getStockStatus(item);
                           return (
                             <TableRow key={item.id} className="hover:bg-muted/50 transition-all duration-200 border-b border-border/30">
@@ -444,6 +470,10 @@ const Inventory = () => {
                             </TableRow>
                           );
                         })
+                      ) : search || selectedCategory !== 'all' ? (
+                        <TableRow>
+                          <TableCell colSpan={9} className="py-8 text-center">{t('common.no_results')}</TableCell>
+                        </TableRow>
                       ) : (
                         <TableRow>
                           <TableCell colSpan={9} className="h-auto p-0 border-none">
@@ -477,6 +507,19 @@ const Inventory = () => {
                     </TableBody>
                   </Table>
                 </div>
+                {itemsQuery.isSuccess && search === searchQuery.trim() && (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {t('inventory.match_count', { defaultValue: 'Matching items: {{count}}', count: total })}
+                    </p>
+                    {(page > 0 || itemsQuery.data.has_more) && (
+                      <div className="flex gap-2">
+                        <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('common.previous')}</Button>
+                        <Button variant="outline" disabled={!itemsQuery.data.has_more} onClick={() => setPage(page + 1)}>{t('common.next')}</Button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </ProfessionalCard>
           </TabsContent>
