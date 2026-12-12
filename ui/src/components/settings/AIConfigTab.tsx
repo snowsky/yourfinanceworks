@@ -560,15 +560,17 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                     <div className="flex justify-end gap-2">
                                                         <ProfessionalButton
                                                             variant="ghost"
-                                                            size="icon-sm"
+                                                            size="icon-lg"
+                                                            aria-label={t("common.edit", "Edit")}
                                                             onClick={() => handleOpenEditDialog(config)}
                                                         >
                                                             <Edit className="h-4 w-4" />
                                                         </ProfessionalButton>
                                                         <ProfessionalButton
                                                             variant="ghost"
-                                                            size="icon-sm"
+                                                            size="icon-lg"
                                                             className="text-destructive hover:bg-destructive/10"
+                                                            aria-label={t("common.delete", "Delete")}
                                                             onClick={() => handleDeleteClick(config.id)}
                                                         >
                                                             <Trash2 className="h-4 w-4" />
@@ -965,7 +967,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         <div className="space-y-2">
                                             <div className="h-4 w-full overflow-hidden rounded-full bg-black/20 backdrop-blur-sm">
                                                 <div 
-                                                    className="h-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.5)] transition-all duration-1000 ease-out"
+                                                    className="h-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.5)] transition-[width] motion-reduce:transition-none duration-1000 ease-out"
                                                     style={{ width: `${reviewProgress.overall_progress_percent}%` }}
                                                 />
                                             </div>
@@ -990,7 +992,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                             {/* Detailed Stats Grid */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 {/* Invoices Card */}
-                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
+                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none hover:shadow-md hover:border-primary/30">
                                     <div className="mb-4 flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-primary">
                                             <div className="p-2 bg-primary/10 rounded-lg">
@@ -1012,7 +1014,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         </div>
 
                                         <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                                            <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${reviewProgress.invoices.progress_percent}%` }} />
+                                            <div className="h-full bg-primary rounded-full transition-[width] motion-reduce:transition-none duration-500" style={{ width: `${reviewProgress.invoices.progress_percent}%` }} />
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 pt-2">
@@ -1035,7 +1037,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 </div>
 
                                 {/* Expenses Card */}
-                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
+                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none hover:shadow-md hover:border-primary/30">
                                     <div className="mb-4 flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-primary">
                                             <div className="p-2 bg-primary/10 rounded-lg">
@@ -1057,7 +1059,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         </div>
 
                                         <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                                            <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${reviewProgress.expenses.progress_percent}%` }} />
+                                            <div className="h-full bg-primary rounded-full transition-[width] motion-reduce:transition-none duration-500" style={{ width: `${reviewProgress.expenses.progress_percent}%` }} />
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 pt-2">
@@ -1080,7 +1082,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 </div>
 
                                 {/* Bank Statements Card */}
-                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
+                                <div className="group rounded-xl border bg-card p-5 shadow-sm transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none hover:shadow-md hover:border-primary/30">
                                     <div className="mb-4 flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-primary">
                                             <div className="p-2 bg-primary/10 rounded-lg">
@@ -1102,7 +1104,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         </div>
 
                                         <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                                            <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${reviewProgress.statements.progress_percent}%` }} />
+                                            <div className="h-full bg-primary rounded-full transition-[width] motion-reduce:transition-none duration-500" style={{ width: `${reviewProgress.statements.progress_percent}%` }} />
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 pt-2">

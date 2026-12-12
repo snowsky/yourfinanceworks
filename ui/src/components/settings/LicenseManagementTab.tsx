@@ -882,7 +882,7 @@ export const LicenseManagementTab: React.FC = () => {
                     <div
                       key={feature.id}
                       className={cn(
-                        "flex items-start gap-3 p-4 rounded-xl border transition-all duration-200",
+                        "flex items-start gap-3 p-4 rounded-xl border transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none duration-200",
                         feature.enabled
                           ? "bg-card border-border/50 shadow-sm hover:shadow-md hover:border-primary/20"
                           : "bg-muted/30 border-transparent opacity-80"

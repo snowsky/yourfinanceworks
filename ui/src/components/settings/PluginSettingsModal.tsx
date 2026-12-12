@@ -429,7 +429,8 @@ export const PluginSettingsModal: React.FC<PluginSettingsModalProps> = ({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="shrink-0 h-6 w-6 p-0"
+                        className="shrink-0 size-11 p-0"
+                        aria-label={t("plugins.copy_public_link", "Copy public link")}
                         onClick={handleCopyLink}
                       >
                         {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}

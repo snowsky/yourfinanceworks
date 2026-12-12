@@ -275,7 +275,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
   const pluginNameId = useId();
 
   return (
-    <Card className={`transition-all duration-200 ${plugin.enabled ? 'ring-2 ring-primary/20 bg-primary/5' : ''}`}>
+    <Card className={`transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none duration-200 ${plugin.enabled ? 'ring-2 ring-primary/20 bg-primary/5' : ''}`}>
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">

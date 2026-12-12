@@ -316,6 +316,7 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
                                     variant="secondary"
                                     size="icon"
                                     className="absolute -bottom-2 -right-2 rounded-full shadow-lg"
+                                    aria-label={t("settings.company_info.upload_logo", "Upload company logo")}
                                     onClick={() => document.getElementById('logo-upload')?.click()}
                                     disabled={uploadingLogo}
                                 >

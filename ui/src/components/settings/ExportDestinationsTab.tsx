@@ -440,7 +440,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
         {destinations.length > 0 ? (
           <div className="grid gap-4">
             {destinations.map((destination) => (
-              <div key={destination.id} className="flex flex-col md:flex-row items-start md:items-center justify-between p-5 border border-border/50 rounded-xl bg-card/50 hover:bg-card hover:shadow-md transition-all duration-200 gap-4">
+              <div key={destination.id} className="flex flex-col md:flex-row items-start md:items-center justify-between p-5 border border-border/50 rounded-xl bg-card/50 hover:bg-card hover:shadow-md transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none duration-200 gap-4">
                 <div className="flex-1 space-y-1">
                   <div className="flex items-center gap-3">
                     <div className="p-2 bg-muted/30 rounded-lg">
@@ -512,7 +512,8 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                   )}
                   <ProfessionalButton
                     variant="ghost"
-                    size="icon"
+                    size="icon-lg"
+                    aria-label={t("common.edit", "Edit")}
                     onClick={() => handleEdit(destination)}
                     className="shrink-0"
                   >
@@ -520,7 +521,8 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                   </ProfessionalButton>
                   <ProfessionalButton
                     variant="ghost"
-                    size="icon"
+                    size="icon-lg"
+                    aria-label={t("common.delete", "Delete")}
                     onClick={() => handleDelete(destination.id)}
                     className="shrink-0 text-destructive hover:text-destructive hover:bg-destructive/10"
                   >
