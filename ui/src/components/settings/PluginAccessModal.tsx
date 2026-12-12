@@ -495,9 +495,9 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-6 w-6 ml-auto text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        className="size-11 ml-auto text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                         onClick={() => handleRevokeAccessGrant(grant.id)}
-                        title={t("plugins.revoke_access_title")}
+                        aria-label={t("plugins.revoke_access_title")}
                         disabled={isUpdatingAccess}
                       >
                         <Trash2 className="h-3 w-3" />

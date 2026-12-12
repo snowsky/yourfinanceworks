@@ -1,3 +1,4 @@
+import * as RadioGroup from "@radix-ui/react-radio-group";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Palette } from "lucide-react";
@@ -89,8 +90,9 @@ export const ThemePicker: React.FC = () => {
         </p>
       </ProfessionalCardHeader>
       <ProfessionalCardContent>
-        <div
-          role="radiogroup"
+        <RadioGroup.Root
+          value={theme}
+          onValueChange={(value) => setTheme(value as typeof theme)}
           aria-label={t("settings.appearance.theme", "Theme")}
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
@@ -105,14 +107,11 @@ export const ThemePicker: React.FC = () => {
               def.description
             ) as string;
             return (
-              <button
+              <RadioGroup.Item
                 key={def.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setTheme(def.id)}
+                value={def.id}
                 className={cn(
-                  "group relative flex flex-col gap-3 rounded-xl border p-3 text-left transition-all duration-200",
+                  "group relative flex flex-col gap-3 rounded-xl border p-3 text-left transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none duration-200",
                   "hover:border-primary/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   selected
                     ? "border-primary ring-2 ring-primary/30 bg-primary/5"
@@ -131,10 +130,10 @@ export const ThemePicker: React.FC = () => {
                     {description}
                   </p>
                 </div>
-              </button>
+              </RadioGroup.Item>
             );
           })}
-        </div>
+        </RadioGroup.Root>
       </ProfessionalCardContent>
     </ProfessionalCard>
   );

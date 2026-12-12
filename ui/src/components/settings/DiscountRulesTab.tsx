@@ -235,15 +235,17 @@ export const DiscountRulesTab: React.FC<DiscountRulesTabProps> = ({
                                                 <div className="flex justify-end gap-2">
                                                     <ProfessionalButton
                                                         variant="ghost"
-                                                        size="icon-sm"
+                                                        size="icon-lg"
+                                                        aria-label={t("common.edit", "Edit")}
                                                         onClick={() => handleOpenEditDialog(rule)}
                                                     >
                                                         <Edit className="h-4 w-4" />
                                                     </ProfessionalButton>
                                                     <ProfessionalButton
                                                         variant="ghost"
-                                                        size="icon-sm"
+                                                        size="icon-lg"
                                                         className="text-destructive hover:bg-destructive/10"
+                                                        aria-label={t("common.delete", "Delete")}
                                                         onClick={() => handleDeleteClick(rule.id)}
                                                     >
                                                         <Trash2 className="h-4 w-4" />

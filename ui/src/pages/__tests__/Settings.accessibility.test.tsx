@@ -20,6 +20,18 @@ describe('settings navigation', () => {
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', selected.id);
   });
 
+  it('selects the next section with the desktop arrow key', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={['/settings']}><Settings /></MemoryRouter>);
+    screen.getByRole('tab', { name: 'settings.tabs.profile' }).focus();
+
+    await user.keyboard('{ArrowDown}');
+
+    const selected = screen.getByRole('tab', { name: 'settings.tabs.appearance', selected: true });
+    expect(selected).toHaveFocus();
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', selected.id);
+  });
+
   it('updates selection from the mobile picker and resets on navigation to bare Settings', async () => {
     const user = userEvent.setup();
     render(

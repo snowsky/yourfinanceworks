@@ -728,21 +728,24 @@ const APIClientManagementContent: React.FC = () => {
               </Alert>
 
               <div className="space-y-4">
-                <ProfessionalInput
-                  label={t('settings.api_keys.client_id')}
-                  value={showApiKey.client_id}
-                  readOnly
-                  rightIcon={
-                    <ProfessionalButton
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => copyToClipboard(showApiKey.client_id)}
-                    >
-                      <Copy className="h-4 w-4" />
-                    </ProfessionalButton>
-                  }
-                />
+                <div className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <ProfessionalInput
+                      label={t('settings.api_keys.client_id')}
+                      value={showApiKey.client_id}
+                      readOnly
+                    />
+                  </div>
+                  <ProfessionalButton
+                    size="icon-lg"
+                    variant="ghost"
+                    className="size-11 shrink-0"
+                    aria-label={t("settings.api_keys.copy_client_id", "Copy client ID")}
+                    onClick={() => copyToClipboard(showApiKey.client_id)}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </ProfessionalButton>
+                </div>
 
                 <div className="space-y-2">
                   <Label>{t('settings.api_keys.api_key')}</Label>
@@ -751,8 +754,9 @@ const APIClientManagementContent: React.FC = () => {
                       {showApiKey.api_key}
                     </code>
                     <ProfessionalButton
-                      size="icon"
+                      size="icon-lg"
                       variant="outline"
+                      aria-label={t("settings.api_keys.copy_key", "Copy API key")}
                       onClick={() => copyToClipboard(showApiKey.api_key)}
                     >
                       <Copy className="h-4 w-4" />
@@ -910,7 +914,7 @@ const APIClientManagementContent: React.FC = () => {
                 onClick={() => setShowCreateDialog(true)}
                 variant="gradient"
                 size="lg"
-                className="shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all"
+                className="shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none"
               >
                 <Key className="w-5 h-5 mr-2" />
                 {t('settings.api_keys.create_your_first_api_key')}

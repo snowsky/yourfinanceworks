@@ -223,7 +223,7 @@ export const CookieSettingsTab: React.FC = () => {
 
             {/* Analytics Cookies */}
             <div className={cn(
-              "flex flex-col gap-3 p-5 rounded-xl border transition-all duration-200",
+              "flex flex-col gap-3 p-5 rounded-xl border transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none duration-200",
               preferences.analytics
                 ? "border-primary/30 bg-primary/10"
                 : "border-border/50 bg-card/50 hover:bg-card"
@@ -254,7 +254,7 @@ export const CookieSettingsTab: React.FC = () => {
 
             {/* Marketing Cookies */}
             <div className={cn(
-              "flex flex-col gap-3 p-5 rounded-xl border transition-all duration-200",
+              "flex flex-col gap-3 p-5 rounded-xl border transition-[color,background-color,border-color,box-shadow,transform] motion-reduce:transition-none duration-200",
               preferences.marketing
                 ? "border-primary/20 bg-primary/5"
                 : "border-border/50 bg-card/50 hover:bg-card"

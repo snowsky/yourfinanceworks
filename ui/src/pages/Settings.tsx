@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
-  Building2, FileText, Percent, Cpu, Bell, Activity, Search,
+  Building2, FileText, Percent, Cpu, Bell, Coins, Receipt, Search,
   Database, User, Lock, Mail, Shield, ExternalLink, ShieldCheck, Terminal, Trophy, Puzzle, Settings2, Palette, CreditCard, Landmark, Share2
 } from "lucide-react";
 import { getCurrentUser } from "@/utils/auth";
@@ -26,9 +26,9 @@ const NavItem = ({ value, icon: Icon, label, activeTab }: {
   <TabsTrigger
     value={value}
     className={cn(
-      "w-full h-auto justify-start whitespace-normal flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 text-left",
+      "w-full h-auto justify-start whitespace-normal flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium border border-transparent transition-colors duration-150 motion-reduce:transition-none text-left",
       activeTab === value
-        ? "bg-primary text-primary-foreground shadow-sm"
+        ? "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-transparent data-[state=active]:shadow-none"
         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
     )}
   >
@@ -95,21 +95,16 @@ const Settings = () => {
       'Manage mobile expense settings, expense digest delivery, policy thresholds, validation rules, defaults, and approval notifications.'
     ),
   };
-  const activeTabDescription = activeTabDescriptionMap[activeTab] || t('settings.description');
 
   return (
-    <div className="h-full space-y-8 fade-in dashboard-highlight-mode dashboard-shell pb-12">
+    <div className="h-full space-y-6 dashboard-highlight-mode dashboard-shell pb-12">
       {/* Hero Header */}
       <div className="dashboard-highlight-block dashboard-highlight-block-primary dashboard-hero bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-6 md:p-7 backdrop-blur-sm">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div className="space-y-2 flex-1">
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight leading-tight">{t('settings.title')}</h1>
-            <p className="text-muted-foreground text-sm md:text-base">{activeTabDescription}</p>
+            <h1 className="text-balance text-3xl md:text-4xl font-bold tracking-tight leading-tight">{t('settings.title')}</h1>
+            <p className="text-muted-foreground text-sm md:text-base">{t('settings.description')}</p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/25">
-                <Settings2 className="w-3 h-3 mr-1" />
-                {activeTabLabel}
-              </Badge>
               <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20">
                 <User className="w-3 h-3 mr-1" />
                 {isAdmin ? t('common.admin') : t('common.user')}
@@ -139,11 +134,11 @@ const Settings = () => {
         <div className="flex flex-col md:flex-row gap-6 items-start">
 
           {/* Vertical Sidebar */}
-          <div className="hidden md:sticky md:top-6 md:block md:w-[220px] md:shrink-0">
-            <TabsList aria-label={t('settings.title')} className="dashboard-highlight-block dashboard-highlight-block-primary w-full h-auto items-stretch justify-start flex flex-col gap-0.5 bg-muted/20 p-2 rounded-xl border border-border/40 shadow-sm">
+          <div className="hidden md:sticky md:top-6 md:block md:w-[220px] md:shrink-0 md:max-h-[calc(100dvh-7rem)] md:overflow-y-auto md:overscroll-contain">
+            <TabsList aria-label={t('settings.title')} className="w-full h-auto items-stretch justify-start flex flex-col gap-0.5 bg-none bg-muted/20 p-2 rounded-xl border border-border shadow-none">
 
               {/* Personal */}
-              <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+              <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                 {t('settings.categories.personal')}
               </p>
               <NavItem value="profile" icon={User} label={t('settings.tabs.profile')} activeTab={activeTab} />
@@ -154,19 +149,19 @@ const Settings = () => {
                 <>
                   {/* Company */}
                   <div className="border-t border-border/30 my-1" />
-                  <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+                  <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                     {t('settings.categories.company')}
                   </p>
                   <NavItem value="company" icon={Building2} label={t('settings.tabs.company')} activeTab={activeTab} />
                   <NavItem value="invoices" icon={FileText} label={t('settings.tabs.invoices')} activeTab={activeTab} />
-                  <NavItem value="expenses" icon={FileText} label={t('settings.tabs.expenses')} activeTab={activeTab} />
+                  <NavItem value="expenses" icon={Receipt} label={t('settings.tabs.expenses')} activeTab={activeTab} />
                   <NavItem value="cashflow" icon={Landmark} label={t('settings.tabs.cashflow')} activeTab={activeTab} />
                   <NavItem value="sharing" icon={Share2} label={t('settings.tabs.sharing')} activeTab={activeTab} />
                   <NavItem value="discount-rules" icon={Percent} label={t('settings.tabs.discount_rules')} activeTab={activeTab} />
 
                   {/* Features */}
                   <div className="border-t border-border/30 my-1" />
-                  <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+                  <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                     {t('settings.categories.features')}
                   </p>
                   <NavItem value="ai-config" icon={Cpu} label={t('settings.tabs.ai_config')} activeTab={activeTab} />
@@ -177,18 +172,18 @@ const Settings = () => {
 
                   {/* Integrations */}
                   <div className="border-t border-border/30 my-1" />
-                  <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+                  <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                     {t('settings.categories.integrations')}
                   </p>
                   <NavItem value="notifications" icon={Bell} label={t('settings.tabs.email_notifications')} activeTab={activeTab} />
-                  <NavItem value="currencies" icon={Activity} label={t('settings.tabs.currencies')} activeTab={activeTab} />
+                  <NavItem value="currencies" icon={Coins} label={t('settings.tabs.currencies')} activeTab={activeTab} />
                   <NavItem value="payments" icon={CreditCard} label={t('settings.tabs.payments')} activeTab={activeTab} />
                   <NavItem value="api-integrations" icon={Mail} label={t('settings.tabs.email')} activeTab={activeTab} />
                   <NavItem value="api-clients" icon={ShieldCheck} label={t('settings.tabs.api_keys')} activeTab={activeTab} />
 
                   {/* System */}
                   <div className="border-t border-border/30 my-1" />
-                  <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+                  <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                     {t('settings.categories.system')}
                   </p>
                   <NavItem value="prompts" icon={Terminal} label={t('settings.tabs.prompts')} activeTab={activeTab} />
@@ -200,98 +195,100 @@ const Settings = () => {
           </div>
 
           {/* Content Area */}
-          <div className="w-full md:w-auto flex-1 min-w-0 dashboard-highlight-block dashboard-highlight-block-primary rounded-2xl border border-border/40 bg-card/70 p-4 md:p-5 shadow-sm">
+          <div className="w-full md:w-auto flex-1 min-w-0 rounded-2xl border border-border bg-card p-4 md:p-5">
             <div className="pb-4 mb-4 border-b border-border/40">
               <h2 className="text-lg md:text-xl font-semibold tracking-tight">{activeTabLabel}</h2>
-              <p className="text-sm text-muted-foreground">{activeTabDescription}</p>
+              {activeTabDescriptionMap[activeTab] && (
+                <p className="text-pretty text-sm text-muted-foreground">{activeTabDescriptionMap[activeTab]}</p>
+              )}
             </div>
-            <TabsContent value="profile" className="m-0">
+            <TabsContent value="profile" className="m-0 !animate-none">
               <UserProfileTab />
             </TabsContent>
 
-            <TabsContent value="appearance" className="m-0">
+            <TabsContent value="appearance" className="m-0 !animate-none">
               <AppearanceTab />
             </TabsContent>
 
-            <TabsContent value="cookies" className="m-0">
+            <TabsContent value="cookies" className="m-0 !animate-none">
               <CookieSettingsTab />
             </TabsContent>
 
             {isAdmin && (
               <>
-                <TabsContent value="company" className="m-0">
+                <TabsContent value="company" className="m-0 !animate-none">
                   <CompanyInfoTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="invoices" className="m-0">
+                <TabsContent value="invoices" className="m-0 !animate-none">
                   <InvoiceSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="expenses" className="m-0">
+                <TabsContent value="expenses" className="m-0 !animate-none">
                   <ExpensesSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="cashflow" className="m-0">
+                <TabsContent value="cashflow" className="m-0 !animate-none">
                   <CashFlowSettingsTab />
                 </TabsContent>
 
-                <TabsContent value="sharing" className="m-0">
+                <TabsContent value="sharing" className="m-0 !animate-none">
                   <SharingSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="discount-rules" className="m-0">
+                <TabsContent value="discount-rules" className="m-0 !animate-none">
                   <DiscountRulesTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="ai-config" className="m-0">
+                <TabsContent value="ai-config" className="m-0 !animate-none">
                   <AIConfigTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="gamification" className="m-0">
+                <TabsContent value="gamification" className="m-0 !animate-none">
                   <GamificationTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="plugins" className="m-0">
+                <TabsContent value="plugins" className="m-0 !animate-none">
                   <PluginsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="notifications" className="m-0">
+                <TabsContent value="notifications" className="m-0 !animate-none">
                   <NotificationsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="currencies" className="m-0">
+                <TabsContent value="currencies" className="m-0 !animate-none">
                   <CurrenciesTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="payments" className="m-0">
+                <TabsContent value="payments" className="m-0 !animate-none">
                   <PaymentSettingsTab />
                 </TabsContent>
 
-                <TabsContent value="search" className="m-0">
+                <TabsContent value="search" className="m-0 !animate-none">
                   <SearchSettingsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="export" className="m-0">
+                <TabsContent value="export" className="m-0 !animate-none">
                   <ExportDestinationsTab isAdmin={isAdmin} />
                 </TabsContent>
 
-                <TabsContent value="api-integrations" className="m-0">
+                <TabsContent value="api-integrations" className="m-0 !animate-none">
                   <EmailIntegrationSettingsTab />
                 </TabsContent>
 
-                <TabsContent value="api-clients" className="m-0">
+                <TabsContent value="api-clients" className="m-0 !animate-none">
                   <APIClientManagementTab />
                 </TabsContent>
 
-                <TabsContent value="prompts" className="m-0">
+                <TabsContent value="prompts" className="m-0 !animate-none">
                   <PromptManagement />
                 </TabsContent>
 
-                <TabsContent value="license" className="m-0">
+                <TabsContent value="license" className="m-0 !animate-none">
                   <LicenseManagementTab />
                 </TabsContent>
 
-                <TabsContent value="data" className="m-0">
+                <TabsContent value="data" className="m-0 !animate-none">
                   <DataManagementTab isAdmin={isAdmin} />
                 </TabsContent>
               </>
