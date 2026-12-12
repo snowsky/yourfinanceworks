@@ -72,7 +72,7 @@ const PortfolioPerformance: React.FC = () => {
     <div className="space-y-8 animate-in fade-in duration-700 pb-20">
       <div className="flex items-center gap-4 mb-2">
         <ProfessionalButton asChild variant="ghost" size="sm" className="rounded-full h-10 w-10 p-0 hover:bg-primary/10 hover:text-primary transition-all">
-          <Link to={`/investments/portfolio/${portfolioId}`}>
+          <Link aria-label={t('translation:common.back', 'Back')} to={`/investments/portfolio/${portfolioId}`}>
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </ProfessionalButton>
@@ -136,18 +136,18 @@ const PortfolioPerformance: React.FC = () => {
                 <div className="p-6 rounded-2xl bg-muted/30 border border-border/50">
                   <p className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-2">{t('Total Gain/Loss')}</p>
                   <div className="flex items-baseline gap-2">
-                    <h3 className={cn("text-3xl font-bold tracking-tight", (performance?.total_gain_loss || 0) >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                    <h3 className={cn("text-3xl font-bold tracking-tight", (performance?.total_gain_loss || 0) >= 0 ? "text-emerald-800 dark:text-emerald-300" : "text-rose-800 dark:text-rose-300")}>
                       {formatCurrency(performance?.total_gain_loss || 0)}
                     </h3>
                   </div>
                   <div className="mt-4 flex items-center gap-2 text-sm">
                     {(performance?.total_gain_loss || 0) >= 0 ? (
-                      <div className="flex items-center text-emerald-600 font-semibold">
+                      <div className="flex items-center text-emerald-800 dark:text-emerald-300 font-semibold">
                         <ArrowUpRight className="w-4 h-4 mr-1" />
                         {formatPercentage(performance?.total_return_percentage || 0)}
                       </div>
                     ) : (
-                      <div className="flex items-center text-rose-600 font-semibold">
+                      <div className="flex items-center text-rose-800 dark:text-rose-300 font-semibold">
                         <ArrowDownRight className="w-4 h-4 mr-1" />
                         {formatPercentage(performance?.total_return_percentage || 0)}
                       </div>
@@ -177,19 +177,19 @@ const PortfolioPerformance: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="p-4 rounded-xl border border-border/50 bg-background shadow-sm">
                       <p className="text-xs font-semibold text-muted-foreground mb-1">Unrealized</p>
-                      <p className={cn("text-lg font-bold", (performance?.unrealized_gain_loss || 0) >= 0 ? "text-emerald-500" : "text-rose-500")}>
+                      <p className={cn("text-lg font-bold", (performance?.unrealized_gain_loss || 0) >= 0 ? "text-emerald-800 dark:text-emerald-300" : "text-rose-800 dark:text-rose-300")}>
                         {formatCurrency(performance?.unrealized_gain_loss || 0)}
                       </p>
                     </div>
                     <div className="p-4 rounded-xl border border-border/50 bg-background shadow-sm">
                       <p className="text-xs font-semibold text-muted-foreground mb-1">Realized</p>
-                      <p className={cn("text-lg font-bold", (performance?.realized_gain_loss || 0) >= 0 ? "text-emerald-500" : "text-rose-500")}>
+                      <p className={cn("text-lg font-bold", (performance?.realized_gain_loss || 0) >= 0 ? "text-emerald-800 dark:text-emerald-300" : "text-rose-800 dark:text-rose-300")}>
                         {formatCurrency(performance?.realized_gain_loss || 0)}
                       </p>
                     </div>
                     <div className="p-4 rounded-xl border border-border/50 bg-background shadow-sm">
                       <p className="text-xs font-semibold text-muted-foreground mb-1">Total Impact</p>
-                      <p className={cn("text-lg font-bold", (performance?.total_gain_loss || 0) >= 0 ? "text-emerald-500" : "text-rose-500")}>
+                      <p className={cn("text-lg font-bold", (performance?.total_gain_loss || 0) >= 0 ? "text-emerald-800 dark:text-emerald-300" : "text-rose-800 dark:text-rose-300")}>
                         {formatCurrency(performance?.total_gain_loss || 0)}
                       </p>
                     </div>

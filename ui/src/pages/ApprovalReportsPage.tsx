@@ -353,14 +353,14 @@ export default function ApprovalReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-3xl font-bold">{t('approvalReports.title')}</h1>
           <p className="text-muted-foreground">
             {t('approvalReports.description')}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
           <Button
             variant="outline"
             onClick={() => exportReport('pdf')}
@@ -390,18 +390,19 @@ export default function ApprovalReportsPage() {
           <CardTitle>{t('approvalReports.filters.title')}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-4 items-end">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             <div className="flex-1">
-              <label className="text-sm font-medium mb-2 block">{t('approvalReports.filters.date_range')}</label>
+              <label htmlFor="report-date" className="text-sm font-medium mb-2 block">{t('approvalReports.filters.date_range')}</label>
               <DatePickerWithRange
+                id="report-date"
                 date={dateRange}
                 onDateChange={setDateRange}
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block">{t('approvalReports.filters.approver')}</label>
+              <label htmlFor="report-approver" className="text-sm font-medium mb-2 block">{t('approvalReports.filters.approver')}</label>
               <Select value={selectedApprover} onValueChange={setSelectedApprover}>
-                <SelectTrigger className="w-48">
+                <SelectTrigger id="report-approver" className="w-full">
                   <SelectValue placeholder={t('approvalReports.filters.select_approver')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -411,9 +412,9 @@ export default function ApprovalReportsPage() {
               </Select>
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block">{t('approvalReports.filters.category')}</label>
+              <label htmlFor="report-category" className="text-sm font-medium mb-2 block">{t('approvalReports.filters.category')}</label>
               <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                <SelectTrigger className="w-48">
+                <SelectTrigger id="report-category" className="w-full">
                   <SelectValue placeholder={t('approvalReports.filters.select_category')} />
                 </SelectTrigger>
                 <SelectContent>

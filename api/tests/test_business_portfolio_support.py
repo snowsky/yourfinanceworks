@@ -149,7 +149,7 @@ class TestBusinessPortfolioSupport:
         )
         personal_portfolio = portfolio_service.create_portfolio(
             tenant_id,
-            PortfolioCreate(name="Personal Portfolio", portfolio_type=PortfolioType.TAXABLE)
+            PortfolioCreate(name="Personal Portfolio", portfolio_type=PortfolioType.TAXABLE, currency="EUR")
         )
 
         # Add holdings to business portfolio
@@ -190,6 +190,9 @@ class TestBusinessPortfolioSupport:
         assert all_analytics["portfolio_count"] == 2
         assert all_analytics["total_cost"] == 7500.0  # 5000 + 2500
 
+        assert all_analytics["by_currency"]["USD"]["total_cost"] == 5000
+        assert all_analytics["by_currency"]["EUR"]["total_cost"] == 2500
+        assert set(business_analytics["by_currency"]) == {"USD"}
         assert business_analytics["portfolio_count"] == 1
         assert business_analytics["total_cost"] == 5000.0  # Only business portfolio
         assert business_analytics["portfolio_type_filter"] == "business"

@@ -8,7 +8,7 @@
 import React from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation, matchPath } from "react-router-dom";
 import { ThemeProvider, THEME_STORAGE_KEY } from "@/components/ui/theme-provider";
 import { ThemeSync } from "@/components/ui/ThemeSync";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
@@ -188,7 +188,11 @@ const ClientRedirect = () => {
 
 const AppContent = () => {
   const { t } = useTranslation();
-  const pluginModules = usePluginModules();
+  const { pathname } = useLocation();
+  const publicPage = /^\/(login|signup|oauth-callback|forgot-password|reset-password|portal|shared)(\/|$)/i.test(pathname);
+  const pluginModules = usePluginModules(!publicPage);
+  const Guides = publicPage ? React.Fragment : OnboardingProvider;
+  const Search = publicPage ? React.Fragment : SearchProvider;
   const allPluginRoutes = pluginModules.flatMap((m) => m.pluginRoutes ?? []);
   const publicPluginRoutes = allPluginRoutes.filter(r => r.isPublic);
   const privatePluginRoutes = allPluginRoutes.filter(r => !r.isPublic);
@@ -230,18 +234,17 @@ const AppContent = () => {
   return (
     <TooltipProvider>
       <Favicon
+        pluginTitle={allPluginRoutes.find(route => matchPath(route.path, pathname))?.label}
         logoUrl={settings?.company_info?.logo}
         companyName={settings?.company_info?.name}
       />
-
-      <BrowserRouter>
-        <PageContextProvider>
+      <PageContextProvider>
           <FeatureProvider>
             <PluginProvider>
-              <PluginStorageNotifications />
-              <PluginAccessApprovalPrompt />
-              <SearchProvider>
-              <OnboardingProvider>
+              {!publicPage && isLoggedIn && <PluginStorageNotifications />}
+              {!publicPage && isLoggedIn && <PluginAccessApprovalPrompt />}
+              <Search>
+              <Guides>
                 <React.Suspense fallback={<LoadingSpinner fullScreen />}>
                   <Routes>
                   <Route path="/shared/:token" element={<SharedRecord />} />
@@ -386,16 +389,15 @@ const AppContent = () => {
                     <div className="w-3 h-3 bg-primary rounded-full animate-pulse"></div>
                   </button>
                 )}
-                <TourOverlay />
-              </OnboardingProvider>
-              <SearchDialog />
-              <MenuSearchDialog />
-            </SearchProvider>
+                {!publicPage && isLoggedIn && <TourOverlay />}
+              </Guides>
+              {!publicPage && isLoggedIn && <SearchDialog />}
+              {!publicPage && isLoggedIn && <MenuSearchDialog />}
+            </Search>
             </PluginProvider>
           </FeatureProvider>
-          <AIAssistant />
-        </PageContextProvider>
-      </BrowserRouter>
+          {!publicPage && isLoggedIn && <AIAssistant />}
+      </PageContextProvider>
       <Toaster position="top-center" richColors />
     </TooltipProvider>
   );
@@ -407,7 +409,9 @@ const App = () => {
       <I18nextProvider i18n={i18n}>
         <ThemeProvider defaultTheme="system" storageKey={THEME_STORAGE_KEY}>
           <ThemeSync />
-          <AppContent />
+          <BrowserRouter>
+            <AppContent />
+          </BrowserRouter>
         </ThemeProvider>
       </I18nextProvider>
     </QueryClientProvider>

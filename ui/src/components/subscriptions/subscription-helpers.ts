@@ -1,4 +1,5 @@
-import type { SubscriptionResponse } from '@/lib/api/subscriptions';
+import { currencyTotals, formatTotals } from '@/lib/currency-totals';
+import type { SubscriptionResponse, SubscriptionSummary } from '@/lib/api/subscriptions';
 
 export const cadenceLabel = (days: number): string => {
   if (days === 7) return 'Weekly';
@@ -31,6 +32,15 @@ export const monthlyCost = (sub: SubscriptionResponse): number => {
   if (!sub.cadence_days) return 0;
   return sub.amount * (30 / sub.cadence_days);
 };
+
+export function subscriptionTotal(data: SubscriptionSummary, period: 'monthly' | 'annual') {
+  const totals = period === 'monthly' ? data.monthly_by_currency : data.annual_by_currency;
+  if (totals) return formatTotals(totals);
+  // Older servers may send just the flagged rows with a full-set total.
+  const active = data.items.filter(item => item.status === 'active');
+  if (active.length !== data.active_count) return '—';
+  return formatTotals(currencyTotals(active, item => item.currency, period === 'monthly' ? monthlyCost : annualizedCost));
+}
 
 export const priceChangePercent = (sub: SubscriptionResponse): number | null => {
   if (sub.last_amount == null || sub.last_amount === sub.amount) return null;

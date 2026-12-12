@@ -232,8 +232,8 @@ function ProjectsTab() {
     <div className="space-y-6">
       {/* Toolbar */}
       <div className="flex flex-col lg:flex-row gap-4 items-center justify-between bg-card/50 backdrop-blur-sm p-4 rounded-2xl border border-border/50 shadow-sm">
-        <div className="flex flex-1 items-center gap-3 w-full">
-          <div className="relative flex-1 max-w-md group">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 w-full">
+          <div className="relative w-full lg:flex-1 lg:min-w-48 lg:max-w-md group">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
             <Input
               placeholder="Search projects…"
@@ -242,7 +242,7 @@ function ProjectsTab() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {(['', 'active', 'completed', 'archived'] as const).map((s) => (
               <Button
                 key={s}

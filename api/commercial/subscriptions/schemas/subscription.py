@@ -51,6 +51,8 @@ class SubscriptionResponse(BaseModel):
 class SubscriptionSummary(BaseModel):
     total_count: int
     active_count: int
+    monthly_by_currency: dict[str, float] = Field(default_factory=dict)
+    annual_by_currency: dict[str, float] = Field(default_factory=dict)
     monthly_cost: float = Field(
         ..., description="Sum of amount * (30 / cadence_days) across active rows"
     )

@@ -735,13 +735,6 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ isAdmin }) => {
               >
                 {t('plugins.activate_business_license')}
               </ProfessionalButton>
-              <ProfessionalButton
-                variant="outline"
-                onClick={() => window.open('https://docs.example.com/plugin-management', '_blank')}
-                size="lg"
-              >
-                {t('plugins.learn_more')}
-              </ProfessionalButton>
             </div>
           </ProfessionalCardContent>
         </ProfessionalCard>

@@ -304,16 +304,16 @@ export const UserProfileTab: React.FC = () => {
     return (
         <div className="space-y-6">
             {/* Personal Details Card */}
-            <ProfessionalCard variant="elevated">
-                <ProfessionalCardHeader>
+            <ProfessionalCard variant="elevated" className="min-w-0 p-2 sm:p-6 [overflow-wrap:anywhere]">
+                <ProfessionalCardHeader className="p-3 sm:p-6">
                     <ProfessionalCardTitle className="text-base font-semibold flex items-center gap-2">
                         <User className="w-4 h-4 text-primary" />
                         {t('settings.profile.personal_details')}
                     </ProfessionalCardTitle>
                 </ProfessionalCardHeader>
-                <ProfessionalCardContent className="space-y-6">
+                <ProfessionalCardContent className="space-y-6 p-3 sm:p-6 sm:pt-0">
                     {/* Avatar */}
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-4">
                         <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 border-2 border-primary/20">
                             <span className="text-xl font-bold text-primary">{getInitials()}</span>
                         </div>

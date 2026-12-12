@@ -17,7 +17,6 @@ import {
 import { ProfessionalButton } from '@/components/ui/professional-button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -81,16 +80,20 @@ function DetectionSettingsPanel() {
 
   return (
     <ProfessionalCard variant="elevated" className="mb-4">
-      <ProfessionalCardHeader
-        className="cursor-pointer select-none"
-        onClick={() => setPanelOpen((o) => !o)}
-      >
-        <ProfessionalCardTitle className="flex items-center gap-2 text-base font-semibold">
-          <SettingsIcon className="h-4 w-4 text-muted-foreground" />
-          Detection settings
-          <span className="ml-auto text-muted-foreground">
-            {panelOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </span>
+      <ProfessionalCardHeader>
+        <ProfessionalCardTitle className="text-base font-semibold">
+          <button
+            type="button"
+            aria-expanded={panelOpen}
+            onClick={() => setPanelOpen(open => !open)}
+            className="flex w-full items-center gap-2 rounded text-left focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <SettingsIcon className="h-4 w-4 text-muted-foreground" />
+            Detection settings
+            <span className="ml-auto text-muted-foreground">
+              {panelOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </span>
+          </button>
         </ProfessionalCardTitle>
       </ProfessionalCardHeader>
       {panelOpen && (
@@ -101,8 +104,8 @@ function DetectionSettingsPanel() {
             <div className="space-y-6">
               {/* Global min risk score */}
               <div className="flex items-center justify-between gap-4">
-                <label className="text-sm font-medium">Minimum risk score to record</label>
-                <Input
+                <label htmlFor="anomaly-score" className="text-sm font-medium">Minimum risk score to record</label>
+                <Input id="anomaly-score"
                   type="number"
                   min={0}
                   max={100}
@@ -128,6 +131,7 @@ function DetectionSettingsPanel() {
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium">{label}</span>
                         <Switch
+                          aria-label={label}
                           checked={rule.enabled}
                           onCheckedChange={(v) => updateRule(ruleId, { enabled: v })}
                           disabled={!canEdit}
@@ -136,9 +140,9 @@ function DetectionSettingsPanel() {
 
                       {/* rounding_anomaly: min_amount */}
                       {ruleId === 'rounding_anomaly' && (
-                        <div className="flex items-center gap-3">
-                          <label className="text-xs text-muted-foreground w-36">Min amount</label>
-                          <Input
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label htmlFor="anomaly-min-amount" className="text-xs text-muted-foreground w-36">Min amount</label>
+                          <Input id="anomaly-min-amount"
                             type="number"
                             min={0}
                             step={0.01}
@@ -155,9 +159,9 @@ function DetectionSettingsPanel() {
                       {/* threshold_splitting: min_count + proximity_pct */}
                       {ruleId === 'threshold_splitting' && (
                         <div className="space-y-2">
-                          <div className="flex items-center gap-3">
-                            <label className="text-xs text-muted-foreground w-36">Min count</label>
-                            <Input
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label htmlFor="anomaly-min-count" className="text-xs text-muted-foreground w-36">Min count</label>
+                            <Input id="anomaly-min-count"
                               type="number"
                               min={2}
                               step={1}
@@ -169,11 +173,11 @@ function DetectionSettingsPanel() {
                               className="w-28"
                             />
                           </div>
-                          <div className="flex items-center gap-3">
-                            <label className="text-xs text-muted-foreground w-36">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label htmlFor="anomaly-proximity" className="text-xs text-muted-foreground w-36">
                               Proximity (0.5–1.0)
                             </label>
-                            <Input
+                            <Input id="anomaly-proximity"
                               type="number"
                               min={0.5}
                               max={1.0}
@@ -192,11 +196,11 @@ function DetectionSettingsPanel() {
                       {/* temporal_anomaly: start_hour + end_hour + flag_weekend */}
                       {ruleId === 'temporal_anomaly' && (
                         <div className="space-y-2">
-                          <div className="flex items-center gap-3">
-                            <label className="text-xs text-muted-foreground w-36">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label htmlFor="anomaly-start" className="text-xs text-muted-foreground w-36">
                               Start hour (0–23)
                             </label>
-                            <Input
+                            <Input id="anomaly-start"
                               type="number"
                               min={0}
                               max={23}
@@ -209,11 +213,11 @@ function DetectionSettingsPanel() {
                               className="w-28"
                             />
                           </div>
-                          <div className="flex items-center gap-3">
-                            <label className="text-xs text-muted-foreground w-36">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label htmlFor="anomaly-end" className="text-xs text-muted-foreground w-36">
                               End hour (0–23)
                             </label>
-                            <Input
+                            <Input id="anomaly-end"
                               type="number"
                               min={0}
                               max={23}
@@ -227,8 +231,8 @@ function DetectionSettingsPanel() {
                             />
                           </div>
                           <div className="flex items-center justify-between">
-                            <label className="text-xs text-muted-foreground">Flag weekends</label>
-                            <Switch
+                            <label htmlFor="anomaly-weekends" className="text-xs text-muted-foreground">Flag weekends</label>
+                            <Switch id="anomaly-weekends"
                               checked={rule.flag_weekend ?? false}
                               onCheckedChange={(v) => updateRule(ruleId, { flag_weekend: v })}
                               disabled={!canEdit}
@@ -313,17 +317,19 @@ function AnomaliesList() {
         </p>
       </ProfessionalCardHeader>
       <ProfessionalCardContent>
-        <Tabs
-          value={statusTab}
-          onValueChange={(v) => { setStatusTab(v as (typeof STATUSES)[number]); setPage(0); }}
-          className="mb-4"
-        >
-          <TabsList>
-            {STATUSES.map((s) => (
-              <TabsTrigger key={s} value={s}>{t(`anomalies.tab.${s}`, s)}</TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div role="group" aria-label={t('common.status', 'Status')} className="mb-4 flex flex-wrap gap-1">
+          {STATUSES.map(s => (
+            <button
+              type="button"
+              key={s}
+              aria-pressed={statusTab === s}
+              onClick={() => { setStatusTab(s); setPage(0); }}
+              className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('anomalies.tab.' + s, s)}
+            </button>
+          ))}
+        </div>
 
         {isLoading ? (
           <div className="space-y-2">

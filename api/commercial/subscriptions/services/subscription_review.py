@@ -98,12 +98,13 @@ def build_summary(
 
     items = [to_response(r, today=today) for r in rows]
     active = [r for r in rows if r.status == ACTIVE_STATUS]
-    monthly = sum(
-        r.amount * (30.0 / r.cadence_days) for r in active if r.cadence_days
-    )
-    annual = sum(
-        r.amount * (365.0 / r.cadence_days) for r in active if r.cadence_days
-    )
+    daily_by_currency = {}
+    for row in active:
+        if row.cadence_days:
+            code = row.currency
+            daily_by_currency[code] = daily_by_currency.get(code, 0) + row.amount / row.cadence_days
+    monthly = sum(daily_by_currency.values()) * 30
+    annual = sum(daily_by_currency.values()) * 365
     upcoming = [r.next_expected_date for r in active if r.next_expected_date]
     next_charge = min(upcoming) if upcoming else None
     needs_review_count = sum(1 for i in items if i.review_reason is not None)
@@ -114,6 +115,8 @@ def build_summary(
     return SubscriptionSummary(
         total_count=len(rows),
         active_count=len(active),
+        monthly_by_currency={code: round(cost * 30, 2) for code, cost in daily_by_currency.items()},
+        annual_by_currency={code: round(cost * 365, 2) for code, cost in daily_by_currency.items()},
         monthly_cost=round(monthly, 2),
         annual_cost=round(annual, 2),
         next_charge_date=next_charge,

@@ -1,3 +1,4 @@
+import { formatTotals } from '@/lib/currency-totals';
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
@@ -500,11 +501,11 @@ const Clients = () => {
                         {isVisible('address') && <TableCell className="text-foreground">{client.address}</TableCell>}
                         {isVisible('currency') && <TableCell className="text-foreground">{client.preferred_currency || 'USD'}</TableCell>}
                         {isVisible('total_paid') && <TableCell className="text-right font-semibold text-foreground">
-                          {client.paid_amount.toFixed(2)}
+                          {formatTotals(client.paid_by_currency ?? { [client.preferred_currency || 'USD']: client.paid_amount })}
                         </TableCell>}
                         {isVisible('outstanding_balance') && <TableCell className="text-right">
                           <span className={(client.outstanding_balance || 0) > 0 ? 'text-warning font-semibold' : 'text-success font-semibold'}>
-                            {(client.outstanding_balance || 0).toFixed(2)}
+                            {formatTotals(client.outstanding_by_currency ?? { [client.preferred_currency || 'USD']: client.outstanding_balance ?? 0 })}
                           </span>
                         </TableCell>}
                         <TableCell className="text-right">

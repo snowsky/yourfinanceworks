@@ -104,6 +104,15 @@ export const arePluginTranslationsLoaded = (pluginId: string, language: string =
   return i18n.hasResourceBundle(language, localeNamespace(pluginId));
 };
 
+function syncDocumentLanguage() {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = i18n.resolvedLanguage || i18n.language || 'en';
+  }
+}
+
+i18n.on('languageChanged', syncDocumentLanguage);
+i18n.on('initialized', syncDocumentLanguage);
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)

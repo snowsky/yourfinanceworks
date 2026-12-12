@@ -4,6 +4,7 @@ from typing import Any, Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from core.services.client_balances import OPEN_STATUSES, client_balances
 from core.models.models import MasterUser
 from core.models.database import get_master_db
 from core.models.models_per_tenant import (
@@ -62,22 +63,17 @@ class ClientRecordService:
             AuditLog.status == "success",
         ).order_by(AuditLog.created_at.desc()).limit(10).all()
 
-        total_outstanding = sum(
-            float(invoice.amount or 0)
-            for invoice in invoices
-            if invoice.status in ['pending', 'overdue', 'partially_paid']
-        )
+        balances = client_balances(self.db, [client_id])[client_id].fields()
         overdue_invoices_count = sum(1 for invoice in invoices if invoice.status == 'overdue')
-        open_invoices_count = sum(1 for invoice in invoices if invoice.status in ['pending', 'overdue', 'partially_paid'])
-        total_paid = sum(float(payment.amount or 0) for payment in payments)
+        open_invoices_count = sum(1 for invoice in invoices if invoice.status in OPEN_STATUSES)
         open_tasks = [reminder for reminder in client_reminders if getattr(reminder.status, "value", reminder.status) != "completed"]
         completed_tasks = [reminder for reminder in client_reminders if getattr(reminder.status, "value", reminder.status) == "completed"]
 
         summary = ClientRecordSummary(
             open_invoices_count=open_invoices_count,
             overdue_invoices_count=overdue_invoices_count,
-            total_outstanding=total_outstanding,
-            total_paid=total_paid,
+            total_outstanding=balances["outstanding_balance"],
+            total_paid=balances["paid_amount"],
             open_tasks_count=len(open_tasks),
             completed_tasks_count=len(completed_tasks),
             last_payment_at=payments[0].payment_date if payments else None,
@@ -101,8 +97,7 @@ class ClientRecordService:
             "address": client.address,
             "company": client.company,
             "balance": client.balance,
-            "paid_amount": total_paid,
-            "outstanding_balance": total_outstanding,
+            **balances,
             "preferred_currency": client.preferred_currency,
             "labels": client.labels,
             "owner_user_id": client.owner_user_id,

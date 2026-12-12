@@ -14,6 +14,7 @@ import { DisplayMD, BodyLG } from "@/components/ui/typography";
 import { HelpTooltip } from "@/components/onboarding/HelpTooltip";
 import { ProgressiveDisclosure } from "@/components/onboarding/ProgressiveDisclosure";
 import { OnboardingWelcome, useOnboarding } from "@/components/onboarding";
+import { ConsentManager } from "@/components/cookie-consent/services/ConsentManager";
 import { CookieConsentBanner } from "@/components/cookie-consent/CookieConsentBanner";
 import { useTracking, useBusinessTracking } from "@/hooks/useTracking";
 
@@ -21,6 +22,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const useProfessionalMode = true;
+  const [awaitingConsent, setAwaitingConsent] = useState(() => new ConsentManager().isConsentRequired());
   const { showWelcome, setShowWelcome, startTour } = useOnboarding();
   const tracking = useTracking();
   const businessTracking = useBusinessTracking();
@@ -196,7 +198,7 @@ const Dashboard = () => {
     return (
       <>
         <OnboardingWelcome
-          open={showWelcome}
+          open={showWelcome && !awaitingConsent}
           onClose={() => setShowWelcome(false)}
         />
         <ProfessionalDashboard key={currentTenantId ?? "default"} />
@@ -207,9 +209,7 @@ const Dashboard = () => {
               enabled: true
             }
           }}
-          onConsentChange={(status) => {
-            console.log('Cookie consent changed:', status);
-          }}
+          onConsentChange={status => setAwaitingConsent(status === null)}
         />
       </>
     );
@@ -236,7 +236,7 @@ const Dashboard = () => {
   return (
     <>
       <OnboardingWelcome
-        open={showWelcome}
+        open={showWelcome && !awaitingConsent}
         onClose={() => setShowWelcome(false)}
       />
       <div className="h-full space-y-6 fade-in" style={professionalContainerStyle}>
@@ -386,9 +386,7 @@ const Dashboard = () => {
               enabled: true
             }
           }}
-          onConsentChange={(status) => {
-            console.log('Cookie consent changed:', status);
-          }}
+          onConsentChange={status => setAwaitingConsent(status === null)}
         />
       </div>
     </>

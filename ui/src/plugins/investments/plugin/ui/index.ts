@@ -9,18 +9,6 @@ import React from 'react';
 import type { PluginRouteConfig, PluginNavItem } from '@/types/plugin-routes';
 
 // ---------------------------------------------------------------------------
-// Page exports (re-exported for use by other parts of the app if needed)
-// ---------------------------------------------------------------------------
-export { default as InvestmentDashboard } from '@/pages/investments/InvestmentDashboard';
-export { default as CreatePortfolio } from '@/pages/investments/CreatePortfolio';
-export { default as PortfolioDetail } from '@/pages/investments/PortfolioDetail';
-
-// Component exports
-export { default as HoldingsList } from '@/components/investments/HoldingsList';
-export { default as CreateHoldingDialog } from '@/components/investments/CreateHoldingDialog';
-export { default as EditHoldingDialog } from '@/components/investments/EditHoldingDialog';
-
-// ---------------------------------------------------------------------------
 // Plugin metadata
 // ---------------------------------------------------------------------------
 export const pluginMetadata = {
@@ -44,6 +32,16 @@ const RebalancingToolPage = React.lazy(() => import('@/pages/investments/Rebalan
 const CrossPortfolioAnalysisPage = React.lazy(() => import('@/pages/investments/CrossPortfolioAnalysis'));
 
 // ---------------------------------------------------------------------------
+// Preserve named exports without eagerly importing their implementation.
+export {
+  InvestmentDashboardPage as InvestmentDashboard,
+  CreatePortfolioPage as CreatePortfolio,
+  PortfolioDetailPage as PortfolioDetail,
+};
+export const HoldingsList = React.lazy(() => import('@/components/investments/HoldingsList'));
+export const CreateHoldingDialog = React.lazy(() => import('@/components/investments/CreateHoldingDialog'));
+export const EditHoldingDialog = React.lazy(() => import('@/components/investments/EditHoldingDialog'));
+
 // Route configuration — consumed by <PluginRoutes> in App.tsx
 // ---------------------------------------------------------------------------
 export const pluginRoutes: PluginRouteConfig[] = [

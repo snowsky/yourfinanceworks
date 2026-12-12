@@ -6,8 +6,6 @@ const manualChunkPackages = {
   vendor: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query', 'react-i18next', 'i18next'],
   radix_ui: ['@radix-ui/react-accordion', '@radix-ui/react-alert-dialog', '@radix-ui/react-avatar', '@radix-ui/react-checkbox', '@radix-ui/react-slot', 'class-variance-authority', 'cmdk', 'sonner'],
   forms: ['react-hook-form', '@hookform/resolvers', 'zod'],
-  charts: ['recharts'],
-  pdf: ['@react-pdf/renderer', 'react-pdf', 'pdfjs-dist'],
   icons: ['lucide-react'],
   utils: ['date-fns', 'date-fns-tz', 'clsx', 'tailwind-merge'],
 }
@@ -24,7 +22,7 @@ export default defineConfig({
       "lucide-react": path.resolve(__dirname, "./node_modules/lucide-react"),
       sonner: path.resolve(__dirname, "./node_modules/sonner"),
     },
-    dedupe: ['react', 'react-dom'],
+    dedupe: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query', 'react-i18next', 'date-fns', 'react-hook-form', '@hookform/resolvers', 'zod'],
   },
   build: {
     rollupOptions: {

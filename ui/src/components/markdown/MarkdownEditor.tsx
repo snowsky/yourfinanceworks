@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { MarkdownView } from './MarkdownView';
 
 interface MarkdownEditorProps {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -22,6 +23,7 @@ interface MarkdownEditorProps {
  * rendering the input as markdown (GFM, no raw HTML).
  */
 export function MarkdownEditor({
+  id,
   value,
   onChange,
   onBlur,
@@ -46,6 +48,7 @@ export function MarkdownEditor({
         </TabsList>
         <TabsContent value="write" className="mt-2">
           <Textarea
+            id={id}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onBlur={onBlur}

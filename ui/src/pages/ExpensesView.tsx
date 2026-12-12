@@ -468,18 +468,18 @@ export default function ExpensesView() {
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-sm">{t('expenses.labels.amount')}</label>
-                <Input
-                  type="number"
+                <label htmlFor="expense-amount" className="text-sm">{t('expenses.labels.amount')}</label>
+                <Input id="expense-amount"
+                  type="text"
                   value={Number(form.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false })}
                   disabled={true}
                   placeholder={isInventoryConsumption ? "Calculated from items" : ""}
                 />
               </div>
               <div>
-                <label className="text-sm">{t('expenses.link_to_invoice')}</label>
+                <label htmlFor="expense-link-to-invoice" className="text-sm">{t('expenses.link_to_invoice')}</label>
                 <Select value={form.invoice_id ? String(form.invoice_id) : undefined} disabled={true}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="expense-link-to-invoice" className="w-full">
                     <SelectValue placeholder={t('expenses.select_invoice')} />
                   </SelectTrigger>
                   <SelectContent>
@@ -491,14 +491,14 @@ export default function ExpensesView() {
                 </Select>
               </div>
               <div>
-                <label className="text-sm">{t('expenses.labels.currency')}</label>
-                <CurrencySelector value={form.currency || 'USD'} disabled={true} onValueChange={() => { }} />
+                <label htmlFor="expense-currency" className="text-sm">{t('expenses.labels.currency')}</label>
+                <CurrencySelector id="expense-currency" value={form.currency || 'USD'} disabled={true} onValueChange={() => { }} />
               </div>
               <div>
-                <label className="text-sm">{t('expenses.labels.date')}</label>
+                <label htmlFor="expense-date" className="text-sm">{t('expenses.labels.date')}</label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full justify-start text-left font-normal" disabled={true}>
+                    <Button id="expense-date" variant="outline" className="w-full justify-start text-left font-normal" disabled={true}>
                       <CalendarIcon className="mr-2 h-4 w-4" />
                       {form.expense_date ? format(new Date(form.expense_date + 'T00:00:00'), 'PPP') : t('expenses.labels.pick_date')}
                     </Button>
@@ -513,9 +513,9 @@ export default function ExpensesView() {
                 </Popover>
               </div>
               <div>
-                <label className="text-sm">{t('expenses.labels.category')}</label>
+                <label htmlFor="expense-category" className="text-sm">{t('expenses.labels.category')}</label>
                 <Select value={(form.category as string) || 'General'} disabled={true}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="expense-category" className="w-full">
                     <SelectValue placeholder={t('common.select_category')} />
                   </SelectTrigger>
                   <SelectContent>
@@ -524,15 +524,15 @@ export default function ExpensesView() {
                 </Select>
               </div>
               <div>
-                <label className="text-sm">{t('expenses.labels.vendor')}</label>
-                <Input value={form.vendor || ''} disabled={true} />
+                <label htmlFor="expense-vendor" className="text-sm">{t('expenses.labels.vendor')}</label>
+                <Input id="expense-vendor" value={form.vendor || ''} disabled={true} />
               </div>
               <div>
-                <label className="text-sm">{t('expenses.labels.payment_method')}</label>
-                <Input value={form.payment_method || ''} disabled={true} />
+                <label htmlFor="expense-payment-method" className="text-sm">{t('expenses.labels.payment_method')}</label>
+                <Input id="expense-payment-method" value={form.payment_method || ''} disabled={true} />
               </div>
               <div>
-                <label className="text-sm">{t('expenses.status_filter_label')}</label>
+                <p className="text-sm">{t('expenses.status_filter_label')}</p>
                 <div className="mt-1">
                   {(() => {
                     const statusColors: Record<string, string> = {
@@ -556,17 +556,17 @@ export default function ExpensesView() {
                 </div>
               </div>
               <div>
-                <label className="text-sm">{t('expenses.labels.reference_number')}</label>
-                <Input value={form.reference_number || ''} disabled={true} />
+                <label htmlFor="expense-reference-number" className="text-sm">{t('expenses.labels.reference_number')}</label>
+                <Input id="expense-reference-number" value={form.reference_number || ''} disabled={true} />
               </div>
               {((form as any).created_by_username || (form as any).created_by_email) && (
                 <div>
-                  <label className="text-sm">{t('common.created_by')}</label>
-                  <Input value={(form as any).created_by_username || (form as any).created_by_email || t('common.unknown')} disabled={true} />
+                  <label htmlFor="expense-created-by" className="text-sm">{t('common.created_by')}</label>
+                  <Input id="expense-created-by" value={(form as any).created_by_username || (form as any).created_by_email || t('common.unknown')} disabled={true} />
                 </div>
               )}
               <div className="sm:col-span-2">
-                <label className="text-sm">{t('common.labels')}</label>
+                <p className="text-sm">{t('common.labels')}</p>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   {((form as any).labels || []).slice(0, 10).map((lab: string, idx: number) => {
                     return (
@@ -635,7 +635,7 @@ export default function ExpensesView() {
               )}
 
               <div className="sm:col-span-2">
-                <label className="text-sm">{t('expenses.labels.notes')}</label>
+                <p className="text-sm">{t('expenses.labels.notes')}</p>
                 <div className="rounded-md border bg-muted/30 p-3 min-h-[2.5rem]">
                   {form.notes ? (
                     <MarkdownView source={form.notes} />
@@ -645,7 +645,7 @@ export default function ExpensesView() {
                 </div>
               </div>
               <div className="sm:col-span-2">
-                <label className="text-sm">{t('expenses.max_attachments')}</label>
+                <p className="text-sm">{t('expenses.max_attachments')}</p>
                 {(form as any)?.analysis_status === 'done' && (
                   <div className="text-xs text-muted-foreground mt-1">{t('expenses.attachments_cannot_delete')}</div>
                 )}

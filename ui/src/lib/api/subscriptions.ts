@@ -37,6 +37,8 @@ export interface SubscriptionSummary {
   total_count: number;
   active_count: number;
   monthly_cost: number;
+  monthly_by_currency?: Record<string, number>;
+  annual_by_currency?: Record<string, number>;
   annual_cost: number;
   next_charge_date?: string | null;
   needs_review_count: number;

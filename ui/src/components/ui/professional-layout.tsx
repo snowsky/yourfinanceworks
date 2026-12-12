@@ -30,7 +30,7 @@ const PageHeader = React.forwardRef<HTMLDivElement, PageHeaderProps>(
         )}
         
         <div
-          className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-8 backdrop-blur-sm space-y-4"
+          className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-4 sm:p-8 backdrop-blur-sm space-y-4"
         >
           {breadcrumbs && breadcrumbs.length > 0 && (
             <nav className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 text-sm text-muted-foreground">
@@ -62,7 +62,7 @@ const PageHeader = React.forwardRef<HTMLDivElement, PageHeaderProps>(
             </div>
             
             {actions && (
-              <div className="flex flex-wrap items-center gap-2 lg:flex-shrink-0">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 {actions}
               </div>
             )}

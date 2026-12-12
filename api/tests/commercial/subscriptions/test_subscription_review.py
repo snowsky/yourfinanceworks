@@ -161,3 +161,15 @@ def test_build_summary_needs_review_filter_returns_only_flagged():
     assert [i.id for i in summary.items] == [1]
     # count is computed before filtering, so it still reflects flagged rows
     assert summary.needs_review_count == 1
+
+
+def test_costs_by_currency_use_all_active_rows_before_review_filter():
+    rows = [
+        _row(id=1, amount=100, cadence_days=30, currency="USD", first_seen_date=TODAY - timedelta(days=400)),
+        _row(id=2, amount=50, cadence_days=30, currency="EUR", first_seen_date=TODAY - timedelta(days=10)),
+        _row(id=3, amount=10, cadence_days=30, currency="USD", status="dismissed"),
+    ]
+    result = build_summary(rows, needs_review=True, today=TODAY)
+    assert [item.id for item in result.items] == [1]
+    assert result.monthly_by_currency == {"USD": 100, "EUR": 50}
+    assert result.annual_by_currency == {"USD": 1216.67, "EUR": 608.33}

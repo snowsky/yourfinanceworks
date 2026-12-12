@@ -127,13 +127,6 @@ const PromptManagement = () => {
               >
                 Activate Business License
               </ProfessionalButton>
-              <ProfessionalButton
-                variant="outline"
-                onClick={() => window.open('https://docs.example.com/prompt-management', '_blank')}
-                size="lg"
-              >
-                Learn More
-              </ProfessionalButton>
             </div>
           </ProfessionalCardContent>
         </ProfessionalCard>

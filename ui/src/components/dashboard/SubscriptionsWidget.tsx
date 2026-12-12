@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/professional-card';
 import { Badge } from '@/components/ui/badge';
 import {
-  formatCurrency,
+  subscriptionTotal,
   hasUnacknowledgedPriceChange,
 } from '@/components/subscriptions/subscription-helpers';
 
@@ -60,13 +60,13 @@ export const SubscriptionsWidget: React.FC = () => {
           <div className="space-y-2">
             <div className="flex items-baseline justify-between">
               <div className="text-2xl font-semibold">
-                {formatCurrency(data.monthly_cost)}
+                {subscriptionTotal(data, 'monthly')}
               </div>
               <div className="text-xs text-muted-foreground">per month</div>
             </div>
             <div className="text-xs text-muted-foreground">
               {data.active_count} active •{' '}
-              {formatCurrency(data.annual_cost)} annually
+              {subscriptionTotal(data, 'annual')} annually
             </div>
             <div className="flex items-center gap-2 pt-1">
               {priceChanges > 0 ? (

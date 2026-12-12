@@ -74,13 +74,6 @@ export const ExportDestinationsTab: React.FC<ExportDestinationsTabProps> = ({ is
               >
                 Activate Business License
               </ProfessionalButton>
-              <ProfessionalButton
-                variant="outline"
-                onClick={() => window.open('https://docs.example.com/export-destinations', '_blank')}
-                size="lg"
-              >
-                Learn More
-              </ProfessionalButton>
             </div>
           </ProfessionalCardContent>
         </ProfessionalCard>

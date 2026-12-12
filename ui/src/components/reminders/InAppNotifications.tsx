@@ -254,6 +254,7 @@ export function InAppNotifications({ className }: InAppNotificationsProps) {
         <Button 
           variant="ghost" 
           size="sm" 
+          aria-label={t('reminders.notifications')}
           className={cn("relative", className)}
         >
           <Bell className="h-5 w-5" />

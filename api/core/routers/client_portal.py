@@ -212,7 +212,10 @@ def update_me(body: UpdateProfileBody, ctx: ClientContext = Depends(get_current_
 
 
 def _paid_amount(invoice: Invoice) -> float:
-    return float(sum((p.amount or 0) for p in (invoice.payments or [])))
+    return float(sum(
+        (p.amount or 0) for p in (invoice.payments or [])
+        if getattr(p, "currency", invoice.currency) == invoice.currency
+    ))
 
 
 def _invoice_summary(invoice: Invoice) -> dict:

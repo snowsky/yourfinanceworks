@@ -174,7 +174,7 @@ export default function ExpensesEdit() {
     }
 
     const payload = {
-      amount: Number(form.amount),
+      amount: Number(form.amount ?? 0),
       currency: form.currency || 'USD',
       expense_date: form.expense_date,
       category: form.category,
@@ -340,10 +340,10 @@ export default function ExpensesEdit() {
     <>
       <div className="h-full space-y-8 fade-in">
         {/* Hero Header */}
-        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-8 backdrop-blur-sm">
-          <div className="flex items-center justify-between gap-6">
+        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-4 sm:p-8 backdrop-blur-sm">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-2">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <ProfessionalButton
                   variant="outline"
                   size="icon-sm"
@@ -353,10 +353,10 @@ export default function ExpensesEdit() {
                   <ArrowLeft className="h-4 w-4" />
                 </ProfessionalButton>
               </div>
-              <h1 className="text-4xl font-bold tracking-tight">{t('expenses.edit_title')}</h1>
+              <h1 className="break-words text-3xl sm:text-4xl font-bold tracking-tight">{t('expenses.edit_title')}</h1>
               <p className="text-lg text-muted-foreground">{t('expenses.edit_description')}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
               <ProfessionalButton
                 variant="default"
                 size="lg"
@@ -374,7 +374,7 @@ export default function ExpensesEdit() {
 
         <Card className="slide-in">
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap gap-2 items-center justify-between">
               <CardTitle>{t('expenses.details')}</CardTitle>
               {((form as any)?.analysis_status || (attachments && attachments.length > 0)) && 
               form.status !== 'pending_approval' && form.status !== 'approved' && (
@@ -442,23 +442,24 @@ export default function ExpensesEdit() {
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm">{t('expenses.labels.amount')}</label>
-              <Input
+              <label htmlFor="expense-amount" className="text-sm">{t('expenses.labels.amount')}</label>
+              <Input id="expense-amount"
                 type="number"
-                value={Number(form.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false })}
-                onChange={e => setForm({ ...form, amount: Number(e.target.value) })}
+                step="any"
+                value={form.amount ?? ''}
+                onChange={e => setForm({ ...form, amount: e.target.value === '' ? undefined : e.target.valueAsNumber })}
                 disabled={isInventoryConsumption}
                 placeholder={isInventoryConsumption ? "Calculated from items" : ""}
               />
             </div>
             <div>
-              <label className="text-sm">Client</label>
+              <label htmlFor="expense-client" className="text-sm">Client</label>
               <Select
                 value={form.client_id ? String(form.client_id) : undefined}
                 disabled={form.invoice_id != null}
                 onValueChange={v => setForm({ ...form, client_id: v === 'none' ? undefined : Number(v), invoice_id: undefined })}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="expense-client" className="w-full">
                   <SelectValue placeholder="Select client (optional)" />
                 </SelectTrigger>
                 <SelectContent>
@@ -473,7 +474,7 @@ export default function ExpensesEdit() {
               )}
             </div>
             <div>
-              <label className="text-sm">{t('expenses.link_to_invoice')}</label>
+              <label htmlFor="expense-link-to-invoice" className="text-sm">{t('expenses.link_to_invoice')}</label>
               <Select
                 value={form.invoice_id ? String(form.invoice_id) : undefined}
                 onValueChange={v => {
@@ -485,7 +486,7 @@ export default function ExpensesEdit() {
                   }
                 }}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="expense-link-to-invoice" className="w-full">
                   <SelectValue placeholder={t('expenses.select_invoice')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -499,17 +500,17 @@ export default function ExpensesEdit() {
               </Select>
             </div>
             <div>
-              <label className="text-sm">{t('expenses.labels.currency')}</label>
-              <CurrencySelector
+              <label htmlFor="expense-currency" className="text-sm">{t('expenses.labels.currency')}</label>
+              <CurrencySelector id="expense-currency"
                 value={form.currency || 'USD'}
                 onValueChange={v => setForm({ ...form, currency: v })}
               />
             </div>
             <div>
-              <label className="text-sm">{t('expenses.labels.date')}</label>
+              <label htmlFor="expense-date" className="text-sm">{t('expenses.labels.date')}</label>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full justify-start text-left font-normal">
+                  <Button id="expense-date" variant="outline" className="w-full justify-start text-left font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
                     {form.expense_date ? format(new Date(form.expense_date + 'T00:00:00'), 'PPP') : t('expenses.labels.pick_date')}
                   </Button>
@@ -533,8 +534,8 @@ export default function ExpensesEdit() {
               </Popover>
             </div>
             <div>
-              <label className="text-sm">Receipt Time (HH:MM)</label>
-              <Input
+              <label htmlFor="expense-time" className="text-sm">Receipt Time (HH:MM)</label>
+              <Input id="expense-time"
                 type="time"
                 value={(form as any).receipt_timestamp ? new Date((form as any).receipt_timestamp as string).toISOString().substring(11, 16) : ''}
                 onChange={(e) => {
@@ -563,9 +564,9 @@ export default function ExpensesEdit() {
               )}
             </div>
             <div>
-              <label className="text-sm">{t('expenses.labels.category')}</label>
+              <label htmlFor="expense-category" className="text-sm">{t('expenses.labels.category')}</label>
               <Select value={(form.category as string) || 'General'} onValueChange={v => setForm({ ...form, category: v })}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="expense-category" className="w-full">
                   <SelectValue placeholder={t('common.select_category')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -574,17 +575,17 @@ export default function ExpensesEdit() {
               </Select>
             </div>
             <div>
-              <label className="text-sm">{t('expenses.labels.vendor')}</label>
-              <Input value={form.vendor || ''} onChange={e => setForm({ ...form, vendor: e.target.value })} />
+              <label htmlFor="expense-vendor" className="text-sm">{t('expenses.labels.vendor')}</label>
+              <Input id="expense-vendor" value={form.vendor || ''} onChange={e => setForm({ ...form, vendor: e.target.value })} />
             </div>
             <div>
-              <label className="text-sm">{t('expenses.labels.payment_method')}</label>
-              <Input value={form.payment_method || ''} onChange={e => setForm({ ...form, payment_method: e.target.value })} />
+              <label htmlFor="expense-payment-method" className="text-sm">{t('expenses.labels.payment_method')}</label>
+              <Input id="expense-payment-method" value={form.payment_method || ''} onChange={e => setForm({ ...form, payment_method: e.target.value })} />
             </div>
             <div>
-              <label className="text-sm">{t('expenses.status_filter_label')}</label>
+              <label htmlFor="expense-status-filter-label" className="text-sm">{t('expenses.status_filter_label')}</label>
               <Select value={form.status || 'recorded'} onValueChange={v => setForm({ ...form, status: v })}>
-                <SelectTrigger>
+                <SelectTrigger id="expense-status-filter-label">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -595,11 +596,11 @@ export default function ExpensesEdit() {
               </Select>
             </div>
             <div>
-              <label className="text-sm">{t('expenses.labels.reference_number')}</label>
-              <Input value={form.reference_number || ''} onChange={e => setForm({ ...form, reference_number: e.target.value })} />
+              <label htmlFor="expense-reference-number" className="text-sm">{t('expenses.labels.reference_number')}</label>
+              <Input id="expense-reference-number" value={form.reference_number || ''} onChange={e => setForm({ ...form, reference_number: e.target.value })} />
             </div>
             <div className="sm:col-span-2">
-              <label className="text-sm">{t('common.labels')}</label>
+              <label htmlFor="expense-labels" className="text-sm">{t('common.labels')}</label>
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 {((form as any).labels || []).slice(0, 10).map((lab: string, idx: number) => (
                   <Badge key={`lab-${idx}`} variant="secondary" className="text-xs">
@@ -618,7 +619,7 @@ export default function ExpensesEdit() {
                     </button>
                   </Badge>
                 ))}
-                <Input
+                <Input id="expense-labels"
                   placeholder={t('expenses.labels.label_placeholder')}
                   value={newLabel}
                   className="w-[160px] h-8"
@@ -694,15 +695,15 @@ export default function ExpensesEdit() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="text-sm">{t('expenses.labels.notes')}</label>
-              <MarkdownEditor
+              <label htmlFor="expense-notes" className="text-sm">{t('expenses.labels.notes')}</label>
+              <MarkdownEditor id="expense-notes"
                 value={form.notes || ''}
                 onChange={(v) => setForm({ ...form, notes: v })}
                 rows={4}
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="text-sm">{t('expenses.max_attachments')}</label>
+              <p className="text-sm">{t('expenses.max_attachments')}</p>
               {(form as any)?.analysis_status === 'done' && (
                 <div className="text-xs text-muted-foreground mt-1">{t('expenses.attachments_cannot_delete')}</div>
               )}
@@ -716,9 +717,9 @@ export default function ExpensesEdit() {
                 </Alert>
               )}
               <div className="flex items-center gap-3">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex items-center gap-2 cursor-pointer rounded focus-within:ring-2 focus-within:ring-ring">
                   <Upload className="w-4 h-4" />
-                  <input multiple type="file" accept="application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => {
+                  <input multiple type="file" accept="application/pdf,image/jpeg,image/png" className="sr-only" onChange={(e) => {
                     const selected = Array.from(e.target.files || []);
                     const combined = [...newFiles, ...selected].slice(0, 10);
                     setNewFiles(combined);
@@ -875,7 +876,7 @@ export default function ExpensesEdit() {
                             {t('expenses.select_approver')} *
                           </Label>
                           <Select value={selectedApproverId} onValueChange={setSelectedApproverId}>
-                            <SelectTrigger>
+                            <SelectTrigger id="approver-select">
                               <SelectValue placeholder={t('expenses.choose_an_approver')} />
                             </SelectTrigger>
                             <SelectContent>

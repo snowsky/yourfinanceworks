@@ -99,13 +99,6 @@ export const EmailIntegrationSettingsTab: React.FC = () => {
                             >
                                 Activate Business License
                             </ProfessionalButton>
-                            <ProfessionalButton
-                                variant="outline"
-                                onClick={() => window.open('https://docs.example.com/email-integration', '_blank')}
-                                size="lg"
-                            >
-                                Learn More
-                            </ProfessionalButton>
                         </div>
                     </ProfessionalCardContent>
                 </ProfessionalCard>

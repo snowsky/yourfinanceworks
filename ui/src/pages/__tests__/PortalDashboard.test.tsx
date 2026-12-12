@@ -114,9 +114,32 @@ describe('Client portal dashboard', () => {
     expect(api.clear).toHaveBeenCalled();
   });
 
-  it('announces a load failure', async () => {
-    api.getMe.mockRejectedValue(new Error('Server down'));
+  it('keeps different invoice currencies separate', async () => {
+    api.getInvoices.mockResolvedValue({ invoices: [
+      INVOICES[1], { ...INVOICES[2], currency: 'EUR' },
+    ] });
+    renderPage();
+    expect(await screen.findByText(/EUR.*50\.00.*USD.*120\.00/)).toBeInTheDocument();
+    expect(screen.queryByText(/170\.00/)).not.toBeInTheDocument();
+  });
+
+  it('keeps loaded invoices when downloading a PDF fails', async () => {
+    api.downloadPdf.mockRejectedValue(new Error('Unavailable'));
+    renderPage();
+    await screen.findByText('INV-2');
+    fireEvent.click(screen.getAllByRole('button', { name: 'portal.dashboard.downloadPdfFor' })[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('portal.dashboard.downloadFailed');
+    expect(screen.getByText(/170\.00/)).toBeInTheDocument();
+  });
+
+  it('announces a load failure and recovers without showing false zeros', async () => {
+    api.getInvoices.mockRejectedValueOnce(new Error('Server down'));
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('Server down');
+    expect(screen.queryByText('portal.dashboard.totalOutstanding')).toBeNull();
+    expect(screen.queryByText('portal.dashboard.noInvoices')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }));
+    expect(await screen.findByText('INV-2')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

@@ -79,7 +79,7 @@ export function InvoiceLabelsSection({ form }: InvoiceLabelsSectionProps) {
               </Badge>
             ))
           ) : (
-            <div className="w-full text-center py-2 text-sm text-muted-foreground/60 italic">
+            <div className="w-full text-center py-2 text-sm text-muted-foreground italic">
               {t('invoices.no_labels_yet')}
             </div>
           )}

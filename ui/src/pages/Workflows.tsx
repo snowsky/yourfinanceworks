@@ -1066,7 +1066,7 @@ const Workflows: React.FC = () => {
 
         <ContentSection className="space-y-6 slide-in">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid grid-cols-2 w-[400px] mb-6 border-b border-border bg-transparent p-0 rounded-none h-12">
+            <TabsList className="grid grid-cols-2 w-full max-w-[400px] mb-6 border-b border-border bg-transparent p-0 rounded-none h-12">
               <TabsTrigger
                 value="active"
                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none h-full font-medium"
