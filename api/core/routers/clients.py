@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func, and_, cast, String
 import sqlalchemy as sa
 from typing import List, Dict, Any, Optional
 import logging
@@ -10,7 +9,7 @@ from datetime import datetime, timezone
 from core.models.database import get_db, get_master_db
 from core.models.models_per_tenant import AuditLog, Client, Invoice, Settings
 from core.models.models import MasterUser, Tenant
-from core.routers.payments import Payment
+from core.services.client_balances import ClientBalances, client_balances
 from core.schemas.client import ClientCreate, ClientUpdate, Client as ClientSchema, PaginatedClients
 from core.schemas.client_record import ClientRecordResponse
 from core.schemas.client_record import ClientRecordUpdateRequest, ClientTaskCreateRequest, ClientTaskItem
@@ -30,9 +29,7 @@ router = APIRouter(prefix="/clients", tags=["clients"])
 
 def _client_to_dict(
     client: Client,
-    *,
-    total_paid: float = 0.0,
-    outstanding_balance: float = 0.0,
+    balances: Optional[ClientBalances] = None,
 ) -> Dict[str, Any]:
     return {
         "id": client.id,
@@ -42,8 +39,7 @@ def _client_to_dict(
         "address": client.address,
         "company": client.company,
         "balance": client.balance,
-        "paid_amount": float(total_paid),
-        "outstanding_balance": float(outstanding_balance),
+        **(balances or ClientBalances()).fields(),
         "preferred_currency": client.preferred_currency,
         "labels": client.labels,
         "owner_user_id": client.owner_user_id,
@@ -66,41 +62,13 @@ async def read_clients(
     current_user: MasterUser = Depends(get_current_user)
 ):
     try:
-        # Pending invoice aliases to avoid join ambiguity
-        PendingInvoice = sa.orm.aliased(Invoice)
-        PendingPayment = sa.orm.aliased(Payment)
-
-        query = db.query(
-            Client,
-            func.coalesce(func.sum(Payment.amount), 0).label('total_paid'),
-            func.coalesce(func.sum(Invoice.amount), 0).label('total_invoiced'),
-            func.coalesce(
-                func.sum(
-                    sa.case(
-                        (and_(Invoice.status.in_(['pending', 'overdue', 'partially_paid']), Invoice.is_deleted == False), Invoice.amount),
-                        else_=0
-                    )
-                ), 0
-            ).label('pending_invoiced'),
-            func.coalesce(
-                func.sum(
-                    sa.case(
-                        (and_(Invoice.status.in_(['pending', 'overdue', 'partially_paid']), Invoice.is_deleted == False), Payment.amount),
-                        else_=0
-                    )
-                ), 0
-            ).label('pending_paid'),
-        ).outerjoin(
-            Invoice, and_(Invoice.client_id == Client.id, Invoice.is_deleted == False)
-        ).outerjoin(
-            Payment, Payment.invoice_id == Invoice.id
-        )
+        query = db.query(Client)
 
         # Apply label filter if provided
         if label_filter:
             query = query.filter(sa.cast(Client.labels, sa.String).ilike(f"%{label_filter}%"))
 
-        query = query.group_by(Client.id).order_by(Client.id)
+        query = query.order_by(Client.id)
         if search and search.strip():
             # Names and emails are encrypted, so matching must happen after decryption.
             needle = search.strip().casefold()
@@ -112,16 +80,8 @@ async def read_clients(
 
         clients = query.offset(skip).limit(limit).all()
 
-        # Convert to response format
-        result = []
-        for client, total_paid, total_invoiced, pending_invoiced, pending_paid in clients:
-            outstanding_balance = float(pending_invoiced or 0) - float(pending_paid or 0)
-            client_dict = _client_to_dict(
-                client,
-                total_paid=float(total_paid),
-                outstanding_balance=outstanding_balance,
-            )
-            result.append(client_dict)
+        balances = client_balances(db, [client.id for client in clients])
+        result = [_client_to_dict(client, balances[client.id]) for client in clients]
 
         return {
             "items": result,
@@ -142,50 +102,10 @@ async def read_client(
     current_user: MasterUser = Depends(get_current_user)
 ):
     try:
-        client_tuple = db.query(
-            Client,
-            func.coalesce(func.sum(Payment.amount), 0).label('total_paid'),
-            func.coalesce(
-                func.sum(
-                    sa.case(
-                        (and_(Invoice.status.in_(['pending', 'overdue', 'partially_paid']), Invoice.is_deleted == False), Invoice.amount),
-                        else_=0
-                    )
-                ), 0
-            ).label('pending_invoiced'),
-            func.coalesce(
-                func.sum(
-                    sa.case(
-                        (and_(Invoice.status.in_(['pending', 'overdue', 'partially_paid']), Invoice.is_deleted == False), Payment.amount),
-                        else_=0
-                    )
-                ), 0
-            ).label('pending_paid'),
-        ).outerjoin(
-            Invoice, and_(Invoice.client_id == Client.id, Invoice.is_deleted == False)
-        ).outerjoin(
-            Payment, Payment.invoice_id == Invoice.id
-        ).filter(
-            Client.id == client_id
-        ).group_by(
-            Client.id
-        ).first()
-
-        if client_tuple is None:
-            raise HTTPException(
-                status_code=404,
-                detail=CLIENT_NOT_FOUND
-            )
-
-        client, total_paid, pending_invoiced, pending_paid = client_tuple
-        outstanding_balance = float(pending_invoiced or 0) - float(pending_paid or 0)
-        
-        client_dict = _client_to_dict(
-            client,
-            total_paid=float(total_paid),
-            outstanding_balance=outstanding_balance,
-        )
-        return client_dict
+        client = db.query(Client).filter(Client.id == client_id).first()
+        if client is None:
+            raise HTTPException(status_code=404, detail=CLIENT_NOT_FOUND)
+        return _client_to_dict(client, client_balances(db, [client_id])[client_id])
     except HTTPException:
         raise
     except Exception as e:
@@ -289,7 +209,7 @@ async def create_client(
         )
         
         # Return client data as dict to avoid DetachedInstanceError
-        client_dict = _client_to_dict(db_client)
+        client_dict = _client_to_dict(db_client, client_balances(db, [db_client.id])[db_client.id])
         return client_dict
     except HTTPException as e:
         log_audit_event(
@@ -387,7 +307,7 @@ async def update_client(
             status="success"
         )
         # Return client data as dict to avoid DetachedInstanceError
-        client_dict = _client_to_dict(db_client)
+        client_dict = _client_to_dict(db_client, client_balances(db, [db_client.id])[db_client.id])
         return client_dict
     except HTTPException as e:
         log_audit_event(
@@ -529,7 +449,7 @@ async def update_client_record(
             )
             db.add(audit_log)
             db.commit()
-        return _client_to_dict(client)
+        return _client_to_dict(client, client_balances(db, [client.id])[client.id])
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:

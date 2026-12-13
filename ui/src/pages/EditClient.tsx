@@ -1,3 +1,4 @@
+import { formatTotals } from '@/lib/currency-totals';
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -472,7 +473,7 @@ const EditClient = () => {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 border-b border-border">
+        <div className="flex max-w-full overflow-x-auto gap-1 border-b border-border">
           {tabs.map((tab) => (
             <button
               key={tab}
@@ -498,7 +499,7 @@ const EditClient = () => {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
               <SummaryCard
                 title={t('editClient.overview.outstanding')}
-                value={new Intl.NumberFormat(undefined, { style: 'currency', currency: client.preferred_currency || 'USD' }).format(clientRecord.summary.total_outstanding || 0)}
+                value={formatTotals(clientRecord.client.outstanding_by_currency ?? { [client.preferred_currency || 'USD']: clientRecord.summary.total_outstanding })}
                 description={
                   !clientRecord.summary.overdue_invoices_count
                     ? t('editClient.overview.noOverdueInvoices')
@@ -540,9 +541,9 @@ const EditClient = () => {
                 <ProfessionalCardContent className="space-y-5">
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium">{t('editClient.overview.owner')}</label>
+                      <label htmlFor="client-owner" className="text-sm font-medium">{t('editClient.overview.owner')}</label>
                       <Select value={recordForm.owner_user_id || "unassigned"} onValueChange={(value) => setRecordForm((current) => ({ ...current, owner_user_id: value === "unassigned" ? "" : value }))}>
-                        <SelectTrigger>
+                        <SelectTrigger id="client-owner">
                           <SelectValue placeholder={t('editClient.overview.selectOwner')} />
                         </SelectTrigger>
                         <SelectContent>
@@ -557,9 +558,9 @@ const EditClient = () => {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-medium">{t('editClient.overview.stage')}</label>
+                      <label htmlFor="client-stage" className="text-sm font-medium">{t('editClient.overview.stage')}</label>
                       <Select value={recordForm.stage} onValueChange={(value) => setRecordForm((current) => ({ ...current, stage: value }))}>
-                        <SelectTrigger>
+                        <SelectTrigger id="client-stage">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -573,9 +574,9 @@ const EditClient = () => {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-medium">{t('editClient.overview.relationshipStatus')}</label>
+                      <label htmlFor="client-relationshipstatus" className="text-sm font-medium">{t('editClient.overview.relationshipStatus')}</label>
                       <Select value={recordForm.relationship_status} onValueChange={(value) => setRecordForm((current) => ({ ...current, relationship_status: value }))}>
-                        <SelectTrigger>
+                        <SelectTrigger id="client-relationshipstatus">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -705,9 +706,9 @@ const EditClient = () => {
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">{t('editClient.tasks.priority')}</label>
+                    <label htmlFor="client-priority" className="text-sm font-medium">{t('editClient.tasks.priority')}</label>
                     <Select value={taskForm.priority} onValueChange={(value) => setTaskForm((current) => ({ ...current, priority: value }))}>
-                      <SelectTrigger>
+                      <SelectTrigger id="client-priority">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -721,9 +722,9 @@ const EditClient = () => {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">{t('editClient.tasks.assignTo')}</label>
+                    <label htmlFor="client-assignto" className="text-sm font-medium">{t('editClient.tasks.assignTo')}</label>
                     <Select value={taskForm.assigned_to_id || "unassigned"} onValueChange={(value) => setTaskForm((current) => ({ ...current, assigned_to_id: value === "unassigned" ? "" : value }))}>
-                      <SelectTrigger>
+                      <SelectTrigger id="client-assignto">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

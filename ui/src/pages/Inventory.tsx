@@ -319,7 +319,7 @@ const Inventory = () => {
                         setPage(0);
                       }}
                     >
-                      <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
+                      <SelectTrigger aria-label={t('inventory.category')} className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
                         <SelectValue placeholder={t('inventory.all_categories')} />
                       </SelectTrigger>
                       <SelectContent>

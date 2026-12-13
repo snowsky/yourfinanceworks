@@ -87,7 +87,7 @@ class AnalyticsService:
         unrealized_gain_loss = self.performance_calculator.calculate_unrealized_gains(holdings)
         realized_gain_loss = self.performance_calculator.calculate_realized_gains(transactions)
         total_value = self.performance_calculator.calculate_total_value(holdings)
-        total_cost = self.performance_calculator.calculate_total_cost(transactions)
+        total_cost = self.performance_calculator.calculate_total_cost(transactions, holdings)
 
         # Calculate total gain/loss
         total_gain_loss = unrealized_gain_loss + realized_gain_loss
@@ -617,6 +617,7 @@ class AnalyticsService:
             return {
                 "portfolio_type_filter": portfolio_type.value if portfolio_type else "all",
                 "portfolio_count": 0,
+                "by_currency": {},
                 "total_value": 0.0,
                 "total_cost": 0.0,
                 "total_gain_loss": 0.0,
@@ -636,11 +637,18 @@ class AnalyticsService:
 
         # Asset allocation aggregation
         aggregated_allocations = {}
+        by_currency = {}
 
         for portfolio in portfolios:
             try:
                 # Get performance for this portfolio
                 performance = self.calculate_portfolio_performance(tenant_id, portfolio.id)
+                bucket = by_currency.setdefault(portfolio.currency, {
+                    "total_value": Decimal(0), "total_cost": Decimal(0), "total_gain_loss": Decimal(0)
+                })
+                bucket["total_value"] += performance.total_value
+                bucket["total_cost"] += performance.total_cost
+                bucket["total_gain_loss"] += performance.unrealized_gain_loss + performance.realized_gain_loss
                 total_value += performance.total_value
                 total_cost += performance.total_cost
                 total_unrealized_gain_loss += performance.unrealized_gain_loss
@@ -684,6 +692,10 @@ class AnalyticsService:
         return {
             "portfolio_type_filter": portfolio_type.value if portfolio_type else "all",
             "portfolio_count": len(portfolios),
+            "by_currency": {
+                code: {key: float(value) for key, value in totals.items()}
+                for code, totals in by_currency.items()
+            },
             "total_value": float(total_value),
             "total_cost": float(total_cost),
             "total_gain_loss": float(total_gain_loss),

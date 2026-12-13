@@ -187,25 +187,22 @@ const StatementRecycleBin = () => {
           className="space-y-4"
         >
           <ProfessionalCard className="slide-in border-l-4 border-l-destructive overflow-hidden" variant="elevated">
-            <div className="absolute top-0 right-0 w-40 h-40 bg-destructive/5 rounded-full -mr-20 -mt-20 blur-3xl"></div>
             <div className="relative space-y-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20">
                     <Trash2 className="h-6 w-6 text-destructive" />
                   </div>
-                  <CollapsibleTrigger asChild>
-                    <div className="cursor-pointer group flex items-center gap-3">
-                      <div>
-                        <h3 className="font-bold text-xl text-foreground group-hover:text-primary transition-colors">
+                  <CollapsibleTrigger className="group flex items-center gap-3 rounded text-left focus-visible:ring-2 focus-visible:ring-ring">
+                      <span>
+                        <span className="block font-bold text-xl text-foreground group-hover:text-primary transition-colors">
                           {t('statementRecycleBin.deleted_statements')}
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
+                        </span>
+                        <span className="block text-sm text-muted-foreground">
                           {totalCount} {t('statementRecycleBin.items')}
-                        </p>
-                      </div>
+                        </span>
+                      </span>
                       <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-300 ${isBinCollapsed ? '' : 'rotate-180'}`} />
-                    </div>
                   </CollapsibleTrigger>
                 </div>
                 {deletedStatements.length > 0 && (

@@ -1,3 +1,4 @@
+import { currencyTotals, formatTotals } from '@/lib/currency-totals';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, LogOut, Loader2, FileText, Pencil, Check, X } from 'lucide-react';
@@ -44,6 +45,8 @@ export default function PortalDashboard() {
   const [profile, setProfile] = useState<PortalProfile | null>(null);
   const [invoices, setInvoices] = useState<PortalInvoice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const logout = () => {
@@ -58,26 +61,30 @@ export default function PortalDashboard() {
       return;
     }
     const slug = clientPortalSession.getSlug();
+    let active = true;
     Promise.all([
       clientPortalApi.getMe(),
       clientPortalApi.getInvoices(),
       slug ? clientPortalApi.getBranding(slug).catch(() => null) : Promise.resolve(null),
     ])
       .then(([me, inv, brand]) => {
+        if (!active) return;
         setProfile(me);
         setInvoices(inv.invoices);
         setBranding(brand);
       })
       .catch((e) => {
+        if (!active) return;
         if (e instanceof ClientPortalAuthError) {
           logout();
           return;
         }
-        setError(e instanceof Error ? e.message : t('portal.dashboard.loadFailed'));
+        setLoadError(e instanceof Error && e.message ? e.message : t('portal.dashboard.loadFailed'));
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   const brand = branding?.brand_color || '#1e3a8a';
   const onBrand = readableTextColor(brand);
@@ -90,8 +97,26 @@ export default function PortalDashboard() {
     );
   }
 
-  const totalOutstanding = invoices.reduce((s, i) => s + (i.outstanding || 0), 0);
-  const currency = invoices[0]?.currency || 'USD';
+  if (loadError) {
+    return (
+      <main className="mx-auto max-w-lg space-y-4 p-6">
+        <p role="alert" className="text-destructive">{loadError}</p>
+        <button
+          className="rounded-lg border px-4 py-2 hover:bg-muted"
+          onClick={() => {
+            setLoading(true);
+            setLoadError(null);
+            setAttempt(value => value + 1);
+          }}
+        >
+          {t('common.retry', 'Retry')}
+        </button>
+        <button onClick={logout} className="px-4 py-2">{t('portal.dashboard.signOut')}</button>
+      </main>
+    );
+  }
+
+  const totalOutstanding = currencyTotals(invoices, i => i.currency || 'USD', i => i.outstanding || 0);
 
   return (
     <div className="min-h-screen bg-background">
@@ -116,7 +141,7 @@ export default function PortalDashboard() {
 
         <div className="rounded-xl bg-card border p-5">
           <p className="text-sm text-muted-foreground">{t('portal.dashboard.totalOutstanding')}</p>
-          <p className="text-3xl font-bold tabular-nums" style={{ color: brand }}>{fmt(totalOutstanding, currency)}</p>
+          <p className="text-3xl font-bold tabular-nums text-foreground [overflow-wrap:anywhere]">{formatTotals(totalOutstanding)}</p>
           <p className="text-sm text-muted-foreground mt-1">{invoices.length === 1 ? t('portal.dashboard.oneInvoice') : t('portal.dashboard.manyInvoices', { count: invoices.length })}</p>
         </div>
 
@@ -131,7 +156,7 @@ export default function PortalDashboard() {
             </div>
           ) : (
             invoices.map((inv) => (
-              <div key={inv.id} className="rounded-xl bg-card border p-4 flex items-center justify-between gap-4">
+              <div key={inv.id} className="rounded-xl bg-card border p-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-mono font-semibold whitespace-nowrap">{inv.number}</span>

@@ -350,8 +350,8 @@ export default function ExpensesNew() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.amount')}</label>
-                <Input
+                <label htmlFor="expense-amount" className="text-sm font-medium text-foreground">{t('expenses.labels.amount')}</label>
+                <Input id="expense-amount"
                   type="number"
                   value={form.amount === undefined || form.amount === null ? '' : String(form.amount)}
                   onChange={e => setForm({ ...form, amount: e.target.value ? Number(e.target.value) : undefined })}
@@ -363,14 +363,14 @@ export default function ExpensesNew() {
                 )}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.currency')}</label>
-                <CurrencySelector value={form.currency || 'USD'} onValueChange={v => setForm({ ...form, currency: v })} />
+                <label htmlFor="expense-currency" className="text-sm font-medium text-foreground">{t('expenses.labels.currency')}</label>
+                <CurrencySelector id="expense-currency" value={form.currency || 'USD'} onValueChange={v => setForm({ ...form, currency: v })} />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.date')}</label>
+                <label htmlFor="expense-date" className="text-sm font-medium text-foreground">{t('expenses.labels.date')}</label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full justify-start text-left font-normal h-10 rounded-lg border-border/50 bg-muted/30">
+                    <Button id="expense-date" variant="outline" className="w-full justify-start text-left font-normal h-10 rounded-lg border-border/50 bg-muted/30">
                       <CalendarIcon className="mr-2 h-4 w-4" />
                       {form.expense_date ? format(new Date((form.expense_date as string) + 'T00:00:00'), 'PPP') : t('expenses.labels.pick_date')}
                     </Button>
@@ -394,13 +394,13 @@ export default function ExpensesNew() {
                 </Popover>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">Client</label>
+                <label htmlFor="expense-client" className="text-sm font-medium text-foreground">Client</label>
                 <Select
                   value={form.client_id ? String(form.client_id) : undefined}
                   disabled={form.invoice_id != null}
                   onValueChange={v => setForm({ ...form, client_id: v === 'none' ? undefined : Number(v), invoice_id: undefined })}
                 >
-                  <SelectTrigger className="w-full h-10 rounded-lg border-border/50 bg-muted/30">
+                  <SelectTrigger id="expense-client" className="w-full h-10 rounded-lg border-border/50 bg-muted/30">
                     <SelectValue placeholder="Select client (optional)" />
                   </SelectTrigger>
                   <SelectContent>
@@ -415,7 +415,7 @@ export default function ExpensesNew() {
                 )}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.link_to_invoice')}</label>
+                <label htmlFor="expense-link-to-invoice" className="text-sm font-medium text-foreground">{t('expenses.link_to_invoice')}</label>
                 <Select
                   value={form.invoice_id ? String(form.invoice_id) : undefined}
                   onValueChange={v => {
@@ -427,7 +427,7 @@ export default function ExpensesNew() {
                     }
                   }}
                 >
-                  <SelectTrigger className="w-full h-10 rounded-lg border-border/50 bg-muted/30">
+                  <SelectTrigger id="expense-link-to-invoice" className="w-full h-10 rounded-lg border-border/50 bg-muted/30">
                     <SelectValue placeholder={t('expenses.select_invoice')} />
                   </SelectTrigger>
                   <SelectContent>
@@ -441,9 +441,9 @@ export default function ExpensesNew() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.category')}</label>
+                <label htmlFor="expense-category" className="text-sm font-medium text-foreground">{t('expenses.labels.category')}</label>
                 <Select value={(form.category as string) || 'General'} onValueChange={v => setForm({ ...form, category: v })}>
-                  <SelectTrigger className="w-full h-10 rounded-lg border-border/50 bg-muted/30">
+                  <SelectTrigger id="expense-category" className="w-full h-10 rounded-lg border-border/50 bg-muted/30">
                     <SelectValue placeholder={t('expenses.select_category')} />
                   </SelectTrigger>
                   <SelectContent>
@@ -452,25 +452,25 @@ export default function ExpensesNew() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.vendor')}</label>
-                <Input
+                <label htmlFor="expense-vendor" className="text-sm font-medium text-foreground">{t('expenses.labels.vendor')}</label>
+                <Input id="expense-vendor"
                   value={form.vendor || ''}
                   onChange={e => setForm({ ...form, vendor: e.target.value })}
                   className="h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.payment_method')}</label>
-                <Input
+                <label htmlFor="expense-payment-method" className="text-sm font-medium text-foreground">{t('expenses.labels.payment_method')}</label>
+                <Input id="expense-payment-method"
                   value={form.payment_method || ''}
                   onChange={e => setForm({ ...form, payment_method: e.target.value })}
                   className="h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.status_filter_label')}</label>
+                <label htmlFor="expense-status-filter-label" className="text-sm font-medium text-foreground">{t('expenses.status_filter_label')}</label>
                 <Select value={form.status || 'recorded'} onValueChange={v => setForm({ ...form, status: v })}>
-                  <SelectTrigger className="h-10 rounded-lg border-border/50 bg-muted/30">
+                  <SelectTrigger id="expense-status-filter-label" className="h-10 rounded-lg border-border/50 bg-muted/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -481,16 +481,16 @@ export default function ExpensesNew() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.reference_number')}</label>
-                <Input
+                <label htmlFor="expense-reference-number" className="text-sm font-medium text-foreground">{t('expenses.labels.reference_number')}</label>
+                <Input id="expense-reference-number"
                   value={form.reference_number || ''}
                   onChange={e => setForm({ ...form, reference_number: e.target.value })}
                   className="h-10 rounded-lg border-border/50 bg-muted/30 focus:bg-background transition-colors"
                 />
               </div>
               <div className="sm:col-span-2 space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('expenses.labels.notes')}</label>
-                <MarkdownEditor
+                <label htmlFor="expense-notes" className="text-sm font-medium text-foreground">{t('expenses.labels.notes')}</label>
+                <MarkdownEditor id="expense-notes"
                   value={form.notes || ''}
                   onChange={(v) => setForm({ ...form, notes: v })}
                   rows={4}
@@ -699,7 +699,7 @@ export default function ExpensesNew() {
                         {t('expenses.select_approver')} *
                       </Label>
                       <Select value={selectedApproverId} onValueChange={setSelectedApproverId}>
-                        <SelectTrigger>
+                        <SelectTrigger id="approver-select">
                           <SelectValue placeholder={t('expenses.choose_an_approver')} />
                         </SelectTrigger>
                         <SelectContent>

@@ -8,7 +8,7 @@
 import React from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation, matchPath } from "react-router-dom";
 import { ThemeProvider, THEME_STORAGE_KEY } from "@/components/ui/theme-provider";
 import { ThemeSync } from "@/components/ui/ThemeSync";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
@@ -188,7 +188,9 @@ const ClientRedirect = () => {
 
 const AppContent = () => {
   const { t } = useTranslation();
-  const pluginModules = usePluginModules();
+  const { pathname } = useLocation();
+  const publicPage = /^\/(login|signup|oauth-callback|forgot-password|reset-password|portal|shared)(\/|$)/i.test(pathname);
+  const pluginModules = usePluginModules(!publicPage);
   const allPluginRoutes = pluginModules.flatMap((m) => m.pluginRoutes ?? []);
   const publicPluginRoutes = allPluginRoutes.filter(r => r.isPublic);
   const privatePluginRoutes = allPluginRoutes.filter(r => !r.isPublic);
@@ -230,18 +232,17 @@ const AppContent = () => {
   return (
     <TooltipProvider>
       <Favicon
+        pluginTitle={allPluginRoutes.find(route => matchPath(route.path, pathname))?.label}
         logoUrl={settings?.company_info?.logo}
         companyName={settings?.company_info?.name}
       />
-
-      <BrowserRouter>
-        <PageContextProvider>
+      <PageContextProvider>
           <FeatureProvider>
             <PluginProvider>
-              <PluginStorageNotifications />
-              <PluginAccessApprovalPrompt />
+              {!publicPage && isLoggedIn && <PluginStorageNotifications />}
+              {!publicPage && isLoggedIn && <PluginAccessApprovalPrompt />}
               <SearchProvider>
-              <OnboardingProvider>
+              <OnboardingProvider enabled={!publicPage}>
                 <React.Suspense fallback={<LoadingSpinner fullScreen />}>
                   <Routes>
                   <Route path="/shared/:token" element={<SharedRecord />} />
@@ -359,7 +360,7 @@ const AppContent = () => {
                     <Route path="/inventory/view/:id" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><InventoryItemDetail /></RoleProtectedRoute>} />
                     <Route path="/inventory/edit/:id" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><EditInventoryItem /></RoleProtectedRoute>} />
                     <Route path="/inventory/new-inventory" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><NewInventoryInvoice /></RoleProtectedRoute>} />
-                    <Route path="/prompts" element={<RoleProtectedRoute allowedRoles={['admin']}><PromptManagement /></RoleProtectedRoute>} />
+                    <Route path="/prompts" element={<RoleProtectedRoute allowedRoles={['admin']}><PromptManagement standalone /></RoleProtectedRoute>} />
                     <Route path="/expenses/recycle-bin" element={<ExpenseRecycleBin />} />
                     <Route path="/statements/recycle-bin" element={<StatementRecycleBin />} />
                   </Route>
@@ -386,16 +387,15 @@ const AppContent = () => {
                     <div className="w-3 h-3 bg-primary rounded-full animate-pulse"></div>
                   </button>
                 )}
-                <TourOverlay />
+                {!publicPage && isLoggedIn && <TourOverlay />}
               </OnboardingProvider>
-              <SearchDialog />
-              <MenuSearchDialog />
+              {!publicPage && isLoggedIn && <SearchDialog />}
+              {!publicPage && isLoggedIn && <MenuSearchDialog />}
             </SearchProvider>
             </PluginProvider>
           </FeatureProvider>
-          <AIAssistant />
-        </PageContextProvider>
-      </BrowserRouter>
+          {!publicPage && isLoggedIn && <AIAssistant />}
+      </PageContextProvider>
       <Toaster position="top-center" richColors />
     </TooltipProvider>
   );
@@ -407,7 +407,9 @@ const App = () => {
       <I18nextProvider i18n={i18n}>
         <ThemeProvider defaultTheme="system" storageKey={THEME_STORAGE_KEY}>
           <ThemeSync />
-          <AppContent />
+          <BrowserRouter>
+            <AppContent />
+          </BrowserRouter>
         </ThemeProvider>
       </I18nextProvider>
     </QueryClientProvider>

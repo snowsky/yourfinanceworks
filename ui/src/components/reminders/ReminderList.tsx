@@ -796,7 +796,6 @@ export function ReminderList({ className }: ReminderListProps) {
 
         {/* Content */}
         <ProfessionalCard className="slide-in">
-          <div className="absolute top-0 right-0 w-40 h-40 bg-primary/5 rounded-full -mr-20 -mt-20 blur-3xl"></div>
           <div className="relative">
             <CardContent>
               <TabsContent value={activeTab} className="space-y-4 mt-0">
@@ -831,6 +830,8 @@ export function ReminderList({ className }: ReminderListProps) {
                           variant="ghost"
                           size="sm"
                           onClick={handleSelectAll}
+                          aria-label={t('reminders.select_all', { count: reminders.length })}
+                          aria-pressed={selectedReminders.size === reminders.length && reminders.length > 0}
                           className="h-8 w-8 p-0"
                         >
                           {selectedReminders.size === reminders.length && reminders.length > 0 ? (

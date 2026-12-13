@@ -17,7 +17,7 @@ const languages = [
 ];
 
 export function LanguageSwitcher() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [currentLanguage, setCurrentLanguage] = useState<string>('en');
 
   // Get the current language from i18n and ensure it's a valid option
@@ -43,7 +43,7 @@ export function LanguageSwitcher() {
     <div className="flex items-center gap-2">
       <Globe className="h-4 w-4 text-muted-foreground" />
       <Select value={currentLanguage} onValueChange={handleLanguageChange}>
-        <SelectTrigger className="w-[140px] bg-background text-foreground border-border">
+        <SelectTrigger aria-label={t('common.language', 'Language')} className="w-[140px] bg-background text-foreground border-border">
           <SelectValue placeholder={displayValue}>
             {displayValue}
           </SelectValue>

@@ -97,13 +97,6 @@ export const AIConfigTab: React.FC<AIConfigTabProps> = ({
                             >
                                 Activate Business License
                             </ProfessionalButton>
-                            <ProfessionalButton
-                                variant="outline"
-                                onClick={() => window.open('https://docs.example.com/ai-configuration', '_blank')}
-                                size="lg"
-                            >
-                                Learn More
-                            </ProfessionalButton>
                         </div>
                     </ProfessionalCardContent>
                 </ProfessionalCard>

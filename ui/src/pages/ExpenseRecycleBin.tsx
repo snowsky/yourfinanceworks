@@ -173,18 +173,14 @@ const ExpenseRecycleBin = () => {
       handleUserInteraction();
     }}>
           <Card className="slide-in">
-            <CollapsibleTrigger asChild>
-              <CardHeader className="pb-3 cursor-pointer hover:bg-muted/50 transition-colors">
-                <div className="flex items-center justify-between">
-                  <CardTitle>{t('expenseRecycleBin.deleted_expenses')}</CardTitle>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted-foreground">
-                      {totalCount} {t('expenseRecycleBin.items')}
-                    </span>
-                    <ChevronDown className={`h-4 w-4 transition-transform ${isBinCollapsed ? '' : 'rotate-180'}`} />
-                  </div>
-                </div>
-              </CardHeader>
+            <CollapsibleTrigger className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg p-6 pb-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="text-xl font-semibold tracking-tight">{t('expenseRecycleBin.deleted_expenses')}</span>
+              <span className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">
+                  {totalCount} {t('expenseRecycleBin.items')}
+                </span>
+                <ChevronDown className={`h-4 w-4 transition-transform ${isBinCollapsed ? '' : 'rotate-180'}`} />
+              </span>
             </CollapsibleTrigger>
             <CollapsibleContent>
               <CardContent>

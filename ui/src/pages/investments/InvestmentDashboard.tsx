@@ -1,3 +1,4 @@
+import { formatTotals } from '@/lib/currency-totals';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,10 +16,6 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import {
-  Pagination, PaginationContent, PaginationItem, PaginationLink,
-  PaginationNext, PaginationPrevious
-} from '@/components/ui/pagination';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
@@ -60,21 +57,28 @@ const InvestmentDashboard: React.FC = () => {
     loadTranslations();
   }, []);
 
-  // Parse search params for initial state
-  const pageParam = parseInt(searchParams.get('page') || '1', 10);
-  const pageSizeParam = parseInt(searchParams.get('pageSize') || '12', 10);
-  const typeFilterParam = searchParams.get('type') || 'all';
-  const labelFilterParam = searchParams.get('label') || '';
-  const searchQueryParam = searchParams.get('search') || '';
-  const viewModeParam = (searchParams.get('view') as 'grid' | 'table') || 'grid';
-
-  // Component State
-  const [page, setPage] = useState(pageParam);
-  const [pageSize, setPageSize] = useState(pageSizeParam);
-  const [searchQuery, setSearchQuery] = useState(searchQueryParam);
-  const [typeFilter, setTypeFilter] = useState(typeFilterParam);
-  const [labelFilter, setLabelFilter] = useState(labelFilterParam);
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>(viewModeParam);
+  const positiveInteger = (key: string, fallback: number) => {
+    const value = Number(searchParams.get(key));
+    return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+  };
+  const page = positiveInteger('page', 1);
+  const pageSize = Math.min(200, positiveInteger('pageSize', 12));
+  const typeFilter = searchParams.get('type') || 'all';
+  const labelFilter = searchParams.get('label') || '';
+  const searchQuery = searchParams.get('search') || '';
+  const viewMode = searchParams.get('view') === 'table' ? 'table' : 'grid';
+  const updateParams = (changes: Record<string, string>, replace = false) => {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      return next;
+    }, { replace });
+  };
+  const setViewMode = (view: string) => updateParams({ view });
+  const setPage = (value: number) => updateParams({ page: String(value) });
   const [selectedPortfolio, setSelectedPortfolio] = useState<InvestmentPortfolio | null>(null);
 
   // Recycle Bin State
@@ -88,47 +92,24 @@ const InvestmentDashboard: React.FC = () => {
   const [permanentDeleteId, setPermanentDeleteId] = useState<number | null>(null);
   const [emptyBinDialogOpen, setEmptyBinDialogOpen] = useState(false);
 
-  // Reset page when search or filters change
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, typeFilter, labelFilter]);
-
-  // Update URL when filters change
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (page > 1) params.set('page', page.toString());
-    if (pageSize !== 12) params.set('pageSize', pageSize.toString());
-    if (typeFilter !== 'all') params.set('type', typeFilter);
-    if (labelFilter) params.set('label', labelFilter);
-    if (searchQuery) params.set('search', searchQuery);
-    if (viewMode !== 'grid') params.set('view', viewMode);
-    setSearchParams(params, { replace: true });
-  }, [page, pageSize, typeFilter, labelFilter, searchQuery, viewMode, setSearchParams]);
-
-  // Fetch active portfolios - get all without search filter
   const {
     data: portfolioData,
     isLoading: portfoliosLoading,
     isFetching: portfoliosFetching,
     refetch: refetchPortfolios
   } = useQuery({
-    queryKey: ['portfolios', page, pageSize, typeFilter, labelFilter],
+    queryKey: ['portfolios', page, pageSize, typeFilter, labelFilter, searchQuery.trim()],
     queryFn: () => investmentApi.list({
       skip: (page - 1) * pageSize,
       limit: pageSize,
       portfolio_type: typeFilter === 'all' ? undefined : typeFilter,
+      search: searchQuery.trim() || undefined,
       label: labelFilter || undefined
     }),
   });
 
-  // Filter portfolios on the client side based on search query
-  const filteredPortfolios = (portfolioData?.items || []).filter(portfolio => {
-    if (!searchQuery) return true;
-    return portfolio.name.toLowerCase().includes(searchQuery.toLowerCase());
-  });
-
-  const portfolios = filteredPortfolios;
-  const totalPortfolios = filteredPortfolios.length;
+  const portfolios = portfolioData?.items ?? [];
+  const totalPortfolios = portfolioData?.total ?? 0;
 
   // Fetch deleted portfolios
   const {
@@ -203,13 +184,6 @@ const InvestmentDashboard: React.FC = () => {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(amount);
-  };
-
   const formatPercentage = (percentage: number) => {
     return `${percentage >= 0 ? '+' : ''}${percentage.toFixed(2)}%`;
   };
@@ -240,15 +214,26 @@ const InvestmentDashboard: React.FC = () => {
     queryFn: () => investmentApi.getAggregatedAnalytics(typeFilter === 'all' ? undefined : typeFilter),
   });
 
-  const performanceStats = aggregatedData || {
-    total_value: 0,
-    total_gain_loss: 0,
-    total_return_percentage: 0,
-    realized_gain_loss: 0,
-    unrealized_gain_loss: 0
+  const groups = Object.entries(aggregatedData?.by_currency ?? {});
+  const metric = (field: 'total_value' | 'total_gain_loss') => {
+    if (!aggregatedData) return '—';
+    if (groups.length) return formatTotals(Object.fromEntries(groups.map(([code, group]) => [code, group[field]])));
+    // Legacy analytics do not identify the denomination of unseen portfolios.
+    if (aggregatedData.portfolio_count === 0) return '0';
+    if (portfolios.length !== aggregatedData.portfolio_count || new Set(portfolios.map(p => p.currency)).size !== 1) return '—';
+    return formatTotals({ [portfolios[0].currency]: aggregatedData[field] });
   };
+  const returns = groups.length
+    ? groups.map(([code, group]) => [code, formatPercentage(group.total_cost > 0 ? group.total_gain_loss / group.total_cost * 100 : 0)].join(' ')).join(' · ')
+    : aggregatedData && metric('total_value') !== '—' ? formatPercentage(aggregatedData.total_return_percentage) : '—';
 
-  const totalPages = Math.ceil(totalPortfolios / pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalPortfolios / pageSize));
+  useEffect(() => {
+    if (!portfolioData || page <= totalPages) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('page', String(totalPages));
+    setSearchParams(next, { replace: true });
+  }, [portfolioData, page, totalPages, searchParams, setSearchParams]);
 
   if (!translationsReady) {
     return (
@@ -262,10 +247,10 @@ const InvestmentDashboard: React.FC = () => {
   return (
     <div className="space-y-8 animate-in fade-in duration-700 pb-20">
       {/* Hero Header - Refined to match Expenses page */}
-      <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-8 backdrop-blur-sm">
-        <div className="flex items-center justify-between gap-6">
+      <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-4 sm:p-8 backdrop-blur-sm">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2">
-            <h1 className="text-4xl font-bold tracking-tight">{t('portfolio.investment_portfolio')}</h1>
+            <h1 className="break-words text-3xl sm:text-4xl font-bold tracking-tight">{t('portfolio.investment_portfolio')}</h1>
             <p className="text-lg text-muted-foreground">{t('portfolio.track_wealth_performance')}</p>
           </div>
           <div className="flex flex-wrap gap-3 items-center justify-end">
@@ -397,7 +382,7 @@ const InvestmentDashboard: React.FC = () => {
                           {t('portfolio.deleted_on')} {new Date(portfolio.updated_at || '').toLocaleDateString()}
                         </span>
                         <div className="flex items-center gap-1 text-[10px] font-bold text-foreground/70">
-                          {formatCurrency(portfolio.total_value || 0)}
+                          {formatTotals({ [portfolio.currency || 'USD']: portfolio.total_value || 0 })}
                         </div>
                       </div>
                     </div>
@@ -428,16 +413,16 @@ const InvestmentDashboard: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <MetricCard
             title={t('portfolio.total_value')}
-            value={formatCurrency(performanceStats.total_value)}
+            value={metric('total_value')}
             icon={Wallet}
             description={t('portfolio.total_market_value')}
           />
           <MetricCard
             title={t('portfolio.total_return')}
-            value={formatPercentage(performanceStats.total_return_percentage)}
+            value={returns}
             icon={TrendingUp}
             description={t('portfolio.total_return_description')}
-            variant={performanceStats.total_return_percentage >= 0 ? 'success' : 'danger'}
+            variant={groups.length > 1 || !aggregatedData ? 'default' : aggregatedData.total_return_percentage >= 0 ? 'success' : 'danger'}
           />
           <MetricCard
             title={t('portfolio.holdings_count')}
@@ -447,10 +432,10 @@ const InvestmentDashboard: React.FC = () => {
           />
           <MetricCard
             title="Total Gain/Loss"
-            value={formatCurrency(performanceStats.total_gain_loss)}
+            value={metric('total_gain_loss')}
             icon={TrendingUp}
             description="Combined realized and unrealized"
-            variant={performanceStats.total_gain_loss >= 0 ? 'success' : 'danger'}
+            variant={groups.length > 1 || !aggregatedData ? 'default' : aggregatedData.total_gain_loss >= 0 ? 'success' : 'danger'}
           />
         </div>
       </ContentSection>
@@ -460,19 +445,19 @@ const InvestmentDashboard: React.FC = () => {
         <div className="space-y-6">
           {/* Filter Bar */}
           <div className="flex flex-col lg:flex-row gap-4 items-center justify-between bg-card/50 backdrop-blur-sm p-4 rounded-2xl border border-border/50 shadow-sm">
-            <div className="flex flex-1 items-center gap-3 w-full">
-              <div className="relative flex-1 max-w-md group">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 w-full">
+              <div className="relative w-full lg:flex-1 lg:min-w-48 lg:max-w-md group">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                 <Input
                   placeholder={t('portfolio.search_portfolios_placeholder')}
                   className="pl-10 h-10 bg-background/50 border-border/50 focus-visible:ring-primary/20 focus-visible:border-primary transition-all rounded-xl"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => updateParams({ search: e.target.value, page: '' }, true)}
                 />
               </div>
 
-              <Select value={typeFilter} onValueChange={setTypeFilter}>
-                <SelectTrigger className="w-[180px] h-10 rounded-xl bg-background/50 border-border/50">
+              <Select value={typeFilter} onValueChange={type => updateParams({ type, page: '' })}>
+                <SelectTrigger aria-label={t('portfolio.type_filter')} className="w-[180px] h-10 rounded-xl bg-background/50 border-border/50">
                   <div className="flex items-center gap-2">
                     <Filter className="w-4 h-4 text-muted-foreground" />
                     <SelectValue placeholder={t('portfolio.all_types')} />
@@ -530,7 +515,7 @@ const InvestmentDashboard: React.FC = () => {
                 : "It looks like you haven't created any portfolios yet."}
               icon={<PieChart className="w-12 h-12" />}
               action={searchQuery || typeFilter !== 'all' ? (
-                <Button variant="outline" onClick={() => { setSearchQuery(''); setTypeFilter('all'); }}>
+                <Button variant="outline" onClick={() => updateParams({ search: '', type: '', label: '', page: '' })}>
                   Clear Filters
                 </Button>
               ) : (
@@ -590,7 +575,7 @@ const InvestmentDashboard: React.FC = () => {
                     </div>
                     <div>
                       <CardTitle className="text-xl font-bold group-hover:text-primary transition-colors line-clamp-1">{portfolio.name}</CardTitle>
-                      <CardDescription className="flex items-center mt-1 text-muted-foreground/80">
+                      <CardDescription className="flex items-center mt-1 text-muted-foreground">
                         <Calendar className="w-3.5 h-3.5 mr-1.5 opacity-60" />
                         Added on {portfolio.created_at ? new Date(portfolio.created_at).toLocaleDateString() : 'Unknown date'}
                       </CardDescription>
@@ -600,7 +585,7 @@ const InvestmentDashboard: React.FC = () => {
                     <div className="flex items-end justify-between mt-2">
                       <div>
                         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">{t('portfolio.total_value')}</p>
-                        <p className="text-2xl font-bold tracking-tight">{formatCurrency(portfolio.total_value || 0)}</p>
+                        <p className="text-2xl font-bold tracking-tight">{formatTotals({ [portfolio.currency || 'USD']: portfolio.total_value || 0 })}</p>
                       </div>
                       <div className="text-right">
                         <div className="flex items-center justify-end gap-1 text-success font-semibold mb-1">
@@ -621,7 +606,7 @@ const InvestmentDashboard: React.FC = () => {
                       <ProfessionalButton
                         asChild
                         variant="outline"
-                        className="w-full rounded-xl font-semibold shadow-sm border-secondary/30 text-secondary hover:bg-secondary/5 group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary transition-all duration-300"
+                        className="w-full rounded-xl font-semibold shadow-sm border-secondary/30 text-foreground hover:bg-secondary/5 group-hover:bg-primary group-hover:text-primary-foreground group-hover:border-primary transition-all duration-300"
                       >
                         <Link to={`/investments/portfolio/${portfolio.id}`}>
                           Manage Portfolio
@@ -668,7 +653,7 @@ const InvestmentDashboard: React.FC = () => {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="font-bold text-base tracking-tight">
-                          {formatCurrency(portfolio.total_value || 0)}
+                          {formatTotals({ [portfolio.currency || 'USD']: portfolio.total_value || 0 })}
                         </div>
                         {portfolio.total_cost && portfolio.total_value ? (
                           <div className="text-[10px] text-success font-bold">
@@ -707,37 +692,19 @@ const InvestmentDashboard: React.FC = () => {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between bg-card/50 p-4 rounded-2xl border border-border/50 shadow-sm mt-6">
+            <div className="flex flex-wrap gap-3 items-center justify-between bg-card/50 p-4 rounded-2xl border border-border/50 shadow-sm mt-6">
               <p className="text-sm text-muted-foreground font-medium">
                 Showing {portfolios.length} of {totalPortfolios} portfolios
               </p>
-              <Pagination>
-                <PaginationContent>
-                  <PaginationItem>
-                    <PaginationPrevious
-                      onClick={() => setPage(p => Math.max(1, p - 1))}
-                      className={cn("cursor-pointer rounded-xl", page === 1 && "pointer-events-none opacity-50")}
-                    />
-                  </PaginationItem>
-                  {[...Array(totalPages)].map((_, i) => (
-                    <PaginationItem key={i + 1} className="hidden sm:inline-block">
-                      <PaginationLink
-                        onClick={() => setPage(i + 1)}
-                        isActive={page === i + 1}
-                        className="cursor-pointer rounded-xl font-semibold"
-                      >
-                        {i + 1}
-                      </PaginationLink>
-                    </PaginationItem>
-                  ))}
-                  <PaginationItem>
-                    <PaginationNext
-                      onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                      className={cn("cursor-pointer rounded-xl", page === totalPages && "pointer-events-none opacity-50")}
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
+              <nav aria-label={t('portfolio.investment_portfolio')} className="flex flex-wrap items-center gap-3">
+                <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
+                  {t('translation:common.previous', 'Previous')}
+                </Button>
+                <span aria-live="polite">{page} / {totalPages}</span>
+                <Button variant="outline" disabled={page === totalPages} onClick={() => setPage(page + 1)}>
+                  {t('translation:common.next', 'Next')}
+                </Button>
+              </nav>
             </div>
           )}
         </div>

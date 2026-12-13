@@ -335,10 +335,10 @@ const EditInvoice = () => {
     <>
       <div className="h-full space-y-8 fade-in pb-12">
         {/* Hero Header */}
-        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-8 backdrop-blur-sm">
-          <div className="flex items-center justify-between gap-6">
+        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-4 sm:p-8 backdrop-blur-sm">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-2">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <ProfessionalButton
                   variant="outline"
                   size="icon-sm"
@@ -372,7 +372,7 @@ const EditInvoice = () => {
                   )}
                 </div>
               </div>
-              <h1 className="text-4xl font-bold tracking-tight">
+              <h1 className="break-words text-3xl sm:text-4xl font-bold tracking-tight">
                 {t('editInvoice.editInvoice')}
               </h1>
               <p className="text-lg text-muted-foreground">
@@ -380,7 +380,7 @@ const EditInvoice = () => {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
               <ProfessionalButton
                 variant="outline"
                 onClick={handleLivePreview}

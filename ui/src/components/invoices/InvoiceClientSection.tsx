@@ -136,7 +136,7 @@ export function InvoiceClientSection({
                     disabled={isInvoicePaid}
                   />
                 </FormControl>
-                <FormDescription className="text-[11px] font-medium text-muted-foreground/70">
+                <FormDescription className="text-[11px] font-medium text-muted-foreground">
                   {t('invoices.invoice_number_auto_generate')}
                 </FormDescription>
                 <FormMessage />

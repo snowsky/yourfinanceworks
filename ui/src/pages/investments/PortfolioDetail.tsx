@@ -144,7 +144,7 @@ const PortfolioDetail: React.FC = () => {
     <div className="space-y-8 animate-in fade-in duration-700 pb-20">
       <div className="flex items-center gap-4 mb-2">
         <ProfessionalButton asChild variant="ghost" size="sm" className="rounded-full h-10 w-10 p-0 hover:bg-primary/10 hover:text-primary transition-all">
-          <Link to="/investments">
+          <Link aria-label={t('translation:common.back', 'Back')} to="/investments">
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </ProfessionalButton>
@@ -159,7 +159,7 @@ const PortfolioDetail: React.FC = () => {
         title={portfolio.name}
         description={translationsReady ? t('portfolio.taxable_portfolio_description') : 'Manage holdings and track performance for your taxable portfolio'}
         actions={
-          <div className="flex gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
             <ShareButton recordType="portfolio" recordId={portfolio.id} />
             <ProfessionalButton
               variant="outline"
@@ -173,7 +173,7 @@ const PortfolioDetail: React.FC = () => {
           </div>
         }
       >
-        <div className="flex items-center gap-3 mt-4">
+        <div className="flex flex-wrap items-center gap-3 mt-4">
           <Badge variant="outline" className={cn("px-3 py-1 rounded-full border shadow-sm font-semibold uppercase tracking-wider text-[10px]", getPortfolioTypeColor(portfolio.portfolio_type))}>
             {portfolio.portfolio_type}
           </Badge>
@@ -219,10 +219,10 @@ const PortfolioDetail: React.FC = () => {
       </ContentSection>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
-        <div className="xl:col-span-2 space-y-8">
+        <div className="min-w-0 xl:col-span-2 space-y-8">
           <Tabs defaultValue="holdings" className="w-full">
-            <div className="flex items-center justify-between mb-4">
-              <TabsList className="bg-muted/50 p-1 rounded-xl h-11 border border-border/50">
+            <div className="mb-4 overflow-x-auto">
+              <TabsList className="w-max bg-muted/50 p-1 rounded-xl h-11 border border-border/50">
                 <TabsTrigger value="holdings" className="rounded-lg px-6 font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm">
                   <PieChart className="w-4 h-4 mr-2" />
                   {t('portfolio.holdings_tab')}

@@ -79,10 +79,10 @@ export function ReminderCard({
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'urgent': return 'bg-red-500 text-white';
-      case 'high': return 'bg-orange-500 text-white';
-      case 'medium': return 'bg-yellow-500 text-white';
-      case 'low': return 'bg-green-500 text-white';
+      case 'urgent': return 'bg-red-700 text-white';
+      case 'high': return 'bg-orange-700 text-white';
+      case 'medium': return 'bg-yellow-700 text-white';
+      case 'low': return 'bg-green-700 text-white';
       default: return 'bg-gray-500 text-white';
     }
   };
@@ -138,7 +138,7 @@ export function ReminderCard({
           <div className="flex items-start justify-between gap-1">
             <div className="flex items-center gap-2 flex-1 min-w-0">
               {dragHandleProps && (
-                <div {...dragHandleProps} className="cursor-grab active:cursor-grabbing text-muted-foreground/50 hover:text-muted-foreground">
+                <div {...dragHandleProps} aria-label={t('reminders.drag_to_reorder')} className="cursor-grab active:cursor-grabbing text-muted-foreground/50 hover:text-muted-foreground">
                   <GripVertical className="h-4 w-4" />
                 </div>
               )}
@@ -147,6 +147,8 @@ export function ReminderCard({
                   variant="ghost"
                   size="sm"
                   onClick={() => onSelect?.(reminder.id)}
+                  aria-label={t('reminders.select_reminder')}
+                  aria-pressed={isSelected}
                   className="h-7 w-7 p-0 flex-shrink-0"
                 >
                   {isSelected ? (

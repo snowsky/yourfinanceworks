@@ -65,13 +65,6 @@ export const SearchSettingsTab: React.FC<SearchSettingsTabProps> = ({ isAdmin })
                             >
                                 {t('settings.search_settings.activate_business_license')}
                             </ProfessionalButton>
-                            <ProfessionalButton
-                                variant="outline"
-                                onClick={() => window.open('https://docs.example.com/advanced-search', '_blank')}
-                                size="lg"
-                            >
-                                {t('settings.search_settings.learn_more')}
-                            </ProfessionalButton>
                         </div>
                     </ProfessionalCardContent>
                 </ProfessionalCard>

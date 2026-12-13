@@ -38,3 +38,9 @@ def test_fully_paid():
 
 def test_paid_amount_ignores_none():
     assert _paid_amount(_inv(100.0, [None, 25.0])) == 25.0
+
+
+def test_payment_in_another_currency_does_not_reduce_face_value():
+    invoice = _inv(100.0, [20.0, 10.0])
+    invoice.payments.append(SimpleNamespace(amount=8, currency="EUR"))
+    assert _invoice_summary(invoice)["outstanding"] == 70.0

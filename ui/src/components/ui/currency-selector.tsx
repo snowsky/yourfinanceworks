@@ -14,6 +14,7 @@ interface Currency {
 }
 
 interface CurrencySelectorProps {
+  id?: string;
   value: string;
   onValueChange: (value: string) => void;
   label?: string;
@@ -28,6 +29,7 @@ const FALLBACK_CURRENCIES: Currency[] = [
 ];
 
 export function CurrencySelector({
+  id,
   value,
   onValueChange,
   label = "Currency",
@@ -77,7 +79,7 @@ export function CurrencySelector({
     return (
       <div className={className}>
         <Select value={effectiveValue} onValueChange={onValueChange} disabled>
-          <SelectTrigger>
+          <SelectTrigger id={id} aria-label={id ? undefined : label}>
             <SelectValue placeholder="Loading currencies..." />
           </SelectTrigger>
         </Select>
@@ -88,7 +90,7 @@ export function CurrencySelector({
   return (
     <div className={className}>
       <Select key={effectiveValue} value={effectiveValue} onValueChange={onValueChange} disabled={disabled}>
-        <SelectTrigger>
+        <SelectTrigger id={id} aria-label={id ? undefined : label}>
           <SelectValue placeholder={placeholder}>
             {effectiveValue && activeCurrencies.find(c => c.code === effectiveValue) 
               ? formatCurrency(activeCurrencies.find(c => c.code === effectiveValue)!)

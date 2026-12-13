@@ -505,7 +505,7 @@ export function AppSidebar() {
           <SidebarContent className="px-3 pt-4 pb-20 space-y-6 scrollbar-hide overflow-y-auto" ref={contentRef}>
             {/* Menu items only - org picker moved above */}
 
-            <SidebarMenu className="space-y-6">
+            <nav aria-label={t('navigation.main_navigation')} className="space-y-6">
               {/* Core Navigation Section */}
               <div className="space-y-1">
                 <div className="px-3 mb-3">
@@ -513,6 +513,7 @@ export function AppSidebar() {
                     {t('navigation.section.core')}
                   </h3>
                 </div>
+                <SidebarMenu className="space-y-1">
                 {mainMenuItems.map((item) => (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
@@ -540,6 +541,7 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
+                </SidebarMenu>
               </div>
 
               {/* Separator */}
@@ -554,6 +556,7 @@ export function AppSidebar() {
                     {t('navigation.section.administration')}
                   </h3>
                 </div>
+                <SidebarMenu className="space-y-1">
                 {settingsMenuItems.map((item) => (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
@@ -581,6 +584,7 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
+                </SidebarMenu>
               </div>
 
               {/* Plugins Section - Only show if plugins are enabled */}
@@ -597,6 +601,7 @@ export function AppSidebar() {
                         {t('navigation.section.plugins')}
                       </h3>
                     </div>
+                    <SidebarMenu className="space-y-1">
                     {pluginMenuItems.map((item) => {
                       const IconComponent = _runtimeIconRegistry[item.icon] ?? Puzzle;
                       return (
@@ -632,11 +637,11 @@ export function AppSidebar() {
                         </SidebarMenuItem>
                       );
                     })}
-
+                    </SidebarMenu>
                   </div>
                 </>
               )}
-            </SidebarMenu>
+            </nav>
           </SidebarContent>
 
           {/* Scroll Down Indicator */}

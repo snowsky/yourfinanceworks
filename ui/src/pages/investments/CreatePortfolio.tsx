@@ -60,7 +60,7 @@ const CreatePortfolio: React.FC = () => {
     <div className="space-y-8 animate-in fade-in duration-700 pb-20">
       <div className="flex items-center gap-4 mb-2">
         <ProfessionalButton asChild variant="ghost" size="sm" className="rounded-full h-10 w-10 p-0">
-          <Link to="/investments">
+          <Link aria-label={t('translation:common.back', 'Back')} to="/investments">
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </ProfessionalButton>
@@ -96,7 +96,7 @@ const CreatePortfolio: React.FC = () => {
                 <form onSubmit={handleSubmit} className="space-y-8">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div className="space-y-3">
-                      <Label htmlFor="name" className="text-sm font-bold uppercase tracking-wider text-muted-foreground/70">
+                      <Label htmlFor="name" className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
                         {t('Portfolio Name')}
                       </Label>
                       <Input
@@ -112,7 +112,7 @@ const CreatePortfolio: React.FC = () => {
                     </div>
 
                     <div className="space-y-3">
-                      <Label htmlFor="portfolio_type" className="text-sm font-bold uppercase tracking-wider text-muted-foreground/70">
+                      <Label htmlFor="portfolio_type" className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
                         {t('Account Type')}
                       </Label>
                       <Select
@@ -135,7 +135,7 @@ const CreatePortfolio: React.FC = () => {
                     </div>
 
                     <div className="space-y-3">
-                      <Label htmlFor="currency" className="text-sm font-bold uppercase tracking-wider text-muted-foreground/70">
+                      <Label htmlFor="currency" className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
                         {t('Base Currency')}
                       </Label>
                       <Select

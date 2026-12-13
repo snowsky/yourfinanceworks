@@ -243,7 +243,7 @@ export default function ViewInvoice() {
             { label: invoice.number || 'Invoice', href: '#' }
           ]}
           actions={
-            <div className="flex gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
               <ShareButton recordType="invoice" recordId={invoice.id} />
               <SendInvoiceDialog invoice={invoice} settings={settings} onSent={reloadInvoice} />
               <ProfessionalButton

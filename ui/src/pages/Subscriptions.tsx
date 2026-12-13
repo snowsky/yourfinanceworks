@@ -58,6 +58,7 @@ import {
   annualizedCost,
   cadenceLabel,
   formatCurrency,
+  subscriptionTotal,
   hasUnacknowledgedPriceChange,
   priceChangePercent,
   reviewReasonDetail,
@@ -170,12 +171,12 @@ const SubscriptionsPage: React.FC = () => {
           />
           <MetricCard
             title="Monthly cost"
-            value={summaryQuery.data ? formatCurrency(summaryQuery.data.monthly_cost) : "—"}
+            value={summaryQuery.data ? subscriptionTotal(summaryQuery.data, 'monthly') : "—"}
             icon={DollarSign}
           />
           <MetricCard
             title="Annual cost"
-            value={summaryQuery.data ? formatCurrency(summaryQuery.data.annual_cost) : "—"}
+            value={summaryQuery.data ? subscriptionTotal(summaryQuery.data, 'annual') : "—"}
             icon={DollarSign}
           />
           <MetricCard
@@ -191,16 +192,16 @@ const SubscriptionsPage: React.FC = () => {
         </div>
 
         <ProfessionalCard>
-          <ProfessionalCardHeader className="flex flex-row items-center justify-between gap-3">
+          <ProfessionalCardHeader className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <ProfessionalCardTitle>Detected subscriptions</ProfessionalCardTitle>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Select
                 value={statusFilter}
                 onValueChange={(v) =>
                   setStatusFilter(v as SubscriptionStatus | 'all' | 'needs_review')
                 }
               >
-                <SelectTrigger className="w-44">
+                <SelectTrigger aria-label={t('common.status', 'Status')} className="w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -212,7 +213,7 @@ const SubscriptionsPage: React.FC = () => {
                 </SelectContent>
               </Select>
               <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-                <SelectTrigger className="w-44">
+                <SelectTrigger aria-label={t('common.sort_by', 'Sort by')} className="w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -253,7 +254,7 @@ const SubscriptionsPage: React.FC = () => {
                     <TableHead>Annual cost</TableHead>
                     <TableHead>Next charge</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="w-12"></TableHead>
+                    <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -109,13 +109,18 @@ function _load() {
   });
 }
 
-// Start loading immediately at module init (once, shared across all consumers).
-_load();
+// Share one discovery request, including across Strict Mode remounts.
+let started = false;
 
-export function usePluginModules(): LoadedPluginModule[] {
+export function usePluginModules(enabled = true): LoadedPluginModule[] {
   const [modules, setModules] = useState<LoadedPluginModule[]>(_cache ?? []);
 
   useEffect(() => {
+    if (!enabled) return;
+    if (!started) {
+      started = true;
+      _load();
+    }
     if (_cache !== null) {
       setModules(_cache);
       return;
@@ -123,7 +128,7 @@ export function usePluginModules(): LoadedPluginModule[] {
     const notify = () => setModules(_cache ?? []);
     _listeners.add(notify);
     return () => { _listeners.delete(notify); };
-  }, []);
+  }, [enabled]);
 
   return modules;
 }

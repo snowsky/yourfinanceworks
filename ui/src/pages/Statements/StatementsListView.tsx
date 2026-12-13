@@ -168,7 +168,7 @@ export function StatementsListView({
             <div className="flex items-center gap-2">
               <Filter className="h-4 w-4 text-muted-foreground" />
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
+                <SelectTrigger aria-label={t('statements.filter_by_status')} className="w-full sm:w-[170px] h-10 rounded-lg border-border/50 bg-muted/30">
                   <SelectValue placeholder={t('statements.filter_by_status')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -206,7 +206,7 @@ export function StatementsListView({
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground whitespace-nowrap">{t('common.page_size')}</span>
               <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(() => 1); }}>
-                <SelectTrigger className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
+                <SelectTrigger aria-label={t('common.page_size')} className="w-[100px] h-10 rounded-lg border-border/50 bg-muted/30">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

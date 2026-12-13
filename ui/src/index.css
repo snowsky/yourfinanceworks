@@ -1051,3 +1051,12 @@
     background-color: hsl(var(--card));
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in,
+  .slide-in,
+  .professional-dashboard .fade-in,
+  .professional-dashboard .slide-in {
+    animation: none;
+  }
+}

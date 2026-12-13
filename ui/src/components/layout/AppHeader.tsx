@@ -66,6 +66,7 @@ export function AppHeader() {
         <InAppNotifications />
         <Button
           variant="outline"
+          aria-label={t('common.search')}
           onClick={() => setIsOpen(true)}
           className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
         >

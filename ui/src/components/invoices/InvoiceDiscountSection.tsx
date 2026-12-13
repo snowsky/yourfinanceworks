@@ -41,6 +41,22 @@ export function InvoiceDiscountSection({
   applyDiscountRule,
 }: InvoiceDiscountSectionProps) {
   const { t } = useTranslation();
+  const currencyCode = (form.watch("currency") || "USD").trim().toUpperCase();
+  const money = (amount: number) => {
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode }).format(amount);
+    } catch {
+      return `${currencyCode} ${amount.toFixed(2)}`;
+    }
+  };
+  const currencySymbol = (() => {
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode })
+        .formatToParts(0).find((part) => part.type === "currency")?.value ?? currencyCode;
+    } catch {
+      return currencyCode;
+    }
+  })();
   return (
     <ProfessionalCard variant="elevated" className="overflow-hidden border-0">
       <div className="pb-6 border-b border-border/50 mb-8">
@@ -154,7 +170,7 @@ export function InvoiceDiscountSection({
                                 disabled={(rule.currency || '').trim().toUpperCase() !== (dropdownCurrency || '').trim().toUpperCase()}
                                 className="rounded-lg"
                               >
-                                {rule.name} - {rule.discount_value}{rule.discount_type === 'percentage' ? '%' : '$'} ({t('invoices.min', { amount: rule.min_amount })})
+                                {rule.name} - {rule.discount_value}{rule.discount_type === 'percentage' ? '%' : currencySymbol} ({t('invoices.min', { amount: rule.min_amount })})
                               </SelectItem>
                             );
                           })}
@@ -223,17 +239,17 @@ export function InvoiceDiscountSection({
                   </div>
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold text-muted-foreground uppercase leading-none tracking-widest">{t('invoices.minimum')}</p>
-                    <p className="text-sm font-semibold">${appliedDiscountRule.min_amount.toFixed(2)}</p>
+                    <p className="text-sm font-semibold">{money(appliedDiscountRule.min_amount)}</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold text-muted-foreground uppercase leading-none tracking-widest">{t('invoices.discount')}</p>
                     <p className="text-sm font-bold text-destructive">
-                      {appliedDiscountRule.discount_value}{appliedDiscountRule.discount_type === 'percentage' ? '%' : '$'}
+                      {appliedDiscountRule.discount_value}{appliedDiscountRule.discount_type === 'percentage' ? '%' : currencySymbol}
                     </p>
                   </div>
                   <div className="space-y-1 text-right">
                     <p className="text-[10px] font-bold text-muted-foreground uppercase leading-none tracking-widest">{t('invoices.amount')}</p>
-                    <p className="text-sm font-bold text-destructive">-${calculateDiscount().toFixed(2)}</p>
+                    <p className="text-sm font-bold text-destructive">-{money(calculateDiscount())}</p>
                   </div>
                 </div>
 
@@ -252,7 +268,7 @@ export function InvoiceDiscountSection({
           <div className="space-y-4">
             <div className="flex justify-between items-center text-muted-foreground">
               <span className="text-sm font-medium">{t('invoices.subtotal')}</span>
-              <span className="text-lg font-semibold text-foreground">${calculateSubtotal().toFixed(2)}</span>
+              <span className="text-lg font-semibold text-foreground">{money(calculateSubtotal())}</span>
             </div>
 
             {(form.watch("discountValue") > 0 || appliedDiscountRule) && (
@@ -261,11 +277,11 @@ export function InvoiceDiscountSection({
                   <span className="text-sm font-medium">{t('invoices.discount')}</span>
                   {form.watch("discountType") !== "rule" && (
                     <Badge variant="outline" className="text-[10px] border-destructive/30 text-destructive bg-destructive/10">
-                      {form.watch("discountValue")}{form.watch("discountType") === "percentage" ? "%" : "$"} Off
+                      {form.watch("discountValue")}{form.watch("discountType") === "percentage" ? "%" : currencySymbol} Off
                     </Badge>
                   )}
                 </div>
-                <span className="text-lg font-bold">-${calculateDiscount().toFixed(2)}</span>
+                <span className="text-lg font-bold">-{money(calculateDiscount())}</span>
               </div>
             )}
 
@@ -273,7 +289,7 @@ export function InvoiceDiscountSection({
               <div>
                 <span className="text-sm font-bold text-muted-foreground uppercase tracking-widest leading-none block mb-1">{t('invoices.total_amount')}</span>
                 <span className="text-4xl font-black tracking-tight text-foreground tabular-nums">
-                  ${calculateTotal().toFixed(2)}
+                  {money(calculateTotal())}
                 </span>
               </div>
               <Badge className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-3 py-1 rounded-full shadow-sm">

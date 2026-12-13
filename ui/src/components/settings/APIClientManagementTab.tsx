@@ -166,13 +166,6 @@ export const APIClientManagementTab: React.FC = () => {
               >
                 {t('settings.api_keys.activate_business_license')}
               </ProfessionalButton>
-              <ProfessionalButton
-                variant="outline"
-                onClick={() => window.open('https://docs.example.com/api-keys', '_blank')}
-                size="lg"
-              >
-                {t('settings.api_keys.learn_more')}
-              </ProfessionalButton>
             </div>
           </ProfessionalCardContent>
         </ProfessionalCard>

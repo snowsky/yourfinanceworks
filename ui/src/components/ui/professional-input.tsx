@@ -33,6 +33,8 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
     ...props
   }, ref) => {
     const { t } = useTranslation();
+    const generatedId = React.useId();
+    const inputId = props.id ?? generatedId;
     const [showPassword, setShowPassword] = React.useState(false);
     const [internalValue, setInternalValue] = React.useState((value ?? '') || '');
     
@@ -87,7 +89,7 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
       <div className="space-y-2">
         {label && (
           <label
-            htmlFor={props.id}
+            htmlFor={inputId}
             className="block text-sm font-medium leading-none text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
           >
             {label}
@@ -118,6 +120,7 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
             value={inputValue}
             onChange={handleChange}
             {...props}
+            id={inputId}
           />
           
           <div className={cn("absolute top-1/2 -translate-y-1/2 flex items-center gap-1", isPassword ? "right-0.5" : "right-3")}>

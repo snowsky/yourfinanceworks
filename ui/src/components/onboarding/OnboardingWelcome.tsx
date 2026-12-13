@@ -23,11 +23,10 @@ export function OnboardingWelcome({ open, onClose }: OnboardingWelcomeProps) {
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl overflow-hidden p-0 border-none shadow-2xl">
-        <div className="relative h-48 bg-gradient-to-br from-primary/95 via-primary/80 to-primary/60 flex items-center justify-center overflow-hidden">
-          <div className="absolute inset-0 opacity-20 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] animate-pulse" />
+      <DialogContent className="w-[calc(100%-2rem)] max-w-3xl max-h-[90dvh] overflow-y-auto overscroll-contain p-0 border-none shadow-2xl">
+        <div className="relative py-8 md:min-h-48 bg-gradient-to-br from-primary/95 via-primary/80 to-primary/60 flex items-center justify-center overflow-hidden">
           <div className="relative z-10 text-center px-6">
-            <DialogTitle className="text-3xl font-extrabold text-white tracking-tight mb-2">
+            <DialogTitle className="text-xl sm:text-3xl font-extrabold text-white tracking-tight mb-2">
               Your Finance Command Center 🎉
             </DialogTitle>
             <p className="text-primary-foreground/90 font-medium">
@@ -39,15 +38,15 @@ export function OnboardingWelcome({ open, onClose }: OnboardingWelcomeProps) {
           <div className="absolute -top-12 -right-12 w-48 h-48 bg-primary-foreground/10 rounded-full blur-3xl" />
         </div>
 
-        <div className="p-8 space-y-8">
-          <div className="flex flex-col md:flex-row gap-8 items-center">
+        <div className="p-4 space-y-4 sm:p-8 sm:space-y-8">
+          <div className="flex flex-col md:flex-row gap-4 md:gap-8 items-center">
             <div className="w-full md:w-2/5 flex justify-center">
               <div className="relative group">
                 <div className="absolute -inset-1 bg-gradient-to-r from-primary/50 to-primary/20 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
                 <img 
                   src={onboardingWelcomeImg} 
                   alt="Finance Management" 
-                  className="relative rounded-xl w-full max-w-[240px] shadow-xl transform transition-transform duration-500 group-hover:scale-105"
+                  className="relative rounded-xl w-full max-w-[120px] sm:max-w-[240px] shadow-xl transform transition-transform duration-500 motion-safe:group-hover:scale-105"
                 />
               </div>
             </div>
@@ -69,7 +68,7 @@ export function OnboardingWelcome({ open, onClose }: OnboardingWelcomeProps) {
                   >
                     <div className="flex items-center gap-4">
                       <div className="p-2.5 bg-background rounded-lg shadow-sm group-hover:bg-primary/10 transition-colors">
-                        <Play className="h-4 w-4 text-primary group-hover:scale-110 transition-transform" />
+                        <Play className="h-4 w-4 text-primary motion-safe:group-hover:scale-110 transition-transform" />
                       </div>
                       <div>
                         <h4 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">{tour.name}</h4>

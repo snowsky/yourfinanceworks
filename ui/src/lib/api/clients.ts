@@ -9,6 +9,8 @@ export interface Client {
   company?: string;
   balance: number;
   paid_amount: number;
+  paid_by_currency?: Record<string, number>;
+  outstanding_by_currency?: Record<string, number>;
   outstanding_balance?: number;
   preferred_currency?: string;
   labels?: string[];

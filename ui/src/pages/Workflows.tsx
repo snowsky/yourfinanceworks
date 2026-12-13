@@ -178,7 +178,7 @@ const WorkflowBuilder: React.FC = () => {
               {t('workflows.trigger')}
             </label>
             <Select value={triggerType} onValueChange={setTriggerType}>
-              <SelectTrigger>
+              <SelectTrigger aria-label={t('workflows.trigger')}>
                 <SelectValue placeholder="Select a trigger" />
               </SelectTrigger>
               <SelectContent>
@@ -240,7 +240,7 @@ const WorkflowBuilder: React.FC = () => {
                 value={assignedUserId !== null ? String(assignedUserId) : ''}
                 onValueChange={(value) => setAssignedUserId(value ? Number(value) : null)}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label={t('workflows.assigned_user')}>
                   <SelectValue placeholder="Select a teammate to assign workflow tasks to" />
                 </SelectTrigger>
                 <SelectContent>
@@ -410,7 +410,7 @@ const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({ workflow, isOpe
                     value={assignedUserId !== null ? String(assignedUserId) : ''}
                     onValueChange={(value) => setAssignedUserId(value ? Number(value) : null)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label={t('workflows.assigned_user')}>
                       <SelectValue placeholder="Select a teammate to assign workflow tasks to" />
                     </SelectTrigger>
                     <SelectContent>
@@ -703,6 +703,7 @@ const WorkflowCard: React.FC<{
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               <Switch
+                aria-label={workflow.name}
                 checked={workflow.is_enabled}
                 onCheckedChange={(checked) => toggleMutation.mutate(checked)}
                 disabled={toggleMutation.isPending}
@@ -1066,7 +1067,7 @@ const Workflows: React.FC = () => {
 
         <ContentSection className="space-y-6 slide-in">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid grid-cols-2 w-[400px] mb-6 border-b border-border bg-transparent p-0 rounded-none h-12">
+            <TabsList className="grid grid-cols-2 w-full max-w-[400px] mb-6 border-b border-border bg-transparent p-0 rounded-none h-12">
               <TabsTrigger
                 value="active"
                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none h-full font-medium"
@@ -1111,7 +1112,7 @@ const Workflows: React.FC = () => {
                   <p className="text-sm font-medium">No workflows configured yet.</p>
                 </div>
               ) : (
-                <div className="grid gap-6">
+                <div className="grid grid-cols-1 gap-6">
                   {workflows.map((workflow) => (
                     <WorkflowCard
                       key={workflow.id}
@@ -1129,7 +1130,7 @@ const Workflows: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">Status:</span>
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                      <SelectTrigger className="w-[150px]">
+                      <SelectTrigger aria-label="Run status" className="w-[150px]">
                         <SelectValue placeholder="All Statuses" />
                       </SelectTrigger>
                       <SelectContent>
@@ -1143,7 +1144,7 @@ const Workflows: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">Workflow:</span>
                     <Select value={workflowFilter} onValueChange={setWorkflowFilter}>
-                      <SelectTrigger className="w-[220px]">
+                      <SelectTrigger aria-label="Workflow" className="w-[220px]">
                         <SelectValue placeholder="All Workflows" />
                       </SelectTrigger>
                       <SelectContent>

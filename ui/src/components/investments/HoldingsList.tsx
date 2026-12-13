@@ -172,7 +172,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
         variant="elevated"
         className="border-border/40 overflow-hidden"
       >
-        <ProfessionalCardHeader className="flex-row items-center justify-between space-y-0 px-6 py-4 border-b border-border/10 bg-muted/5">
+        <ProfessionalCardHeader className="flex-row flex-wrap gap-2 items-center justify-between space-y-0 px-6 py-4 border-b border-border/10 bg-muted/5">
           <div className="space-y-1">
             <ProfessionalCardTitle className="text-xl font-bold tracking-tight">
               {t('holdings.active_holdings')}

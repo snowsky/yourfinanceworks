@@ -317,7 +317,7 @@ export default function AuditLogPage() {
             setPerPage(parseInt(v));
             safeSetPage(1);
           }}>
-            <SelectTrigger className="w-[140px] bg-background/50 border-border/50">
+            <SelectTrigger aria-label={t('common.per_page', 'Per page')} className="w-[140px] bg-background/50 border-border/50">
               <SelectValue placeholder="Per page" />
             </SelectTrigger>
             <SelectContent>
@@ -333,7 +333,7 @@ export default function AuditLogPage() {
             setAction(v === 'all' ? '' : v);
             safeSetPage(1);
           }}>
-            <SelectTrigger className="w-[160px] bg-background/50 border-border/50">
+            <SelectTrigger aria-label={t('auditLog.filters.action', 'Action')} className="w-[160px] bg-background/50 border-border/50">
               <SelectValue placeholder={t('auditLog.filters.action') || 'Action'} />
             </SelectTrigger>
             <SelectContent>
@@ -348,7 +348,7 @@ export default function AuditLogPage() {
             setStatus(v === 'all' ? '' : v);
             safeSetPage(1);
           }}>
-            <SelectTrigger className="w-[140px] bg-background/50 border-border/50">
+            <SelectTrigger aria-label={t('auditLog.filters.status', 'Status')} className="w-[140px] bg-background/50 border-border/50">
               <SelectValue placeholder={t('auditLog.filters.status') || 'Status'} />
             </SelectTrigger>
             <SelectContent>
@@ -363,7 +363,7 @@ export default function AuditLogPage() {
             setUserEmail(v === 'all' ? '' : v);
             safeSetPage(1);
           }}>
-            <SelectTrigger className="w-[200px] bg-background/50 border-border/50">
+            <SelectTrigger aria-label={t('auditLog.filters.user', 'User')} className="w-[200px] bg-background/50 border-border/50">
               <SelectValue placeholder={t('auditLog.filters.user') || 'User'} />
             </SelectTrigger>
             <SelectContent>
@@ -378,7 +378,7 @@ export default function AuditLogPage() {
             setResourceType(v === 'all' ? '' : v);
             safeSetPage(1);
           }}>
-            <SelectTrigger className="w-[180px] bg-background/50 border-border/50">
+            <SelectTrigger aria-label={t('auditLog.filters.resource_type', 'Resource type')} className="w-[180px] bg-background/50 border-border/50">
               <SelectValue placeholder={t('auditLog.filters.resource_type') || 'Resource Type'} />
             </SelectTrigger>
             <SelectContent>
@@ -394,7 +394,7 @@ export default function AuditLogPage() {
               setSelectedOrganization(v);
               safeSetPage(1);
             }}>
-              <SelectTrigger className="w-[240px] bg-background/50 border-border/50">
+              <SelectTrigger aria-label={t('common.organization', 'Organization')} className="w-[240px] bg-background/50 border-border/50">
                 <SelectValue placeholder="Select Organization" />
               </SelectTrigger>
               <SelectContent>

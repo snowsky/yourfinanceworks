@@ -18,6 +18,23 @@ from plugins.investments.services.analytics_service import AnalyticsService
 
 
 class TestBusinessPortfolioSupport:
+    def test_duplicate_holding_lookup_is_currency_and_tenant_scoped(self, db_session):
+        from plugins.investments.repositories.holdings_repository import HoldingsRepository
+
+        portfolio = PortfolioService(db_session).create_portfolio(
+            1, PortfolioCreate(name="Scoped holdings", portfolio_type=PortfolioType.TAXABLE)
+        )
+        holdings = HoldingsService(db_session)
+        holding = holdings.create_holding(1, portfolio.id, HoldingCreate(
+            security_symbol="SCOPE", security_name="Scope", security_type=SecurityType.STOCK,
+            asset_class=AssetClass.STOCKS, quantity=Decimal("1"),
+            cost_basis=Decimal("10"), purchase_date=date.today(), currency="USD",
+        ))
+        repo = HoldingsRepository(db_session)
+        assert repo.get_by_symbol_and_currency(portfolio.id, "SCOPE", "USD", 1).id == holding.id
+        assert repo.get_by_symbol_and_currency(portfolio.id, "SCOPE", "EUR", 1) is None
+        assert repo.get_by_symbol_and_currency(portfolio.id, "SCOPE", "USD", 999) is None
+
     """Test business portfolio functionality"""
 
     def test_create_business_portfolio(self, db_session):
@@ -128,7 +145,7 @@ class TestBusinessPortfolioSupport:
                 purchase_date=date.today()
             )
 
-            holding = holdings_service.create_holding(portfolio.id, holding_data)
+            holding = holdings_service.create_holding(tenant_id, portfolio.id, holding_data)
 
             assert holding is not None
             assert holding.security_type == security_type
@@ -149,11 +166,12 @@ class TestBusinessPortfolioSupport:
         )
         personal_portfolio = portfolio_service.create_portfolio(
             tenant_id,
-            PortfolioCreate(name="Personal Portfolio", portfolio_type=PortfolioType.TAXABLE)
+            PortfolioCreate(name="Personal Portfolio", portfolio_type=PortfolioType.TAXABLE, currency="EUR")
         )
 
         # Add holdings to business portfolio
         business_holding = holdings_service.create_holding(
+            tenant_id,
             business_portfolio.id,
             HoldingCreate(
                 security_symbol="BUSSTOCK",
@@ -168,6 +186,7 @@ class TestBusinessPortfolioSupport:
 
         # Add holdings to personal portfolio
         personal_holding = holdings_service.create_holding(
+            tenant_id,
             personal_portfolio.id,
             HoldingCreate(
                 security_symbol="PERSTOCK",
@@ -190,6 +209,9 @@ class TestBusinessPortfolioSupport:
         assert all_analytics["portfolio_count"] == 2
         assert all_analytics["total_cost"] == 7500.0  # 5000 + 2500
 
+        assert all_analytics["by_currency"]["USD"]["total_cost"] == 5000
+        assert all_analytics["by_currency"]["EUR"]["total_cost"] == 2500
+        assert set(business_analytics["by_currency"]) == {"USD"}
         assert business_analytics["portfolio_count"] == 1
         assert business_analytics["total_cost"] == 5000.0  # Only business portfolio
         assert business_analytics["portfolio_type_filter"] == "business"

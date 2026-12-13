@@ -7,12 +7,14 @@ import { format } from 'date-fns';
 import { DateRange } from 'react-day-picker';
 
 interface DatePickerWithRangeProps {
+  id?: string;
   date?: DateRange;
   onDateChange?: (date: DateRange | undefined) => void;
   className?: string;
 }
 
 export function DatePickerWithRange({
+  id,
   date,
   onDateChange,
   className,
@@ -22,8 +24,9 @@ export function DatePickerWithRange({
       <Popover>
         <PopoverTrigger asChild>
           <Button
+            id={id}
             variant="outline"
-            className="w-full justify-start text-left font-normal"
+            className="w-full h-auto min-h-10 whitespace-normal justify-start text-left font-normal"
           >
             <CalendarIcon className="mr-2 h-4 w-4" />
             {date?.from ? (

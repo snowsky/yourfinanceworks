@@ -63,7 +63,7 @@ export const NetWorthWidget: React.FC = () => {
   return (
     <>
       <ProfessionalCard data-tour="dashboard-net-worth">
-        <ProfessionalCardHeader className="flex flex-row items-center justify-between">
+        <ProfessionalCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <ProfessionalCardTitle className="text-lg flex items-center gap-2">
             <Scale className="h-4 w-4" />
             Net Worth
@@ -74,7 +74,7 @@ export const NetWorthWidget: React.FC = () => {
               View all
             </Link>
           </ProfessionalCardTitle>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"

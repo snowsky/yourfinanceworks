@@ -92,7 +92,12 @@ async def create_invoice(
 
         # Determine invoice currency
         client_preferred_currency = currency_service.get_client_preferred_currency(invoice.client_id)
-        invoice_currency = client_preferred_currency if client_preferred_currency else invoice.currency
+        # An explicit selection takes precedence. The client's preference is a
+        # default only when the caller omitted a currency entirely.
+        invoice_currency = (
+            invoice.currency if "currency" in invoice.model_fields_set
+            else client_preferred_currency or invoice.currency
+        )
 
         # Validate currency
         if not currency_service.validate_currency_code(invoice_currency):

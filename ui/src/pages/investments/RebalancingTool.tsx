@@ -130,7 +130,7 @@ const RebalancingTool: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-8">
         <div className="flex items-center space-x-4">
           <button
             onClick={() => navigate(`/investments/portfolios/${portfolioId}`)}
@@ -143,7 +143,7 @@ const RebalancingTool: React.FC = () => {
             <p className="text-sm text-muted-foreground">{portfolio.name} • {portfolio.portfolio_type.toUpperCase()}</p>
           </div>
         </div>
-        <div className="flex space-x-3">
+        <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
           <button
             onClick={loadData}
             className="inline-flex items-center px-4 py-2 border border-border rounded-md shadow-sm text-sm font-medium text-muted-foreground bg-card hover:bg-muted focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
