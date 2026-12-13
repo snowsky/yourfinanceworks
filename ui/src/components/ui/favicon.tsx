@@ -52,7 +52,9 @@ export function Favicon({ logoUrl, companyName, pluginTitle }: FaviconProps) {
     const match = Object.keys(pageLabels).find(pattern => matchPath(pattern, path));
     const [, section, action] = path.split('/');
     const label = match && pageLabels[match];
-    let title = pluginTitle || t('notFound.title', 'Page not found');
+    // Unmatched paths may be valid (plugin routes still loading, new routes); the
+    // NotFound page sets its own title, so fall back to just company and app name.
+    let title = pluginTitle;
     if (label) {
       title = t(label[0], label[1]);
     } else if (/^(dashboard|invoices|clients|expenses|payments|anomalies|reminders|workflows|finances|subscriptions|approvals|settings|users|super-admin|audit-log|analytics|reports|inventory)$/.test(section)) {

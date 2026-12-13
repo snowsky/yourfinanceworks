@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { BrandMark } from "@/components/auth/BrandMark";
 import { ProfessionalButton } from "@/components/ui/professional-button";
+import { APP_NAME } from "@/constants/app";
 
 const NotFound = () => {
   const { t } = useTranslation();
@@ -16,6 +17,10 @@ const NotFound = () => {
       location.pathname
     );
   }, [location.pathname]);
+
+  useEffect(() => {
+    document.title = [t("notFound.title", "Page not found"), APP_NAME].join(" – ");
+  }, [t, location.pathname]);
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
