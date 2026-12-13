@@ -18,6 +18,23 @@ from plugins.investments.services.analytics_service import AnalyticsService
 
 
 class TestBusinessPortfolioSupport:
+    def test_duplicate_holding_lookup_is_currency_and_tenant_scoped(self, db_session):
+        from plugins.investments.repositories.holdings_repository import HoldingsRepository
+
+        portfolio = PortfolioService(db_session).create_portfolio(
+            1, PortfolioCreate(name="Scoped holdings", portfolio_type=PortfolioType.TAXABLE)
+        )
+        holdings = HoldingsService(db_session)
+        holding = holdings.create_holding(1, portfolio.id, HoldingCreate(
+            security_symbol="SCOPE", security_name="Scope", security_type=SecurityType.STOCK,
+            asset_class=AssetClass.STOCKS, quantity=Decimal("1"),
+            cost_basis=Decimal("10"), purchase_date=date.today(), currency="USD",
+        ))
+        repo = HoldingsRepository(db_session)
+        assert repo.get_by_symbol_and_currency(portfolio.id, "SCOPE", "USD", 1).id == holding.id
+        assert repo.get_by_symbol_and_currency(portfolio.id, "SCOPE", "EUR", 1) is None
+        assert repo.get_by_symbol_and_currency(portfolio.id, "SCOPE", "USD", 999) is None
+
     """Test business portfolio functionality"""
 
     def test_create_business_portfolio(self, db_session):

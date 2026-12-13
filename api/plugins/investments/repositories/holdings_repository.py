@@ -356,8 +356,9 @@ class HoldingsRepository:
         portfolio_id: int,
         security_symbol: str,
         currency: str,
+        tenant_id: int,
         include_closed: bool = False
-    ) -> List[InvestmentHolding]:
+    ) -> Optional[InvestmentHolding]:
         """
         Get holdings by security symbol and currency within a portfolio.
 
@@ -365,10 +366,11 @@ class HoldingsRepository:
             portfolio_id: Portfolio ID
             security_symbol: Security symbol to search for
             currency: Currency code to filter by
+            tenant_id: Tenant ID for isolation
             include_closed: Whether to include closed holdings
 
         Returns:
-            List of holdings matching symbol and currency
+            First matching holding, or None
         """
         query = self.db.query(InvestmentHolding).join(InvestmentPortfolio).filter(
             and_(
@@ -383,7 +385,7 @@ class HoldingsRepository:
         if not include_closed:
             query = query.filter(InvestmentHolding.is_closed == False)
 
-        return query.order_by(InvestmentHolding.purchase_date).all()
+        return query.order_by(InvestmentHolding.purchase_date).first()
 
     def get_by_asset_class(
         self,
