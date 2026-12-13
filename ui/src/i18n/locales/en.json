@@ -3,6 +3,7 @@
   "common": {
     "powered_by": "Powered by",
     "loading": "Loading...",
+    "retry": "Try again",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
