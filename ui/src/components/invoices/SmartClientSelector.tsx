@@ -7,6 +7,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Client } from "@/lib/api";
+import { formatTotals } from "@/lib/currency-totals";
+
+// Amounts stay in their own currency; the scalar balance sums across currencies.
+const outstandingLabel = (client: Client) =>
+  formatTotals(client.outstanding_by_currency ?? { [client.preferred_currency || "USD"]: client.balance });
 
 interface SmartClientSelectorProps {
   clients: Client[];
@@ -64,7 +69,7 @@ export function SmartClientSelector({
               <span>{selectedClient.name}</span>
               {selectedClient.balance > 0 && (
                 <Badge variant="secondary" className="text-xs">
-                  ${selectedClient.balance.toFixed(2)} due
+                  {outstandingLabel(selectedClient)} due
                 </Badge>
               )}
             </div>
@@ -125,7 +130,7 @@ export function SmartClientSelector({
                       </div>
                     </div>
                     <Badge variant="destructive" className="text-xs">
-                      ${client.balance.toFixed(2)}
+                      {outstandingLabel(client)}
                     </Badge>
                   </CommandItem>
                 ))}
