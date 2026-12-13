@@ -30,7 +30,7 @@ async def test_client_balances_count_principal_once_and_keep_currencies_separate
     def invoice(number, amount, currency="USD", **kwargs):
         return Invoice(
             client_id=client.id, number=number, status="partially_paid",
-            amount=amount, currency=currency, due_date=datetime(2026, 5, 10), **kwargs
+            amount=amount, subtotal=amount, currency=currency, due_date=datetime(2026, 5, 10), **kwargs
         )
 
     usd = invoice("USD-1", 100)

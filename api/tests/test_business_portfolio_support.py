@@ -128,7 +128,7 @@ class TestBusinessPortfolioSupport:
                 purchase_date=date.today()
             )
 
-            holding = holdings_service.create_holding(portfolio.id, holding_data)
+            holding = holdings_service.create_holding(tenant_id, portfolio.id, holding_data)
 
             assert holding is not None
             assert holding.security_type == security_type
@@ -154,6 +154,7 @@ class TestBusinessPortfolioSupport:
 
         # Add holdings to business portfolio
         business_holding = holdings_service.create_holding(
+            tenant_id,
             business_portfolio.id,
             HoldingCreate(
                 security_symbol="BUSSTOCK",
@@ -168,6 +169,7 @@ class TestBusinessPortfolioSupport:
 
         # Add holdings to personal portfolio
         personal_holding = holdings_service.create_holding(
+            tenant_id,
             personal_portfolio.id,
             HoldingCreate(
                 security_symbol="PERSTOCK",
