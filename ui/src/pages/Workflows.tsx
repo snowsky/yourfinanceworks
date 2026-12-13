@@ -178,7 +178,7 @@ const WorkflowBuilder: React.FC = () => {
               {t('workflows.trigger')}
             </label>
             <Select value={triggerType} onValueChange={setTriggerType}>
-              <SelectTrigger>
+              <SelectTrigger aria-label={t('workflows.trigger')}>
                 <SelectValue placeholder="Select a trigger" />
               </SelectTrigger>
               <SelectContent>
@@ -240,7 +240,7 @@ const WorkflowBuilder: React.FC = () => {
                 value={assignedUserId !== null ? String(assignedUserId) : ''}
                 onValueChange={(value) => setAssignedUserId(value ? Number(value) : null)}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label={t('workflows.assigned_user')}>
                   <SelectValue placeholder="Select a teammate to assign workflow tasks to" />
                 </SelectTrigger>
                 <SelectContent>
@@ -410,7 +410,7 @@ const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({ workflow, isOpe
                     value={assignedUserId !== null ? String(assignedUserId) : ''}
                     onValueChange={(value) => setAssignedUserId(value ? Number(value) : null)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label={t('workflows.assigned_user')}>
                       <SelectValue placeholder="Select a teammate to assign workflow tasks to" />
                     </SelectTrigger>
                     <SelectContent>
