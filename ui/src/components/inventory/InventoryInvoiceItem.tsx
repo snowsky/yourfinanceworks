@@ -121,7 +121,7 @@ export const InventoryInvoiceItem: React.FC<InventoryInvoiceItemProps> = ({
           <div className="space-y-2">
             <Label htmlFor={`inventory-${index}`}>{t('inventory.inventory_item_optional')}</Label>
             <div className="flex gap-2">
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <InventoryItemSelector
                   onItemSelect={handleInventoryItemSelect}
                   selectedItemId={item.inventory_item_id}

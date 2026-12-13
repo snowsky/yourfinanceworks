@@ -74,7 +74,7 @@ export const NetWorthWidget: React.FC = () => {
               View all
             </Link>
           </ProfessionalCardTitle>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"

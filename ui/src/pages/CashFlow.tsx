@@ -907,7 +907,7 @@ export const CashFlowTabContent: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
           {/* Period selector */}
           <div className="flex items-center gap-3">

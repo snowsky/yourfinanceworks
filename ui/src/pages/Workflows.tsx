@@ -1111,7 +1111,7 @@ const Workflows: React.FC = () => {
                   <p className="text-sm font-medium">No workflows configured yet.</p>
                 </div>
               ) : (
-                <div className="grid gap-6">
+                <div className="grid grid-cols-1 gap-6">
                   {workflows.map((workflow) => (
                     <WorkflowCard
                       key={workflow.id}

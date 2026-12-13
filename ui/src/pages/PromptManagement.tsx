@@ -499,7 +499,7 @@ const PromptManagementContent = () => {
   const renderPromptList = () => (
     <ProfessionalCard variant="elevated">
       <ProfessionalCardHeader>
-        <div className="flex justify-between items-center">
+        <div className="flex flex-wrap justify-between items-center gap-3">
           <ProfessionalCardTitle className="flex items-center gap-2">
             <Code className="h-5 w-5 text-primary" />
             {t('settings.promptManagement.promptTemplates')}

@@ -92,7 +92,7 @@ export default function TimeTracking() {
         title="Time Tracking"
         description="Manage projects, tasks and your personal time log"
         actions={
-          <div className="flex gap-2 p-1 bg-background/50 backdrop-blur-sm rounded-xl border border-border/50 shadow-inner">
+          <div className="flex flex-wrap gap-2 p-1 bg-background/50 backdrop-blur-sm rounded-xl border border-border/50 shadow-inner">
             {TAB_OPTIONS.map(({ id, label, icon: Icon }) => (
               <Button
                 key={id}

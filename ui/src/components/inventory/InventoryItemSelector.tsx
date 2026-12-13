@@ -148,7 +148,7 @@ export const InventoryItemSelector: React.FC<InventoryItemSelectorProps> = ({
             size={compact ? "sm" : "default"}
             className={compact
               ? `h-6 w-6 p-0 ${className}`
-              : `w-full justify-start gap-2 ${className}`
+              : `w-full min-w-0 justify-start gap-2 ${className}`
             }
             title={compact ? (currentlySelectedItem ? `${t('common.selected')}: ${currentlySelectedItem.name}` : t('inventory.select_item')) : undefined}
           >
@@ -164,8 +164,8 @@ export const InventoryItemSelector: React.FC<InventoryItemSelectorProps> = ({
               </>
             ) : !compact && (
               <>
-                <span>{t('inventory.select_item')}</span>
-                <span className="ml-auto text-muted-foreground">({t('common.optional')})</span>
+                <span className="truncate">{t('inventory.select_item')}</span>
+                <span className="ml-auto shrink-0 text-muted-foreground">({t('common.optional')})</span>
               </>
             )}
           </Button>
