@@ -19,8 +19,13 @@ const NotFound = () => {
   }, [location.pathname]);
 
   useEffect(() => {
+    const { pathname } = location;
+    document.body.dataset.notFound = pathname;
     document.title = [t("notFound.title", "Page not found"), APP_NAME].join(" – ");
-  }, [t, location.pathname]);
+    return () => {
+      if (document.body.dataset.notFound === pathname) delete document.body.dataset.notFound;
+    };
+  }, [t, location]);
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
