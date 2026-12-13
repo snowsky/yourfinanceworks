@@ -219,7 +219,7 @@ const TOURS: OnboardingTour[] = [
   }
 ];
 
-export function OnboardingProvider({ children }: { children: React.ReactNode }) {
+export function OnboardingProvider({ children, enabled = true }: { children: React.ReactNode; enabled?: boolean }) {
   const [isActive, setIsActive] = useState(false);
   const [currentTour, setCurrentTour] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState(0);
@@ -230,6 +230,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const navigate = useNavigate();
 
   useEffect(() => {
+    // Public pages must not consume the first-time-user welcome.
+    if (!enabled) return;
     const completed = localStorage.getItem('onboarding-completed');
     const firstTime = localStorage.getItem('first-time-user');
     
@@ -242,7 +244,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       setShowWelcome(true);
       localStorage.setItem('first-time-user', 'false');
     }
-  }, []);
+  }, [enabled]);
 
   const startTour = (tourId: string) => {
     // Check if we're on the dashboard page (either / or /dashboard)

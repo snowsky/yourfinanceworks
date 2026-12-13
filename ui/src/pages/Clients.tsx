@@ -501,11 +501,11 @@ const Clients = () => {
                         {isVisible('address') && <TableCell className="text-foreground">{client.address}</TableCell>}
                         {isVisible('currency') && <TableCell className="text-foreground">{client.preferred_currency || 'USD'}</TableCell>}
                         {isVisible('total_paid') && <TableCell className="text-right font-semibold text-foreground">
-                          {formatTotals(client.paid_by_currency ?? { [client.preferred_currency || 'USD']: client.paid_amount })}
+                          {formatTotals(client.paid_by_currency ?? { [client.preferred_currency || 'USD']: client.paid_amount }, '—')}
                         </TableCell>}
                         {isVisible('outstanding_balance') && <TableCell className="text-right">
-                          <span className={(client.outstanding_balance || 0) > 0 ? 'text-warning font-semibold' : 'text-success font-semibold'}>
-                            {formatTotals(client.outstanding_by_currency ?? { [client.preferred_currency || 'USD']: client.outstanding_balance ?? 0 })}
+                          <span className={Object.values(client.outstanding_by_currency ?? { x: client.outstanding_balance ?? 0 }).some(v => v > 0) ? 'text-warning font-semibold' : 'text-success font-semibold'}>
+                            {formatTotals(client.outstanding_by_currency ?? { [client.preferred_currency || 'USD']: client.outstanding_balance ?? 0 }, '—')}
                           </span>
                         </TableCell>}
                         <TableCell className="text-right">

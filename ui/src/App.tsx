@@ -191,8 +191,6 @@ const AppContent = () => {
   const { pathname } = useLocation();
   const publicPage = /^\/(login|signup|oauth-callback|forgot-password|reset-password|portal|shared)(\/|$)/i.test(pathname);
   const pluginModules = usePluginModules(!publicPage);
-  const Guides = publicPage ? React.Fragment : OnboardingProvider;
-  const Search = publicPage ? React.Fragment : SearchProvider;
   const allPluginRoutes = pluginModules.flatMap((m) => m.pluginRoutes ?? []);
   const publicPluginRoutes = allPluginRoutes.filter(r => r.isPublic);
   const privatePluginRoutes = allPluginRoutes.filter(r => !r.isPublic);
@@ -243,8 +241,8 @@ const AppContent = () => {
             <PluginProvider>
               {!publicPage && isLoggedIn && <PluginStorageNotifications />}
               {!publicPage && isLoggedIn && <PluginAccessApprovalPrompt />}
-              <Search>
-              <Guides>
+              <SearchProvider>
+              <OnboardingProvider enabled={!publicPage}>
                 <React.Suspense fallback={<LoadingSpinner fullScreen />}>
                   <Routes>
                   <Route path="/shared/:token" element={<SharedRecord />} />
@@ -390,10 +388,10 @@ const AppContent = () => {
                   </button>
                 )}
                 {!publicPage && isLoggedIn && <TourOverlay />}
-              </Guides>
+              </OnboardingProvider>
               {!publicPage && isLoggedIn && <SearchDialog />}
               {!publicPage && isLoggedIn && <MenuSearchDialog />}
-            </Search>
+            </SearchProvider>
             </PluginProvider>
           </FeatureProvider>
           {!publicPage && isLoggedIn && <AIAssistant />}

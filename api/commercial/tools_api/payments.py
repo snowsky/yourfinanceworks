@@ -36,7 +36,7 @@ DOMAIN = "invoice"
 class CreatePaymentBody(BaseModel):
     invoice_id: int
     amount: float
-    currency: str = "USD"
+    currency: Optional[str] = None  # defaults to the invoice currency
     payment_date: Optional[str] = None  # ISO; defaults to now
     payment_method: str = "other"
     reference_number: Optional[str] = None
@@ -116,7 +116,7 @@ async def create_payment(
     payment = Payment(
         invoice_id=body.invoice_id,
         amount=body.amount,
-        currency=body.currency,
+        currency=body.currency or invoice.currency,
         payment_date=payment_date,
         payment_method=body.payment_method,
         reference_number=body.reference_number,

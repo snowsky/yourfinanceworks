@@ -109,7 +109,7 @@ export default function PortalDashboard() {
             setAttempt(value => value + 1);
           }}
         >
-          {t('common.retry')}
+          {t('common.retry', 'Retry')}
         </button>
         <button onClick={logout} className="px-4 py-2">{t('portal.dashboard.signOut')}</button>
       </main>

@@ -447,7 +447,7 @@ export default function ExpensesEdit() {
                 type="number"
                 step="any"
                 value={form.amount ?? ''}
-                onChange={e => setForm({ ...form, amount: e.target.value === '' ? undefined : e.target.valueAsNumber })}
+                onChange={e => setForm({ ...form, amount: e.target.value === '' || Number.isNaN(e.target.valueAsNumber) ? undefined : e.target.valueAsNumber })}
                 disabled={isInventoryConsumption}
                 placeholder={isInventoryConsumption ? "Calculated from items" : ""}
               />

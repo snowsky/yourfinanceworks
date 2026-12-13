@@ -42,8 +42,8 @@ class Client(ClientBase):
     balance: float = Field(0.0, description="Current balance")
     paid_by_currency: dict[str, float] = Field(default_factory=dict)
     outstanding_by_currency: dict[str, float] = Field(default_factory=dict)
-    paid_amount: float = Field(0.0, description="Total amount paid")
-    outstanding_balance: Optional[float] = Field(0.0, description="Outstanding balance")
+    paid_amount: float = Field(0.0, description="Deprecated: sums all currencies; use paid_by_currency")
+    outstanding_balance: Optional[float] = Field(0.0, description="Deprecated: sums all currencies; use outstanding_by_currency")
     created_at: datetime
     updated_at: datetime
 
