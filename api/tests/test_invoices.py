@@ -81,6 +81,26 @@ def test_create_invoice(client: TestClient, auth_headers, test_client_id):
     assert data["description"] == "Test Invoice"
     assert data["status"] == "draft"
 
+
+@pytest.mark.parametrize("currency,expected", [("EUR", "EUR"), (None, "USD")])
+def test_invoice_currency_selection_and_client_default(client, auth_headers, test_client_id, db_session, currency, expected):
+    from core.models.models_per_tenant import SupportedCurrency
+
+    if not db_session.query(SupportedCurrency).filter_by(code="EUR").first():
+        db_session.add(SupportedCurrency(code="EUR", name="Euro", symbol="€", decimal_places=2, is_active=True))
+        db_session.commit()
+    update = client.put(
+        f"/api/v1/clients/{test_client_id}",
+        json={"preferred_currency": "USD"}, headers=auth_headers,
+    )
+    assert update.status_code == 200
+    payload = {"client_id": test_client_id, "amount": 50, "description": "Currency audit"}
+    if currency is not None:
+        payload["currency"] = currency
+    response = client.post("/api/v1/invoices/", json=payload, headers=auth_headers)
+    assert response.status_code == 201, response.text
+    assert response.json()["currency"] == expected
+
 def test_get_invoices(client: TestClient, auth_headers, test_client_id):
     # Create an invoice first
     client.post(
