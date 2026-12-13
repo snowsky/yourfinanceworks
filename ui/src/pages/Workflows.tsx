@@ -703,6 +703,7 @@ const WorkflowCard: React.FC<{
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               <Switch
+                aria-label={workflow.name}
                 checked={workflow.is_enabled}
                 onCheckedChange={(checked) => toggleMutation.mutate(checked)}
                 disabled={toggleMutation.isPending}

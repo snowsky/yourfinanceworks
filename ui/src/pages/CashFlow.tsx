@@ -359,7 +359,7 @@ const RunwayCard: React.FC<{ runway: CashRunwayResponse | undefined; isLoading: 
             <p className="text-sm text-muted-foreground">Runway</p>
             <div className="text-2xl font-bold">
               {runway.is_sustainable ? (
-                <Badge variant="default" className="bg-success text-lg px-3 py-1" aria-label="Cash flow is sustainable">Sustainable ✓</Badge>
+                <Badge variant="default" className="bg-success text-success-foreground text-lg px-3 py-1" aria-label="Cash flow is sustainable">Sustainable ✓</Badge>
               ) : runway.runway_days != null ? (
                 <span className="text-warning">{runway.runway_days} days</span>
               ) : (
@@ -709,16 +709,18 @@ const ScenarioBuilder: React.FC = () => {
       <ProfessionalCardContent>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div>
-            <label className="text-sm font-medium">Scenario Description</label>
+            <label htmlFor="scenario-description" className="text-sm font-medium">Scenario Description</label>
             <ProfessionalInput
+              id="scenario-description"
               placeholder="e.g., Revenue drops 20%"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
           <div>
-            <label className="text-sm font-medium">Revenue Change (%)</label>
+            <label htmlFor="scenario-revenue-change" className="text-sm font-medium">Revenue Change (%)</label>
             <ProfessionalInput
+              id="scenario-revenue-change"
               type="number"
               placeholder="-20 for 20% drop"
               value={revenueChange}
@@ -726,8 +728,9 @@ const ScenarioBuilder: React.FC = () => {
             />
           </div>
           <div>
-            <label className="text-sm font-medium">Outflow Change (%)</label>
+            <label htmlFor="scenario-outflow-change" className="text-sm font-medium">Outflow Change (%)</label>
             <ProfessionalInput
+              id="scenario-outflow-change"
               type="number"
               placeholder="15 for 15% increase"
               value={expenseChange}
@@ -735,8 +738,9 @@ const ScenarioBuilder: React.FC = () => {
             />
           </div>
           <div>
-            <label className="text-sm font-medium">Additional One-Time Outflow ($)</label>
+            <label htmlFor="scenario-additional-outflow" className="text-sm font-medium">Additional One-Time Outflow ($)</label>
             <ProfessionalInput
+              id="scenario-additional-outflow"
               type="number"
               placeholder="10000"
               value={additionalExpense}
@@ -744,8 +748,9 @@ const ScenarioBuilder: React.FC = () => {
             />
           </div>
           <div>
-            <label className="text-sm font-medium">Additional Outflow Date</label>
+            <label htmlFor="scenario-additional-outflow-date" className="text-sm font-medium">Additional Outflow Date</label>
             <ProfessionalInput
+              id="scenario-additional-outflow-date"
               type="date"
               value={additionalExpenseDate}
               onChange={(e) => setAdditionalExpenseDate(e.target.value)}
@@ -913,7 +918,7 @@ export const CashFlowTabContent: React.FC = () => {
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium text-muted-foreground">Forecast Period:</span>
             <Select value={period} onValueChange={(v) => setPeriod(v as ForecastPeriod)}>
-              <SelectTrigger className="w-32">
+              <SelectTrigger aria-label="Forecast period" className="w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

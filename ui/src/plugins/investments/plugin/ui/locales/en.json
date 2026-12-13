@@ -92,6 +92,7 @@
     "your_bin_is_empty": "Your bin is empty",
     "deleted_portfolios_will_appear_here": "Deleted portfolios will appear here.",
     "all_types": "All Types",
+    "type_filter": "Filter by portfolio type",
     "search_portfolios_placeholder": "Search portfolios by name...",
     "grid_view": "Grid",
     "table_view": "Table",

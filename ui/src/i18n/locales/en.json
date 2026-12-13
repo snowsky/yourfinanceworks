@@ -200,6 +200,7 @@
     }
   },
   "navigation": {
+    "main_navigation": "Main navigation",
     "dashboard": "Dashboard",
     "invoices": "Invoices",
     "expenses": "Expenses",
@@ -699,6 +700,7 @@
     }
   },
   "invoices": {
+    "more_create_options": "More ways to create an invoice",
     "actions_for": "Actions for {{number}}",
     "card_view": "Card view",
     "table_view": "Table view",
@@ -4778,6 +4780,8 @@
     }
   },
   "reminders": {
+    "drag_to_reorder": "Drag to reorder",
+    "select_reminder": "Select reminder",
     "title": "Reminders",
     "description": "Manage your tasks and recurring reminders",
     "no_notifications": "No notifications",

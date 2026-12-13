@@ -457,7 +457,7 @@ const InvestmentDashboard: React.FC = () => {
               </div>
 
               <Select value={typeFilter} onValueChange={type => updateParams({ type, page: '' })}>
-                <SelectTrigger className="w-[180px] h-10 rounded-xl bg-background/50 border-border/50">
+                <SelectTrigger aria-label={t('portfolio.type_filter')} className="w-[180px] h-10 rounded-xl bg-background/50 border-border/50">
                   <div className="flex items-center gap-2">
                     <Filter className="w-4 h-4 text-muted-foreground" />
                     <SelectValue placeholder={t('portfolio.all_types')} />

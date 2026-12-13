@@ -560,6 +560,7 @@ function ProjectCardUI({
     >
       <input
         type="checkbox"
+        aria-label={`Select ${project.name}`}
         className="absolute right-4 top-4 z-10 h-4 w-4 rounded border-border"
         checked={selected}
         onClick={(e) => e.stopPropagation()}

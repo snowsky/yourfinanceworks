@@ -830,6 +830,8 @@ export function ReminderList({ className }: ReminderListProps) {
                           variant="ghost"
                           size="sm"
                           onClick={handleSelectAll}
+                          aria-label={t('reminders.select_all', { count: reminders.length })}
+                          aria-pressed={selectedReminders.size === reminders.length && reminders.length > 0}
                           className="h-8 w-8 p-0"
                         >
                           {selectedReminders.size === reminders.length && reminders.length > 0 ? (

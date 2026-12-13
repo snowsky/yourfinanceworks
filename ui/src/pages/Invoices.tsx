@@ -555,7 +555,7 @@ const Invoices = () => {
                   </Link>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <ProfessionalButton variant="gradient" size="icon" className="shadow-lg">
+                      <ProfessionalButton variant="gradient" size="icon" className="shadow-lg" aria-label={t('invoices.more_create_options')}>
                         <ChevronDown className="h-4 w-4" />
                       </ProfessionalButton>
                     </DropdownMenuTrigger>
