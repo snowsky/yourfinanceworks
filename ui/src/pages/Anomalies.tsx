@@ -15,6 +15,7 @@ import {
   ProfessionalCardContent,
 } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
+import { PageHeader } from '@/components/ui/professional-layout';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -455,8 +456,10 @@ function AnomaliesList() {
 }
 
 export default function Anomalies() {
+  const { t } = useTranslation();
   return (
     <FeatureGate feature="anomaly_detection" showUpgradePrompt>
+      <PageHeader title={t('navigation.anomalies')} description={t('anomalies.title')} className="mb-4" />
       <DetectionSettingsPanel />
       <AnomaliesList />
     </FeatureGate>

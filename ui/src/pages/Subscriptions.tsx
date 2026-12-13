@@ -254,7 +254,7 @@ const SubscriptionsPage: React.FC = () => {
                     <TableHead>Annual cost</TableHead>
                     <TableHead>Next charge</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="w-12"></TableHead>
+                    <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -79,7 +79,7 @@ interface PromptUsageStats {
   days_analyzed: number;
 }
 
-const PromptManagement = () => {
+const PromptManagement = ({ standalone = false }: { standalone?: boolean }) => {
   const navigate = useNavigate();
   return (
     <FeatureGate
@@ -132,12 +132,12 @@ const PromptManagement = () => {
         </ProfessionalCard>
       }
     >
-      <PromptManagementContent />
+      <PromptManagementContent standalone={standalone} />
     </FeatureGate>
   );
 };
 
-const PromptManagementContent = () => {
+const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedPrompt, setSelectedPrompt] = useState<PromptTemplate | null>(null);
@@ -953,7 +953,11 @@ const PromptManagementContent = () => {
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col gap-1">
-        <h2 className="text-2xl font-bold tracking-tight">{t('settings.promptManagement.title')}</h2>
+        {standalone ? (
+          <h1 className="text-2xl font-bold tracking-tight">{t('settings.promptManagement.title')}</h1>
+        ) : (
+          <h2 className="text-2xl font-bold tracking-tight">{t('settings.promptManagement.title')}</h2>
+        )}
         <p className="text-muted-foreground">
           {t('settings.promptManagement.pageDescription')}
         </p>

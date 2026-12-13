@@ -360,7 +360,7 @@ const AppContent = () => {
                     <Route path="/inventory/view/:id" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><InventoryItemDetail /></RoleProtectedRoute>} />
                     <Route path="/inventory/edit/:id" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><EditInventoryItem /></RoleProtectedRoute>} />
                     <Route path="/inventory/new-inventory" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><NewInventoryInvoice /></RoleProtectedRoute>} />
-                    <Route path="/prompts" element={<RoleProtectedRoute allowedRoles={['admin']}><PromptManagement /></RoleProtectedRoute>} />
+                    <Route path="/prompts" element={<RoleProtectedRoute allowedRoles={['admin']}><PromptManagement standalone /></RoleProtectedRoute>} />
                     <Route path="/expenses/recycle-bin" element={<ExpenseRecycleBin />} />
                     <Route path="/statements/recycle-bin" element={<StatementRecycleBin />} />
                   </Route>

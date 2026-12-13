@@ -1130,7 +1130,7 @@ const Workflows: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">Status:</span>
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                      <SelectTrigger className="w-[150px]">
+                      <SelectTrigger aria-label="Run status" className="w-[150px]">
                         <SelectValue placeholder="All Statuses" />
                       </SelectTrigger>
                       <SelectContent>
@@ -1144,7 +1144,7 @@ const Workflows: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">Workflow:</span>
                     <Select value={workflowFilter} onValueChange={setWorkflowFilter}>
-                      <SelectTrigger className="w-[220px]">
+                      <SelectTrigger aria-label="Workflow" className="w-[220px]">
                         <SelectValue placeholder="All Workflows" />
                       </SelectTrigger>
                       <SelectContent>
