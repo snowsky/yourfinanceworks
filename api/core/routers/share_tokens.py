@@ -105,6 +105,27 @@ def _get_sharing_settings(db: Session) -> dict:
     return defaults
 
 
+# Roles allowed to publish a record via a public link (viewers can read in-app only).
+SHARE_CREATOR_ROLES = ("admin", "user")
+
+
+def _require_share_creator(current_user: MasterUser) -> None:
+    """current_user.role is the role in the active tenant (resolved by get_current_user)."""
+    if current_user.role not in SHARE_CREATOR_ROLES and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Your role does not allow creating share links.")
+
+
+def _ensure_shareable_record_exists(db: Session, record_type: str, record_id: int) -> None:
+    """404 unless the record exists (and is not soft-deleted) in the active tenant."""
+    try:
+        _fetch_public_record(db, record_type, record_id)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"Could not load {record_type} {record_id} for sharing: {e}")
+        raise HTTPException(status_code=404, detail="Record not found")
+
+
 def _enforce_sharing_settings(payload: ShareTokenCreate, db: Session) -> None:
     settings = _get_sharing_settings(db)
     if payload.access_type == "public" and not settings.get("allow_public_links", True):
@@ -178,7 +199,9 @@ def create_share_token(
             status_code=400,
             detail=f"Invalid record_type. Must be one of: {', '.join(sorted(ALLOWED_RECORD_TYPES))}",
         )
+    _require_share_creator(current_user)
     _enforce_sharing_settings(payload, db)
+    _ensure_shareable_record_exists(db, payload.record_type, payload.record_id)
 
     now = datetime.now(timezone.utc)
     expires_at = None if payload.expires_in_hours == 0 else now + timedelta(hours=payload.expires_in_hours or 1)
@@ -282,6 +305,9 @@ def revoke_share_token(
     )
     if not share:
         raise HTTPException(status_code=404, detail="Token not found")
+    is_creator = share.created_by_user_id == current_user.id
+    if not (is_creator or current_user.role == "admin" or current_user.is_superuser):
+        raise HTTPException(status_code=403, detail="Only the link's creator or an admin can revoke it.")
     share.is_active = False
     master_db.commit()
 

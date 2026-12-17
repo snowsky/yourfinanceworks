@@ -11,6 +11,36 @@ from core.services.tenant_database_manager import tenant_db_manager
 
 logger = logging.getLogger(__name__)
 
+
+def _role_for_tenant(master_user: MasterUser, tenant_id: int) -> str:
+    """The user's role in `tenant_id`.
+
+    MasterUser.role is only the role in the user's *primary* tenant; for any other tenant
+    the role lives on the membership row. Falls back to least privilege ("viewer") when no
+    active membership can be found, never to the primary-tenant role.
+    """
+    if tenant_id == master_user.tenant_id:
+        return master_user.role or "user"
+    from core.models.database import SessionLocal
+    from core.models.models import user_tenant_association
+
+    master_db = SessionLocal()
+    try:
+        membership = master_db.execute(
+            user_tenant_association.select().where(
+                user_tenant_association.c.user_id == master_user.id,
+                user_tenant_association.c.tenant_id == tenant_id,
+                user_tenant_association.c.is_active == True,  # noqa: E712
+            )
+        ).first()
+        return membership.role if membership and membership.role else "viewer"
+    except Exception as e:
+        logger.warning(f"Could not resolve membership role for user {master_user.id} in tenant {tenant_id}: {e}")
+        return "viewer"
+    finally:
+        master_db.close()
+
+
 def sync_user_to_tenant_database(master_user: MasterUser, tenant_id: int, role: str = None) -> bool:
     """
     Sync a master user to a tenant database.
@@ -71,7 +101,7 @@ def sync_user_to_tenant_database(master_user: MasterUser, tenant_id: int, role: 
                 hashed_password=master_user.hashed_password,
                 first_name=master_user.first_name,
                 last_name=master_user.last_name,
-                role=role or master_user.role,
+                role=role or _role_for_tenant(master_user, tenant_id),
                 is_active=master_user.is_active,
                 is_superuser=master_user.is_superuser,
                 is_verified=master_user.is_verified,
