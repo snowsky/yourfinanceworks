@@ -61,9 +61,12 @@ def record_and_check(key: str, max_attempts: int, window_seconds: int) -> bool:
     if r is not None:
         try:
             redis_key = f"rl:{key}"
-            count = r.incr(redis_key)
-            if count == 1:
-                r.expire(redis_key, window_seconds)
+            # Create the window with its expiry first (NX), then count, in one round trip:
+            # a separate INCR then EXPIRE could leave a key with no TTL (permanent lockout).
+            pipe = r.pipeline()
+            pipe.set(redis_key, 0, ex=window_seconds, nx=True)
+            pipe.incr(redis_key)
+            count = pipe.execute()[1]
             return count > max_attempts
         except Exception as e:
             logger.warning(f"Redis rate limit check failed, falling back to in-memory: {e}")
