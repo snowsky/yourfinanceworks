@@ -7,16 +7,14 @@ import hashlib
 import hmac
 import secrets
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List, Tuple
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
-import jwt
 import httpx
 
 from core.models.models import MasterUser, Tenant, user_tenant_association
 from core.models.api_models import APIClient
-from core.routers.auth import SECRET_KEY, ALGORITHM
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +40,7 @@ class AuthContext:
         user: Optional[MasterUser] = None,
         client_id: Optional[str] = None,
         api_key_prefix: Optional[str] = None,
+        rate_limits: Optional[Dict[str, Optional[int]]] = None,
     ):
         self.user_id = user_id
         self.username = username
@@ -59,6 +58,7 @@ class AuthContext:
         self.user = user
         self.client_id = client_id
         self.api_key_prefix = api_key_prefix or "api"
+        self.rate_limits = rate_limits
 
 
 class Permission:
@@ -91,8 +91,10 @@ class ExternalAPIAuthService:
 
     def __init__(self):
         self.pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-        self.secret_key = SECRET_KEY
-        self.algorithm = ALGORITHM
+        # Sidecar trust uses its own shared secret, never the user-JWT signing key.
+        from config import config
+
+        self.internal_secret = config.YFW_SECRET_KEY or ""
 
     def hash_api_key(self, api_key: str) -> str:
         """Hash an API key for secure storage."""
@@ -109,6 +111,25 @@ class ExternalAPIAuthService:
     def get_api_key_prefix(self, api_key: str) -> str:
         """Get the first 8 characters of API key for identification."""
         return api_key[:8] + "..."
+
+    @staticmethod
+    def api_client_usable(api_client: APIClient, client_ip: str) -> bool:
+        """Status, revocation, expiry and IP allow-list checks shared by every API-key path."""
+        from core.utils.client_ip import ip_in_allowlist
+
+        if not api_client.is_active or api_client.revoked_at is not None:
+            return False
+        if (api_client.status or "active") != "active":
+            return False
+        expires_at = getattr(api_client, "expires_at", None)
+        if expires_at is not None:
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at <= datetime.now(timezone.utc):
+                return False
+        if not ip_in_allowlist(client_ip, api_client.allowed_ip_addresses):
+            return False
+        return True
 
     def _selected_tenant_user(self, db: Session, user: MasterUser, tenant_id: int):
         """Resolve current tenant authority without changing the persisted master user."""
@@ -151,14 +172,8 @@ class ExternalAPIAuthService:
             .first()
         )
 
-        if not api_client:
+        if not self.api_client_usable(api_client, client_ip):
             return None
-
-        # Check IP address restrictions
-        if api_client.allowed_ip_addresses:
-            if client_ip not in api_client.allowed_ip_addresses:
-                # Check if IP is in any allowed ranges (basic CIDR support could be added)
-                return None
 
         # Update usage statistics
         api_client.last_used_at = datetime.now(timezone.utc)
@@ -196,19 +211,24 @@ class ExternalAPIAuthService:
             user=user,
             client_id=api_client.client_id,
             api_key_prefix=api_client.api_key_prefix,
+            rate_limits={
+                "per_minute": api_client.rate_limit_per_minute,
+                "per_hour": api_client.rate_limit_per_hour,
+                "per_day": api_client.rate_limit_per_day,
+            },
         )
 
     async def authenticate_internal_secret(
         self, db: Session, secret_key: str, tenant_id: Optional[int], user_email: Optional[str], plugin_id: Optional[str] = None
     ) -> Optional[AuthContext]:
         """Authenticate using an internal shared secret (sidecar trust)."""
-        if not self.secret_key:
+        if not self.internal_secret:
             logger.warning(
                 "YFW_SECRET_KEY is not configured — internal-secret authentication is disabled. "
                 "Set YFW_SECRET_KEY to enable sidecar plugin trust."
             )
             return None
-        if not secret_key or not hmac.compare_digest(secret_key, self.secret_key):
+        if not secret_key or not hmac.compare_digest(secret_key.encode(), self.internal_secret.encode()):
             return None
 
         # 1. Start with provided context
@@ -415,211 +435,11 @@ class ExternalAPIAuthService:
                 rate_limit_per_minute=api_client.rate_limit_per_minute,
                 rate_limit_per_hour=api_client.rate_limit_per_hour,
                 rate_limit_per_day=api_client.rate_limit_per_day,
+                custom_quotas=getattr(api_client, "custom_quotas", None),
             )
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning(f"Rate limit check failed, allowing request (fail-open): {exc}")
             return True, None, None
-
-    def create_oauth_access_token(
-        self, client_id: str, user_id: int, scopes: List[str], expires_in: int = 3600
-    ) -> str:
-        """Create an OAuth 2.0 access token."""
-
-        now = datetime.now(timezone.utc)
-        payload = {
-            "sub": str(user_id),
-            "client_id": client_id,
-            "scopes": scopes,
-            "iat": now,
-            "exp": now + timedelta(seconds=expires_in),
-            "type": "access_token",
-        }
-
-        return jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
-
-    def verify_oauth_token(self, token: str) -> Optional[Dict[str, Any]]:
-        """Verify and decode an OAuth 2.0 access token."""
-
-        try:
-            payload = jwt.decode(token, self.secret_key, algorithms=[self.algorithm])
-
-            if payload.get("type") != "access_token":
-                return None
-
-            return payload
-
-        except jwt.ExpiredSignatureError:
-            return None
-        except jwt.InvalidTokenError:
-            return None
-
-    async def authenticate_oauth_token(
-        self, db: Session, token: str, required_scopes: Optional[List[str]] = None
-    ) -> Optional[AuthContext]:
-        """Authenticate using OAuth 2.0 access token."""
-
-        payload = self.verify_oauth_token(token)
-        if not payload:
-            return None
-
-        client_id = payload.get("client_id")
-        user_id = payload.get("sub")
-        token_scopes = payload.get("scopes", [])
-
-        # Check required scopes
-        if required_scopes:
-            if not all(scope in token_scopes for scope in required_scopes):
-                return None
-
-        # Find API client
-        api_client = (
-            db.query(APIClient)
-            .filter(APIClient.oauth_client_id == client_id, APIClient.is_active == True)
-            .first()
-        )
-
-        if not api_client:
-            return None
-
-        # Get user
-        user = db.query(MasterUser).filter(MasterUser.id == int(user_id)).first()
-        if not user or not user.is_active:
-            return None
-
-        # Update usage statistics
-        api_client.last_used_at = datetime.now(timezone.utc)
-        api_client.total_requests += 1
-        db.commit()
-
-        if user.id != api_client.user_id:
-            return None
-        user = self._selected_tenant_user(db, user, api_client.tenant_id)
-        if user is None:
-            return None
-
-        # Create auth context
-        permissions = self._get_oauth_permissions(token_scopes)
-
-        return AuthContext(
-            user_id=str(user.id),
-            username=f"oauth_client:{api_client.client_name}",
-            email=user.email,
-            roles=["oauth_client"],
-            permissions=permissions,
-            api_key_id=api_client.client_id,
-            authentication_method=AuthenticationMethod.OAUTH2,
-            is_authenticated=True,
-            is_admin=False,
-            tenant_id=api_client.tenant_id,
-            allowed_document_types=api_client.allowed_document_types,
-            custom_quotas=api_client.custom_quotas,
-            user=user,
-            client_id=api_client.client_id,
-            api_key_prefix=api_client.api_key_prefix,
-        )
-
-    def _get_oauth_permissions(self, scopes: List[str]) -> set:
-        """Convert OAuth scopes to internal permissions."""
-        permissions = set()
-
-        scope_permission_map = {
-            "read": Permission.READ,
-            "write": Permission.WRITE,
-            "invoices:read": Permission.INVOICE_READ,
-            "invoices:write": Permission.INVOICE_WRITE,
-            "expenses:read": Permission.EXPENSE_READ,
-            "expenses:write": Permission.EXPENSE_WRITE,
-            "transactions:read": Permission.READ,
-            "transactions:write": Permission.WRITE,
-            "documents:process": Permission.DOCUMENT_PROCESSING,
-            "admin": Permission.ADMIN,
-        }
-
-        for scope in scopes:
-            if scope in scope_permission_map:
-                permissions.add(scope_permission_map[scope])
-
-        return permissions
-
-    def create_oauth_refresh_token(
-        self, client_id: str, user_id: int, scopes: List[str]
-    ) -> str:
-        """Create an OAuth 2.0 refresh token."""
-
-        now = datetime.now(timezone.utc)
-        payload = {
-            "sub": str(user_id),
-            "client_id": client_id,
-            "scopes": scopes,
-            "iat": now,
-            "exp": now + timedelta(days=30),  # Refresh tokens last longer
-            "type": "refresh_token",
-        }
-
-        return jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
-
-    async def refresh_oauth_token(
-        self, db: Session, refresh_token: str, client_id: str, client_secret: str
-    ) -> Optional[Dict[str, Any]]:
-        """Refresh an OAuth 2.0 access token using a refresh token."""
-
-        # Verify refresh token
-        payload = self.verify_oauth_token(refresh_token)
-        if not payload or payload.get("type") != "refresh_token":
-            return None
-
-        token_client_id = payload.get("client_id")
-        if token_client_id != client_id:
-            return None
-
-        # Find and verify OAuth client
-        api_client = (
-            db.query(APIClient)
-            .filter(APIClient.oauth_client_id == client_id, APIClient.is_active == True)
-            .first()
-        )
-
-        if not api_client:
-            return None
-
-        # Verify client secret
-        if not self.pwd_context.verify(
-            client_secret, api_client.oauth_client_secret_hash
-        ):
-            return None
-
-        # Create new access token
-        user_id = int(payload.get("sub"))
-        scopes = payload.get("scopes", [])
-
-        access_token = self.create_oauth_access_token(
-            client_id=client_id, user_id=user_id, scopes=scopes, expires_in=3600
-        )
-
-        return {
-            "access_token": access_token,
-            "token_type": "Bearer",
-            "expires_in": 3600,
-            "scope": " ".join(scopes),
-        }
-
-    async def validate_webhook_signature(
-        self, payload: bytes, signature: str, webhook_secret: str
-    ) -> bool:
-        """Validate webhook signature for secure webhook delivery."""
-
-        if not webhook_secret:
-            return False
-
-        # Create HMAC signature
-        import hmac
-
-        expected_signature = hmac.new(
-            webhook_secret.encode(), payload, hashlib.sha256
-        ).hexdigest()
-
-        # Compare signatures (constant time comparison)
-        return hmac.compare_digest(f"sha256={expected_signature}", signature)
 
     async def send_webhook_notification(
         self,

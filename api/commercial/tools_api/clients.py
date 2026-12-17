@@ -15,10 +15,14 @@ from core.models.database import get_master_db
 from .deps import (
     AuthContext,
     ToolResponse,
+    _check_domain_access,
     get_api_auth_context,
     get_tenant_db,
     require_write,
 )
+
+# Clients are accounts-receivable data: same domain as invoices and payments.
+DOMAIN = "invoice"
 
 router = APIRouter(prefix="/api/v1/tools/clients", tags=["tools-clients"])
 logger = logging.getLogger(__name__)
@@ -58,8 +62,10 @@ async def list_clients(
     limit: int = 100,
     tenant_db: Session = Depends(get_tenant_db),
     auth_context: AuthContext = Depends(get_api_auth_context),
+    master_db: Session = Depends(get_master_db),
 ):
     """List all clients. Requires authentication."""
+    _check_domain_access(master_db, auth_context, DOMAIN)
     from core.models.models_per_tenant import Client
 
     clients = (
@@ -77,8 +83,10 @@ async def list_clients(
 async def list_clients_with_balance(
     tenant_db: Session = Depends(get_tenant_db),
     auth_context: AuthContext = Depends(get_api_auth_context),
+    master_db: Session = Depends(get_master_db),
 ):
     """List clients with outstanding balance > 0. Requires authentication."""
+    _check_domain_access(master_db, auth_context, DOMAIN)
     from core.models.models_per_tenant import Client
 
     clients = (
@@ -96,8 +104,10 @@ async def get_client(
     client_id: int,
     tenant_db: Session = Depends(get_tenant_db),
     auth_context: AuthContext = Depends(get_api_auth_context),
+    master_db: Session = Depends(get_master_db),
 ):
     """Get a single client by ID. Requires authentication."""
+    _check_domain_access(master_db, auth_context, DOMAIN)
     return ToolResponse(success=True, data=_serialize_client(_get_or_404(tenant_db, client_id)))
 
 
@@ -106,8 +116,10 @@ async def create_client(
     body: CreateClientBody,
     tenant_db: Session = Depends(get_tenant_db),
     auth_context: AuthContext = Depends(get_api_auth_context),
+    master_db: Session = Depends(get_master_db),
 ):
     """Create a new client. Requires write permission."""
+    _check_domain_access(master_db, auth_context, DOMAIN)
     require_write(auth_context, tenant_db, "customers")
 
     from core.models.models_per_tenant import Client
@@ -133,8 +145,10 @@ async def update_client(
     body: UpdateClientBody,
     tenant_db: Session = Depends(get_tenant_db),
     auth_context: AuthContext = Depends(get_api_auth_context),
+    master_db: Session = Depends(get_master_db),
 ):
     """Update a client. Requires write permission."""
+    _check_domain_access(master_db, auth_context, DOMAIN)
     require_write(auth_context, tenant_db, "customers")
 
     client = _get_or_404(tenant_db, client_id)

@@ -76,6 +76,7 @@ class APIClient(Base):
     suspension_reason = Column(Text, nullable=True)
     reactivated_at = Column(DateTime(timezone=True), nullable=True)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)  # None = never expires
 
     # Key rotation tracking
     key_rotated_at = Column(DateTime(timezone=True), nullable=True)

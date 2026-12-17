@@ -155,6 +155,14 @@ def ensure_required_columns(database_url):
                         conn.commit()
                         logger.info(f"Successfully added column to global_installation_info: {col_name}")
 
+            # API key expiry (enforced at authentication time)
+            if "api_clients" in inspector.get_table_names():
+                existing_columns = {col["name"] for col in inspector.get_columns("api_clients")}
+                if "expires_at" not in existing_columns:
+                    logger.info("Adding missing column to api_clients: expires_at")
+                    conn.execute(text("ALTER TABLE api_clients ADD COLUMN expires_at TIMESTAMP WITH TIME ZONE"))
+                    conn.commit()
+
             # Check and add missing columns to installation_info table (per-tenant)
             if "installation_info" in inspector.get_table_names():
                 columns = inspector.get_columns("installation_info")

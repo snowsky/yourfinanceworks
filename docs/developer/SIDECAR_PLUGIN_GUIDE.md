@@ -37,6 +37,7 @@ Place `plugin.json` at the root of the plugin repo. Key fields:
 - Expose a `GET /plugin.json` endpoint (or static file at root) so the main app can read metadata.
 - Use absolute imports (not relative `..` imports) — the backend runs flat, not as a package.
 - Validate JWTs using `YFW_SECRET_KEY` (shared with the main app via env var).
+- Send the same `YFW_SECRET_KEY` as `X-Internal-Secret` on server-to-server calls. Use a dedicated random value, never the app's `SECRET_KEY` (the user-JWT signing key). Internal-secret auth is disabled when `YFW_SECRET_KEY` is unset on the api service.
 
 ---
 
@@ -189,7 +190,7 @@ services:
       context: ./yfw-socialhub          # relative to yourfinanceworks/ (the -f base)
       dockerfile: backend/Dockerfile
     environment:
-      YFW_SECRET_KEY: ${SECRET_KEY}
+      YFW_SECRET_KEY: ${YFW_SECRET_KEY}   # dedicated secret; must match the api service's YFW_SECRET_KEY
       SOCIALHUB_DATABASE_URL: postgresql://...
     networks:
       - yourfinanceworks_network

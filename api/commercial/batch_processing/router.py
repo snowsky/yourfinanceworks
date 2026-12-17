@@ -165,7 +165,10 @@ async def get_api_key_auth(
         APIClient.status == "active"
     ).first()
 
-    if not api_client:
+    from core.services.external_api_auth_service import ExternalAPIAuthService
+    from core.utils.client_ip import get_client_ip
+
+    if not api_client or not ExternalAPIAuthService.api_client_usable(api_client, get_client_ip(request)):
         logger.warning(f"Invalid API key attempt: {x_api_key[:7]}...")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key"
