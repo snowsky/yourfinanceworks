@@ -19,6 +19,7 @@ from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
 from core.utils.file_deletion import delete_file_from_storage
 from core.utils.rbac import require_non_viewer
+from core.routers.expenses._shared import read_upload_limited
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from commercial.ai.services.ocr_service import queue_or_process_attachment
 
@@ -67,9 +68,7 @@ async def upload_receipt(
         if file.content_type not in _ALLOWED_TYPES:
             raise HTTPException(status_code=400, detail="File type not allowed. Supported: PDF, JPG, PNG, HEIC, HEIF")
 
-        contents = await file.read()
-        if len(contents) > _MAX_BYTES:
-            raise HTTPException(status_code=400, detail="File too large. Maximum size is 10 MB")
+        contents = await read_upload_limited(file, _MAX_BYTES, "File too large. Maximum size is 10 MB")
 
         # Verify the file's actual bytes match its declared content type. The
         # extension and Content-Type header above are both client-supplied and

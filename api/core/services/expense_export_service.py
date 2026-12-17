@@ -10,6 +10,7 @@ import csv
 import io
 from datetime import datetime
 from typing import List
+from xml.sax.saxutils import escape as _xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -25,6 +26,7 @@ from reportlab.platypus import (
 )
 
 from core.models.models_per_tenant import Expense, ExpenseAttachment
+from core.utils.csv_safety import escape_csv_formula
 
 # CSV column order — stable for downstream tools.
 CSV_COLUMNS = [
@@ -80,17 +82,17 @@ def build_expense_csv_row(expense: Expense, attachment_count: int) -> bytes:
         [
             expense.id,
             _fmt_date(expense.expense_date),
-            expense.vendor or "",
-            expense.category or "",
+            escape_csv_formula(expense.vendor),
+            escape_csv_formula(expense.category),
             f"{float(expense.amount or 0):.2f}",
             expense.currency or "",
             f"{float(expense.tax_amount):.2f}" if expense.tax_amount is not None else "",
             f"{float(expense.total_amount):.2f}" if expense.total_amount is not None else "",
-            expense.payment_method or "",
-            expense.reference_number or "",
+            escape_csv_formula(expense.payment_method),
+            escape_csv_formula(expense.reference_number),
             expense.status or "",
-            _labels_csv(expense.labels),
-            expense.notes or "",
+            escape_csv_formula(_labels_csv(expense.labels)),
+            escape_csv_formula(expense.notes),
             attachment_count,
             _fmt_dt(expense.created_at),
             _fmt_dt(expense.updated_at),
@@ -138,7 +140,8 @@ def build_expense_pdf(expense: Expense, attachments: List[ExpenseAttachment]) ->
     elements = []
 
     title = expense.vendor or "Expense"
-    elements.append(Paragraph(f"{title} — Expense #{expense.id}", styles["ExpTitle"]))
+    # Paragraph text is ReportLab markup: escape user/OCR-supplied values.
+    elements.append(Paragraph(f"{_xml_escape(title)} — Expense #{expense.id}", styles["ExpTitle"]))
 
     summary_rows = [
         ["Date", _fmt_date(expense.expense_date)],
@@ -172,7 +175,7 @@ def build_expense_pdf(expense: Expense, attachments: List[ExpenseAttachment]) ->
         if labels:
             elements.append(Spacer(1, 0.15 * inch))
             elements.append(Paragraph("Labels", styles["ExpSection"]))
-            elements.append(Paragraph(", ".join(str(l) for l in labels), styles["Normal"]))
+            elements.append(Paragraph(_xml_escape(", ".join(str(l) for l in labels)), styles["Normal"]))
 
     if expense.notes:
         elements.append(Spacer(1, 0.15 * inch))
@@ -181,7 +184,7 @@ def build_expense_pdf(expense: Expense, attachments: List[ExpenseAttachment]) ->
         # is preserved verbatim in the PDF (reportlab does not render markdown).
         # Downstream readers can copy/paste the source if needed.
         for line in (expense.notes or "").splitlines() or [""]:
-            elements.append(Paragraph(line.replace(" ", "&nbsp;") or "&nbsp;", styles["Code"]))
+            elements.append(Paragraph(_xml_escape(line).replace(" ", "&nbsp;") or "&nbsp;", styles["Code"]))
 
     elements.append(Spacer(1, 0.2 * inch))
     elements.append(Paragraph("Attachments", styles["ExpSection"]))

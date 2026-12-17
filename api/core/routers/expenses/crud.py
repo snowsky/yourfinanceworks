@@ -918,7 +918,7 @@ async def bulk_delete_expenses(
         raise
     except Exception as e:
         logger.error(f"Bulk delete failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Bulk delete failed")
 
 
 @router.put("/{expense_id:int}", response_model=ExpenseSchema)
@@ -1313,5 +1313,5 @@ async def delete_expense(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to move expense to recycle bin: {str(e)}"
+            detail="Failed to move expense to recycle bin"
         )
