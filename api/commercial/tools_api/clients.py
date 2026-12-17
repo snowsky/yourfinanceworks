@@ -69,7 +69,7 @@ async def list_clients(
         .limit(min(limit, 500))
         .all()
     )
-    data = [_serialize_client(c) for c in clients]
+    data = _serialize_clients(tenant_db, clients)
     return ToolResponse(success=True, data=data, count=len(data))
 
 
@@ -79,15 +79,9 @@ async def list_clients_with_balance(
     auth_context: AuthContext = Depends(get_api_auth_context),
 ):
     """List clients with outstanding balance > 0. Requires authentication."""
-    from core.models.models_per_tenant import Client
+    from core.services.client_balances import clients_with_outstanding
 
-    clients = (
-        tenant_db.query(Client)
-        .filter(Client.balance > 0)
-        .order_by(Client.balance.desc())
-        .all()
-    )
-    data = [_serialize_client(c) for c in clients]
+    data = [_serialize_client(c, fields) for c, fields in clients_with_outstanding(tenant_db)]
     return ToolResponse(success=True, data=data, count=len(data))
 
 
@@ -98,7 +92,7 @@ async def get_client(
     auth_context: AuthContext = Depends(get_api_auth_context),
 ):
     """Get a single client by ID. Requires authentication."""
-    return ToolResponse(success=True, data=_serialize_client(_get_or_404(tenant_db, client_id)))
+    return ToolResponse(success=True, data=_serialize_clients(tenant_db, [_get_or_404(tenant_db, client_id)])[0])
 
 
 @router.post("/")
@@ -124,7 +118,7 @@ async def create_client(
     tenant_db.commit()
     tenant_db.refresh(client)
     logger.info("Tools API: created client id=%s (api_key=%s)", client.id, auth_context.api_key_id)
-    return ToolResponse(success=True, data=_serialize_client(client), message="Client created")
+    return ToolResponse(success=True, data=_serialize_clients(tenant_db, [client])[0], message="Client created")
 
 
 @router.patch("/{client_id}")
@@ -143,7 +137,7 @@ async def update_client(
     client.updated_at = datetime.now(timezone.utc)
     tenant_db.commit()
     tenant_db.refresh(client)
-    return ToolResponse(success=True, data=_serialize_client(client), message="Client updated")
+    return ToolResponse(success=True, data=_serialize_clients(tenant_db, [client])[0], message="Client updated")
 
 
 # ---------------------------------------------------------------------------
@@ -158,7 +152,17 @@ def _get_or_404(db: Session, client_id: int):
     return c
 
 
-def _serialize_client(c) -> dict:
+def _serialize_clients(tenant_db: Session, clients) -> list:
+    from core.services.client_balances import client_balances
+
+    balances = client_balances(tenant_db, [c.id for c in clients])
+    return [_serialize_client(c, balances[c.id].fields()) for c in clients]
+
+
+def _serialize_client(c, balance_fields: Optional[dict] = None) -> dict:
+    """balance_fields: computed balances (core.services.client_balances); the
+    stored Client.balance / paid_amount columns are not maintained."""
+    fields = balance_fields or {}
     return {
         "id": c.id,
         "name": c.name,
@@ -166,8 +170,10 @@ def _serialize_client(c) -> dict:
         "phone": c.phone,
         "address": c.address,
         "company": c.company,
-        "balance": c.balance,
-        "paid_amount": c.paid_amount,
+        "balance": fields.get("outstanding_balance", 0.0),
+        "paid_amount": fields.get("paid_amount", 0.0),
+        "outstanding_by_currency": fields.get("outstanding_by_currency", {}),
+        "paid_by_currency": fields.get("paid_by_currency", {}),
         "preferred_currency": c.preferred_currency,
         "created_at": c.created_at.isoformat() if c.created_at else None,
     }

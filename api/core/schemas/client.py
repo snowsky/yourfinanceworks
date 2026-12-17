@@ -26,8 +26,6 @@ class ClientUpdate(BaseModel):
     phone: Optional[str] = Field(None, description="Client's phone number")
     address: Optional[str] = Field(None, description="Client's address")
     company: Optional[str] = Field(None, description="Client's company name")
-    balance: Optional[float] = Field(None, description="Current balance")
-    paid_amount: Optional[float] = Field(None, description="Total amount paid")
     preferred_currency: Optional[str] = Field(None, description="Client's preferred currency code")
     labels: Optional[List[str]] = Field(None, description="Client's labels")
     owner_user_id: Optional[int] = Field(None, description="Owner user ID")

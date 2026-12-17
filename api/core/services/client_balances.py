@@ -5,10 +5,14 @@ from dataclasses import dataclass, field
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
-from core.models.models_per_tenant import Invoice, Payment
+from core.models.models_per_tenant import Client, Invoice, Payment
 
 
-OPEN_STATUSES = ("pending", "overdue", "partially_paid")
+# Invoices that have been issued and still have money owed on them. "pending"
+# is a legacy status still present in older data; drafts, approvals and
+# cancelled/paid invoices are not owed.
+OPEN_INVOICE_STATUSES = ("sent", "pending", "overdue", "partially_paid")
+OPEN_STATUSES = OPEN_INVOICE_STATUSES  # backwards-compatible name
 
 
 @dataclass
@@ -58,3 +62,18 @@ def client_balances(db: Session, client_ids: list[int]) -> dict[int, ClientBalan
         if currency in balance.outstanding:
             balance.outstanding[currency] = round(balance.outstanding[currency] - float(applied), 4)
     return balances
+
+
+def clients_with_outstanding(db: Session) -> list[tuple[Client, dict]]:
+    """Clients that are owed money on, largest outstanding total first.
+
+    Returns ``(client, ClientBalances.fields())`` pairs. Totals across
+    currencies are summed for ordering only; callers should show the
+    per-currency figures.
+    """
+    clients = db.query(Client).all()
+    balances = client_balances(db, [c.id for c in clients])
+    owing = [(c, balances[c.id].fields()) for c in clients]
+    owing = [pair for pair in owing if pair[1]["outstanding_balance"] > 0]
+    owing.sort(key=lambda pair: pair[1]["outstanding_balance"], reverse=True)
+    return owing

@@ -76,7 +76,9 @@ class Client(Base):
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     # Relationships (no tenant relationship needed)
-    invoices = relationship("Invoice", back_populates="client", cascade="all, delete-orphan")
+    # No delete cascade: deleting a client must never take its invoices (or
+    # their payments) with it. The delete endpoint refuses clients with invoices.
+    invoices = relationship("Invoice", back_populates="client", cascade="save-update, merge")
     notes = relationship("ClientNote", back_populates="client", cascade="all, delete-orphan")
     owner = relationship("User", foreign_keys=[owner_user_id])
 
