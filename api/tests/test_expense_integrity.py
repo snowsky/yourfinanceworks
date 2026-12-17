@@ -111,6 +111,18 @@ def test_stock_sync_reverses_on_delete_and_reapplies_on_restore():
 # ── database-backed (Postgres fixtures) ──────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _tenant_context():
+    # Encrypted columns need a tenant context; autouse fixtures run before
+    # sample_user creates its (encrypted) row.
+    from core.models.database import clear_tenant_context, set_tenant_context
+
+    set_tenant_context(1)
+    yield
+    clear_tenant_context()
+
+
+
 @pytest.fixture
 def _clean(db_session):
     yield
