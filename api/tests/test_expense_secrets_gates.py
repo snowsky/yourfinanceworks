@@ -28,8 +28,32 @@ def platform_env(monkeypatch):
 
 
 def test_tenant_url_never_receives_platform_key(platform_env):
+    # No tenant key: an explicit placeholder stops LiteLLM's env-key fallback.
     creds = voice._whisper_credentials(_cfg("database", key=None))
-    assert creds == {"api_base": "https://tenant.example/v1"}
+    assert creds == {"api_base": "https://tenant.example/v1", "api_key": voice._NO_KEY}
+    opts = voice._completion_options(_cfg("database", key=None))
+    assert opts["api_key"] == voice._NO_KEY and opts["api_base"] == "https://tenant.example/v1"
+
+
+def test_transcribe_sends_no_platform_key_to_tenant_url(platform_env, monkeypatch):
+    import litellm
+
+    sent = {}
+
+    async def fake_transcription(**kw):
+        sent.update(kw)
+        return SimpleNamespace(text="hi")
+
+    monkeypatch.setattr(litellm, "atranscription", fake_transcription)
+    monkeypatch.setattr(_shared, "ai_expense_licensed", lambda db: True)
+    monkeypatch.setattr(voice, "_get_ai_config", lambda db: _cfg("database", key=None))
+    user = SimpleNamespace(role="user", is_superuser=False)
+    res = asyncio.run(
+        voice.transcribe_audio(file=_Upload(b"x", "audio/mp4"), db=MagicMock(), current_user=user)
+    )
+    assert res.transcript == "hi"
+    assert sent["api_base"] == "https://tenant.example/v1"
+    assert sent["api_key"] not in ("platform-openai", "platform-llm")
 
 
 def test_tenant_config_used_as_a_pair(platform_env):

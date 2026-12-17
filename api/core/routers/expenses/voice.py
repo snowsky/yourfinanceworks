@@ -79,6 +79,11 @@ def _get_ai_config(db: Session) -> Optional[Any]:
         return None
 
 
+# Placeholder key sent to tenant-configured endpoints that have no key of
+# their own, so LiteLLM never substitutes a platform key from the environment.
+_NO_KEY = "sk-no-key-configured"
+
+
 def _whisper_credentials(ai_config: Any) -> Dict[str, Any]:
     """API key and base URL for Whisper, never mixing tenant and platform values.
 
@@ -91,10 +96,13 @@ def _whisper_credentials(ai_config: Any) -> Dict[str, Any]:
 
     if ai_config and ai_config.source == "database" and ai_config.provider_name != "ollama":
         creds: Dict[str, Any] = {}
-        if ai_config.api_key:
-            creds["api_key"] = ai_config.api_key
         if ai_config.provider_url:
             creds["api_base"] = ai_config.provider_url
+            # Always send an explicit key with a tenant URL: without one,
+            # LiteLLM falls back to platform env keys (OPENAI_API_KEY, ...).
+            creds["api_key"] = ai_config.api_key or _NO_KEY
+        elif ai_config.api_key:
+            creds["api_key"] = ai_config.api_key
         return creds
 
     dedicated = os.environ.get("OPENAI_API_KEY")
@@ -119,10 +127,13 @@ def _whisper_credentials(ai_config: Any) -> Dict[str, Any]:
 
 def _completion_options(ai_config: Any) -> Dict[str, Any]:
     """Provider/model/credentials for core.utils.llm_structured from an AI config object."""
+    api_key = ai_config.api_key
+    if getattr(ai_config, "source", "") == "database" and ai_config.provider_url and not api_key:
+        api_key = _NO_KEY  # see _NO_KEY: never fall back to platform env keys
     return {
         "provider_name": ai_config.provider_name,
         "model_name": ai_config.model_name,
-        "api_key": ai_config.api_key,
+        "api_key": api_key,
         "api_base": ai_config.provider_url,
     }
 
