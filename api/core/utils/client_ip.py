@@ -1,8 +1,9 @@
 """Client IP resolution and IP allow-list matching for API-key authentication.
 
 X-Forwarded-For is client-controlled, so it is only honoured when the direct peer is a
-trusted reverse proxy (TRUSTED_PROXY_CIDRS). The chain is walked right-to-left, skipping
-trusted proxies; the first untrusted hop is the client.
+trusted reverse proxy (TRUSTED_PROXY_CIDRS, loopback-only by default). The chain is walked
+right-to-left, skipping trusted proxies; the first untrusted hop is the client. The
+leftmost (client-supplied) entry is never preferred.
 """
 
 import ipaddress
@@ -68,6 +69,7 @@ def get_client_ip(request: Request) -> str:
 
     forwarded = request.headers.get("X-Forwarded-For", "")
     hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+    last_trusted_hop = None
     for hop in reversed(hops):
         hop_ip = _parse_ip(hop)
         if hop_ip is None:
@@ -75,12 +77,11 @@ def get_client_ip(request: Request) -> str:
             break
         if not _is_trusted(hop_ip, networks):
             return str(hop_ip)
-    # Every hop is a trusted proxy (or no header): the leftmost valid hop, else the peer.
-    for hop in hops:
-        hop_ip = _parse_ip(hop)
-        if hop_ip is not None:
-            return str(hop_ip)
-    return str(peer_ip)
+        if last_trusted_hop is None:
+            last_trusted_hop = hop_ip
+    # Every parsed hop is a trusted proxy (or no usable header): use the hop our nearest
+    # proxy appended (rightmost), never a client-supplied entry further left; else the peer.
+    return str(last_trusted_hop or peer_ip)
 
 
 def ip_in_allowlist(client_ip: str, allowlist: Optional[Iterable[str]]) -> bool:

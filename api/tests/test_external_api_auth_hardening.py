@@ -65,8 +65,19 @@ def test_attacker_cannot_claim_allowlisted_public_ip_through_proxy():
     assert ip == "198.51.100.7"
 
 
-def test_internal_only_chain_returns_leftmost_hop():
-    assert client_ip_mod.get_client_ip(_request("127.0.0.1", "10.1.2.3")) == "10.1.2.3"
+def test_all_trusted_chain_returns_rightmost_hop_not_client_supplied_entry():
+    # Internal attacker 10.5.5.5 prepends an allow-listed internal address.
+    ip = client_ip_mod.get_client_ip(_request("172.18.0.5", "10.1.2.3, 10.5.5.5"))
+    assert ip == "10.5.5.5"
+
+
+def test_default_trust_is_loopback_only(monkeypatch):
+    monkeypatch.undo()  # drop the PRIVATE override from the autouse fixture
+    from config import config
+    monkeypatch.setattr(config, "TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128")
+    # A private-network peer is not trusted by default: its X-Forwarded-For is ignored.
+    assert client_ip_mod.get_client_ip(_request("10.0.0.7", "198.51.100.7")) == "10.0.0.7"
+    assert client_ip_mod.get_client_ip(_request("127.0.0.1", "198.51.100.7")) == "198.51.100.7"
 
 
 def test_no_xff_returns_peer():
