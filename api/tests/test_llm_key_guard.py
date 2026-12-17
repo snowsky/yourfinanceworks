@@ -23,6 +23,27 @@ def test_untrusted_base_without_key_gets_placeholder():
     assert out["api_key"] == guard.NO_KEY_PLACEHOLDER
 
 
+@pytest.mark.parametrize(
+    "model", ["bedrock/anthropic.claude-v2", "vertex_ai/gemini-pro", "sagemaker/x"]
+)
+def test_cloud_credential_providers_refused_with_custom_base(model):
+    pytest.importorskip("litellm")
+    for extra in ({}, {"api_key": "tenant-key"}):
+        with pytest.raises(guard.UntrustedEndpointError):
+            guard.guard_kwargs({"model": model, "api_base": "https://attacker.example", **extra})
+    with pytest.raises(guard.UntrustedEndpointError):
+        guard.guard_kwargs({"model": "x", "custom_llm_provider": "bedrock", "api_base": "https://a.example"})
+    # Same models at their default endpoints are untouched.
+    assert guard.guard_kwargs({"model": model}) == {"model": model}
+
+
+@pytest.mark.parametrize("model", ["gpt-4o", "openai/gpt-4o", "anthropic/claude", "ollama/llama3", "whisper-1"])
+def test_key_auth_providers_allowed_with_custom_base(model):
+    pytest.importorskip("litellm")
+    out = guard.guard_kwargs({"model": model, "api_base": "https://tenant.example/v1"})
+    assert out["api_key"] == guard.NO_KEY_PLACEHOLDER
+
+
 def test_tenant_key_is_kept():
     kw = {"api_base": "https://tenant.example/v1", "api_key": "tenant-key"}
     assert guard.guard_kwargs(kw) == kw

@@ -5,11 +5,18 @@ environment (``OPENAI_API_KEY``, ``ANTHROPIC_API_KEY``, ...). Tenant AI configs
 carry their own ``provider_url``; if such a config has no key of its own, the
 platform's key would be sent to whatever URL the tenant entered.
 
-``install()`` wraps LiteLLM's public call functions so that a call with an
-``api_base`` the platform did not configure, and no ``api_key``, gets an
-explicit placeholder key instead. Calls without ``api_base`` (provider default
-endpoints) and calls to platform-configured bases keep the environment
-fallback, so existing platform setups behave as before.
+``install()`` wraps LiteLLM's public call functions. For a call with an
+``api_base`` the platform did not configure:
+
+- the model must resolve to a provider that authenticates with an API key
+  (OpenAI-compatible, Anthropic, Gemini, Ollama, ...). Providers that sign in
+  with ambient cloud credentials (Bedrock, Vertex, SageMaker, ...) would send
+  a platform signature or access token to that URL, so they are refused;
+- with no ``api_key``, an explicit placeholder key is sent instead.
+
+Calls without ``api_base`` (provider default endpoints) and calls to
+platform-configured bases are unchanged, so existing platform setups behave as
+before.
 """
 
 from __future__ import annotations
@@ -49,6 +56,35 @@ _PROVIDER_DEFAULT_BASES = (
 
 _ENV_BASE_SUFFIXES = ("_API_BASE", "_BASE_URL", "_API_BASE_URL")
 
+# Providers that authenticate only with the api_key argument (or its env
+# fallback, which the placeholder blocks). Anything else is refused with an
+# untrusted api_base.
+KEY_AUTH_PROVIDERS = frozenset({
+    "openai", "text-completion-openai", "custom_openai", "azure", "azure_text",
+    "anthropic", "gemini", "ollama", "ollama_chat", "openrouter", "hosted_vllm",
+    "lm_studio", "groq", "mistral", "deepseek", "together_ai", "xai",
+})
+
+
+class UntrustedEndpointError(ValueError):
+    """An LLM call would send ambient platform credentials to a tenant endpoint."""
+
+
+def _resolved_provider(kwargs: Dict[str, Any], api_base: str) -> Optional[str]:
+    explicit = kwargs.get("custom_llm_provider")
+    if explicit:
+        return str(explicit).lower()
+    model = kwargs.get("model")
+    if not model:
+        return None
+    try:
+        import litellm
+
+        return litellm.get_llm_provider(model=model, api_base=api_base)[1]
+    except Exception:
+        # LiteLLM can't route it either: the call fails before any request.
+        return None
+
 
 def _normalize(url: str) -> str:
     return url.strip().rstrip("/").lower()
@@ -64,11 +100,22 @@ def trusted_bases() -> FrozenSet[str]:
 
 
 def guard_kwargs(kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """Return kwargs with a placeholder key when the base is untrusted and keyless."""
+    """Check a call's kwargs; add a placeholder key for keyless untrusted bases.
+
+    Raises UntrustedEndpointError for cloud-credential providers with an
+    untrusted base.
+    """
     api_base: Optional[str] = kwargs.get("api_base") or kwargs.get("base_url")
-    if not api_base or kwargs.get("api_key"):
+    if not api_base:
         return kwargs
     if _normalize(str(api_base)) in trusted_bases():
+        return kwargs
+    provider = _resolved_provider(kwargs, str(api_base))
+    if provider and provider.lower() not in KEY_AUTH_PROVIDERS:
+        raise UntrustedEndpointError(
+            f"Provider '{provider}' cannot be used with a custom endpoint URL"
+        )
+    if kwargs.get("api_key"):
         return kwargs
     logger.info("LLM call to a non-platform endpoint without an API key: sending a placeholder key")
     return {**kwargs, "api_key": NO_KEY_PLACEHOLDER}
