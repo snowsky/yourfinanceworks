@@ -27,7 +27,9 @@ from core.models.database import get_master_db
 from core.models.models import MasterUser, Tenant
 from core.routers.auth._shared import AUTH_COOKIE_NAME
 from core.utils import shared_state
-from core.utils.auth import ALGORITHM, SECRET_KEY, ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token, validate_staff_claims
+from core.utils.auth import (
+    ALGORITHM, SECRET_KEY, ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token, token_revoked, validate_staff_claims,
+)
 
 router = APIRouter(prefix="/device")
 
@@ -91,7 +93,9 @@ def _current_browser_user(request: Request, db: Session) -> MasterUser | None:
     if not email:
         return None
     user = db.query(MasterUser).filter(MasterUser.email == email).first()
-    return user if user and user.is_active else None
+    if not user or not user.is_active or token_revoked(payload, user):
+        return None
+    return user
 
 
 @router.post("/start")

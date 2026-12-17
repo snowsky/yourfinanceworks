@@ -17,7 +17,7 @@ import logging
 from core.models.database import get_master_db
 from core.models.models import MasterUser, Tenant, Invite, PasswordResetToken, Settings, user_tenant_association
 from core.services.email_service import EmailService, EmailProviderConfig, EmailProvider
-from core.utils.auth import SECRET_KEY, ALGORITHM, validate_staff_claims
+from core.utils.auth import SECRET_KEY, ALGORITHM, token_revoked, validate_staff_claims
 from core.models.models_per_tenant import User as TenantUser
 from core.services.tenant_database_manager import tenant_db_manager
 from core.constants.error_codes import INVALID_CREDENTIALS
@@ -140,6 +140,9 @@ def get_current_user(
     user = db.query(MasterUser).filter(MasterUser.email == email).first()
     if user is None or not user.is_active:
         logger.warning(f"get_current_user: User {email} not found in database")
+        raise credentials_exception
+    if token_revoked(payload, user):
+        logger.info("get_current_user: session issued before the last password change")
         raise credentials_exception
 
     from core.models.database import get_tenant_context

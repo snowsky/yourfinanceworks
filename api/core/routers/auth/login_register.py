@@ -6,6 +6,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status, Request
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
+import secrets
 from typing import Optional
 from sqlalchemy import func
 import os
@@ -20,7 +21,7 @@ from core.models.models_per_tenant import User as TenantUser
 from core.services.tenant_database_manager import tenant_db_manager
 from core.middleware.tenant_context_middleware import set_tenant_context
 from core.utils.rate_limiter import record_and_check
-from core.constants.error_codes import USER_NOT_FOUND, INCORRECT_PASSWORD
+from core.constants.error_codes import INVALID_CREDENTIALS
 from core.routers.auth._shared import (
     get_current_user, get_user_organizations,
     AUTH_COOKIE_NAME, _is_production,
@@ -349,6 +350,17 @@ async def logout(response: Response):
     return {"message": "Logged out successfully"}
 
 
+_DUMMY_PASSWORD_HASH: Optional[str] = None
+
+
+def _burn_password_check(password: str) -> None:
+    """Spend the same bcrypt time for unknown emails, so timing doesn't reveal accounts."""
+    global _DUMMY_PASSWORD_HASH
+    if _DUMMY_PASSWORD_HASH is None:
+        _DUMMY_PASSWORD_HASH = get_password_hash(secrets.token_urlsafe(16))
+    verify_password(password or "", _DUMMY_PASSWORD_HASH)
+
+
 @router.post("/login")
 async def login(user_credentials: UserLogin, response: Response, db: Session = Depends(get_master_db)):
     email_key = (user_credentials.email or "").lower().strip()
@@ -359,16 +371,14 @@ async def login(user_credentials: UserLogin, response: Response, db: Session = D
         )
     user = db.query(MasterUser).filter(MasterUser.email == user_credentials.email).first()
 
+    # Same status and message for an unknown email and a wrong password (no account
+    # enumeration); the dummy check keeps the timing the same too.
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=USER_NOT_FOUND,
-        )
-
-    if not verify_password(user_credentials.password, user.hashed_password):
+        _burn_password_check(user_credentials.password)
+    if not user or not verify_password(user_credentials.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=INCORRECT_PASSWORD,
+            detail=INVALID_CREDENTIALS,
             headers={"WWW-Authenticate": "Bearer"},
         )
 

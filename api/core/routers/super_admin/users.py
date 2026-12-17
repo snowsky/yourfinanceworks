@@ -11,7 +11,7 @@ from core.models.models_per_tenant import User as TenantUser
 from core.schemas.user import UserRoleUpdate
 from core.services.tenant_database_manager import tenant_db_manager
 from core.services.license_service import LicenseService
-from core.utils.auth import get_password_hash
+from core.utils.auth import get_password_hash, mark_password_changed
 from core.utils.password_validation import validate_password_strength
 from core.utils.audit import log_audit_event, log_audit_event_master
 from core.constants.error_codes import USER_NOT_FOUND
@@ -360,6 +360,7 @@ async def update_user(
 
     if 'password' in user_data and user_data['password']:
         user.hashed_password = get_password_hash(user_data['password'])
+        mark_password_changed(user)
 
     # Normalize primary tenant id and optionally align master role with per-tenant role
     if 'primary_tenant_id' in user_data:
@@ -566,6 +567,7 @@ async def super_admin_reset_password(
 
     user.hashed_password = get_password_hash(payload.new_password)
     user.updated_at = datetime.now(timezone.utc)
+    mark_password_changed(user)
     user.is_verified = True
     user.must_reset_password = bool(payload.force_reset_on_login)
     master_db.commit()

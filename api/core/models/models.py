@@ -28,6 +28,8 @@ class MasterUser(Base):
     is_superuser = Column(Boolean, default=False, nullable=False)
     is_verified = Column(Boolean, default=False, nullable=False)
     must_reset_password = Column(Boolean, default=False, nullable=False)
+    # Sessions (JWTs) issued before this instant are rejected: set on password change/reset.
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
     theme = Column(String, default="system")
     show_analytics = Column(Boolean, default=False, nullable=False)  # Show/hide analytics menu
     count_against_license = Column(Boolean, default=True, nullable=False)  # Whether this user counts against global license limits
