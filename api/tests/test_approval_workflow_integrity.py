@@ -223,3 +223,64 @@ def test_summary_keeps_currencies_apart(world):
     assert summary.total_pending == 3
     assert (summary.currency, summary.total_amount) == ("USD", 150.0)
     assert {t["currency"]: t["amount"] for t in summary.totals_by_currency} == {"USD": 150.0, "EUR": 70.0}
+
+
+# ── invoice update endpoint ──────────────────────────────────────────────────
+
+
+def _put(world, invoice_id, **fields):
+    import asyncio
+
+    from core.routers.invoices import crud
+    from core.schemas.invoice import InvoiceUpdate
+
+    admin = SimpleNamespace(id=world.owner.id, email=world.owner.email, role="admin",
+                            is_superuser=True, tenant_id=1)
+    return asyncio.run(crud.update_invoice(invoice_id, InvoiceUpdate(**fields), db=world.db, current_user=admin))
+
+
+@pytest.fixture
+def threshold_500(monkeypatch):
+    monkeypatch.setattr(policy, "invoice_requires_approval", lambda db, inv: float(inv.amount) >= 500)
+
+
+def test_put_cannot_set_approval_status(world, approval_optional):
+    from fastapi import HTTPException
+
+    inv = world.invoice()
+    with pytest.raises(HTTPException) as exc:
+        _put(world, inv.id, status="approved")
+    assert exc.value.status_code == 400
+
+
+def test_pending_invoice_cannot_be_edited(world, approval_optional):
+    from fastapi import HTTPException
+
+    inv = world.invoice(status="pending_approval")
+    with pytest.raises(HTTPException) as exc:
+        _put(world, inv.id, amount=999.0)
+    assert exc.value.status_code == 409
+
+
+def test_editing_approved_invoice_returns_it_to_draft(world, approval_optional):
+    inv = world.invoice(status="approved")
+    _put(world, inv.id, notes="changed terms")
+    world.db.refresh(inv)
+    assert inv.status == "draft"
+
+    inv2 = world.invoice(status="approved", number="INV-2")
+    _put(world, inv2.id, labels=["q4"], status="approved")  # nothing an approver saw
+    world.db.refresh(inv2)
+    assert inv2.status == "approved"
+
+
+def test_raising_amount_over_threshold_while_marking_sent_is_refused(world, threshold_500):
+    from fastapi import HTTPException
+
+    inv = world.invoice()  # 100, below the threshold
+    with pytest.raises(HTTPException) as exc:
+        _put(world, inv.id, status="sent",
+             items=[{"description": "Work", "quantity": 1, "price": 900}], discount_value=0)
+    assert exc.value.status_code == 400
+    world.db.refresh(inv)
+    assert inv.status == "draft"

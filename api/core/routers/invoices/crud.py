@@ -31,6 +31,8 @@ from core.utils.anomaly_trigger import trigger_anomaly_audit
 from core.utils.file_deletion import delete_file_from_storage
 from core.constants.error_codes import FAILED_TO_CREATE_INVOICE, FAILED_TO_FETCH_INVOICE
 from core.utils.timezone import get_tenant_timezone_aware_datetime
+from types import SimpleNamespace
+
 from ._shared import get_attachment_info, BulkDeleteRequest, normalize_to_midnight_naive, normalize_to_midnight_utc
 from core.services.invoice_approval_policy import client_initial_status_error, client_status_change_error
 
@@ -1864,6 +1866,24 @@ async def update_invoice(
         if needs_reapproval:
             db_invoice.status = "draft"
             logger.info(f"Invoice {invoice_id} edited after approval; returned to draft for re-approval")
+
+        # The approval threshold depends on the amount, which this update may
+        # have changed (directly, or via items recomputed after this commit):
+        # check the status change again against the resulting amount.
+        projected_amount = float(db_invoice.amount or 0)
+        if invoice.items is not None:
+            projected_amount = float(invoice_total(
+                subtotal_from_items((i.quantity, i.price) for i in invoice.items),
+                invoice.discount_type or db_invoice.discount_type or "percentage",
+                float(invoice.discount_value) if invoice.discount_value is not None
+                else float(db_invoice.discount_value or 0),
+            ))
+        status_error = client_status_change_error(
+            db, SimpleNamespace(amount=projected_amount), old_status, update_data.get("status")
+        )
+        if status_error:
+            db.rollback()
+            raise HTTPException(status_code=400, detail=status_error)
 
         # Commit all item changes (updates, creates, deletes) to the database
         db.commit()
