@@ -51,8 +51,13 @@ def put(namespace: str, key: str, value: Dict[str, Any], ttl_seconds: int, owner
             pipe = r.pipeline()
             pipe.set(_rkey(namespace, key), json.dumps(value), ex=ttl)
             if owner is not None:
-                pipe.sadd(_ridx(namespace, owner), key)
-                pipe.expire(_ridx(namespace, owner), ttl)
+                idx = _ridx(namespace, owner)
+                # The owner index must outlive every entry in it: never shorten its TTL
+                # (otherwise delete_owner could miss a longer-lived entry).
+                current = r.ttl(idx)
+                pipe.sadd(idx, key)
+                # (+1: TTL is reported in whole seconds, so carrying it over can lose up to 1s.)
+                pipe.expire(idx, max(ttl, current + 1 if current and current > 0 else 0))
             pipe.execute()
             return
         except Exception as e:

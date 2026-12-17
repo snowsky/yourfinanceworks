@@ -193,6 +193,22 @@ def test_clear_sessions_for_user_works_across_workers(fake_redis):
             mfa_utils.get_session_user_id(sid)
 
 
+def test_owner_index_never_outlived_by_a_session(fake_redis):
+    user = _user(["google_auth"], {"google_auth": pyotp.random_base32()})
+    old = mfa_utils.maybe_start_mfa_session(user)["session_id"]
+    new = mfa_utils.maybe_start_mfa_session(user)["session_id"]
+    # The older session saves progress with little lifetime left...
+    shared_state.put(mfa_utils.MFA_SESSION_NAMESPACE, old,
+                     shared_state.get(mfa_utils.MFA_SESSION_NAMESPACE, old), 5, owner="42")
+    idx = f"ss:{mfa_utils.MFA_SESSION_NAMESPACE}:owner:42"
+    new_key = f"ss:{mfa_utils.MFA_SESSION_NAMESPACE}:{new}"
+    # ...but the index still lives at least as long as the newer session.
+    assert fake_redis.ttl(idx) >= fake_redis.ttl(new_key)
+    mfa_utils.clear_mfa_sessions_for_user(42)
+    with pytest.raises(KeyError):
+        mfa_utils.get_session_user_id(new)
+
+
 # ------------------------------------------------------------------ device-code sessions
 
 def _run(coro):
