@@ -66,6 +66,24 @@ def aggregator(mock_db):
     """Create a ReportDataAggregator instance with mock database"""
     return ReportDataAggregator(mock_db)
 
+def _use_mock_balances(monkeypatch, clients):
+    """The aggregator computes balances from invoices/payments; feed it the
+    mock clients' figures as those computed balances."""
+    import core.services.client_balances as cb
+
+    by_id = {c.id: c for c in clients}
+    monkeypatch.setattr(
+        cb,
+        "client_balances",
+        lambda _db, ids: {
+            i: cb.ClientBalances(
+                outstanding={"USD": by_id[i].balance}, paid={"USD": by_id[i].paid_amount}
+            )
+            for i in ids
+        },
+    )
+
+
 @pytest.fixture
 def sample_clients():
     """Create sample client data for testing"""
@@ -224,8 +242,9 @@ class TestReportDataAggregator:
 class TestClientDataAggregation:
     """Test client data aggregation functionality"""
     
-    def test_aggregate_client_data_basic(self, aggregator, sample_clients):
+    def test_aggregate_client_data_basic(self, aggregator, sample_clients, monkeypatch):
         """Test basic client data aggregation without filters"""
+        _use_mock_balances(monkeypatch, sample_clients)
         # Mock the database query
         mock_query = Mock()
         mock_query.options.return_value = mock_query
@@ -243,8 +262,9 @@ class TestClientDataAggregation:
         assert len(result.clients) == 3
         assert "USD" in result.currencies
     
-    def test_aggregate_client_data_with_filters(self, aggregator, sample_clients):
+    def test_aggregate_client_data_with_filters(self, aggregator, sample_clients, monkeypatch):
         """Test client data aggregation with filters"""
+        _use_mock_balances(monkeypatch, [sample_clients[0]])
         # Mock the database query
         mock_query = Mock()
         mock_query.options.return_value = mock_query
@@ -265,8 +285,9 @@ class TestClientDataAggregation:
         assert len(result.clients) == 1
         assert result.clients[0]['name'] == "Client 1"
     
-    def test_aggregate_client_data_with_client_ids(self, aggregator, sample_clients):
+    def test_aggregate_client_data_with_client_ids(self, aggregator, sample_clients, monkeypatch):
         """Test client data aggregation with specific client IDs"""
+        _use_mock_balances(monkeypatch, sample_clients[:2])
         # Mock the database query
         mock_query = Mock()
         mock_query.options.return_value = mock_query
