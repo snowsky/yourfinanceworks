@@ -14,7 +14,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { expenseApi, approvalApi, Expense, ExpenseAttachmentMeta, linkApi, clientApi } from '@/lib/api';
-import { EXPENSE_CATEGORY_OPTIONS, EXPENSE_STATUS_OPTIONS } from '@/constants/expenses';
+import { EXPENSE_CATEGORY_OPTIONS, expenseStatusOptionsFor } from '@/constants/expenses';
 import { canEditExpense } from '@/utils/auth';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
@@ -59,6 +59,7 @@ export default function ExpensesEdit() {
   const [selectedApproverId, setSelectedApproverId] = useState<string>('');
   const [availableApprovers, setAvailableApprovers] = useState<Array<{ id: number; name: string; email: string }>>([]);
   const [approvalsNotLicensed, setApprovalsNotLicensed] = useState(false);
+  const [initialStatus, setInitialStatus] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -74,6 +75,7 @@ export default function ExpensesEdit() {
           return;
         }
 
+        setInitialStatus(exp.status ?? null);
         // Ensure currency has a value
         setForm({
           ...exp,
@@ -589,7 +591,7 @@ export default function ExpensesEdit() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {EXPENSE_STATUS_OPTIONS.map(opt => (
+                  {expenseStatusOptionsFor(initialStatus).map(opt => (
                     <SelectItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</SelectItem>
                   ))}
                 </SelectContent>

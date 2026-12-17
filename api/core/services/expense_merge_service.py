@@ -41,6 +41,38 @@ class SourceRow:
     currency: str
     labels: List[str]
     notes: Optional[str]
+    tax_amount: Optional[float] = None
+    total_amount: Optional[float] = None
+    client_id: Optional[int] = None
+    payment_method: Optional[str] = None
+
+
+# Sources in these states can't be merged away: the approval workflow, invoices
+# and inventory movements reference them, and a soft delete would orphan that.
+_LOCKED_STATUSES = (ExpenseStatus.PENDING_APPROVAL.value, ExpenseStatus.APPROVED.value)
+
+
+def _check_mergeable(e: Expense) -> None:
+    if e.status in _LOCKED_STATUSES:
+        raise MergeValidationError(
+            f"Expense #{e.id} is in the approval workflow ('{e.status}') and cannot be merged.",
+            code="in_approval",
+        )
+    if e.invoice_id is not None:
+        raise MergeValidationError(
+            f"Expense #{e.id} is linked to an invoice and cannot be merged.",
+            code="invoice_linked",
+        )
+    if e.is_inventory_purchase or e.is_inventory_consumption:
+        raise MergeValidationError(
+            f"Expense #{e.id} records inventory stock changes and cannot be merged.",
+            code="inventory_linked",
+        )
+
+
+def _same_or_none(values):
+    distinct = {v for v in values}
+    return distinct.pop() if len(distinct) == 1 else None
 
 
 @dataclass(frozen=True)
@@ -164,6 +196,7 @@ def _load_sources(db: Session, expense_ids: List[int]) -> List[SourceRow]:
     sources: List[SourceRow] = []
     for eid in expense_ids:
         e = by_id[eid]
+        _check_mergeable(e)
         sources.append(
             SourceRow(
                 id=e.id,
@@ -174,6 +207,10 @@ def _load_sources(db: Session, expense_ids: List[int]) -> List[SourceRow]:
                 currency=e.currency or "USD",
                 labels=list(e.labels) if isinstance(e.labels, list) else [],
                 notes=e.notes,
+                tax_amount=float(e.tax_amount) if e.tax_amount is not None else None,
+                total_amount=float(e.total_amount) if e.total_amount is not None else None,
+                client_id=e.client_id,
+                payment_method=e.payment_method,
             )
         )
     return sources
@@ -250,8 +287,21 @@ def merge_expenses(
     )
     now = get_tenant_timezone_aware_datetime(db)
 
+    sources = preview.sources
+    has_tax = any(s.tax_amount is not None for s in sources)
+    tax_total = round(sum(s.tax_amount or 0 for s in sources), 4) if has_tax else None
+    # Each source's total: its stored total, else amount + tax.
+    grand_total = round(
+        sum(s.total_amount if s.total_amount is not None else s.amount + (s.tax_amount or 0) for s in sources),
+        4,
+    )
+
     merged = Expense(
         amount=preview.total,
+        tax_amount=tax_total,
+        total_amount=grand_total,
+        client_id=_same_or_none(s.client_id for s in sources),
+        payment_method=_same_or_none(s.payment_method for s in sources),
         currency=preview.currency,
         expense_date=preview.latest_date,
         category=preview.category or "Merged",
@@ -299,6 +349,17 @@ def merge_expenses(
         db.query(ExpenseAttachment).filter(
             ExpenseAttachment.expense_id.in_(source_ids)
         ).update({ExpenseAttachment.expense_id: merged.id}, synchronize_session=False)
+
+        # Bank transactions and source emails now belong to the merged expense
+        # instead of pointing at soft-deleted sources.
+        from core.models.models_per_tenant import BankStatementTransaction, RawEmail
+
+        db.query(BankStatementTransaction).filter(
+            BankStatementTransaction.expense_id.in_(source_ids)
+        ).update({BankStatementTransaction.expense_id: merged.id}, synchronize_session=False)
+        db.query(RawEmail).filter(RawEmail.expense_id.in_(source_ids)).update(
+            {RawEmail.expense_id: merged.id}, synchronize_session=False
+        )
 
         # Soft-delete the sources.
         db.query(Expense).filter(Expense.id.in_(source_ids)).update(

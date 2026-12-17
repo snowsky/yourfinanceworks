@@ -12,7 +12,7 @@ import { CalendarIcon, Upload, Package, AlertCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { expenseApi, approvalApi, Expense, linkApi, clientApi } from '@/lib/api';
-import { EXPENSE_CATEGORY_OPTIONS, EXPENSE_STATUS_OPTIONS } from '@/constants/expenses';
+import { EXPENSE_CATEGORY_OPTIONS, EXPENSE_EDITABLE_STATUS_OPTIONS } from '@/constants/expenses';
 import { FileUpload, FileData } from '@/components/ui/file-upload';
 import { InventoryPurchaseForm } from '@/components/inventory/InventoryPurchaseForm';
 import { InventoryConsumptionForm } from '@/components/inventory/InventoryConsumptionForm';
@@ -474,7 +474,7 @@ export default function ExpensesNew() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {EXPENSE_STATUS_OPTIONS.map(opt => (
+                    {EXPENSE_EDITABLE_STATUS_OPTIONS.map(opt => (
                       <SelectItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</SelectItem>
                     ))}
                   </SelectContent>

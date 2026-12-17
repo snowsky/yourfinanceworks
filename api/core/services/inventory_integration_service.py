@@ -343,6 +343,55 @@ class InventoryIntegrationService:
                 {"expense_id": expense.id, "error": str(e)}
             )
 
+    @staticmethod
+    def _desired_expense_stock(expense: Expense) -> Dict[int, float]:
+        """Net stock change per item that ``expense`` should account for now."""
+        desired: Dict[int, float] = {}
+        if getattr(expense, "is_deleted", False):
+            return desired
+        if expense.is_inventory_purchase:
+            for entry in expense.inventory_items or []:
+                item_id, qty = entry.get("item_id"), entry.get("quantity") or 0
+                if item_id and qty > 0:
+                    desired[int(item_id)] = desired.get(int(item_id), 0) + float(qty)
+        if expense.is_inventory_consumption:
+            for entry in expense.consumption_items or []:
+                item_id, qty = entry.get("item_id"), entry.get("quantity") or 0
+                if item_id and qty > 0:
+                    desired[int(item_id)] = desired.get(int(item_id), 0) - float(qty)
+        return desired
+
+    def sync_expense_inventory(self, expense: Expense, user_id: int) -> List[StockMovement]:
+        """Make the stock recorded against ``expense`` match the expense as it is now.
+
+        Idempotent: compares the net quantity already recorded per item (all
+        movements referencing this expense) with what the expense currently
+        describes, and records only the difference as an adjustment. Use after
+        edits, soft delete (deleted expenses describe no stock) and restore.
+        """
+        recorded: Dict[int, float] = {}
+        for movement in self.stock_service.get_movements_by_reference("expense", expense.id):
+            recorded[movement.item_id] = recorded.get(movement.item_id, 0) + float(movement.quantity)
+
+        desired = self._desired_expense_stock(expense)
+        movements = []
+        for item_id in sorted(set(recorded) | set(desired)):
+            delta = round(desired.get(item_id, 0) - recorded.get(item_id, 0), 6)
+            if delta == 0:
+                continue
+            movements.append(self.stock_service.record_movement(StockMovementCreate(
+                item_id=item_id,
+                movement_type="adjustment",
+                quantity=delta,
+                reference_type="expense",
+                reference_id=expense.id,
+                notes=f"Stock correction for expense #{expense.id}",
+                user_id=user_id,
+            )))
+        if movements:
+            logger.info(f"Synced {len(movements)} stock adjustments for expense {expense.id}")
+        return movements
+
     def get_invoice_inventory_summary(self, invoice_id: int) -> Dict[str, Any]:
         """
         Get inventory summary for an invoice

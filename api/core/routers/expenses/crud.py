@@ -35,7 +35,6 @@ from core.services.review_service import ReviewService
 from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
 from core.utils.anomaly_trigger import trigger_anomaly_audit
-from core.utils.file_deletion import delete_file_from_storage
 from core.utils.rbac import require_component_permission
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from commercial.ai.services.ocr_service import cancel_ocr_tasks_for_expense
@@ -48,6 +47,9 @@ from ._shared import (
     _find_potential_expense_duplicates,
     _is_expense_duplicate_detection_eligible,
     check_expense_modification_allowed,
+    initial_analysis_status,
+    require_client_writable_status,
+    sync_expense_stock,
     is_mobile_expense_request,
     mobile_scope_filter,
     user_owns_expense,
@@ -491,6 +493,7 @@ async def create_expense(
                         detail=f"Insufficient stock for {inventory_item.name}. Available: {inventory_item.current_stock}, Requested: {quantity}"
                     )
 
+        require_client_writable_status(expense.status)
         db_expense = Expense(
             amount=float(expense.amount) if expense.amount is not None else None,
             currency=currency_code,
@@ -514,9 +517,10 @@ async def create_expense(
             is_inventory_consumption=is_inventory_consumption,
             consumption_items=consumption_items,
             imported_from_attachment=bool(getattr(expense, "imported_from_attachment", False)),
-            analysis_status=getattr(expense, "analysis_status", "not_started"),
-            analysis_result=getattr(expense, "analysis_result", None),
-            analysis_error=getattr(expense, "analysis_error", None),
+            # Analysis results come only from the OCR pipeline, never the client.
+            analysis_status=initial_analysis_status(getattr(expense, "analysis_status", None)),
+            analysis_result=None,
+            analysis_error=None,
             manual_override=bool(getattr(expense, "manual_override", False)),
             receipt_timestamp=getattr(expense, "receipt_timestamp", None),
             receipt_time_extracted=bool(getattr(expense, "receipt_time_extracted", False)),
@@ -747,6 +751,7 @@ async def bulk_create_expenses(
             else:
                 input_labels = None
 
+            require_client_writable_status(expense.status)
             db_expense = Expense(
                 amount=float(expense.amount),
                 currency=currency_code,
@@ -766,9 +771,9 @@ async def bulk_create_expenses(
                 invoice_id=expense.invoice_id,
                 client_id=resolved_client_id,
                 imported_from_attachment=bool(getattr(expense, "imported_from_attachment", False)),
-                analysis_status=getattr(expense, "analysis_status", "not_started"),
-                analysis_result=getattr(expense, "analysis_result", None),
-                analysis_error=getattr(expense, "analysis_error", None),
+                analysis_status=initial_analysis_status(getattr(expense, "analysis_status", None)),
+                analysis_result=None,
+                analysis_error=None,
                 manual_override=bool(getattr(expense, "manual_override", False)),
                 receipt_timestamp=getattr(expense, "receipt_timestamp", None),
                 receipt_time_extracted=bool(getattr(expense, "receipt_time_extracted", False)),
@@ -844,17 +849,9 @@ async def bulk_delete_expenses(
         deleted_count = 0
         for expense in expenses_to_delete:
             try:
-                if expense.receipt_path:
-                    await delete_file_from_storage(expense.receipt_path, current_user.tenant_id, current_user.id, db)
-
-                try:
-                    attachments = db.query(ExpenseAttachment).filter(ExpenseAttachment.expense_id == expense.id).all()
-                    for att in attachments:
-                        if getattr(att, "file_path", None):
-                            await delete_file_from_storage(att.file_path, current_user.tenant_id, current_user.id, db)
-                except Exception as e:
-                    logger.warning(f"Failed to enumerate attachments for deletion: {e}")
-
+                # Soft delete only: receipt and attachment files stay in storage
+                # so the expense can be restored from the recycle bin. They are
+                # removed on permanent delete / empty bin.
                 try:
                     from core.models.models_per_tenant import BankStatementTransaction
                     linked_transactions = db.query(BankStatementTransaction).filter(
@@ -893,7 +890,7 @@ async def bulk_delete_expenses(
                     resource_id=str(expense.id),
                     resource_name=f"Expense {expense.id}",
                     details={
-                        "amount": float(expense.amount),
+                        "amount": float(expense.amount) if expense.amount is not None else None,
                         "currency": expense.currency,
                         "date": expense.expense_date.isoformat() if expense.expense_date else None,
                         "category": expense.category,
@@ -913,6 +910,9 @@ async def bulk_delete_expenses(
                 logger.error(f"Failed to delete expense {expense.id}: {e}")
 
         db.commit()
+        for expense in expenses_to_delete:
+            if expense.is_deleted:
+                sync_expense_stock(db, expense, current_user.id)
 
     except HTTPException:
         raise
@@ -963,6 +963,8 @@ async def update_expense(
 
         if "status" in update_data:
             new_status = update_data["status"]
+            if db_expense.status != new_status:
+                require_client_writable_status(new_status)
             if db_expense.status != new_status and not validate_status_transition(db_expense.status, new_status):
                 raise HTTPException(
                     status_code=400,
@@ -1137,29 +1139,19 @@ async def update_expense(
         if "invoice_id" in update_data:
             uvicorn_logger.info(f"Updated expense {expense_id} persisted with invoice_id={db_expense.invoice_id}")
 
-        if ("is_inventory_purchase" in update_data or "inventory_items" in update_data) and db_expense.is_inventory_purchase and db_expense.inventory_items:
+        inventory_fields = (
+            "is_inventory_purchase", "inventory_items", "is_inventory_consumption", "consumption_items",
+        )
+        if any(f in update_data for f in inventory_fields):
+            # Record only the difference from what this expense already moved,
+            # so saving an expense again never re-applies its stock change.
             try:
                 from core.services.inventory_integration_service import InventoryIntegrationService
-                integration_service = InventoryIntegrationService(db)
-
-                movements = integration_service.process_expense_inventory_purchase(db_expense, current_user.id)
+                movements = InventoryIntegrationService(db).sync_expense_inventory(db_expense, current_user.id)
                 if movements:
-                    uvicorn_logger.info(f"Processed {len(movements)} stock movements for updated expense {expense_id}")
-
+                    uvicorn_logger.info(f"Recorded {len(movements)} stock adjustments for updated expense {expense_id}")
             except Exception as e:
-                uvicorn_logger.error(f"Failed to process stock movements for updated expense {expense_id}: {e}")
-
-        if ("is_inventory_consumption" in update_data or "consumption_items" in update_data) and db_expense.is_inventory_consumption and db_expense.consumption_items:
-            try:
-                from core.services.inventory_integration_service import InventoryIntegrationService
-                integration_service = InventoryIntegrationService(db)
-
-                movements = integration_service.process_expense_inventory_consumption(db_expense, current_user.id)
-                if movements:
-                    uvicorn_logger.info(f"Processed {len(movements)} stock movements for updated consumption expense {expense_id}")
-
-            except Exception as e:
-                uvicorn_logger.error(f"Failed to process consumption stock movements for updated expense {expense_id}: {e}")
+                uvicorn_logger.error(f"Failed to sync stock movements for updated expense {expense_id}: {e}")
 
         log_audit_event(
             db=db,
@@ -1269,6 +1261,7 @@ async def delete_expense(
         db_expense.updated_at = get_tenant_timezone_aware_datetime(db)
 
         db.commit()
+        sync_expense_stock(db, db_expense, current_user.id)
         uvicorn_logger.info(f"Successfully deleted expense {expense_id}")
 
         db.expire_all()
