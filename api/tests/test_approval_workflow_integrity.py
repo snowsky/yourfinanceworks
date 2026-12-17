@@ -106,7 +106,7 @@ def world(db_session, sample_user):
 
     def expense(**kw):
         now = datetime.now(timezone.utc)
-        data = dict(amount=100.0, currency="USD", expense_date=now, category="Travel", vendor="V",
+        data = dict(amount=100.0, currency="USD", expense_date=now, category="Travel", vendor="Vendor Co",
                     status="recorded", user_id=sample_user.id, created_by_user_id=sample_user.id,
                     created_at=now, updated_at=now)
         data.update(kw)
