@@ -16,7 +16,7 @@ from core.utils.audit import log_audit_event
 from core.utils.file_deletion import delete_file_from_storage
 from core.utils.rbac import require_admin, require_non_viewer
 from core.utils.timezone import get_tenant_timezone_aware_datetime
-from core.routers.expenses._shared import file_path_shared, sync_expense_stock
+from core.routers.expenses._integrity import file_path_shared, sync_expense_stock
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

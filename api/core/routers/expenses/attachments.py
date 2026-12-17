@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import Expense, ExpenseAttachment
+from core.routers.expenses._integrity import file_path_shared
+from core.routers.expenses._shared import check_expense_modification_allowed
 from core.routers.auth import get_current_user
 from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
 from core.utils.file_deletion import delete_file_from_storage
 from core.utils.rbac import require_non_viewer
-from core.routers.expenses._shared import check_expense_modification_allowed, file_path_shared
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from commercial.ai.services.ocr_service import queue_or_process_attachment
 

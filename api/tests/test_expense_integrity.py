@@ -10,7 +10,8 @@ import pytest
 from fastapi import HTTPException
 
 from core.models.models_per_tenant import Expense, ExpenseAttachment
-from core.routers.expenses import _shared
+from core.routers.expenses import _integrity
+from core.routers.expenses._shared import BulkDeleteRequest
 from core.services.inventory_integration_service import InventoryIntegrationService
 
 
@@ -20,19 +21,19 @@ from core.services.inventory_integration_service import InventoryIntegrationServ
 @pytest.mark.parametrize("status", ["pending_approval", "approved", "rejected", "resubmitted"])
 def test_workflow_statuses_not_client_writable(status):
     with pytest.raises(HTTPException) as exc:
-        _shared.require_client_writable_status(status)
+        _integrity.require_client_writable_status(status)
     assert exc.value.status_code == 400
 
 
 @pytest.mark.parametrize("status", [None, "draft", "recorded", "reimbursed"])
 def test_plain_statuses_client_writable(status):
-    _shared.require_client_writable_status(status)
+    _integrity.require_client_writable_status(status)
 
 
 def test_initial_analysis_status():
-    assert _shared.initial_analysis_status("queued") == "queued"
-    assert _shared.initial_analysis_status("done") == "not_started"
-    assert _shared.initial_analysis_status(None) == "not_started"
+    assert _integrity.initial_analysis_status("queued") == "queued"
+    assert _integrity.initial_analysis_status("done") == "not_started"
+    assert _integrity.initial_analysis_status(None) == "not_started"
 
 
 def test_ocr_keeps_locked_fields_but_fills_blanks():
@@ -167,7 +168,7 @@ def test_bulk_soft_delete_keeps_files(db_session, sample_user, _clean, monkeypat
     _attach(db_session, e.id, "/a/1.pdf")
 
     asyncio.run(crud.bulk_delete_expenses(
-        _shared.BulkDeleteRequest(expense_ids=[e.id]), db=db_session, current_user=_admin(sample_user)
+        BulkDeleteRequest(expense_ids=[e.id]), db=db_session, current_user=_admin(sample_user)
     ))
     db_session.refresh(e)
     assert e.is_deleted is True

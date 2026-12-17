@@ -39,6 +39,7 @@ from core.utils.rbac import require_component_permission
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from commercial.ai.services.ocr_service import cancel_ocr_tasks_for_expense
 
+from ._integrity import initial_analysis_status, require_client_writable_status, sync_expense_stock
 from ._shared import (
     BulkDeleteRequest,
     BulkExpenseCreateRequest,
@@ -47,9 +48,6 @@ from ._shared import (
     _find_potential_expense_duplicates,
     _is_expense_duplicate_detection_eligible,
     check_expense_modification_allowed,
-    initial_analysis_status,
-    require_client_writable_status,
-    sync_expense_stock,
     is_mobile_expense_request,
     mobile_scope_filter,
     user_owns_expense,
