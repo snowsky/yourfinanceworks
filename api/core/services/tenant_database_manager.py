@@ -1,3 +1,4 @@
+import threading
 import os
 import logging
 from typing import Dict, Optional
@@ -91,6 +92,9 @@ class TenantDatabaseManager:
     def __init__(self):
         self.tenant_engines: Dict[str, Engine] = {}
         self.tenant_sessions: Dict[str, sessionmaker] = {}
+        # Guards creation and removal of cached engines so two concurrent
+        # first requests for a tenant don't build two connection pools.
+        self._engine_lock = threading.RLock()
         self.master_engine = None
         self.master_session = None
         self._init_master_connection()
@@ -131,21 +135,19 @@ class TenantDatabaseManager:
             db_name = f"tenant_{tenant_id}"
             logger.info(f"Creating database for tenant {tenant_id}: {db_name}")
 
-            # Check if database already exists and drop it to ensure clean schema
-            try:
-                with self.master_engine.connect() as conn:
-                    conn.execute(text("COMMIT"))
-                    # Check if database exists
-                    result = conn.execute(text(f"SELECT 1 FROM pg_database WHERE datname = '{db_name}'"))
-                    if result.fetchone():
-                        logger.info(f"Database {db_name} already exists, dropping to recreate with correct schema")
-                        # Terminate connections before dropping
-                        self.terminate_db_connections(db_name)
-                        # Drop existing database
-                        conn.execute(text(f"DROP DATABASE {db_name}"))
-                        logger.info(f"Dropped existing database {db_name}")
-            except Exception as e:
-                logger.warning(f"Could not check/drop existing database {db_name}: {e}")
+            # Never replace an existing database here: it may hold a tenant's
+            # data. Rebuilding one is recreate_tenant_database's job.
+            with self.master_engine.connect() as conn:
+                result = conn.execute(
+                    text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                    {"name": db_name},
+                )
+                if result.fetchone():
+                    logger.error(
+                        f"Refusing to create {db_name}: it already exists. "
+                        "Use recreate_tenant_database to rebuild it deliberately."
+                    )
+                    return False
 
             # Connect to master database to create new database
             with self.master_engine.connect() as conn:
@@ -173,11 +175,7 @@ class TenantDatabaseManager:
             logger.info(f"Recreating database for tenant {tenant_id}: {db_name}")
 
             # Close any existing connections to this database
-            tenant_key = f"tenant_{tenant_id}"
-            if tenant_key in self.tenant_engines:
-                self.tenant_engines[tenant_key].dispose()
-                del self.tenant_engines[tenant_key]
-                del self.tenant_sessions[tenant_key]
+            self._forget_tenant_engine(tenant_id)
 
             # Terminate connections before dropping
             self.terminate_db_connections(db_name)
@@ -319,43 +317,55 @@ class TenantDatabaseManager:
     def get_tenant_engine(self, tenant_id: int) -> Engine:
         """Get or create database engine for a tenant"""
         tenant_key = f"tenant_{tenant_id}"
+        engine = self.tenant_engines.get(tenant_key)
+        if engine is not None:
+            return engine
 
-        if tenant_key not in self.tenant_engines:
+        with self._engine_lock:
+            engine = self.tenant_engines.get(tenant_key)
+            if engine is not None:
+                return engine
+
             # Check if tenant database exists before creating connection
             if not self.tenant_database_exists(tenant_id):
                 raise ValueError(f"Tenant database does not exist for tenant {tenant_id}")
 
-            tenant_url = self.get_tenant_database_url(tenant_id)
-
-            self.tenant_engines[tenant_key] = create_engine(
-                tenant_url,
+            engine = create_engine(
+                self.get_tenant_database_url(tenant_id),
                 **pool_engine_kwargs(),  # env-tunable; defaults = pool_size 5 / overflow 10 / timeout 10
             )
-
             # Register the enforcement listener for this engine
-            event.listen(self.tenant_engines[tenant_key], "before_cursor_execute", _enforce_database_isolation)
+            event.listen(engine, "before_cursor_execute", _enforce_database_isolation)
 
+            # Publish the session factory before the engine: readers that see
+            # the engine can always find its session factory.
             self.tenant_sessions[tenant_key] = sessionmaker(
                 autocommit=False,
                 autoflush=False,
-                bind=self.tenant_engines[tenant_key]
+                bind=engine,
             )
-
+            self.tenant_engines[tenant_key] = engine
             logger.info(f"Created database connection for {tenant_key}")
-
-        return self.tenant_engines[tenant_key]
+            return engine
 
     def get_tenant_session(self, tenant_id: int) -> sessionmaker:
         """Get database session factory for a tenant"""
         tenant_key = f"tenant_{tenant_id}"
+        factory = self.tenant_sessions.get(tenant_key)
+        if factory is not None:
+            return factory
+        with self._engine_lock:
+            self.get_tenant_engine(tenant_id)  # creates both engine and session factory
+            return self.tenant_sessions[tenant_key]
 
-        if tenant_key not in self.tenant_sessions:
-            # Check if tenant database exists before creating session
-            if not self.tenant_database_exists(tenant_id):
-                raise ValueError(f"Tenant database does not exist for tenant {tenant_id}")
-            self.get_tenant_engine(tenant_id)  # This will create both engine and session
-
-        return self.tenant_sessions[tenant_key]
+    def _forget_tenant_engine(self, tenant_id: int) -> None:
+        """Dispose of and remove a tenant's cached engine, if any."""
+        tenant_key = f"tenant_{tenant_id}"
+        with self._engine_lock:
+            engine = self.tenant_engines.pop(tenant_key, None)
+            self.tenant_sessions.pop(tenant_key, None)
+        if engine is not None:
+            engine.dispose()
 
     def drop_tenant_database(self, tenant_id: int) -> bool:
         """Drop a tenant database (use with caution!)"""
@@ -364,11 +374,7 @@ class TenantDatabaseManager:
             logger.warning(f"Dropping database for tenant {tenant_id}: {db_name}")
 
             # Close any existing connections
-            tenant_key = f"tenant_{tenant_id}"
-            if tenant_key in self.tenant_engines:
-                self.tenant_engines[tenant_key].dispose()
-                del self.tenant_engines[tenant_key]
-                del self.tenant_sessions[tenant_key]
+            self._forget_tenant_engine(tenant_id)
 
             # Terminate connections before dropping
             self.terminate_db_connections(db_name)
@@ -472,14 +478,15 @@ class TenantDatabaseManager:
 
     def close_all_connections(self):
         """Close all database connections"""
-        for engine in self.tenant_engines.values():
+        with self._engine_lock:
+            engines = list(self.tenant_engines.values())
+            self.tenant_engines.clear()
+            self.tenant_sessions.clear()
+        for engine in engines:
             engine.dispose()
 
         if self.master_engine:
             self.master_engine.dispose()
-
-        self.tenant_engines.clear()
-        self.tenant_sessions.clear()
 
         logger.info("All database connections closed")
 
