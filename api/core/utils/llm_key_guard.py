@@ -58,9 +58,10 @@ _ENV_BASE_SUFFIXES = ("_API_BASE", "_BASE_URL", "_API_BASE_URL")
 
 # Providers that authenticate only with the api_key argument (or its env
 # fallback, which the placeholder blocks). Anything else is refused with an
-# untrusted api_base.
+# untrusted api_base. Azure is excluded: LiteLLM can also authenticate it with
+# an Azure AD token from the environment, which a placeholder key doesn't stop.
 KEY_AUTH_PROVIDERS = frozenset({
-    "openai", "text-completion-openai", "custom_openai", "azure", "azure_text",
+    "openai", "text-completion-openai", "custom_openai",
     "anthropic", "gemini", "ollama", "ollama_chat", "openrouter", "hosted_vllm",
     "lm_studio", "groq", "mistral", "deepseek", "together_ai", "xai",
 })

@@ -24,7 +24,7 @@ def test_untrusted_base_without_key_gets_placeholder():
 
 
 @pytest.mark.parametrize(
-    "model", ["bedrock/anthropic.claude-v2", "vertex_ai/gemini-pro", "sagemaker/x"]
+    "model", ["bedrock/anthropic.claude-v2", "vertex_ai/gemini-pro", "sagemaker/x", "azure/gpt-4o"]
 )
 def test_cloud_credential_providers_refused_with_custom_base(model):
     pytest.importorskip("litellm")
