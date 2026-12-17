@@ -168,6 +168,10 @@ const Login = () => {
     else if (errorParam === "sso_registration_disabled") setError(t("auth.sso_registration_disabled"));
     else if (errorParam === "tenant_limit_reached") setError(t("auth.tenant_limit_reached"));
     else if (errorParam === "mfa_setup_incomplete") setError(t("auth.mfa.setup_incomplete"));
+    else if (errorParam === "sso_email_unverified") setError(t("auth.sso_email_unverified"));
+    else if (errorParam === "sso_account_conflict") setError(t("auth.sso_account_conflict"));
+    else if (errorParam === "account_disabled") setError(t("auth.sso_account_disabled"));
+    else if (errorParam === "organization_disabled") setError(t("auth.sso_organization_disabled"));
 
     const params = new URLSearchParams(window.location.search);
     const mfaSession = params.get('mfa_session');
