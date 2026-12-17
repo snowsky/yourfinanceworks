@@ -13,6 +13,9 @@ from core.constants.error_codes import ONLY_SUPERUSERS, SUBDOMAIN_EXISTS, INVALI
 
 router = APIRouter(prefix="/tenants", tags=["tenants"])
 
+SUPERUSER_ONLY_TENANT_FIELDS = {"is_active", "subdomain"}
+REQUIRED_TENANT_FIELDS = ("name", "default_currency")
+
 @router.get("/check-name-availability")
 async def check_organization_name_availability(
     name: str,
@@ -158,8 +161,15 @@ async def update_tenant(
         require_admin(current_user, "update organization settings")
 
     updates = tenant_update.model_dump(exclude_unset=True)
-    if "is_active" in updates and not current_user.is_superuser:
+    # Activation and subdomain (routing identity) are platform-level, not tenant-admin, settings.
+    if not current_user.is_superuser and SUPERUSER_ONLY_TENANT_FIELDS & updates.keys():
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ONLY_SUPERUSERS)
+    null_required = [f for f in REQUIRED_TENANT_FIELDS if f in updates and updates[f] is None]
+    if null_required:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Field(s) cannot be null: {', '.join(null_required)}",
+        )
 
     db_tenant = master_db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not db_tenant:
@@ -177,6 +187,17 @@ async def update_tenant(
         ).first()
         if clash:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=SUBDOMAIN_EXISTS)
+
+    new_name = updates.get("name")
+    if new_name and new_name != db_tenant.name:
+        name_clash = master_db.query(Tenant).filter(
+            func.lower(Tenant.name) == func.lower(new_name), Tenant.id != tenant_id
+        ).first()
+        if name_clash:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="An organization with this name already exists",
+            )
 
     for field, value in updates.items():
         setattr(db_tenant, field, value)

@@ -30,9 +30,10 @@ def _user(role="admin", tenant_id=1, is_superuser=False):
     )
 
 
-def _master_db_with(tenant_row):
+def _master_db_with(tenant_row, clash=None):
+    """First .first() returns the tenant row; later ones (uniqueness checks) return `clash`."""
     db = MagicMock()
-    db.query.return_value.filter.return_value.first.return_value = tenant_row
+    db.query.return_value.filter.return_value.first.side_effect = [tenant_row] + [clash] * 5
     return db
 
 
@@ -97,6 +98,30 @@ def test_update_tenant_superuser_can_toggle_is_active_on_any_tenant():
     assert row.is_active is False
 
 
+def test_update_tenant_admin_cannot_change_subdomain():
+    db = _master_db_with(SimpleNamespace(id=1, name="Acme", subdomain="acme"))
+    with pytest.raises(HTTPException) as exc:
+        _run(tenant_router.update_tenant(1, TenantUpdate(subdomain="admin"), db, _user()))
+    assert exc.value.status_code == 403
+    db.commit.assert_not_called()
+
+
+def test_update_tenant_rejects_null_name():
+    db = _master_db_with(SimpleNamespace(id=1, name="Acme", subdomain=None))
+    with pytest.raises(HTTPException) as exc:
+        _run(tenant_router.update_tenant(1, TenantUpdate(name=None), db, _user()))
+    assert exc.value.status_code == 400
+
+
+def test_update_tenant_rejects_duplicate_name():
+    db = _master_db_with(SimpleNamespace(id=1, name="Acme", subdomain=None),
+                         clash=SimpleNamespace(id=2, name="Taken"))
+    with pytest.raises(HTTPException) as exc:
+        _run(tenant_router.update_tenant(1, TenantUpdate(name="Taken"), db, _user()))
+    assert exc.value.status_code == 400
+    db.commit.assert_not_called()
+
+
 # ---------------------------------------------------------------- B1: /sync auth
 
 def test_sync_auth_passes_request_to_get_current_user():
@@ -121,23 +146,26 @@ def test_sync_auth_passes_request_to_get_current_user():
 def test_sync_auth_api_key_scopes_to_key_tenant():
     request = SimpleNamespace(client=SimpleNamespace(host="1.2.3.4"), cookies={})
     credentials = SimpleNamespace(credentials="ak_secret")
-    owner = SimpleNamespace(id=9, is_active=True, tenant_id=1)
+    # Tenant-scoped owner as built by ExternalAPIAuthService._selected_tenant_user:
+    # tenant_id is the key's tenant and role is the membership role there.
+    scoped_owner = SimpleNamespace(id=9, is_active=True, tenant_id=4, role="viewer")
     db = MagicMock()
-    db.query.return_value.filter.return_value.first.return_value = owner
 
     def jwt_fails(request, credentials, db):
         raise HTTPException(status_code=401)
 
     async def fake_auth_key(db, key, ip):
-        return SimpleNamespace(is_authenticated=True, user_id="9", tenant_id=4)
+        return SimpleNamespace(is_authenticated=True, user_id="9", tenant_id=4, user=scoped_owner)
 
     with patch.object(auth_utils, "get_current_user", jwt_fails), \
          patch.object(auth_utils.external_auth_service, "authenticate_api_key", fake_auth_key), \
          patch.object(auth_utils, "set_tenant_context") as set_ctx:
         user = _run(auth_utils.get_current_sync_auth(request, credentials, db))
 
-    assert user is owner
+    # Role checks downstream must see the key-tenant role, not the primary-tenant role
+    assert user is scoped_owner and user.role == "viewer"
     set_ctx.assert_called_once_with(4)
+    db.query.assert_not_called()
 
 
 # ---------------------------------------------------------------- B2: super-admin licence endpoints

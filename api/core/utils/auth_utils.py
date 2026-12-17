@@ -48,13 +48,12 @@ async def get_current_sync_auth(
         auth_context = await external_auth_service.authenticate_api_key(db, token, client_ip)
 
         if auth_context and auth_context.is_authenticated:
-            # Load the user who owns this key
-            user = db.query(MasterUser).filter(MasterUser.id == int(auth_context.user_id)).first()
-            if user and user.is_active:
-                # Scope to the tenant the key was issued for, not the owner's primary tenant
-                key_tenant_id = auth_context.tenant_id or user.tenant_id
-                if key_tenant_id:
-                    set_tenant_context(key_tenant_id)
+            # auth_context.user is the key owner scoped to the key's tenant (tenant_id and
+            # per-tenant membership role), already checked for active membership/tenant.
+            # Use it so role checks and the tenant DB refer to the same tenant.
+            user = auth_context.user
+            if user is not None and user.is_active and user.tenant_id:
+                set_tenant_context(user.tenant_id)
                 return user
 
     raise HTTPException(
