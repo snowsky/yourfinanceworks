@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel
 from core.services.user_role_service import UserRoleService
 from core.models.database import get_db
-from core.models.models_per_tenant import User as TenantUser, Reminder, ReminderNotification, RecurrencePattern, ReminderStatus, ReminderPriority
+from core.models.models_per_tenant import Reminder, ReminderNotification, RecurrencePattern, ReminderStatus, ReminderPriority
 from core.models.models import MasterUser
 from core.schemas.reminders import (
     ReminderCreate, ReminderUpdate, ReminderStatusUpdate, ReminderResponse, 
@@ -19,6 +19,7 @@ from core.routers.auth import get_current_user
 from core.utils.rbac import require_admin
 from core.constants.reminders import JOIN_REQUEST_REMINDER_TITLE_PREFIX
 from core.utils.audit import log_audit_event
+from core.utils.tenant_members import NotATenantMember, ensure_tenant_member_user
 
 logger = logging.getLogger(__name__)
 
@@ -275,34 +276,14 @@ def create_reminder(
 ):
     """Create a new reminder"""
 
-    # Verify assigned user exists and create in tenant DB if needed
-    assigned_user = db.query(TenantUser).filter(TenantUser.id == reminder_data.assigned_to_id).first()
-
-    # If not in tenant database, check master database and create tenant user
-    if not assigned_user:
-        from core.models.database import get_master_db
-        master_db = next(get_master_db())
-        try:
-            master_user = master_db.query(MasterUser).filter(MasterUser.id == reminder_data.assigned_to_id).first()
-            if not master_user:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Assigned user not found"
-                )
-            # Create user in tenant database to satisfy foreign key constraint
-            assigned_user = User(
-                id=master_user.id,
-                email=master_user.email,
-                first_name=master_user.first_name,
-                last_name=master_user.last_name,
-                hashed_password=master_user.hashed_password,
-                role=master_user.role,
-                is_active=True
-            )
-            db.add(assigned_user)
-            db.flush()  # Flush to make user available for foreign key
-        finally:
-            master_db.close()
+    # The assignee must be an active member of this organization.
+    try:
+        ensure_tenant_member_user(db, reminder_data.assigned_to_id)
+    except NotATenantMember:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assigned user not found"
+        )
 
     # Calculate next due date for recurring reminders
     next_due_date = None
@@ -415,32 +396,13 @@ def update_reminder(
 
     for field, value in update_data.items():
         if field == "assigned_to_id" and value:
-            # Verify assigned user exists and create in tenant DB if needed
-            assigned_user = db.query(TenantUser).filter(TenantUser.id == value).first()
-            if not assigned_user:
-                from core.models.database import get_master_db
-                master_db = next(get_master_db())
-                try:
-                    master_user = master_db.query(MasterUser).filter(MasterUser.id == value).first()
-                    if not master_user:
-                        raise HTTPException(
-                            status_code=status.HTTP_404_NOT_FOUND,
-                            detail="Assigned user not found"
-                        )
-                    # Create user in tenant database to satisfy foreign key constraint
-                    assigned_user = User(
-                        id=master_user.id,
-                        email=master_user.email,
-                        first_name=master_user.first_name,
-                        last_name=master_user.last_name,
-                        hashed_password=master_user.hashed_password,
-                        role=master_user.role,
-                        is_active=True
-                    )
-                    db.add(assigned_user)
-                    db.flush()
-                finally:
-                    master_db.close()
+            try:
+                ensure_tenant_member_user(db, value)
+            except NotATenantMember:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Assigned user not found"
+                )
 
         old_value = getattr(reminder, field)
         setattr(reminder, field, value)
@@ -843,31 +805,12 @@ def bulk_update_reminders(
 
             for field, value in update_data.items():
                 if field == "assigned_to_id" and value is not None:
-                    # Verify assigned user exists and create in tenant DB if needed
-                    assigned_user = db.query(TenantUser).filter(TenantUser.id == value).first()
-                    if not assigned_user:
-                        from core.models.database import get_master_db
-                        master_db = next(get_master_db())
-                        try:
-                            master_user = master_db.query(MasterUser).filter(MasterUser.id == value).first()
-                            if not master_user:
-                                failed_count += 1
-                                errors.append(f"Assigned user not found for reminder {reminder.id}")
-                                continue
-                            # Create user in tenant database to satisfy foreign key constraint
-                            assigned_user = User(
-                                id=master_user.id,
-                                email=master_user.email,
-                                first_name=master_user.first_name,
-                                last_name=master_user.last_name,
-                                hashed_password=master_user.hashed_password,
-                                role=master_user.role,
-                                is_active=True
-                            )
-                            db.add(assigned_user)
-                            db.flush()
-                        finally:
-                            master_db.close()
+                    try:
+                        ensure_tenant_member_user(db, value)
+                    except NotATenantMember:
+                        failed_count += 1
+                        errors.append(f"Assigned user not found for reminder {reminder.id}")
+                        continue
 
                 old_value = getattr(reminder, field)
                 setattr(reminder, field, value)

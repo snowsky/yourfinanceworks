@@ -8,12 +8,18 @@ import { toast } from "sonner";
 import { ProfessionalCard, ProfessionalCardContent, ProfessionalCardHeader, ProfessionalCardTitle } from "@/components/ui/professional-card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useTranslation } from 'react-i18next';
+import { getCurrentUser } from "@/utils/auth";
 
 interface ClientNotesProps {
   clientId: number;
 }
 
 export function ClientNotes({ clientId }: ClientNotesProps) {
+  const currentUser = getCurrentUser();
+  // Mirrors the API: only a note's author or an admin may edit or delete it.
+  const canManage = (note: ClientNote) =>
+    !!currentUser &&
+    (note.user_id === currentUser.id || currentUser.role === "admin" || !!currentUser.is_superuser);
   const [notes, setNotes] = useState<ClientNote[]>([]);
   const [loading, setLoading] = useState(true);
   const [newNote, setNewNote] = useState("");
@@ -218,12 +224,14 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
                           <div>
                             <div className="flex justify-between items-start gap-4">
                               <p className="text-sm flex-1 whitespace-pre-wrap">{note.note}</p>
+                              {canManage(note) && (
                               <div className="flex gap-1 shrink-0">
                                 <Button
                                   size="sm"
                                   variant="ghost"
                                   onClick={() => handleEditNote(note)}
                                   className="h-8 w-8 p-0"
+                                  aria-label={t('common.edit')}
                                 >
                                   <Edit className="h-4 w-4" />
                                 </Button>
@@ -232,10 +240,12 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
                                   variant="ghost"
                                   onClick={() => setNoteToDelete(note)}
                                   className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                  aria-label={t('common.delete')}
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
                               </div>
+                              )}
                             </div>
                             <p className="text-xs text-muted-foreground mt-2 flex items-center gap-2">
                               <span>{new Date(note.created_at).toLocaleString()}</span>

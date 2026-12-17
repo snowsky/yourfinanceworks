@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from core.services.client_balances import OPEN_STATUSES, client_balances
 from core.models.models import MasterUser
-from core.models.database import get_master_db
+from core.utils.tenant_members import NotATenantMember, ensure_tenant_member_user
 from core.models.models_per_tenant import (
     AuditLog,
     Client,
@@ -366,30 +366,10 @@ class ClientRecordService:
         )
 
     def _ensure_tenant_user(self, user_id: int) -> User:
-        tenant_user = self.db.query(User).filter(User.id == user_id).first()
-        if tenant_user:
-            return tenant_user
-
-        master_db = next(get_master_db())
         try:
-            master_user = master_db.query(MasterUser).filter(MasterUser.id == user_id).first()
-            if master_user is None:
-                raise ValueError("Assigned user not found")
-
-            tenant_user = User(
-                id=master_user.id,
-                email=master_user.email,
-                first_name=master_user.first_name,
-                last_name=master_user.last_name,
-                hashed_password=master_user.hashed_password,
-                role=master_user.role,
-                is_active=True,
-            )
-            self.db.add(tenant_user)
-            self.db.flush()
-            return tenant_user
-        finally:
-            master_db.close()
+            return ensure_tenant_member_user(self.db, user_id)
+        except NotATenantMember:
+            raise ValueError("Assigned user not found")
 
     def _matches_client(self, metadata: Any, client_id: int) -> bool:
         if not isinstance(metadata, dict):

@@ -1,5 +1,5 @@
 from core.utils.rbac import require_component_permission
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, func, or_
 from sqlalchemy.ext.declarative import declarative_base
@@ -239,10 +239,12 @@ async def read_payments(
 
 @router.get("/stripe/history")
 async def get_stripe_history(
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
+    # Charges include customer names and receipt links: not for viewers.
+    require_component_permission(db, current_user, "invoices", "user", "view Stripe history")
     try:
         # Get stripe settings
         payment_settings = db.query(Settings).filter(Settings.key == "payment_settings").first()
@@ -253,10 +255,9 @@ async def get_stripe_history(
         if not settings_val.get("stripe", {}).get("enabled") or not settings_val.get("stripe", {}).get("secretKey"):
             return {"success": True, "data": []}
             
-        stripe.api_key = settings_val["stripe"]["secretKey"]
-        
-        # Fetch recent charges
-        charges = stripe.Charge.list(limit=limit)
+        # Pass the tenant's key per call; the module-level stripe.api_key is
+        # shared by every tenant in this process.
+        charges = stripe.Charge.list(limit=limit, api_key=settings_val["stripe"]["secretKey"])
         
         result = []
         for charge in charges.data:
