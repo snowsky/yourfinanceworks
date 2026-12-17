@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 import logging
 import math
@@ -7,6 +8,7 @@ from typing import Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 import core.models.database as _db_module
@@ -25,6 +27,7 @@ from core.models.models_per_tenant import (
 )
 from core.routers.auth import get_current_user
 from core.utils.auth import get_password_hash, verify_password
+from core.utils.rate_limiter import record_and_check
 from core.services.invoice_render import build_view_model, load_template_config
 from core.services.invoice_render.renderer import render_invoice_html
 from core.schemas.share_token import (
@@ -59,6 +62,16 @@ def _active_tenant_id(current_user: MasterUser) -> int:
     except Exception:
         tenant_id = None
     return tenant_id or current_user.tenant_id
+
+
+# Password/question links: verification attempts allowed per link per window.
+SHARE_ACCESS_MAX_ATTEMPTS = 10
+SHARE_ACCESS_WINDOW_SECONDS = 15 * 60
+
+
+def _token_ref(token: str) -> str:
+    """Short, non-reversible reference to a share token for audit logs."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:12]
 
 
 def _build_share_url(token: str) -> str:
@@ -240,7 +253,7 @@ def create_share_token(
             resource_type=payload.record_type.upper(),
             resource_id=str(payload.record_id),
             details={
-                "token": share.token,
+                "token_ref": _token_ref(share.token),
                 "record_type": payload.record_type,
                 "record_id": payload.record_id,
                 "expires_at": expires_at.isoformat() if expires_at else None,
@@ -319,7 +332,7 @@ def revoke_share_token(
             resource_type=share.record_type.upper(),
             resource_id=str(share.record_id),
             details={
-                "token": token,
+                "token_ref": _token_ref(token),
                 "record_type": share.record_type,
                 "record_id": share.record_id,
             },
@@ -597,6 +610,34 @@ def _build_invoice_branding(
     )
 
 
+def _consume_access(master_db: Session, share: ShareToken) -> bool:
+    """Count one view; False when a limited link has no views left.
+
+    The check and the increment are one UPDATE, so two simultaneous opens of a
+    one-time link cannot both succeed.
+    """
+    updated = (
+        master_db.query(ShareToken)
+        .filter(
+            ShareToken.id == share.id,
+            ShareToken.is_active == True,
+            or_(
+                ShareToken.max_access_count.is_(None),
+                ShareToken.access_count < ShareToken.max_access_count,
+            ),
+        )
+        .update(
+            {ShareToken.access_count: ShareToken.access_count + 1},
+            synchronize_session=False,
+        )
+    )
+    master_db.commit()
+    if not updated:
+        return False
+    master_db.refresh(share)
+    return True
+
+
 def _get_shared_record_response(token: str, request: Request, access_payload: Optional[ShareTokenAccessRequest] = None):
     """Public endpoint helper. Returns a sanitized view after optional link-level access checks."""
     master_db = _db_module.SessionLocal()
@@ -612,6 +653,30 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
         ip_address = request.client.host if request.client else None
         user_agent = request.headers.get("user-agent")
 
+        # A link from a disabled organization behaves like a revoked one.
+        tenant = master_db.query(Tenant).filter(Tenant.id == share.tenant_id).first()
+        if not tenant or not tenant.is_active or not getattr(tenant, "is_enabled", True):
+            raise HTTPException(status_code=404, detail="Link not found or has been revoked")
+
+        expires_at = share.expires_at
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at and expires_at < datetime.now(timezone.utc):
+            raise HTTPException(status_code=410, detail="This link has expired")
+
+        # Throttle password/answer guessing per link.
+        if share.access_type != "public" and access_payload is not None:
+            if record_and_check(
+                f"share_access:{share.id}",
+                SHARE_ACCESS_MAX_ATTEMPTS,
+                SHARE_ACCESS_WINDOW_SECONDS,
+            ):
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many attempts for this link. Try again later.",
+                    headers={"Retry-After": str(SHARE_ACCESS_WINDOW_SECONDS)},
+                )
+
         # Look up the token owner for audit context
         owner = master_db.query(MasterUser).filter(MasterUser.id == share.created_by_user_id).first()
         owner_id = owner.id if owner else share.created_by_user_id
@@ -623,36 +688,6 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
         try:
             set_tenant_context(share.tenant_id)
 
-            if share.expires_at and share.expires_at < datetime.now(timezone.utc):
-                try:
-                    tenant_db.add(AuditLog(
-                        user_id=owner_id,
-                        user_email=owner_email,
-                        action="SHARE_TOKEN_EXPIRED",
-                        resource_type=share.record_type.upper(),
-                        resource_id=str(share.record_id),
-                        details={
-                            "token": token,
-                            "record_type": share.record_type,
-                            "record_id": share.record_id,
-                            "expired_at": share.expires_at.isoformat(),
-                            "accessed_from": ip_address,
-                        },
-                        ip_address=ip_address,
-                        user_agent=user_agent,
-                        status="failure",
-                        error_message="Share link expired",
-                        created_at=datetime.now(timezone.utc),
-                    ))
-                    tenant_db.commit()
-                except Exception:
-                    logger.exception("Failed to write SHARE_TOKEN_EXPIRED audit log")
-                    try:
-                        tenant_db.rollback()
-                    except Exception:
-                        pass
-                raise HTTPException(status_code=410, detail="This link has expired")
-
             _validate_share_access(share, access_payload)
             result = _fetch_public_record(tenant_db, share.record_type, share.record_id)
             if isinstance(result, PublicInvoiceView):
@@ -660,8 +695,8 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
                     result.branding = _build_invoice_branding(master_db, share.tenant_id, tenant_db)
                 except Exception:
                     logger.exception("Failed to build invoice branding for share token")
-            share.access_count = (share.access_count or 0) + 1
-            master_db.commit()
+            if not _consume_access(master_db, share):
+                raise HTTPException(status_code=410, detail="This link has already been used")
 
             try:
                 tenant_db.add(AuditLog(
@@ -671,7 +706,7 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
                     resource_type=share.record_type.upper(),
                     resource_id=str(share.record_id),
                     details={
-                        "token": token,
+                        "token_ref": _token_ref(token),
                         "record_type": share.record_type,
                         "record_id": share.record_id,
                         "accessed_from": ip_address,
@@ -700,7 +735,6 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
                 )
                 if invoice:
                     try:
-                        tenant = master_db.query(Tenant).filter(Tenant.id == share.tenant_id).first()
                         if tenant:
                             cfg = load_template_config(tenant_db)
                             vm = build_view_model(tenant_db, invoice, tenant, cfg, public=True)

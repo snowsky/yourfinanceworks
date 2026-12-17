@@ -83,6 +83,7 @@ export const shareTokenApi = {
     if (res.status === 403) throw new Error('The verification response was incorrect');
     if (res.status === 404) throw new Error('Link not found or has been revoked');
     if (res.status === 410) throw new Error('This link has expired or has already been used');
+    if (res.status === 429) throw new Error('Too many attempts for this link. Please try again later.');
     if (!res.ok) throw new Error('Failed to load shared record');
 
     // Branch on content-type: invoice shares now return rendered HTML
