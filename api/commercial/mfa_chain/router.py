@@ -27,6 +27,7 @@ from commercial.mfa_chain.utils import (
     mfa_change_requires_code,
     active_chain_secrets,
     get_session_user_id,
+    clear_mfa_sessions_for_user,
     MFASessionLocked,
     MFA_LOGIN_SESSIONS,
 )
@@ -162,6 +163,9 @@ async def update_mfa_chain_settings(
     db.add(db_user)
     db.commit()
     db.refresh(db_user)
+    if changed:
+        # In-flight login MFA sessions snapshot the old chain; void them.
+        clear_mfa_sessions_for_user(db_user.id)
 
     _sync_tenant_mfa(db_user, settings=True)
     return get_user_mfa_settings(db_user)
@@ -239,6 +243,8 @@ async def verify_enrolled_mfa_factor(
         db.add(db_user)
         db.commit()
         db.refresh(db_user)
+        # In-flight login MFA sessions snapshot the old secret; void them.
+        clear_mfa_sessions_for_user(db_user.id)
         _sync_tenant_mfa(db_user, settings=False)
 
     return {

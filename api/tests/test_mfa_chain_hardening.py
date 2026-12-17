@@ -235,3 +235,22 @@ def test_enrolling_new_factor_needs_no_code():
     _, user = _protected_user()
     out = _run(mfa_router.enroll_mfa_factor("ms_auth", None, _db_returning(user), user))
     assert user.mfa_factor_secrets["ms_auth:pending"] == out["secret"]
+
+
+# ------------------------------------------------------------------ stale login sessions
+
+def test_promoting_new_secret_voids_in_flight_login_sessions():
+    old_secret = pyotp.random_base32()
+    _, sid = _start_session(old_secret)
+    user = _user(id=42, mfa_factor_secrets={"ms_auth:pending": pyotp.random_base32()})
+    payload = mfa_router.MFAEnrollmentVerifyRequest(user_input=_code(user.mfa_factor_secrets["ms_auth:pending"]))
+    _run(mfa_router.verify_enrolled_mfa_factor("ms_auth", payload, _db_returning(user), user))
+    assert sid not in mfa_utils.MFA_LOGIN_SESSIONS
+
+
+def test_settings_change_voids_in_flight_login_sessions():
+    secret, user = _protected_user()
+    _, sid = _start_session(secret)
+    payload = mfa_router.MFAChainSettingsUpdate(enabled=False, factors=[], current_code=_code(secret))
+    _run(mfa_router.update_mfa_chain_settings(payload, _db_returning(user), user))
+    assert sid not in mfa_utils.MFA_LOGIN_SESSIONS
