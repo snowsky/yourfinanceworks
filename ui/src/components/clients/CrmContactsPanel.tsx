@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { crmApi, CrmContact } from '@/lib/api/crm';
 
 interface Props {
@@ -12,6 +14,8 @@ interface Props {
 }
 
 export function CrmContactsPanel({ clientId }: Props) {
+  const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const [contacts, setContacts]     = useState<CrmContact[]>([]);
   const [loading, setLoading]       = useState(true);
   const [showForm, setShowForm]     = useState(false);
@@ -46,7 +50,15 @@ export function CrmContactsPanel({ clientId }: Props) {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (contact: CrmContact) => {
+    const ok = await confirm({
+      title: t('common.confirm_delete'),
+      description: contact.name,
+      confirmText: t('common.delete'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const id = contact.id;
     try {
       await crmApi.contacts.delete(id);
       setContacts(prev => prev.filter(c => c.id !== id));
@@ -135,12 +147,14 @@ export function CrmContactsPanel({ clientId }: Props) {
               </div>
             </div>
             <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive h-7 w-7"
-              onClick={() => handleDelete(c.id)}>
+              aria-label={t('common.delete')}
+              onClick={() => handleDelete(c)}>
               <Trash2 className="w-3.5 h-3.5" />
             </Button>
           </div>
         ))}
       </div>
+      {confirmDialog}
     </div>
   );
 }

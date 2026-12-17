@@ -91,35 +91,6 @@ export interface ClientNote {
   updated_at: string;
 }
 
-// Client Activity Timeline types
-export interface TimelineEvent {
-  id: string;
-  event_type: 'invoice' | 'payment' | 'expense' | 'bank_transaction' | 'note';
-  title: string;
-  description: string;
-  amount: number | null;
-  currency: string | null;
-  status: string | null;
-  date: string;
-  source: 'invoice' | 'expense' | 'bank_statement' | 'note';
-  metadata: Record<string, unknown>;
-}
-
-export interface TimelineResponse {
-  events: TimelineEvent[];
-  total: number;
-  page: number;
-  page_size: number;
-  has_more: boolean;
-}
-
-export interface TimelineParams {
-  page?: number;
-  page_size?: number;
-  event_types?: string;
-  source?: string;
-}
-
 // Client API methods
 export const clientApi = {
   getClients: async (skip: number = 0, limit: number = 100, label?: string, search?: string): Promise<{ items: Client[], total: number }> => {
@@ -144,7 +115,6 @@ export const clientApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  getClientTasks: (id: number) => apiRequest<ClientTaskItem[]>(`/clients/${id}/tasks`),
   createClientTask: (id: number, payload: ClientTaskCreateRequest) =>
     apiRequest<ClientTaskItem>(`/clients/${id}/tasks`, {
       method: 'POST',
@@ -188,16 +158,4 @@ export const crmApi = {
     apiRequest<{ success: boolean; data?: { summary: string; provider: string; model: string }; error?: string }>(`/ai/summarize-client-notes/${clientId}?language=${encodeURIComponent(language)}`, {
       method: 'POST',
     }),
-};
-
-export const timelineApi = {
-  getTimeline: (clientId: number, params: TimelineParams = {}) => {
-    const searchParams = new URLSearchParams();
-    if (params.page !== undefined) searchParams.append('page', params.page.toString());
-    if (params.page_size !== undefined) searchParams.append('page_size', params.page_size.toString());
-    if (params.event_types) searchParams.append('event_types', params.event_types);
-    if (params.source) searchParams.append('source', params.source);
-    const qs = searchParams.toString();
-    return apiRequest<TimelineResponse>(`/clients/${clientId}/timeline${qs ? `?${qs}` : ''}`);
-  },
 };
