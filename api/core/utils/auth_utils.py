@@ -1,15 +1,13 @@
 from fastapi import Depends, HTTPException, status, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-import jwt
-from jwt import InvalidTokenError as JWTError
 from typing import Optional
 import logging
 
 from core.models.database import get_master_db, set_tenant_context
 from core.models.models import MasterUser
-from core.routers.auth import SECRET_KEY, ALGORITHM, security as jwt_security, get_current_user
-from core.services.external_api_auth_service import ExternalAPIAuthService, AuthenticationMethod
+from core.routers.auth import security as jwt_security, get_current_user
+from core.services.external_api_auth_service import ExternalAPIAuthService
 
 logger = logging.getLogger(__name__)
 external_auth_service = ExternalAPIAuthService()
@@ -35,7 +33,7 @@ async def get_current_sync_auth(
 
     # 1. Try treating as JWT first by delegating to get_current_user
     try:
-        user = get_current_user(credentials, db)
+        user = get_current_user(request=request, credentials=credentials, db=db)
         if user and user.tenant_id:
             set_tenant_context(user.tenant_id)
         return user
@@ -53,8 +51,10 @@ async def get_current_sync_auth(
             # Load the user who owns this key
             user = db.query(MasterUser).filter(MasterUser.id == int(auth_context.user_id)).first()
             if user and user.is_active:
-                if user.tenant_id:
-                    set_tenant_context(user.tenant_id)
+                # Scope to the tenant the key was issued for, not the owner's primary tenant
+                key_tenant_id = auth_context.tenant_id or user.tenant_id
+                if key_tenant_id:
+                    set_tenant_context(key_tenant_id)
                 return user
 
     raise HTTPException(
