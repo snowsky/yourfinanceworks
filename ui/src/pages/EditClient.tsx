@@ -56,6 +56,11 @@ function toLocalDateTimeInputValue(date: Date) {
   return localDate.toISOString().slice(0, 16);
 }
 
+// Server timestamps are UTC ISO strings; datetime-local inputs take local time.
+function toDateTimeInputValue(value?: string | null) {
+  return value ? toLocalDateTimeInputValue(new Date(value)) : "";
+}
+
 function formatActivityDateTime(value?: string | null) {
   if (!value) return "—";
   return new Date(value).toLocaleString();
@@ -165,8 +170,8 @@ const EditClient = () => {
         stage: clientRecord.client.stage || "active_client",
         relationship_status: clientRecord.client.relationship_status || "healthy",
         source: clientRecord.client.source || "",
-        last_contact_at: clientRecord.client.last_contact_at ? clientRecord.client.last_contact_at.slice(0, 16) : "",
-        next_follow_up_at: clientRecord.client.next_follow_up_at ? clientRecord.client.next_follow_up_at.slice(0, 16) : "",
+        last_contact_at: toDateTimeInputValue(clientRecord.client.last_contact_at),
+        next_follow_up_at: toDateTimeInputValue(clientRecord.client.next_follow_up_at),
       });
       setTaskForm((current) => ({
         ...current,
@@ -310,7 +315,7 @@ const EditClient = () => {
       if (updatedClient.last_contact_at) {
         setRecordForm((current) => ({
           ...current,
-          last_contact_at: updatedClient.last_contact_at ? updatedClient.last_contact_at.slice(0, 16) : "",
+          last_contact_at: toDateTimeInputValue(updatedClient.last_contact_at),
         }));
       }
       queryClient.setQueryData<ClientRecordResponse | undefined>(['client-record', clientId], (current) =>
@@ -473,10 +478,13 @@ const EditClient = () => {
         </div>
 
         {/* Tabs */}
-        <div className="flex max-w-full overflow-x-auto gap-1 border-b border-border">
+        <div role="tablist" className="flex max-w-full overflow-x-auto gap-1 border-b border-border">
           {tabs.map((tab) => (
             <button
               key={tab}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
               className={`
                 px-5 py-2.5 text-sm font-medium transition-all duration-200 -mb-px

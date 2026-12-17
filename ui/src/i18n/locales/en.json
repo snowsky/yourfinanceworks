@@ -1180,6 +1180,7 @@
       "delete_failed": "Failed to delete client"
     },
     "bulk_delete_success": "Clients deleted successfully",
+    "bulk_delete_partial": "{{deleted}} deleted. {{failed}} could not be deleted: {{reason}}",
     "bulk_label_placeholder": "Add or remove label",
     "labels": {
       "added": "Labels added",

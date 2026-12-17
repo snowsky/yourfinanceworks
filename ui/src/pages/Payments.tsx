@@ -559,7 +559,7 @@ const Payments = () => {
                              <span className="text-muted-foreground">{t("payments.table.date")}</span>
                              <span className="font-medium text-foreground">
                                {payment.payment_date
-                                 ? new Date(payment.payment_date).toLocaleDateString()
+                                 ? new Date(payment.payment_date).toLocaleDateString(undefined, { timeZone: "UTC" })
                                  : "N/A"}
                              </span>
                            </div>

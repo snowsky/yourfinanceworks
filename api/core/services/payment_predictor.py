@@ -33,6 +33,22 @@ class PaymentDatePredictor:
     def __init__(self, db: Session):
         self.db = db
 
+    def _paid_in_invoice_currency(self, invoice_ids: List[int]) -> Dict[int, float]:
+        """Sum of payments per invoice, counting only the invoice's currency."""
+        if not invoice_ids:
+            return {}
+        rows = (
+            self.db.query(Payment.invoice_id, func.sum(Payment.amount))
+            .join(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(
+                Payment.invoice_id.in_(invoice_ids),
+                func.upper(Payment.currency) == func.upper(Invoice.currency),
+            )
+            .group_by(Payment.invoice_id)
+            .all()
+        )
+        return {invoice_id: float(total or 0) for invoice_id, total in rows}
+
     def _paid_samples(self) -> Dict[int, List[int]]:
         """Map client_id -> list of issue->payment spans (days) from paid invoices."""
         # Last payment date per paid invoice.
@@ -76,6 +92,7 @@ class PaymentDatePredictor:
             )
             .all()
         )
+        paid_by_invoice = self._paid_in_invoice_currency([inv.id for inv in invoices])
 
         items: List[Dict[str, Any]] = []
         for inv in invoices:
@@ -109,7 +126,9 @@ class PaymentDatePredictor:
                     "invoice_id": inv.id,
                     "number": inv.number,
                     "client_id": inv.client_id,
-                    "amount": float(inv.amount),
+                    # What is still owed: the forecast is for the remaining payment.
+                    "amount": max(round(float(inv.amount) - paid_by_invoice.get(inv.id, 0.0), 4), 0.0),
+                    "invoice_amount": float(inv.amount),
                     "currency": inv.currency,
                     "status": inv.status,
                     "due_date": _as_date(inv.due_date).isoformat() if inv.due_date else None,
