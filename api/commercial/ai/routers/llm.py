@@ -8,7 +8,7 @@ exhaustion under concurrent chats.
 
 from types import SimpleNamespace
 
-from litellm import acompletion
+import litellm
 
 
 def materialize_ai_config(cfg) -> SimpleNamespace:
@@ -30,4 +30,5 @@ async def llm_acompletion(db, **kwargs):
     """Return the tenant connection to the pool, then run the LLM call."""
     if db is not None:
         db.rollback()  # ends the open read txn -> connection released to the pool
-    return await acompletion(**kwargs)
+    # Looked up at call time so the key guard installed by configure_litellm applies.
+    return await litellm.acompletion(**kwargs)

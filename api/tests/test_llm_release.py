@@ -32,7 +32,7 @@ async def test_llm_acompletion_releases_connection_before_call(monkeypatch):
         order.append("acompletion")
         return {"ok": True, "kwargs": kwargs}
 
-    monkeypatch.setattr(llm, "acompletion", _fake_acompletion, raising=False)
+    monkeypatch.setattr(llm.litellm, "acompletion", _fake_acompletion)
     result = await llm.llm_acompletion(_DB(), model="m", messages=[])
     assert order == ["rollback", "acompletion"]   # released BEFORE the LLM call
     assert result["ok"] is True
@@ -42,6 +42,6 @@ async def test_llm_acompletion_releases_connection_before_call(monkeypatch):
 async def test_llm_acompletion_tolerates_none_db(monkeypatch):
     async def _fake_acompletion(**kwargs):
         return {"ok": True}
-    monkeypatch.setattr(llm, "acompletion", _fake_acompletion, raising=False)
+    monkeypatch.setattr(llm.litellm, "acompletion", _fake_acompletion)
     result = await llm.llm_acompletion(None, model="m", messages=[])
     assert result["ok"] is True
