@@ -112,14 +112,11 @@ def test_stock_sync_reverses_on_delete_and_reapplies_on_restore():
 
 
 @pytest.fixture(autouse=True)
-def _tenant_context():
-    # Encrypted columns need a tenant context; autouse fixtures run before
-    # sample_user creates its (encrypted) row.
-    from core.models.database import clear_tenant_context, set_tenant_context
-
-    set_tenant_context(1)
-    yield
-    clear_tenant_context()
+def _plain_columns(monkeypatch):
+    # The test database has no tenant key material; store encrypted columns in
+    # plain text (read per call by EncryptionConfig). Autouse fixtures run
+    # before sample_user creates its row.
+    monkeypatch.setenv("ENCRYPTION_ENABLED", "false")
 
 
 
