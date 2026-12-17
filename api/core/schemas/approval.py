@@ -143,7 +143,10 @@ class PendingApprovalSummary(BaseModel):
     total_amount: float = Field(..., description="Total amount of pending expenses")
     currency: str = Field(..., description="Currency for the total amount")
     oldest_submission: Optional[datetime] = Field(None, description="Date of oldest pending submission")
-    by_category: List[dict] = Field(default_factory=list, description="Breakdown by expense category")
+    by_category: List[dict] = Field(default_factory=list, description="Breakdown by expense category and currency")
+    totals_by_currency: List[dict] = Field(
+        default_factory=list, description="Pending count and amount per currency; amounts are never mixed"
+    )
 
 
 class ApprovalHistoryItem(BaseModel):

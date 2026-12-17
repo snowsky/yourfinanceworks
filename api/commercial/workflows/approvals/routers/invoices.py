@@ -23,7 +23,7 @@ from core.exceptions.approval_exceptions import (
     ValidationError,
 )
 from core.utils.audit import log_audit_event
-from core.utils.rbac import require_non_viewer
+from core.utils.rbac import is_admin, require_non_viewer
 from commercial.workflows.approvals.routers._shared import get_approval_service
 
 logger = logging.getLogger(__name__)
@@ -163,6 +163,7 @@ async def unsubmit_invoice_approval(
         success = approval_service.unsubmit_invoice_approval(
             invoice_id=invoice_id,
             submitter_id=current_user.id,
+            is_admin=is_admin(current_user) or bool(getattr(current_user, "is_superuser", False)),
         )
 
         log_audit_event(
@@ -180,6 +181,10 @@ async def unsubmit_invoice_approval(
 
     except InvalidApprovalState as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except InsufficientApprovalPermissions:
+        raise HTTPException(status_code=403, detail="Only the invoice's owner or an admin can withdraw it from approval")
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Invoice not found")
     except Exception as e:
         logger.error("Unexpected error unsubmitting invoice %s: %s", invoice_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")

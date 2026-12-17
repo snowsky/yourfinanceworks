@@ -32,6 +32,7 @@ from core.utils.file_deletion import delete_file_from_storage
 from core.constants.error_codes import FAILED_TO_CREATE_INVOICE, FAILED_TO_FETCH_INVOICE
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from ._shared import get_attachment_info, BulkDeleteRequest, normalize_to_midnight_naive, normalize_to_midnight_utc
+from core.services.invoice_approval_policy import client_initial_status_error, client_status_change_error
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -60,6 +61,10 @@ async def create_invoice(
     logger.info(f"Current user: {current_user.email if current_user else 'None'}")
     # Check if user has permission to create invoices
     require_component_permission(db, current_user, "invoices", "user", "create invoices")
+
+    status_error = client_initial_status_error(db, invoice, invoice.status)
+    if status_error:
+        raise HTTPException(status_code=400, detail=status_error)
 
     try:
         # Validate that the client exists
@@ -1091,6 +1096,10 @@ async def restore_invoice(
                 detail="Deleted invoice not found"
             )
 
+        status_error = client_initial_status_error(db, db_invoice, restore_request.new_status)
+        if status_error:
+            raise HTTPException(status_code=400, detail=status_error)
+
         # Restore the invoice
         db_invoice.is_deleted = False
         db_invoice.deleted_at = None
@@ -1467,6 +1476,59 @@ async def read_invoice(
         )
 
 
+# Fields that change what an approver signed off on. Status, labels and
+# payment-tracking fields don't.
+_APPROVAL_CONTENT_FIELDS = (
+    "amount", "currency", "date", "due_date", "notes", "client_id", "is_recurring",
+    "recurring_frequency", "discount_type", "discount_value", "subtotal", "custom_fields",
+    "show_discount_in_pdf", "attachment_filename", "payer",
+)
+
+
+def _same_value(a, b) -> bool:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+        return abs(float(a) - float(b)) < 1e-9
+    return a == b
+
+
+def _invoice_content_changed(db: Session, db_invoice, update_data: dict, items) -> bool:
+    """True when the update would change what was submitted for approval. The
+    edit form resends every field on each save, so compare values rather than
+    keys. A false positive only means the invoice goes back for approval."""
+    for key in _APPROVAL_CONTENT_FIELDS:
+        if key not in update_data:
+            continue
+        value = update_data[key]
+        if key == "date":
+            current = db_invoice.created_at
+            value = normalize_to_midnight_utc(value) if value is not None else None
+            if current is not None and value is not None:
+                if current.date() != value.date():
+                    return True
+                continue
+        elif key == "due_date":
+            current = db_invoice.due_date
+            if current is not None and value is not None:
+                if normalize_to_midnight_naive(value).date() != current.date():
+                    return True
+                continue
+        else:
+            current = getattr(db_invoice, key, None)
+        if not _same_value(current, value):
+            return True
+    if items is not None:
+        existing = db.query(InvoiceItem).filter(InvoiceItem.invoice_id == db_invoice.id).all()
+
+        def key(item_id, description, quantity, price):
+            return (item_id or 0, (description or "").strip(), float(quantity or 0), float(price or 0))
+
+        if sorted(key(i.id, i.description, i.quantity, i.price) for i in existing) != sorted(
+            key(getattr(d, "id", None), d.description, d.quantity, d.price) for d in items
+        ):
+            return True
+    return False
+
+
 @router.put("/{invoice_id}", response_model=InvoiceWithClient)
 async def update_invoice(
     invoice_id: int,
@@ -1509,6 +1571,23 @@ async def update_invoice(
                     status_code=400,
                     detail="Paid invoices can only be modified for status and payment updates"
                 )
+
+        # Approval workflow: approval statuses come only from the workflow, an
+        # invoice in approval can't be edited, and editing an approved invoice
+        # sends it back to draft for re-approval.
+        status_error = client_status_change_error(db, db_invoice, db_invoice.status, update_data.get("status"))
+        if status_error:
+            raise HTTPException(status_code=400, detail=status_error)
+        needs_reapproval = False
+        if db_invoice.status in ("pending_approval", "approved") and _invoice_content_changed(
+            db, db_invoice, update_data, invoice.items
+        ):
+            if db_invoice.status == "pending_approval":
+                raise HTTPException(
+                    status_code=409,
+                    detail="This invoice is awaiting approval and can't be edited; withdraw it from approval first",
+                )
+            needs_reapproval = True
 
         # Initialize currency service for validation
         currency_service = CurrencyService(db)
@@ -1781,6 +1860,10 @@ async def update_invoice(
             for item_id, item in existing_items_dict.items():
                 if item_id not in updated_item_ids:
                     db.delete(item)
+
+        if needs_reapproval:
+            db_invoice.status = "draft"
+            logger.info(f"Invoice {invoice_id} edited after approval; returned to draft for re-approval")
 
         # Commit all item changes (updates, creates, deletes) to the database
         db.commit()
