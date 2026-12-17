@@ -17,7 +17,7 @@ from core.models.models import MasterUser, Tenant, Invite, Settings
 from core.schemas.user import (
     Token, UserList, InviteCreate, InviteRead, InviteAccept, UserRoleUpdate, AdminActivateUser
 )
-from core.utils.auth import get_password_hash, create_access_token
+from core.utils.auth import get_password_hash, create_access_token, verify_password
 from core.models.models_per_tenant import User as TenantUser
 from core.services.tenant_database_manager import tenant_db_manager
 from core.middleware.tenant_context_middleware import set_tenant_context
@@ -25,7 +25,28 @@ from core.utils.rbac import require_component_permission
 from core.utils.audit import log_audit_event, log_audit_event_master
 from core.routers.auth._shared import (
     get_current_user, get_email_service_for_tenant, generate_invite_token,
+    enforce_password_attempt_limit,
 )
+from core.models.models import user_tenant_association
+
+
+def _undo_partial_join(db: Session, *, user: Optional[MasterUser], user_created: bool,
+                       tenant_id: int, membership_created: bool) -> None:
+    """Roll back only the master rows this request created. Never delete an account that
+    existed before the request (it may belong to other organizations)."""
+    try:
+        db.rollback()
+        if user is not None and membership_created:
+            db.execute(user_tenant_association.delete().where(
+                user_tenant_association.c.user_id == user.id,
+                user_tenant_association.c.tenant_id == tenant_id,
+            ))
+        if user is not None and user_created:
+            db.delete(user)
+        db.commit()
+    except Exception as cleanup_error:
+        db.rollback()
+        logger.error(f"Cleanup after failed invite join failed: {cleanup_error}")
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -92,8 +113,10 @@ async def invite_user(
                 raise HTTPException(status_code=400, detail="User already exists in this organization")
         finally:
             tenant_db.close()
-    except Exception:
-        pass
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"Could not check tenant DB for existing user {invite_email}: {e}")
 
     invite = Invite(
         email=invite_email,
@@ -289,18 +312,33 @@ async def accept_invite(
     if existing_user:
         raise HTTPException(status_code=400, detail="User already exists")
 
-    hashed_password = get_password_hash(invite_data.password)
-
     existing_master_user = db.query(MasterUser).filter(
         func.lower(MasterUser.email) == func.lower(invite.email)
     ).first()
 
+    user_created = False
     if existing_master_user:
+        # The invite link alone must not sign anyone in as an existing account: require
+        # that account's own password (throttled like /login), and send MFA-protected
+        # accounts through an admin activation instead of issuing a token without MFA.
+        enforce_password_attempt_limit(existing_master_user.email)
+        if not verify_password(invite_data.password, existing_master_user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="An account with this email already exists. Enter that account's password to accept the invite.",
+            )
+        if not existing_master_user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your account has been disabled.")
+        if getattr(existing_master_user, "mfa_chain_enabled", False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account uses two-step verification. Ask an organization admin to activate your invite.",
+            )
         master_user = existing_master_user
     else:
         master_user = MasterUser(
             email=invite.email,
-            hashed_password=hashed_password,
+            hashed_password=get_password_hash(invite_data.password),
             first_name=invite_data.first_name or invite.first_name,
             last_name=invite_data.last_name or invite.last_name,
             role=invite.role,
@@ -311,14 +349,15 @@ async def accept_invite(
         db.add(master_user)
         db.commit()
         db.refresh(master_user)
+        user_created = True
 
-    from core.models.models import user_tenant_association
     existing_membership = db.execute(
         user_tenant_association.select().where(
             user_tenant_association.c.user_id == master_user.id,
             user_tenant_association.c.tenant_id == invite.tenant_id
         )
     ).first()
+    membership_created = False
     if not existing_membership:
         db.execute(
             user_tenant_association.insert().values(
@@ -328,6 +367,7 @@ async def accept_invite(
             )
         )
         db.commit()
+        membership_created = True
 
     set_tenant_context(invite.tenant_id)
     tenant_db = tenant_db_manager.get_tenant_session(invite.tenant_id)()
@@ -361,9 +401,10 @@ async def accept_invite(
             tenant_db.commit()
         user = master_user
     except Exception as e:
-        db.delete(master_user)
-        db.commit()
-        raise HTTPException(status_code=500, detail=f"Failed to create tenant user: {str(e)}")
+        logger.error(f"Failed to create tenant user while accepting invite {invite.id}: {e}")
+        _undo_partial_join(db, user=master_user, user_created=user_created,
+                           tenant_id=invite.tenant_id, membership_created=membership_created)
+        raise HTTPException(status_code=500, detail="Failed to create tenant user")
     finally:
         tenant_db.close()
 
@@ -476,7 +517,8 @@ async def update_user_role(
         raise HTTPException(status_code=400, detail="Cannot update your own role")
 
     from core.models.database import get_tenant_context
-    current_tenant_id = tenant_id or get_tenant_context()
+    # Only superusers may target a tenant other than the active (membership-verified) one.
+    current_tenant_id = (tenant_id if current_user.is_superuser else None) or get_tenant_context()
     if not current_tenant_id:
         raise HTTPException(status_code=400, detail="Tenant context required")
 
@@ -503,22 +545,20 @@ async def update_user_role(
     if is_target_owner_of_current_tenant and not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Cannot change role of the organization owner")
 
-    from core.models.models import user_tenant_association
     membership = db.execute(
         user_tenant_association.select().where(
             user_tenant_association.c.user_id == user_id,
             user_tenant_association.c.tenant_id == current_tenant_id
         )
     ).first()
+    if not membership and not is_target_owner_of_current_tenant:
+        # Changing a role must never *add* someone to the organization (use an invite).
+        raise HTTPException(status_code=404, detail="User is not a member of this organization")
+    old_role = user.role
     if not membership:
-        db.execute(
-            user_tenant_association.insert().values(
-                user_id=user_id,
-                tenant_id=current_tenant_id,
-                role=role_update.role,
-                is_active=True
-            )
-        )
+        # Primary-tenant user (only superusers reach here): their role there is
+        # MasterUser.role, which get_current_user uses for the primary tenant.
+        user.role = role_update.role
     else:
         logger.info(f"Updating EXISTING membership for user {user_id} in tenant {current_tenant_id} to role {role_update.role}")
         db.execute(
@@ -531,7 +571,6 @@ async def update_user_role(
         )
     db.commit()
 
-    old_role = user.role
     logger.info(f"Updating role for user {user.email} (ID: {user_id}) from '{old_role}' to '{role_update.role}'")
 
     try:
@@ -659,16 +698,14 @@ async def admin_activate_user(
         generated_temp_password = secrets.token_urlsafe(12)
         hashed_password = get_password_hash(generated_temp_password)
 
-    invite.is_accepted = True
-    invite.accepted_at = datetime.now(timezone.utc)
-    db.commit()
-
     existing_master_user = db.query(MasterUser).filter(
         func.lower(MasterUser.email) == func.lower(invite.email)
     ).first()
+    user_created = False
     if existing_master_user:
         master_user = existing_master_user
     else:
+        user_created = True
         master_user = MasterUser(
             email=invite.email,
             hashed_password=hashed_password,
@@ -688,13 +725,13 @@ async def admin_activate_user(
         except Exception:
             db.rollback()
 
-    from core.models.models import user_tenant_association
     existing_membership = db.execute(
         user_tenant_association.select().where(
             user_tenant_association.c.user_id == master_user.id,
             user_tenant_association.c.tenant_id == invite.tenant_id
         )
     ).first()
+    membership_created = False
     if not existing_membership:
         db.execute(
             user_tenant_association.insert().values(
@@ -704,6 +741,7 @@ async def admin_activate_user(
             )
         )
         db.commit()
+        membership_created = True
 
     set_tenant_context(invite.tenant_id)
     tenant_db = tenant_db_manager.get_tenant_session(invite.tenant_id)()
@@ -772,11 +810,17 @@ async def admin_activate_user(
             except Exception:
                 pass
     except Exception as e:
-        db.delete(master_user)
-        db.commit()
-        raise HTTPException(status_code=500, detail=f"Failed to create tenant user: {str(e)}")
+        logger.error(f"Failed to create tenant user while activating invite {invite.id}: {e}")
+        _undo_partial_join(db, user=master_user, user_created=user_created,
+                           tenant_id=invite.tenant_id, membership_created=membership_created)
+        raise HTTPException(status_code=500, detail="Failed to create tenant user")
     finally:
         tenant_db.close()
+
+    # Only consume the invite once the account actually exists in the tenant.
+    invite.is_accepted = True
+    invite.accepted_at = datetime.now(timezone.utc)
+    db.commit()
 
     activation_details = activation_data.dict()
     if 'password' in activation_details:

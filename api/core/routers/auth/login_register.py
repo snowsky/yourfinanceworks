@@ -25,6 +25,7 @@ from core.routers.auth._shared import (
     get_current_user, get_user_organizations,
     AUTH_COOKIE_NAME, _is_production,
     MAX_LOGIN_ATTEMPTS, RATE_LIMIT_WINDOW_SECONDS,
+    enforce_password_attempt_limit,
 )
 
 router = APIRouter()
@@ -92,6 +93,7 @@ async def _register_user(user: UserCreate, db: Session, *, _mobile_signup: bool 
 
     if is_existing_user:
         logger.info(f"Existing user creating new organization: {user.email}")
+        enforce_password_attempt_limit(user.email)
         if not verify_password(user.password, existing_user.hashed_password):
             logger.warning(f"Invalid password for existing user: {user.email}")
             raise HTTPException(
