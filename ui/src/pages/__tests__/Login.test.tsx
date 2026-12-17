@@ -151,10 +151,32 @@ describe('Login page', () => {
           session_id: 'sess-1',
           factor_id: 'f1',
           user_input: '123456',
-          window: 1,
         }),
       );
       expect(await screen.findByText('Backup key')).toBeInTheDocument();
+    });
+
+    it('returns to the sign-in form when the MFA session is locked (429)', async () => {
+      verifyMFAAttempt.mockRejectedValue(
+        Object.assign(new Error('Too many failed MFA attempts. Please sign in again.'), { status: 429 }),
+      );
+      renderLogin();
+      const code = await signInToMfaStep();
+      fireEvent.change(code, { target: { value: '000000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'auth.mfa.verify' }));
+      expect(await screen.findByLabelText('auth.password')).toBeInTheDocument();
+      expect(screen.queryByLabelText('auth.mfa.code_label')).not.toBeInTheDocument();
+      expect(screen.getByText(/Too many failed MFA attempts/)).toBeInTheDocument();
+    });
+
+    it('stays on the code prompt for an ordinary verify error', async () => {
+      verifyMFAAttempt.mockRejectedValue(Object.assign(new Error('Conflict'), { status: 409 }));
+      renderLogin();
+      const code = await signInToMfaStep();
+      fireEvent.change(code, { target: { value: '000000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'auth.mfa.verify' }));
+      expect(await screen.findByText(/Conflict/)).toBeInTheDocument();
+      expect(screen.getByLabelText('auth.mfa.code_label')).toBeInTheDocument();
     });
 
     it('goes back to the sign-in form', async () => {

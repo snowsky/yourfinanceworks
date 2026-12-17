@@ -89,7 +89,6 @@ const Login = () => {
         session_id: mfaSessionId,
         factor_id: mfaFactorId,
         user_input: mfaCode,
-        window: 1,
       });
 
       if (!result?.is_complete) {
@@ -112,7 +111,13 @@ const Login = () => {
         || "/dashboard";
       navigate(redirectTo, { replace: true });
     } catch (err: any) {
-      setError(getErrorMessage(err, t));
+      const message = getErrorMessage(err, t);
+      // 429 = too many failed codes (session discarded); 404 = session expired.
+      // Either way the code prompt is dead: return to the password step.
+      if (err?.status === 429 || err?.status === 404) {
+        handleBackToSignIn();
+      }
+      setError(message);
     } finally {
       setMfaLoading(false);
     }
