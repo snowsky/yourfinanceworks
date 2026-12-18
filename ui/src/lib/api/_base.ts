@@ -259,6 +259,23 @@ export interface CsvExportDownload {
   filename: string;
 }
 
+/** A readable message from an export error body (JSON `detail`, never raw HTML/JSON). */
+export function exportErrorMessage(body: string, status: number): string {
+  const fallback = `Failed to export CSV (HTTP ${status})`;
+  try {
+    const detail = JSON.parse(body)?.detail;
+    if (typeof detail === 'string' && detail) return detail;
+    if (Array.isArray(detail)) {
+      const parts = detail.map((d) => (typeof d?.msg === 'string' ? d.msg : '')).filter(Boolean);
+      if (parts.length) return parts.join('; ');
+    }
+    if (detail && typeof detail.message === 'string') return detail.message;
+  } catch {
+    // Not JSON (for example a proxy error page): use the generic message.
+  }
+  return fallback;
+}
+
 export const downloadCsvExport = async (
   endpoint: string,
   params: Record<string, string | number | boolean | undefined>
@@ -281,13 +298,13 @@ export const downloadCsvExport = async (
   );
 
   if (!response.ok) {
-    const responseText = await response.text();
-    try {
-      const errorData = JSON.parse(responseText);
-      throw new Error(errorData.detail || 'Failed to export CSV');
-    } catch {
-      throw new Error(responseText || 'Failed to export CSV');
+    if (response.status === 401 && !window.location.pathname.includes('/login')) {
+      localStorage.removeItem('user');
+      localStorage.removeItem('selected_tenant_id');
+      toast.error('Session expired. Please log in again.');
+      setTimeout(() => window.location.replace('/login'), 100);
     }
+    throw new Error(exportErrorMessage(await response.text(), response.status));
   }
 
   const contentDisposition = response.headers.get('content-disposition') || '';

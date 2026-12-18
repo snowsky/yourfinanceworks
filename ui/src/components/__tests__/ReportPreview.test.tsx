@@ -238,4 +238,27 @@ describe('ReportPreview', () => {
     // Should show dash for null values
     expect(screen.getByText('-')).toBeInTheDocument();
   });
+
+  it('shows one total per currency when amounts span currencies', () => {
+    const mixed = {
+      ...mockReportData,
+      summary: {
+        ...mockReportData.summary,
+        total_amount: undefined,
+        currency: 'Mixed',
+        key_metrics: { currency_breakdown: { USD: 100, EUR: 50 } },
+      },
+      data: [{ id: 1, amount: 50, currency: 'EUR', date: '2024-01-15' }],
+    } as unknown as ReportData;
+    render(<ReportPreview reportData={mixed} loading={false} error={null} onRefresh={vi.fn()} />);
+    expect(screen.getByText('Total by currency')).toBeInTheDocument();
+    expect(screen.getByText('$100.00')).toBeInTheDocument();
+    expect(screen.getAllByText('€50.00').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Total Amount')).not.toBeInTheDocument();
+  });
+
+  it('shows calendar dates without shifting a day', () => {
+    render(<ReportPreview reportData={mockReportData} loading={false} error={null} onRefresh={vi.fn()} />);
+    expect(screen.getAllByText(/Jan 01, 2024/).length).toBeGreaterThan(0);
+  });
 });

@@ -18,7 +18,20 @@ import {
 } from '@/lib/api';
 import { Eye, FileDown, RefreshCw, ArrowLeft } from 'lucide-react';
 import { ensureAuthenticated } from '@/utils/auth';
+import { saveBlob } from '@/lib/api/_base';
 import { PageHeader, ContentSection } from "@/components/ui/professional-layout";
+
+const EXTENSIONS: Record<string, string> = { pdf: 'pdf', csv: 'csv', excel: 'xlsx', json: 'json' };
+
+function filenameFromResponse(response: Response, reportId: number, format: string): string {
+    const disposition = response.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+    if (match) {
+        const name = decodeURIComponent((match[1] || match[2] || '').trim());
+        if (name) return name;
+    }
+    return `report-${reportId}.${EXTENSIONS[format] ?? format}`;
+}
 
 const ReportDetail: React.FC = () => {
     const { reportType } = useParams<{ reportType: string }>();
@@ -61,75 +74,49 @@ const ReportDetail: React.FC = () => {
 
     // Export mutation
     const exportMutation = useMutation({
-        mutationFn: (request: ReportGenerateRequest) => reportApi.generateReport(request),
-        onSuccess: (result) => {
-            if (result.success) {
-                if (result.report_id) {
-                    console.log('Report generated with ID:', result.report_id);
-                    handleDownload(result.report_id);
-                } else if (result.download_url) {
-                    console.log('Report generated with direct URL:', result.download_url);
-                    window.open(result.download_url, '_blank');
-                } else if (result.data) {
-                    // Handle direct JSON download
-                    console.log('Report generated with direct data (JSON)');
-                    const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: 'application/json' });
-                    const url = window.URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `report-${new Date().getTime()}.json`;
-                    document.body.appendChild(a);
-                    a.click();
-                    window.URL.revokeObjectURL(url);
-                    document.body.removeChild(a);
-                }
-                toast.success('Report generated successfully!');
-            } else {
-                toast.error(result.error_message || 'Failed to generate report');
+        mutationFn: async (request: ReportGenerateRequest) => {
+            const result = await reportApi.generateReport(request);
+            if (!result.success) {
+                throw new Error(result.error_message || 'Failed to generate report');
             }
+            if (result.report_id) {
+                await downloadWhenReady(result.report_id, request.export_format);
+            } else if (result.data) {
+                const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: 'application/json' });
+                saveBlob(blob, `report-${Date.now()}.json`);
+            }
+            return result;
+        },
+        onSuccess: () => {
+            toast.success('Report downloaded');
         },
         onError: (error: any) => {
             console.error('Export error:', error);
-
-            if (error.message && error.message.includes('401')) {
-                toast.error('Session expired. Please log in again.');
-                return;
+            if (error?.message?.includes('Authentication failed')) {
+                return; // already redirected to login
             }
-
-            if (error.message && error.message.includes('Authentication failed')) {
-                toast.error('Authentication failed. Please log in again.');
-                return;
-            }
-
-            toast.error(error.message || 'Failed to generate report. Please try again.');
+            toast.error(error?.message || 'Failed to generate report. Please try again.');
         },
     });
 
-    // Handle download
-    const handleDownload = async (reportId: number) => {
-        try {
-            console.log('Attempting to download report:', reportId);
-
-            const response = await reportApi.downloadReport(reportId);
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `report-${reportId}.${exportFormat}`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
-            toast.success('Report downloaded successfully!');
-        } catch (error: any) {
-            console.error('Download error:', error);
-
-            if (error.message && error.message.includes('Authentication failed')) {
+    // File exports are generated in the background: the download returns 404
+    // until the file is ready, so retry for a short while.
+    const downloadWhenReady = async (reportId: number, format: string) => {
+        const attempts = 30;
+        for (let i = 0; i < attempts; i++) {
+            try {
+                const response = await reportApi.downloadReport(reportId);
+                const blob = await response.blob();
+                saveBlob(blob, filenameFromResponse(response, reportId, format));
                 return;
+            } catch (error: any) {
+                if (error?.status !== 404 || i === attempts - 1) {
+                    throw error?.status === 404
+                        ? new Error('The report is taking longer than expected. Try again in a moment.')
+                        : error;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 1000));
             }
-
-            toast.error(error.message || 'Failed to download report. Please try again.');
         }
     };
 

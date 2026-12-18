@@ -88,10 +88,14 @@ async def create_report_template(
             user_id=current_user.id
         )
 
-        await log_audit_event(
-            db, current_user.id, "template_create",
-            f"Created report template: {template.name}",
-            {"template_id": created_template.id, "report_type": template.report_type}
+        log_audit_event(
+            db=db,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            action="TEMPLATE_CREATE",
+            resource_type="report_template",
+            resource_name=f"Created report template: {template.name}",
+            details={"template_id": created_template.id, "report_type": template.report_type},
         )
 
         return ReportTemplateSchema.model_validate(created_template)
@@ -144,10 +148,14 @@ async def update_report_template(
             user_id=current_user.id
         )
 
-        await log_audit_event(
-            db, current_user.id, "template_update",
-            f"Updated report template: {updated_template.name}",
-            {"template_id": template_id}
+        log_audit_event(
+            db=db,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            action="TEMPLATE_UPDATE",
+            resource_type="report_template",
+            resource_name=f"Updated report template: {updated_template.name}",
+            details={"template_id": template_id},
         )
 
         return ReportTemplateSchema.model_validate(updated_template)
@@ -191,10 +199,14 @@ async def delete_report_template(
 
         template_service.delete_template(template_id, current_user.id)
 
-        await log_audit_event(
-            db, current_user.id, "template_delete",
-            f"Deleted report template: {existing_template.name}",
-            {"template_id": template_id}
+        log_audit_event(
+            db=db,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            action="TEMPLATE_DELETE",
+            resource_type="report_template",
+            resource_name=f"Deleted report template: {existing_template.name}",
+            details={"template_id": template_id},
         )
 
         return {"message": "Report template deleted successfully"}

@@ -9,7 +9,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { CalendarIcon, X } from 'lucide-react';
 import { format } from 'date-fns';
-import { cn } from '@/lib/utils';
+import { cn, parseDateOnly } from '@/lib/utils';
 import { ReportFilters as ReportFiltersType, ReportType, clientApi, currencyApi } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import { EXPENSE_CATEGORY_OPTIONS } from '@/constants/expenses';
@@ -28,10 +28,10 @@ export const ReportFilters: React.FC<ReportFiltersProps> = ({
   onFiltersChange,
 }) => {
   const [dateFrom, setDateFrom] = useState<Date | undefined>(
-    filters.date_from ? new Date(filters.date_from) : undefined
+    filters.date_from ? parseDateOnly(filters.date_from) : undefined
   );
   const [dateTo, setDateTo] = useState<Date | undefined>(
-    filters.date_to ? new Date(filters.date_to) : undefined
+    filters.date_to ? parseDateOnly(filters.date_to) : undefined
   );
 
   // Fetch clients for client selector
