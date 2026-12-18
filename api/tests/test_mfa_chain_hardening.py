@@ -38,7 +38,10 @@ def _user(**kw):
 
 @pytest.fixture(autouse=True)
 def _isolate(monkeypatch):
-    mfa_utils.MFA_LOGIN_SESSIONS.clear()
+    from core.utils import shared_state
+    monkeypatch.setattr(shared_state, "_redis", lambda: None)
+    shared_state._memory.clear()
+    shared_state._memory_index.clear()
     store = {}
 
     def fake_record_and_check(key, max_attempts, window_seconds):
@@ -49,7 +52,13 @@ def _isolate(monkeypatch):
     monkeypatch.setattr(mfa_router, "_check_mfa_chain_feature_for_tenant", lambda tenant_id: None)
     monkeypatch.setattr(mfa_router, "_sync_tenant_mfa", lambda user, settings: None)
     yield store
-    mfa_utils.MFA_LOGIN_SESSIONS.clear()
+    shared_state._memory.clear()
+    shared_state._memory_index.clear()
+
+
+def _session(sid):
+    from core.utils import shared_state
+    return shared_state.get(mfa_utils.MFA_SESSION_NAMESPACE, sid)
 
 
 def _db_returning(user):
@@ -86,26 +95,27 @@ def _start_session(secret):
 
 def test_session_discarded_after_max_failures():
     secret = pyotp.random_base32()
-    _, sid = _start_session(secret)
+    user, sid = _start_session(secret)
     for _ in range(mfa_utils.MAX_SESSION_FAILURES - 1):
-        res = mfa_utils.verify_mfa_step(sid, "google_auth", "000000")
+        res = mfa_utils.verify_mfa_step(sid, "google_auth", "000000", user)
         assert res["success"] is False
     with pytest.raises(mfa_utils.MFASessionLocked):
-        mfa_utils.verify_mfa_step(sid, "google_auth", "000000")
-    assert sid not in mfa_utils.MFA_LOGIN_SESSIONS
+        mfa_utils.verify_mfa_step(sid, "google_auth", "000000", user)
+    assert _session(sid) is None
     # A correct code can no longer complete the discarded session
     with pytest.raises(KeyError):
-        mfa_utils.verify_mfa_step(sid, "google_auth", _code(secret))
+        mfa_utils.verify_mfa_step(sid, "google_auth", _code(secret), user)
 
 
 def test_router_returns_429_when_session_locked():
     secret = pyotp.random_base32()
-    _, sid = _start_session(secret)
+    user, sid = _start_session(secret)
+    user.is_active = True
     payload = mfa_router.MFAChainVerifyRequest(session_id=sid, factor_id="google_auth", user_input="000000")
     statuses = []
     for _ in range(mfa_utils.MAX_SESSION_FAILURES):
         try:
-            _run(mfa_router.verify_mfa_attempt(payload, MagicMock(), MagicMock()))
+            _run(mfa_router.verify_mfa_attempt(payload, MagicMock(), _db_returning(user)))
             statuses.append(200)
         except HTTPException as exc:
             statuses.append(exc.status_code)
@@ -116,10 +126,11 @@ def test_per_user_budget_spans_sessions(_isolate):
     secret = pyotp.random_base32()
     codes = []
     for _ in range(mfa_router.MFA_VERIFY_MAX_ATTEMPTS + 1):
-        _, sid = _start_session(secret)  # attacker re-logs-in for a fresh session each time
+        user, sid = _start_session(secret)  # attacker re-logs-in for a fresh session each time
+        user.is_active = True
         payload = mfa_router.MFAChainVerifyRequest(session_id=sid, factor_id="google_auth", user_input="000000")
         try:
-            _run(mfa_router.verify_mfa_attempt(payload, MagicMock(), MagicMock()))
+            _run(mfa_router.verify_mfa_attempt(payload, MagicMock(), _db_returning(user)))
             codes.append(200)
         except HTTPException as exc:
             codes.append(exc.status_code)
@@ -245,7 +256,7 @@ def test_promoting_new_secret_voids_in_flight_login_sessions():
     user = _user(id=42, mfa_factor_secrets={"ms_auth:pending": pyotp.random_base32()})
     payload = mfa_router.MFAEnrollmentVerifyRequest(user_input=_code(user.mfa_factor_secrets["ms_auth:pending"]))
     _run(mfa_router.verify_enrolled_mfa_factor("ms_auth", payload, _db_returning(user), user))
-    assert sid not in mfa_utils.MFA_LOGIN_SESSIONS
+    assert _session(sid) is None
 
 
 def test_settings_change_voids_in_flight_login_sessions():
@@ -253,4 +264,4 @@ def test_settings_change_voids_in_flight_login_sessions():
     _, sid = _start_session(secret)
     payload = mfa_router.MFAChainSettingsUpdate(enabled=False, factors=[], current_code=_code(secret))
     _run(mfa_router.update_mfa_chain_settings(payload, _db_returning(user), user))
-    assert sid not in mfa_utils.MFA_LOGIN_SESSIONS
+    assert _session(sid) is None

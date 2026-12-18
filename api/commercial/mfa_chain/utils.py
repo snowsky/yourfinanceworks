@@ -11,10 +11,11 @@ from typing import Any, Optional
 from uuid import uuid4
 
 import pyotp
-from mfa_chain_orchestrator import MFAChainBreached, MFAOrchestrator, Policy
+from mfa_chain_orchestrator import MFAOrchestrator, Policy
 
 from core.models.models import MasterUser
 from core.schemas.user import UserRead
+from core.utils import shared_state
 from core.utils.auth import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token
 
 logger = logging.getLogger(__name__)
@@ -54,21 +55,37 @@ SUPPORTED_FACTORS = {
     "ms_auth": {"id": "ms_auth", "label": "Microsoft Authenticator", "type": "totp"},
 }
 
-MFA_LOGIN_SESSIONS: dict[str, dict[str, Any]] = {}
+# Login MFA sessions live in the shared store (Redis when configured) so the password
+# step and the code steps can be served by different API workers. Only the chain
+# position is stored: TOTP secrets are re-read from the user row at verify time.
+MFA_SESSION_NAMESPACE = "mfa_login"
 
 
-def _prune_sessions() -> None:
-    cutoff = time.time() - MFA_SESSION_TTL_SECONDS
-    stale_ids = [sid for sid, payload in MFA_LOGIN_SESSIONS.items() if payload.get("created_at", 0) < cutoff]
-    for sid in stale_ids:
-        MFA_LOGIN_SESSIONS.pop(sid, None)
+def _load_session(session_id: str) -> dict[str, Any]:
+    state = shared_state.get(MFA_SESSION_NAMESPACE, session_id) if session_id else None
+    if state is None:
+        raise KeyError("Unknown or expired MFA session")
+    return state
+
+
+def _save_session(session_id: str, state: dict[str, Any]) -> None:
+    # Keep the original expiry: saving progress never extends the session.
+    remaining = int(state["created_at"] + MFA_SESSION_TTL_SECONDS - time.time())
+    if remaining <= 0:
+        shared_state.delete(MFA_SESSION_NAMESPACE, session_id)
+        raise KeyError("Unknown or expired MFA session")
+    shared_state.put(MFA_SESSION_NAMESPACE, session_id, state, remaining, owner=str(state["user_id"]))
+
+
+def _new_factor_order(policy: Policy) -> list[str]:
+    try:
+        return [factor.id for factor in MFAOrchestrator(policy).initialize_attempt()]
+    except Exception as exc:
+        raise ValueError(f"MFA setup incomplete: {exc}") from exc
 
 
 def clear_mfa_sessions_for_user(user_id: int) -> None:
-    _prune_sessions()
-    session_ids = [sid for sid, payload in MFA_LOGIN_SESSIONS.items() if payload.get("user_id") == user_id]
-    for session_id in session_ids:
-        MFA_LOGIN_SESSIONS.pop(session_id, None)
+    shared_state.delete_owner(MFA_SESSION_NAMESPACE, str(user_id))
 
 
 def normalize_factor_ids(factor_ids: list[str] | None) -> list[str]:
@@ -201,7 +218,6 @@ def validate_settings_payload(payload: dict[str, Any], secrets: dict[str, str]) 
 
 
 def maybe_start_mfa_session(user: MasterUser, next_path: str = "/dashboard") -> Optional[dict[str, Any]]:
-    _prune_sessions()
     try:
         policy = _get_user_policy(user)
     except ValueError:
@@ -217,98 +233,104 @@ def maybe_start_mfa_session(user: MasterUser, next_path: str = "/dashboard") -> 
             logger.warning("MFA enabled for user %s but factor %s is not enrolled", user.email, factor.id)
             raise ValueError(f"MFA setup incomplete: missing enrollment for factor '{factor.id}'")
 
-    try:
-        orchestrator = MFAOrchestrator(policy)
-        chain = orchestrator.initialize_attempt()
-    except Exception as exc:
-        raise ValueError(f"MFA setup incomplete: {exc}") from exc
+    order = _new_factor_order(policy)
     session_id = str(uuid4())
-    MFA_LOGIN_SESSIONS[session_id] = {
+    _save_session(session_id, {
         "created_at": time.time(),
         "user_id": user.id,
         "next": next_path,
-        "orchestrator": orchestrator,
-        "factor_secrets": secrets,
-    }
+        "factors": order,
+        "cursor": 0,
+        "failures": 0,
+    })
+    first = SUPPORTED_FACTORS[order[0]]
     return {
         "session_id": session_id,
-        "current_factor_id": chain[0].id,
-        "current_factor_label": chain[0].label,
+        "current_factor_id": first["id"],
+        "current_factor_label": first["label"],
     }
 
 
 def get_session_prompt(session_id: str) -> dict[str, str]:
-    _prune_sessions()
-    state = MFA_LOGIN_SESSIONS.get(session_id)
-    if state is None:
-        raise KeyError("Unknown or expired MFA session")
-
-    orchestrator: MFAOrchestrator = state["orchestrator"]
-    current = orchestrator.current_factor
+    state = _load_session(session_id)
+    current = SUPPORTED_FACTORS[state["factors"][state["cursor"]]]
     return {
         "session_id": session_id,
-        "current_factor_id": current.id,
-        "current_factor_label": current.label,
+        "current_factor_id": current["id"],
+        "current_factor_label": current["label"],
     }
 
 
 def get_session_user_id(session_id: str) -> int:
-    _prune_sessions()
-    state = MFA_LOGIN_SESSIONS.get(session_id)
-    if state is None:
+    return _load_session(session_id)["user_id"]
+
+
+def verify_mfa_step(session_id: str, factor_id: str, user_input: str, user: MasterUser) -> dict[str, Any]:
+    """Verify the current factor of a login MFA session.
+
+    Strict order; any failure restarts the chain from the first factor (a fresh order in
+    random mode); MAX_SESSION_FAILURES failures discard the session. On completion the
+    session is consumed and the payload carries ``user_id``.
+    """
+    state = _load_session(session_id)
+    if user is None or user.id != state["user_id"]:
         raise KeyError("Unknown or expired MFA session")
-    return state["user_id"]
 
-
-def verify_mfa_step(session_id: str, factor_id: str, user_input: str) -> dict[str, Any]:
-    _prune_sessions()
-    state = MFA_LOGIN_SESSIONS.get(session_id)
-    if state is None:
-        raise KeyError("Unknown or expired MFA session")
-
-    orchestrator: MFAOrchestrator = state["orchestrator"]
-    secrets: dict[str, str] = state["factor_secrets"]
-    try:
-        expected_factor_id = orchestrator.current_factor.id
-        secret = secrets[expected_factor_id]
-        result = orchestrator.verify_step(
-            secret=secret,
-            user_input=user_input,
-            window=TOTP_VALID_WINDOW,
-            factor_id=factor_id,
+    factors: list[str] = state["factors"]
+    cursor: int = state["cursor"]
+    expected_factor_id = factors[cursor]
+    if factor_id is not None and factor_id != expected_factor_id:
+        raise ValueError(
+            f"out-of-order step attempt: expected '{expected_factor_id}' got '{factor_id}'"
         )
-    except MFAChainBreached as exc:
-        raise ValueError(str(exc)) from exc
+    secret = active_chain_secrets(user).get(expected_factor_id)
+    if not secret:
+        # MFA settings changed since this login started.
+        shared_state.delete(MFA_SESSION_NAMESPACE, session_id)
+        raise KeyError("Unknown or expired MFA session")
 
-    if not result.success:
+    if not _totp_matches(secret, user_input):
         state["failures"] = state.get("failures", 0) + 1
         if state["failures"] >= MAX_SESSION_FAILURES:
-            MFA_LOGIN_SESSIONS.pop(session_id, None)
+            shared_state.delete(MFA_SESSION_NAMESPACE, session_id)
             raise MFASessionLocked("Too many failed MFA attempts. Please sign in again.")
-
-    if not result.success and result.next_factor_label == "RESET":
-        chain = orchestrator.initialize_attempt()
+        policy = _get_user_policy(user)
+        state["factors"] = _new_factor_order(policy) if policy else factors
+        state["cursor"] = 0
+        _save_session(session_id, state)
+        first = SUPPORTED_FACTORS[state["factors"][0]]
         return {
             "success": False,
             "is_complete": False,
-            "next_factor_id": chain[0].id,
-            "next_factor_label": chain[0].label,
+            "next_factor_id": first["id"],
+            "next_factor_label": first["label"],
             "reset": True,
         }
 
-    payload: dict[str, Any] = {
-        "success": result.success,
-        "is_complete": result.is_complete,
-        "next_factor_label": result.next_factor_label,
+    cursor += 1
+    if cursor >= len(factors):
+        shared_state.delete(MFA_SESSION_NAMESPACE, session_id)
+        return {
+            "success": True,
+            "is_complete": True,
+            "next_factor_label": "",
+            "reset": False,
+            "user_id": state["user_id"],
+        }
+    state["cursor"] = cursor
+    _save_session(session_id, state)
+    nxt = SUPPORTED_FACTORS[factors[cursor]]
+    return {
+        "success": True,
+        "is_complete": False,
+        "next_factor_label": nxt["label"],
+        "next_factor_id": nxt["id"],
         "reset": False,
     }
-    if not result.is_complete:
-        payload["next_factor_id"] = orchestrator.current_factor.id
-    return payload
 
 
 def finalize_mfa_login(session_id: str, user: MasterUser) -> dict[str, Any]:
-    MFA_LOGIN_SESSIONS.pop(session_id, None)
+    shared_state.delete(MFA_SESSION_NAMESPACE, session_id)
 
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)

@@ -29,7 +29,6 @@ from commercial.mfa_chain.utils import (
     get_session_user_id,
     clear_mfa_sessions_for_user,
     MFASessionLocked,
-    MFA_LOGIN_SESSIONS,
 )
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -277,11 +276,16 @@ async def verify_mfa_attempt(
     # Per-user budget across sessions, so logging in again does not grant fresh guesses.
     _too_many(f"mfa_verify:{session_user_id}", MFA_VERIFY_MAX_ATTEMPTS)
 
+    session_user = db.query(MasterUser).filter(MasterUser.id == session_user_id).first()
+    if session_user is None or not session_user.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown or expired MFA session")
+
     try:
         result = verify_mfa_step(
             session_id=payload.session_id,
             factor_id=payload.factor_id,
             user_input=payload.user_input,
+            user=session_user,
         )
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -293,13 +297,7 @@ async def verify_mfa_attempt(
     if not result.get("is_complete"):
         return result
 
-    state = MFA_LOGIN_SESSIONS.get(payload.session_id)
-    if state is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown or expired MFA session")
-
-    user = db.query(MasterUser).filter(MasterUser.id == state["user_id"]).first()
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User no longer exists")
+    user = session_user
 
     login_payload = finalize_mfa_login(payload.session_id, user)
     organizations = get_user_organizations(db, user)
