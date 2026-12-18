@@ -1288,7 +1288,8 @@ async def download_portfolio_file(
         import_service = PortfolioImportService(db)
         file_content, filename, content_type = await import_service.download_file(
             attachment_id=attachment_id,
-            tenant_id=current_user.tenant_id
+            tenant_id=current_user.tenant_id,
+            user_id=current_user.id,
         )
 
         if file_content is None:

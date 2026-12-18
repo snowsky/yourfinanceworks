@@ -328,6 +328,8 @@ class TestFileStorageServiceCloudIntegration:
         assert retrieved_content == sample_pdf_content
         mock_cloud_storage_service.retrieve_file.assert_called_once()
         assert mock_cloud_storage_service.retrieve_file.call_args.kwargs["generate_url"] is False
+        # no made-up user id: the storage log's user_id is a foreign key
+        assert mock_cloud_storage_service.retrieve_file.call_args.kwargs["user_id"] is None
 
     @pytest.mark.asyncio
     async def test_retrieve_file_not_found(

@@ -1110,7 +1110,8 @@ class PortfolioImportService:
     async def download_file(
         self,
         attachment_id: int,
-        tenant_id: int
+        tenant_id: int,
+        user_id: Optional[int] = None,
     ) -> Tuple[bytes, str, str]:
         """
         Download the original uploaded file.
@@ -1141,7 +1142,8 @@ class PortfolioImportService:
             try:
                 file_content = await self.file_storage_service.retrieve_file(
                     attachment.stored_filename,
-                    tenant_id
+                    tenant_id,
+                    user_id=user_id,
                 )
             except FileNotFoundError as e:
                 logger.error(f"File not found in storage: {e}")

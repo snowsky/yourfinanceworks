@@ -199,7 +199,8 @@ class FileStorageService:
     async def retrieve_file(
         self,
         stored_filename: str,
-        tenant_id: int
+        tenant_id: int,
+        user_id: Optional[int] = None,
     ) -> bytes:
         """
         Retrieve a file from local storage (or cloud if local fails).
@@ -245,7 +246,7 @@ class FileStorageService:
                 result = await self.cloud_storage_service.retrieve_file(
                     file_key=cloud_file_key,
                     tenant_id=str(tenant_id),
-                    user_id=0,
+                    user_id=user_id,  # None = system operation (the log column is nullable)
                     generate_url=False,
                 )
                 if result.success and result.file_content is not None:
