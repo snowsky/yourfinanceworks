@@ -120,8 +120,8 @@ class _Upload:
     def __init__(self, name, data, ctype):
         self.filename, self._data, self.content_type = name, data, ctype
 
-    async def read(self):
-        return self._data
+    async def read(self, size=-1):
+        return self._data if size < 0 else self._data[:size]
 
 
 def _user(role="admin"):

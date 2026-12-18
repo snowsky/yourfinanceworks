@@ -80,8 +80,14 @@ class StorageLoggingService:
                 operation_metadata=additional_metadata
             )
             
-            self.db.add(log_entry)
-            self.db.commit()
+            # Own short-lived session on the same database: committing (or rolling
+            # back) the caller's session would also commit or discard whatever the
+            # request has pending.
+            from sqlalchemy.orm import Session as _Session
+
+            with _Session(bind=self.db.get_bind()) as log_session:
+                log_session.add(log_entry)
+                log_session.commit()
             
             logger.debug(f"Logged {operation_type} operation for file {file_key} "
                         f"(provider: {provider}, success: {success})")
@@ -89,10 +95,6 @@ class StorageLoggingService:
             
         except Exception as e:
             logger.error(f"Failed to log storage operation: {e}")
-            try:
-                self.db.rollback()
-            except Exception:
-                pass
             return False
     
     def get_operation_metrics(

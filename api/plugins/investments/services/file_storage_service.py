@@ -241,13 +241,17 @@ class FileStorageService:
                 # Generate cloud storage key
                 cloud_file_key = f"tenant_{tenant_id}/{self.PORTFOLIO_FILES_SUBDIR}/{stored_filename}"
 
-                # Retrieve from cloud storage
-                content = await self.cloud_storage_service.retrieve_file(
+                # Retrieve the bytes from cloud storage (returns a StorageResult)
+                result = await self.cloud_storage_service.retrieve_file(
                     file_key=cloud_file_key,
-                    tenant_id=str(tenant_id)
+                    tenant_id=str(tenant_id),
+                    user_id=0,
+                    generate_url=False,
                 )
-                logger.info(f"File retrieved from cloud storage: {cloud_file_key}")
-                return content
+                if result.success and result.file_content is not None:
+                    logger.info(f"File retrieved from cloud storage: {cloud_file_key}")
+                    return result.file_content
+                logger.warning(f"Cloud storage retrieval failed: {result.error_message}")
 
             except Exception as e:
                 logger.warning(f"Failed to retrieve file from cloud storage: {e}")
@@ -477,9 +481,8 @@ class FileStorageService:
 
                 # Delete folder from cloud storage
                 await self.cloud_storage_service.delete_folder(
-                    folder_key=cloud_folder_key,
+                    folder_prefix=f"{cloud_folder_key}/",
                     tenant_id=str(tenant_id),
-                    user_id=user_id
                 )
                 logger.info(f"Tenant folder deleted from cloud storage: {cloud_folder_key}")
 

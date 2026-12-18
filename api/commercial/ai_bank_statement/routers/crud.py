@@ -1061,82 +1061,9 @@ async def delete_statement(
             action="already_in_recycle_bin",
         )
 
-    # Check if this statement was created from batch processing
-    from core.models.models_per_tenant import BatchFileProcessing
-
-    batch_file = (
-        db.query(BatchFileProcessing)
-        .filter(BatchFileProcessing.created_statement_id == statement_id)
-        .first()
-    )
-
-    if batch_file and batch_file.job_id:
-        # Get the batch job to find export destination
-        from core.models.models_per_tenant import (
-            BatchProcessingJob,
-            ExportDestinationConfig,
-        )
-
-        batch_job = (
-            db.query(BatchProcessingJob)
-            .filter(BatchProcessingJob.job_id == batch_file.job_id)
-            .first()
-        )
-
-        # Get S3 config from export destination or use default
-        bucket_name = None
-        aws_credentials = None
-        if batch_job and batch_job.export_destination_config_id:
-            export_dest = (
-                db.query(ExportDestinationConfig)
-                .filter(
-                    ExportDestinationConfig.id == batch_job.export_destination_config_id
-                )
-                .first()
-            )
-            if export_dest and export_dest.config:
-                bucket_name = export_dest.config.get("bucket_name")
-                # Get AWS credentials from export destination
-                aws_credentials = {
-                    "access_key": export_dest.config.get("access_key_id"),
-                    "secret_key": export_dest.config.get("secret_access_key"),
-                    "region": export_dest.config.get("region"),
-                }
-
-        # Delete entire batch job folder from S3
-        job_folder_prefix = f"exported/{batch_file.job_id}/"
-        logger.info(
-            f"Deleting batch job folder from S3: {job_folder_prefix} (bucket: {bucket_name}) for statement {statement_id}"
-        )
-
-        try:
-            try:
-                from commercial.cloud_storage.service import CloudStorageService
-
-                storage_service = CloudStorageService(db)
-
-                # Delete all files in the job folder
-                tenant_id_str = str(tenant_id)
-                result = await storage_service.delete_folder(
-                    job_folder_prefix, tenant_id_str, bucket_name, aws_credentials
-                )
-                if result:
-                    logger.info(
-                        f"Successfully deleted batch job folder: {job_folder_prefix}"
-                    )
-                else:
-                    logger.warning(
-                        f"Failed to delete batch job folder: {job_folder_prefix}"
-                    )
-            except ImportError:
-                logger.info(
-                    "Commercial CloudStorageService not found, skipping batch job folder deletion"
-                )
-        except Exception as e:
-            logger.error(
-                f"Exception deleting batch job folder {job_folder_prefix}: {e}",
-                exc_info=True,
-            )
+    # Batch-export files in the organization's own export destination are not
+    # touched: they belong to the customer, other statements of the same job are
+    # in them, and moving a statement to the recycle bin must stay reversible.
 
     # Soft delete the statement (don't delete files yet - they'll be deleted when permanently deleted)
     s.is_deleted = True

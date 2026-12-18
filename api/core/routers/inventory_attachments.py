@@ -136,8 +136,14 @@ async def upload_attachment(
                 detail="attachment_type must be 'image' or 'document'"
             )
 
-        # Read file content
-        file_content = await file.read()
+        # Read file content, never buffering more than the upload limit
+        from config import config as app_config
+        from core.utils.upload_limits import read_upload_limited
+
+        file_content = await read_upload_limited(
+            file, app_config.MAX_UPLOAD_SIZE,
+            f"File too large. Maximum size is {app_config.MAX_UPLOAD_SIZE // (1024 * 1024)} MB",
+        )
 
         if not file_content:
             raise HTTPException(

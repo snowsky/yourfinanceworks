@@ -20,6 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-eng \
     libtesseract-dev \
+    libmagic1 \
  && rm -rf /var/lib/apt/lists/*
 
 # WeasyPrint system libs (Pango/Cairo/GDK-Pixbuf for PDF rendering)

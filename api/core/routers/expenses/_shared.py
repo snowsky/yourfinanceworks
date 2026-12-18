@@ -316,11 +316,4 @@ def require_ai_expense_feature(db: Session) -> None:
         raise HTTPException(status_code=402, detail=AI_EXPENSE_NOT_LICENSED)
 
 
-async def read_upload_limited(file, max_bytes: int, too_large_detail: str) -> bytes:
-    """Read an upload without buffering more than ``max_bytes`` + 1 bytes."""
-    from fastapi import HTTPException
-
-    contents = await file.read(max_bytes + 1)
-    if len(contents) > max_bytes:
-        raise HTTPException(status_code=400, detail=too_large_detail)
-    return contents
+from core.utils.upload_limits import read_upload_limited  # noqa: E402,F401  (re-exported)

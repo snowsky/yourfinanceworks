@@ -311,8 +311,12 @@ class TestFileStorageServiceCloudIntegration:
         stored_filename = "hf_1_abc123.pdf"
         tenant_id = 1
 
-        # Mock cloud storage retrieval
-        mock_cloud_storage_service.retrieve_file.return_value = sample_pdf_content
+        # Mock cloud storage retrieval: the real service returns a StorageResult
+        from core.interfaces.storage_provider import StorageResult
+        mock_cloud_storage_service.retrieve_file.return_value = StorageResult(
+            success=True, file_key=f"tenant_{tenant_id}/portfolio_files/{stored_filename}",
+            file_content=sample_pdf_content,
+        )
 
         # Act
         retrieved_content = await file_storage_service_with_cloud.retrieve_file(
@@ -323,6 +327,7 @@ class TestFileStorageServiceCloudIntegration:
         # Assert
         assert retrieved_content == sample_pdf_content
         mock_cloud_storage_service.retrieve_file.assert_called_once()
+        assert mock_cloud_storage_service.retrieve_file.call_args.kwargs["generate_url"] is False
 
     @pytest.mark.asyncio
     async def test_retrieve_file_not_found(
@@ -485,6 +490,10 @@ class TestFileStorageServiceCloudIntegration:
         tenant_dir = file_storage_service_with_cloud.base_dir / f"tenant_{tenant_id}" / "holdings_files"
         assert not tenant_dir.exists()
         mock_cloud_storage_service.delete_folder.assert_called_once()
+        # the real CloudStorageService.delete_folder signature (folder_prefix, tenant_id)
+        kwargs = mock_cloud_storage_service.delete_folder.call_args.kwargs
+        assert kwargs["folder_prefix"] == f"tenant_{tenant_id}/{file_storage_service_with_cloud.PORTFOLIO_FILES_SUBDIR}/"
+        assert kwargs["tenant_id"] == str(tenant_id)
 
     @pytest.mark.asyncio
     async def test_delete_tenant_directory_nonexistent(

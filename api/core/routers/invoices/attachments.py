@@ -63,12 +63,8 @@ async def upload_invoice_attachment(
 
         # Enforce max file size (e.g., 10 MB)
         MAX_BYTES = 10 * 1024 * 1024
-        contents = await file.read()
-        if len(contents) > MAX_BYTES:
-            raise HTTPException(
-                status_code=400,
-                detail="File too large. Maximum size is 10 MB"
-            )
+        from core.utils.upload_limits import read_upload_limited
+        contents = await read_upload_limited(file, MAX_BYTES, "File too large. Maximum size is 10 MB")
 
         # Basic content sniffing for PDFs (starts with %PDF)
         if file.content_type == 'application/pdf':
@@ -595,8 +591,9 @@ async def upload_invoice_attachment_new(
         if file_ext not in allowed_extensions:
             raise HTTPException(status_code=400, detail=f"File type not allowed. Allowed: {', '.join(allowed_extensions)}")
 
-        # Read file content for validation
-        file_content = await file.read()
+        # Read file content for validation, never buffering more than the limit
+        from core.utils.upload_limits import read_upload_limited
+        file_content = await read_upload_limited(file, 10 * 1024 * 1024, "File too large. Maximum size is 10MB")
 
         if not file_content:
             raise HTTPException(
