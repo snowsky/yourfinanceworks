@@ -73,3 +73,15 @@ def test_performance_endpoints_removed():
     paths = {r.path for r in router.routes}
     assert not any(p.startswith(("/reports/performance", "/reports/tasks", "/reports/optimization")) for p in paths)
     assert "/reports/generate" in paths
+
+
+def test_limited_member_cannot_read_earlier_reports(monkeypatch, limited):
+    from commercial.reporting.routers import _shared as rshared, history
+    user = SimpleNamespace(id=5, is_superuser=False)
+    assert rshared.get_report_reader_user(current_user=user, db=None) is user
+    limited[5] = True
+    with pytest.raises(HTTPException):
+        rshared.get_report_reader_user(current_user=user, db=None)
+    for route in history.router.routes:
+        if route.path in ("/history", "/download/{report_id}") and "GET" in route.methods:
+            assert rshared.get_report_reader_user in [d.call for d in route.dependant.dependencies]

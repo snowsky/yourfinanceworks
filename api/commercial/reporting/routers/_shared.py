@@ -77,6 +77,16 @@ def get_report_service(db: Session) -> ReportService:
     )
 
 
+def get_report_reader_user(
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Reading past reports: refused once a member is limited to own expenses,
+    since reports generated earlier hold organization-wide data."""
+    require_unrestricted_member(db, current_user.id, "view reports")
+    return current_user
+
+
 def get_current_non_viewer_user(
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
