@@ -14,6 +14,45 @@ from core.models.database import get_db, set_tenant_context, SessionLocal
 from core.services.license_service import LicenseService
 
 
+def _is_license_schema_missing(exc: Exception) -> bool:
+    """True when the license check failed because its tables/columns do not exist yet
+    (fresh install or tenant DB not yet migrated) — the one case allowed to pass."""
+    from sqlalchemy.exc import NoSuchTableError
+
+    if isinstance(exc, NoSuchTableError):
+        return True
+    pgcode = getattr(getattr(exc, "orig", None), "pgcode", None)
+    if pgcode in ("42P01", "42703"):  # undefined_table, undefined_column
+        return True
+    message = str(exc).lower()
+    return "no such table" in message or ("relation" in message and "does not exist" in message)
+
+
+def _handle_license_check_error(feature_id: str, exc: Exception) -> None:
+    """Fail closed on license-check errors, except for a not-yet-created license schema.
+
+    Failing open here meant any transient DB error (e.g. master pool exhaustion under
+    load) unlocked every gated feature for every tenant.
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    if _is_license_schema_missing(exc):
+        logger.warning(
+            f"License schema not initialised while checking '{feature_id}': {exc}. Allowing access."
+        )
+        return
+    logger.error(f"License check failed for feature '{feature_id}': {exc}. Denying access.")
+    raise HTTPException(
+        status_code=503,
+        detail={
+            "error": "LICENSE_CHECK_UNAVAILABLE",
+            "message": "License verification is temporarily unavailable. Please try again shortly.",
+            "feature_id": feature_id,
+        },
+    )
+
+
 def check_feature(feature_id: str, db: Session, error_message: Optional[str] = None):
     """
     Check if a feature is enabled and raise HTTPException if not.
@@ -108,12 +147,7 @@ def check_feature(feature_id: str, db: Session, error_message: Optional[str] = N
         # Re-raise HTTP exceptions
         raise
     except Exception as e:
-        # If license table doesn't exist or other DB error, allow access
-        # This handles cases where the database hasn't been fully initialized
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.warning(f"License check failed for feature '{feature_id}': {str(e)}. Allowing access.")
-        pass
+        _handle_license_check_error(feature_id, e)
 
 
 def check_feature_read_only(feature_id: str, db: Session, error_message: Optional[str] = None):
@@ -195,12 +229,7 @@ def check_feature_read_only(feature_id: str, db: Session, error_message: Optiona
         # Re-raise HTTP exceptions
         raise
     except Exception as e:
-        # If license table doesn't exist or other DB error, allow access
-        # This handles cases where the database hasn't been fully initialized
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.warning(f"License check failed for feature '{feature_id}': {str(e)}. Allowing access.")
-        pass
+        _handle_license_check_error(feature_id, e)
 
 
 def require_feature(feature_id: str, error_message: Optional[str] = None):

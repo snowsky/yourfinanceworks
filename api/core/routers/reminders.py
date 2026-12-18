@@ -6,7 +6,6 @@ from sqlalchemy import and_, or_, desc, asc, func, text
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel
-from core.services.user_role_service import UserRoleService
 from core.models.database import get_db
 from core.models.models_per_tenant import Reminder, ReminderNotification, RecurrencePattern, ReminderStatus, ReminderPriority
 from core.models.models import MasterUser
@@ -129,14 +128,10 @@ def get_reminders(
             joinedload(Reminder.completed_by)
         ).filter(Reminder.is_deleted == False)
 
-        # Apply permission filters - users can only see reminders they created or are assigned to
-        # Admins can see all reminders (using centralized role service)
-        from core.models.database import get_master_db
-        master_db = next(get_master_db())
-        try:
-            is_admin = UserRoleService.is_admin_user(master_db, current_user.id)
-        finally:
-            master_db.close()
+        # Apply permission filters - users can only see reminders they created or are assigned to.
+        # Admins of the *active* tenant see all reminders (current_user.role is the
+        # per-tenant membership role resolved by get_current_user).
+        is_admin = current_user.role == "admin" or bool(current_user.is_superuser)
 
         if not is_admin:
             # Non-admin users can only see reminders they created or are assigned to

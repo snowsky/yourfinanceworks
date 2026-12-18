@@ -6,6 +6,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Reminder, User, RecurrencePattern, ReminderStatus, ReminderPriority
+from contextlib import nullcontext
 from unittest.mock import patch, MagicMock
 from core.schemas.reminders import ReminderCreate, ReminderStatusUpdate, ReminderUpdate, ReorderReminders
 
@@ -23,8 +24,8 @@ def test_reminder_default_sorting(db_session: Session, sample_user: User):
 
     from core.routers.reminders import get_reminders
 
-    # Mock UserRoleService.is_admin_user to avoid JSONB filters on SQLite
-    with patch("core.routers.reminders.UserRoleService.is_admin_user", return_value=True):
+    # sample_user is an admin; the admin check now uses current_user.role directly
+    with nullcontext():
         # Call the router function directly, passing all arguments explicitly
         results = get_reminders(
             page=1,
