@@ -206,6 +206,8 @@ class TenantDatabaseManager:
                 tenant_url,
                 **pool_engine_kwargs(),  # env-tunable; defaults = pool_size 5 / overflow 10 / timeout 10
             )
+            from core.utils.column_encryptor import TENANT_DIALECT_ATTR
+            setattr(tenant_engine.dialect, TENANT_DIALECT_ATTR, tenant_id)
 
             # Register optional plugin tables for newly created tenant databases.
             from plugins.loader import plugin_loader
