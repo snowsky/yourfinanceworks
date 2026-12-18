@@ -19,3 +19,13 @@ attachments/
 plugins_dynamic/
 *.log
 .DS_Store
+
+# Secrets: provide at runtime (environment variables or a mounted volume),
+# never bake them into an image.
+.env
+.env.local
+.env.*.local
+keys/
+*.key
+core/keys/private_key*.pem
+**/private_key*.pem
