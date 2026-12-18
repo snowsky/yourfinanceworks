@@ -8,9 +8,10 @@ from sqlalchemy import create_engine, inspect, text
 
 def startup_reconciler():
     tree = ast.parse((Path(__file__).parents[1] / 'db_init.py').read_text())
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'ensure_tenant_required_columns')
+    wanted = {'_if_not_exists', 'ensure_tenant_required_columns'}
+    nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted]
     namespace = dict(create_engine=create_engine, inspect=inspect, text=text, logger=logging.getLogger(__name__))
-    exec(compile(ast.Module(body=[node], type_ignores=[]), '<actual-startup-reconciler>', 'exec'), namespace)
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), '<actual-startup-reconciler>', 'exec'), namespace)
     return namespace['ensure_tenant_required_columns']
 
 

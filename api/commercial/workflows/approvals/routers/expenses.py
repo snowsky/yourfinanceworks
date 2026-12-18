@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.routers.auth import get_current_user
+from core.routers.expenses._shared import expense_scope, require_expenses_in_scope
 from core.schemas.approval import (
     ApprovalMetrics,
     ExpenseApproval,
@@ -98,8 +99,10 @@ async def submit_expense_for_approval(
     current_user: MasterUser = Depends(get_current_user),
     approval_service=Depends(get_approval_service),
     db: Session = Depends(get_db),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Submit an expense for approval."""
+    require_expenses_in_scope(db, [expense_id], scope_user_id)
     try:
         require_approval_submission(current_user, "submit expenses for approval")
 
@@ -582,8 +585,11 @@ async def get_approval_history(
     expense_id: int,
     current_user: MasterUser = Depends(get_current_user),
     approval_service=Depends(get_approval_service),
+    db: Session = Depends(get_db),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Get complete approval history for an expense."""
+    require_expenses_in_scope(db, [expense_id], scope_user_id)
     try:
         require_non_viewer(current_user)
         history = approval_service.get_approval_history(expense_id)

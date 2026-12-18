@@ -6,6 +6,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
@@ -15,7 +16,12 @@ from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import Expense, ExpenseAttachment
 from core.routers.expenses._integrity import file_path_shared
-from core.routers.expenses._shared import check_expense_modification_allowed
+from core.routers.expenses._shared import (
+    check_expense_modification_allowed,
+    expense_scope,
+    resolved_scope,
+    require_expense_in_scope,
+)
 from core.routers.auth import get_current_user
 from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
@@ -47,6 +53,7 @@ async def upload_receipt(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     require_non_viewer(current_user, "upload receipts")
     try:
@@ -59,6 +66,7 @@ async def upload_receipt(
         ).with_for_update().first()
         if not expense:
             raise HTTPException(status_code=404, detail="Expense not found")
+        require_expense_in_scope(expense, scope_user_id)
         check_expense_modification_allowed(expense)
 
         if not file.filename:
@@ -240,6 +248,7 @@ async def list_expense_attachments(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     expense = db.query(Expense).filter(
         Expense.id == expense_id,
@@ -247,6 +256,7 @@ async def list_expense_attachments(
     ).first()
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    require_expense_in_scope(expense, scope_user_id)
     attachments = db.query(ExpenseAttachment).filter(ExpenseAttachment.expense_id == expense_id).order_by(ExpenseAttachment.uploaded_at.desc()).all()
     return [
         {
@@ -269,6 +279,7 @@ async def reprocess_expense(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Reprocess expense OCR analysis for expenses that can be reprocessed."""
     require_non_viewer(current_user, "reprocess expenses")
@@ -279,6 +290,7 @@ async def reprocess_expense(
         ).first()
         if not expense:
             raise HTTPException(status_code=404, detail="Expense not found")
+        require_expense_in_scope(expense, scope_user_id)
         check_expense_modification_allowed(expense)
 
         if expense.analysis_status not in ["not_started", "pending", "queued", "failed", "cancelled", "done"]:
@@ -403,6 +415,7 @@ async def delete_expense_attachment(
     attachment_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     require_non_viewer(current_user, "delete attachments")
 
@@ -410,6 +423,9 @@ async def delete_expense_attachment(
     if not att:
         raise HTTPException(status_code=404, detail="Attachment not found")
     expense = db.query(Expense).filter(Expense.id == expense_id).first()
+    if resolved_scope(scope_user_id) is not None and expense is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    require_expense_in_scope(expense, scope_user_id)
     if expense is not None:
         check_expense_modification_allowed(expense)
 
@@ -431,6 +447,7 @@ async def download_expense_attachment(
     inline: bool = False,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     import mimetypes
     from io import BytesIO
@@ -448,6 +465,11 @@ async def download_expense_attachment(
     if not att:
         logger.error(f"Attachment {attachment_id} not found for expense {expense_id}")
         raise HTTPException(status_code=404, detail="Attachment not found")
+    if resolved_scope(scope_user_id) is not None:
+        parent = db.query(Expense).filter(Expense.id == expense_id).first()
+        if parent is None:
+            raise HTTPException(status_code=404, detail="Attachment not found")
+        require_expense_in_scope(parent, scope_user_id)
     if not att.file_path:
         logger.error(f"Attachment {attachment_id} has no file_path")
         raise HTTPException(status_code=404, detail="Attachment file not found")

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.routers.auth import get_current_user
+from core.routers.expenses._shared import expense_scope, require_expenses_in_scope
 from core.services.expense_merge_service import (
     MergeValidationError,
     build_merge_preview,
@@ -101,9 +102,11 @@ async def merge_preview(
     payload: MergePreviewRequest,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Compute what the merge would produce, without persisting anything."""
     require_non_viewer(current_user, "preview expense merge")
+    require_expenses_in_scope(db, payload.expense_ids, scope_user_id)
     try:
         preview = build_merge_preview(
             db,
@@ -125,9 +128,11 @@ async def merge(
     payload: MergeRequest,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Create the merged expense, re-link attachments, soft-delete sources."""
     require_non_viewer(current_user, "merge expenses")
+    require_expenses_in_scope(db, payload.expense_ids, scope_user_id)
     try:
         merged = merge_expenses(
             db,

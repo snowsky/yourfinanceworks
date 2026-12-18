@@ -3,6 +3,7 @@
 import logging
 from collections import defaultdict
 from datetime import date, datetime, timezone
+from typing import Optional
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -48,9 +49,9 @@ from ._shared import (
     _find_potential_expense_duplicates,
     _is_expense_duplicate_detection_eligible,
     check_expense_modification_allowed,
-    is_mobile_expense_request,
-    mobile_scope_filter,
-    user_owns_expense,
+    expense_scope,
+    require_expense_in_scope,
+    scope_expense_query,
     validate_status_transition,
 )
 
@@ -78,6 +79,7 @@ async def list_expenses(
     db: Session = Depends(get_db),
     master_db: Session = Depends(get_master_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     from core.models.database import set_tenant_context
     set_tenant_context(current_user.tenant_id)
@@ -86,8 +88,7 @@ async def list_expenses(
         logger.info(f"list_expenses: current_user.id={current_user.id}, tenant_id={current_user.tenant_id}, search={search}, include_total={include_total}")
         from sqlalchemy.orm import joinedload
         query = db.query(Expense).options(joinedload(Expense.created_by)).filter(Expense.is_deleted == False)
-        if is_mobile_expense_request(request):
-            query = query.filter(mobile_scope_filter(current_user.id))
+        query = scope_expense_query(query, scope_user_id)
         if category and category != "all":
             query = query.filter(Expense.category == category)
         if label:
@@ -215,6 +216,7 @@ async def get_potential_expense_duplicates(
     date_window_days: int = Query(3, ge=1, le=14),
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Return groups of likely duplicate expenses (same amount + vendor, date within ±window days).
 
@@ -228,7 +230,7 @@ async def get_potential_expense_duplicates(
         return e.expense_date.date() if hasattr(e.expense_date, 'date') else e.expense_date
 
     all_exp = (
-        db.query(Expense)
+        scope_expense_query(db.query(Expense), scope_user_id)
         .filter(Expense.is_deleted == False)
         .order_by(Expense.expense_date, Expense.id)
         .all()
@@ -295,6 +297,7 @@ async def get_expense(
     db: Session = Depends(get_db),
     master_db: Session = Depends(get_master_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     from core.models.database import set_tenant_context
     set_tenant_context(current_user.tenant_id)
@@ -312,11 +315,9 @@ async def get_expense(
         uvicorn_logger.warning(f"Expense {expense_id} not found for tenant {current_user.tenant_id}")
         raise HTTPException(status_code=404, detail="Expense not found")
 
-    # Mobile-app users are scoped to their own expenses; hide others (404 rather
-    # than 403 to avoid disclosing existence) to match the listing scope.
-    if is_mobile_expense_request(request) and not user_owns_expense(expense, current_user.id):
-        uvicorn_logger.warning(f"Mobile user {current_user.id} denied access to expense {expense_id}")
-        raise HTTPException(status_code=404, detail="Expense not found")
+    # Members limited to their own expenses get 404 (not 403) for others,
+    # so existence isn't disclosed; this matches the listing scope.
+    require_expense_in_scope(expense, scope_user_id)
 
     uvicorn_logger.info(f"Successfully retrieved expense {expense_id}")
 
@@ -652,6 +653,7 @@ async def bulk_labels_expenses(
     payload: BulkLabelsRequest,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     require_component_permission(db, current_user, "expenses", "user", "bulk label expenses")
     try:
@@ -660,7 +662,7 @@ async def bulk_labels_expenses(
         if not payload.label or not isinstance(payload.label, str):
             raise HTTPException(status_code=400, detail="Label is required")
 
-        target_items = db.query(Expense).filter(
+        target_items = scope_expense_query(db.query(Expense), scope_user_id).filter(
             Expense.id.in_(payload.expense_ids),
             Expense.is_deleted == False
         ).all()
@@ -812,6 +814,7 @@ async def bulk_delete_expenses(
     payload: BulkDeleteRequest,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     require_component_permission(db, current_user, "expenses", "user", "bulk delete expenses")
 
@@ -825,7 +828,7 @@ async def bulk_delete_expenses(
         if len(payload.expense_ids) > 100:
             raise HTTPException(status_code=400, detail="Cannot delete more than 100 expenses at once")
 
-        expenses_to_delete = db.query(Expense).filter(
+        expenses_to_delete = scope_expense_query(db.query(Expense), scope_user_id).filter(
             Expense.id.in_(payload.expense_ids),
             Expense.is_deleted == False
         ).all()
@@ -926,6 +929,7 @@ async def update_expense(
     request: Request = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     require_component_permission(db, current_user, "expenses", "user", "update expenses")
 
@@ -942,9 +946,8 @@ async def update_expense(
         if not db_expense:
             raise HTTPException(status_code=404, detail="Expense not found")
 
-        # Mobile-app users may only modify their own expenses (see get_expense).
-        if is_mobile_expense_request(request) and not user_owns_expense(db_expense, current_user.id):
-            raise HTTPException(status_code=404, detail="Expense not found")
+        # Members limited to their own expenses may only modify those (see get_expense).
+        require_expense_in_scope(db_expense, scope_user_id)
 
         check_expense_modification_allowed(db_expense)
 
@@ -1184,6 +1187,7 @@ async def delete_expense(
     request: Request = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Move an expense to the recycle bin (soft delete)"""
     require_component_permission(db, current_user, "expenses", "user", "delete expenses")
@@ -1214,9 +1218,8 @@ async def delete_expense(
             uvicorn_logger.warning(f"Expense {expense_id} not found for deletion (tenant {current_user.tenant_id})")
             raise HTTPException(status_code=404, detail="Expense not found")
 
-        # Mobile-app users may only delete their own expenses (see get_expense).
-        if is_mobile_expense_request(request) and not user_owns_expense(db_expense, current_user.id):
-            raise HTTPException(status_code=404, detail="Expense not found")
+        # Members limited to their own expenses may only delete those (see get_expense).
+        require_expense_in_scope(db_expense, scope_user_id)
 
         uvicorn_logger.info(f"Found expense {expense_id}, proceeding with deletion")
 

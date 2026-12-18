@@ -115,11 +115,15 @@ class UserList(BaseModel):
     role: str
     is_active: bool
     created_at: datetime
+    own_expenses_only: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
 class UserRoleUpdate(BaseModel):
     role: TenantRole
+
+class UserExpenseAccessUpdate(BaseModel):
+    own_expenses_only: bool
 
 class AdminActivateUser(BaseModel):
     password: Optional[str] = None

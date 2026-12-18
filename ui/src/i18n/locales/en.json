@@ -2543,7 +2543,11 @@
     "confirmPassword": "Confirm Password",
     "confirmNewPassword": "Confirm New Password",
     "all_invites_desc": "Pending and past invitations",
-    "confirmDisableMFA": "Disable MFA for {{email}}? This will clear enrolled authenticators and active MFA sessions."
+    "confirmDisableMFA": "Disable MFA for {{email}}? This will clear enrolled authenticators and active MFA sessions.",
+    "own_expenses_only": "Own expenses only",
+    "allow_all_expenses": "Allow access to all expenses",
+    "limit_to_own_expenses": "Limit to own expenses",
+    "expense_access_updated": "Expense access updated"
   },
   "errors": {
     "Field required": "This field is required",
