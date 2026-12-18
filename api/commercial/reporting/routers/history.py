@@ -118,6 +118,13 @@ async def download_report(
                 detail="Report not found"
             )
 
+        if report.status in (ReportStatus.PENDING, ReportStatus.GENERATING):
+            # Still being generated in the background: the client retries.
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Report is still being generated",
+            )
+
         if report.status != ReportStatus.COMPLETED:
             audit_service.log_access_attempt(
                 user_id=current_user.id,

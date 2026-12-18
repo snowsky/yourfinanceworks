@@ -99,7 +99,7 @@ const ReportDetail: React.FC = () => {
         },
     });
 
-    // File exports are generated in the background: the download returns 404
+    // File exports are generated in the background: the download returns 409
     // until the file is ready, so retry for a short while.
     const downloadWhenReady = async (reportId: number, format: string) => {
         const attempts = 30;
@@ -110,8 +110,8 @@ const ReportDetail: React.FC = () => {
                 saveBlob(blob, filenameFromResponse(response, reportId, format));
                 return;
             } catch (error: any) {
-                if (error?.status !== 404 || i === attempts - 1) {
-                    throw error?.status === 404
+                if (error?.status !== 409 || i === attempts - 1) {
+                    throw error?.status === 409
                         ? new Error('The report is taking longer than expected. Try again in a moment.')
                         : error;
                 }

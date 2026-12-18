@@ -29,3 +29,30 @@ def test_no_awaited_sync_audit_calls():
     from commercial.reporting.routers import templates
     for mod in (history, templates):
         assert "await log_audit_event" not in inspect.getsource(mod)
+
+
+def test_download_of_report_still_generating_returns_409(monkeypatch):
+    from fastapi import HTTPException
+    from core.schemas.report import ReportStatus
+
+    report = SimpleNamespace(id=9, status=ReportStatus.GENERATING, generated_by=4)
+
+    class FakeHistory:
+        def __init__(self, db):
+            pass
+
+        def get_report_history(self, report_id, user_id):
+            return report
+
+    monkeypatch.setattr(history, "ReportHistoryService", FakeHistory)
+    monkeypatch.setattr(history, "ReportAuditService", lambda db: SimpleNamespace(log_access_attempt=lambda **k: None))
+    monkeypatch.setattr(history, "ReportSecurityService",
+                        lambda db: SimpleNamespace(validate_report_access=lambda *a, **k: None))
+    monkeypatch.setattr(history, "extract_request_info", lambda req: (None, None))
+    user = SimpleNamespace(id=4, email="a@example.com")
+    try:
+        asyncio.run(history.download_report.__wrapped__(report_id=9, http_request=None, db=object(), current_user=user))
+    except HTTPException as exc:
+        assert exc.status_code == 409
+    else:
+        raise AssertionError("expected 409")
