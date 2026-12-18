@@ -8,6 +8,8 @@ interface RawApprovalHistoryItem {
   approver_id: number;
   approver_name: string;
   approver_email: string;
+  decided_by_user_id?: number | null;
+  decided_by_name?: string | null;
   status: 'pending' | 'approved' | 'rejected';
   approval_level: number;
   submitted_at: string;
@@ -18,6 +20,9 @@ interface RawApprovalHistoryItem {
 
 export function toHistoryEntry(item: RawApprovalHistoryItem, expenseId: number): ApprovalHistoryEntry {
   const approver = { id: item.approver_id, name: item.approver_name, email: item.approver_email };
+  // A delegate may decide for the assigned approver: credit whoever decided.
+  const decidedBy = item.decided_by_name || item.approver_name;
+  const decidedById = item.decided_by_user_id ?? item.approver_id;
   return {
     id: item.id,
     expense_id: expenseId,
@@ -30,8 +35,10 @@ export function toHistoryEntry(item: RawApprovalHistoryItem, expenseId: number):
     timestamp: item.decided_at || item.submitted_at,
     submitted_at: item.submitted_at,
     decided_at: item.decided_at ?? undefined,
-    approved_by_username: item.status === 'approved' ? item.approver_name : undefined,
-    rejected_by_username: item.status === 'rejected' ? item.approver_name : undefined,
+    approved_by_user_id: item.status === 'approved' ? decidedById : undefined,
+    approved_by_username: item.status === 'approved' ? decidedBy : undefined,
+    rejected_by_user_id: item.status === 'rejected' ? decidedById : undefined,
+    rejected_by_username: item.status === 'rejected' ? decidedBy : undefined,
     approver,
   };
 }

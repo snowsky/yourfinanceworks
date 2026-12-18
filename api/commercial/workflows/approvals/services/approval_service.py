@@ -41,6 +41,10 @@ logger = logging.getLogger(__name__)
 INVOICE_SUBMITTABLE_STATUSES = ("draft", "rejected")
 
 
+
+def _display_name(user) -> str:
+    return f"{user.first_name or ''} {user.last_name or ''}".strip() or user.email
+
 class ApprovalService:
     """
     Core service for managing expense approval workflows.
@@ -467,11 +471,15 @@ class ApprovalService:
         history_items = []
         for approval in approvals:
             approver = approval.approver
+            # Who actually decided: a delegate may act for the assigned approver.
+            decider = approval.approved_by or approval.rejected_by
             history_items.append(ApprovalHistoryItem(
                 id=approval.id,
                 approver_id=approver.id,
-                approver_name=f"{approver.first_name or ''} {approver.last_name or ''}".strip() or approver.email,
+                approver_name=_display_name(approver),
                 approver_email=approver.email,
+                decided_by_user_id=decider.id if decider else None,
+                decided_by_name=_display_name(decider) if decider else None,
                 status=ApprovalStatus(approval.status),
                 approval_level=approval.approval_level,
                 submitted_at=approval.submitted_at,
@@ -1030,11 +1038,15 @@ class ApprovalService:
         history_items = []
         for approval in approvals:
             approver = approval.approver
+            # Who actually decided: a delegate may act for the assigned approver.
+            decider = approval.approved_by or approval.rejected_by
             history_items.append(ApprovalHistoryItem(
                 id=approval.id,
                 approver_id=approver.id,
-                approver_name=f"{approver.first_name or ''} {approver.last_name or ''}".strip() or approver.email,
+                approver_name=_display_name(approver),
                 approver_email=approver.email,
+                decided_by_user_id=decider.id if decider else None,
+                decided_by_name=_display_name(decider) if decider else None,
                 status=ApprovalStatus(approval.status),
                 approval_level=approval.approval_level,
                 submitted_at=approval.submitted_at,

@@ -25,6 +25,14 @@ describe('toHistoryEntry', () => {
     expect(entry.rejected_by_username).toBeUndefined();
   });
 
+  it('credits a delegate who decided instead of the assigned approver', () => {
+    const entry = toHistoryEntry(
+      { ...base, status: 'approved', decided_at: '2026-12-02T09:00:00Z', decided_by_user_id: 9, decided_by_name: 'Del Egate' },
+      42,
+    );
+    expect(entry).toMatchObject({ approved_by_user_id: 9, approved_by_username: 'Del Egate', approver: { name: 'Dana Approver' } });
+  });
+
   it('maps rejected and pending items', () => {
     const rejected = toHistoryEntry({ ...base, status: 'rejected', decided_at: '2026-12-02T09:00:00Z', rejection_reason: 'no receipt' }, 42);
     expect(rejected).toMatchObject({ action: 'rejected', rejected_by_username: 'Dana Approver', rejection_reason: 'no receipt' });

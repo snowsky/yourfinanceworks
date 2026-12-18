@@ -215,6 +215,8 @@ export default function ApprovalReportsPage() {
 
   // Data states
   const [metrics, setMetrics] = useState<ApprovalMetrics | null>(null);
+  // The date range the loaded metrics belong to (the CSV is labelled with it).
+  const [metricsRange, setMetricsRange] = useState<DateRange | undefined>(undefined);
   const [patterns, setPatterns] = useState<PatternAnalysis | null>(null);
   const [compliance, setCompliance] = useState<ComplianceReport | null>(null);
 
@@ -225,6 +227,9 @@ export default function ApprovalReportsPage() {
   const loadReportData = async () => {
     setLoading(true);
     setError(null);
+    // Drop the previous report so a failed reload can't be exported under the new filters.
+    setMetrics(null);
+    const requestedRange = dateRange;
 
     try {
       const params = new URLSearchParams();
@@ -244,6 +249,7 @@ export default function ApprovalReportsPage() {
       // Load metrics
       const metricsData = await apiRequest<ApprovalMetrics>(`/approval-reports/metrics?${params}`);
       setMetrics(metricsData);
+      setMetricsRange(requestedRange);
 
       // Load patterns
       const patternsData = await apiRequest<PatternAnalysis>(`/approval-reports/patterns?${params}`);
@@ -271,7 +277,7 @@ export default function ApprovalReportsPage() {
       toast.error(t('approvalReports.nothing_to_export'));
       return;
     }
-    const csv = buildApprovalReportCsv({ dateFrom: dateRange?.from, dateTo: dateRange?.to, metrics });
+    const csv = buildApprovalReportCsv({ dateFrom: metricsRange?.from, dateTo: metricsRange?.to, metrics });
     const url = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
