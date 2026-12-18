@@ -29,6 +29,23 @@ MAX_LOGIN_ATTEMPTS = int(os.getenv("MAX_LOGIN_ATTEMPTS", "5"))
 MAX_RESET_ATTEMPTS = int(os.getenv("MAX_RESET_ATTEMPTS", "5"))
 RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
 
+
+def enforce_password_attempt_limit(email: Optional[str]) -> None:
+    """Count a password check against the same per-email budget as POST /login.
+
+    Every endpoint that verifies an existing account's password (register, invite
+    accept, mobile signup) must call this, otherwise it becomes an unthrottled
+    password-guessing oracle that sidesteps the login limiter.
+    """
+    from core.utils.rate_limiter import record_and_check
+
+    key = f"login:{(email or '').lower().strip()}"
+    if record_and_check(key, MAX_LOGIN_ATTEMPTS, RATE_LIMIT_WINDOW_SECONDS):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please try again later.",
+        )
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 security = HTTPBearer(auto_error=False)
 

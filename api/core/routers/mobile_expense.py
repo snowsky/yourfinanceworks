@@ -12,7 +12,7 @@ from core.models.database import get_master_db
 from core.models.models import MasterUser, user_tenant_association
 from core.models.models_per_tenant import User as TenantUser
 from core.routers.auth import create_access_token, get_current_user
-from core.routers.auth._shared import get_user_organizations
+from core.routers.auth._shared import enforce_password_attempt_limit, get_user_organizations
 from core.routers.auth.login_register import _register_user as register_user, _maybe_require_mfa_for_user
 from core.schemas.user import Token, UserCreate, UserRead
 from core.services.tenant_database_manager import tenant_db_manager
@@ -224,6 +224,7 @@ async def signup_mobile_expense_user(
 
     existing_user = db.query(MasterUser).filter(MasterUser.email == payload.email).first()
     if existing_user:
+        enforce_password_attempt_limit(payload.email)
         if not verify_password(payload.password, existing_user.hashed_password):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

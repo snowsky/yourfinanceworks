@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, field_validator, ConfigDict
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime
 from core.utils.password_validation import validate_password_strength
 
@@ -70,11 +70,15 @@ class Token(BaseModel):
     token_type: str
     user: UserRead 
 
+# Tenant membership roles (matches rbac.py and the Users page role list).
+TenantRole = Literal["admin", "user", "viewer"]
+
+
 class InviteCreate(BaseModel):
     email: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
-    role: str = "user"  # admin, user, viewer
+    role: TenantRole = "user"
 
 class InviteRead(BaseModel):
     id: int
@@ -115,7 +119,7 @@ class UserList(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class UserRoleUpdate(BaseModel):
-    role: str  # admin, user, viewer 
+    role: TenantRole
 
 class AdminActivateUser(BaseModel):
     password: Optional[str] = None
