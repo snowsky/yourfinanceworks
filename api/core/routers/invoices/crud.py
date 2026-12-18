@@ -1531,6 +1531,19 @@ def _invoice_content_changed(db: Session, db_invoice, update_data: dict, items) 
     return False
 
 
+def _projected_amount(db_invoice, invoice, amount) -> float:
+    """The invoice total an update produces: recomputed from the new items when sent,
+    else ``amount`` (the stored or directly updated amount)."""
+    if invoice.items is None:
+        return float(amount or 0)
+    return float(invoice_total(
+        subtotal_from_items((i.quantity, i.price) for i in invoice.items),
+        invoice.discount_type or db_invoice.discount_type or "percentage",
+        float(invoice.discount_value) if invoice.discount_value is not None
+        else float(db_invoice.discount_value or 0),
+    ))
+
+
 @router.put("/{invoice_id}", response_model=InvoiceWithClient)
 async def update_invoice(
     invoice_id: int,
@@ -1577,10 +1590,14 @@ async def update_invoice(
         # Approval workflow: approval statuses come only from the workflow, an
         # invoice in approval can't be edited, and editing an approved invoice
         # sends it back to draft for re-approval.
-        # The amount-dependent approval rule is checked below, against the amount this
-        # edit produces (the stored amount would refuse e.g. lowering below the threshold).
+        # Check against the amount this edit produces (the stored amount would refuse
+        # e.g. lowering below the threshold), before anything irreversible happens
+        # (attachment files are deleted further down).
         status_error = client_status_change_error(
-            db, db_invoice, db_invoice.status, update_data.get("status"), check_threshold=False
+            db,
+            SimpleNamespace(amount=_projected_amount(db_invoice, invoice, update_data.get("amount", db_invoice.amount))),
+            db_invoice.status,
+            update_data.get("status"),
         )
         if status_error:
             raise HTTPException(status_code=400, detail=status_error)
@@ -1874,14 +1891,7 @@ async def update_invoice(
         # The approval threshold depends on the amount, which this update may
         # have changed (directly, or via items recomputed after this commit):
         # check the status change again against the resulting amount.
-        projected_amount = float(db_invoice.amount or 0)
-        if invoice.items is not None:
-            projected_amount = float(invoice_total(
-                subtotal_from_items((i.quantity, i.price) for i in invoice.items),
-                invoice.discount_type or db_invoice.discount_type or "percentage",
-                float(invoice.discount_value) if invoice.discount_value is not None
-                else float(db_invoice.discount_value or 0),
-            ))
+        projected_amount = _projected_amount(db_invoice, invoice, db_invoice.amount)
         status_error = client_status_change_error(
             db, SimpleNamespace(amount=projected_amount), old_status, update_data.get("status")
         )

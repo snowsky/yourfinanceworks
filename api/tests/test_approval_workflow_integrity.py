@@ -308,3 +308,18 @@ def test_marking_an_over_threshold_invoice_sent_is_still_refused(world, threshol
     assert exc.value.status_code == 400
     world.db.refresh(inv)
     assert inv.status == "draft"
+
+
+def test_refused_send_deletes_no_attachment(world, threshold_500, tmp_path):
+    from fastapi import HTTPException
+
+    inv = world.invoice()
+    _put(world, inv.id, items=[{"description": "Work", "quantity": 1, "price": 900}], discount_value=0)
+    f = tmp_path / "a.pdf"
+    f.write_bytes(b"%PDF")
+    inv.attachment_path, inv.attachment_filename = str(f), "a.pdf"
+    world.db.commit()
+    with pytest.raises(HTTPException) as exc:
+        _put(world, inv.id, status="sent", attachment_filename=None)
+    assert exc.value.status_code == 400
+    assert f.exists()
