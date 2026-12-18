@@ -391,6 +391,9 @@ class EncryptionService:
         Raises:
             EncryptionError: If key rotation fails
         """
+        raise EncryptionError(
+            "Key rotation is not supported: it cannot re-encrypt existing data yet"
+        )
         try:
             # Clear cached key
             with self._cache_lock:
@@ -734,6 +737,9 @@ class AsyncEncryptionService(EncryptionService):
         Raises:
             EncryptionError: If key rotation fails
         """
+        raise EncryptionError(
+            "Key rotation is not supported: it cannot re-encrypt existing data yet"
+        )
         try:
             # Clear cached key
             with self._cache_lock:

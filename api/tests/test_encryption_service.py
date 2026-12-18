@@ -207,35 +207,11 @@ class TestEncryptionService:
         assert stats["cache_size_bytes"] > 0
         assert stats["oldest_entry_age"] >= 0
 
-    def test_key_rotation(self, encryption_service, mock_key_management, sample_data):
-        """Test key rotation functionality."""
-        tenant_id = sample_data["tenant_id"]
-        mock_key_management.rotate_key.return_value = True
-
-        # Rotate key
-        result = encryption_service.rotate_tenant_key(tenant_id)
-        
-        assert result is True
-        mock_key_management.rotate_key.assert_called_once_with(tenant_id)
-
-    def test_key_rotation_failure(self, encryption_service, mock_key_management, sample_data):
-        """Test key rotation failure handling."""
-        tenant_id = sample_data["tenant_id"]
-        mock_key_management.rotate_key.return_value = False
-
-        # Rotate key (should fail)
-        result = encryption_service.rotate_tenant_key(tenant_id)
-        
-        assert result is False
-
-    def test_key_rotation_exception(self, encryption_service, mock_key_management, sample_data):
-        """Test key rotation exception handling."""
-        tenant_id = sample_data["tenant_id"]
-        mock_key_management.rotate_key.side_effect = Exception("Key rotation failed")
-
-        # Rotate key (should raise exception)
-        with pytest.raises(EncryptionError, match="Failed to rotate key"):
-            encryption_service.rotate_tenant_key(tenant_id)
+    def test_key_rotation_is_refused(self, encryption_service, mock_key_management, sample_data):
+        """Rotation can't re-encrypt data yet, so it must refuse rather than report success."""
+        with pytest.raises(EncryptionError, match="not supported"):
+            encryption_service.rotate_tenant_key(1)
+        mock_key_management.rotate_key.assert_not_called()
 
     def test_encryption_error_handling(self, encryption_service, mock_key_management, sample_data):
         """Test encryption error handling."""

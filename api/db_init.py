@@ -725,9 +725,9 @@ def _run_init_db():
 
         for tenant in tenants:
             try:
-                # Check if tenant key already exists
-                existing_keys = key_management.list_tenant_keys()
-                if tenant.id not in existing_keys:
+                # Any existing row, active or not, means data may already be
+                # encrypted under it: never generate over it.
+                if not key_management.has_tenant_key(tenant.id):
                     logger.info(f"Generating encryption key for tenant {tenant.id}...")
                     key_management.generate_tenant_key(tenant.id)
                     logger.info(f"Generated encryption key for tenant {tenant.id}")

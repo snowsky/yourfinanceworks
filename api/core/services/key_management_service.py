@@ -14,6 +14,7 @@ import json
 from typing import Optional, Dict, Any
 from datetime import datetime, timezone
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from sqlalchemy.exc import IntegrityError
 import os
 import time
 from threading import Lock
@@ -72,17 +73,14 @@ class KeyManagementService:
         # Initialize key vault provider if not using local storage
         self._key_vault_provider = None
         if self.config.KEY_VAULT_PROVIDER != "local":
-            try:
-                from commercial.integrations.key_vault_factory import KeyVaultFactory
-                self._key_vault_provider = KeyVaultFactory.create_provider(self.config)
-                logger.info(f"Initialized key vault provider: {self.config.KEY_VAULT_PROVIDER}")
-            except ImportError:
-                logger.warning("Commercial KeyVaultFactory not found, falling back to local storage")
-                self._key_vault_provider = None
-            except Exception as e:
-                logger.error(f"Failed to initialize key vault provider: {str(e)}")
-                # Fall back to local storage
-                logger.warning("Falling back to local key storage")
+            # External key vaults don't persist the wrapped tenant key, so every
+            # restart (and every other process) would mint a new data key and
+            # strand existing ciphertext. Refuse rather than lose data, and never
+            # fall back to local keys silently.
+            raise EncryptionError(
+                f"KEY_VAULT_PROVIDER={self.config.KEY_VAULT_PROVIDER!r} is not supported; "
+                "use KEY_VAULT_PROVIDER=local"
+            )
 
         # Initialize master key (only for local storage)
         if self.config.KEY_VAULT_PROVIDER == "local":
@@ -108,67 +106,70 @@ class KeyManagementService:
         
         return base64.b64encode(self._master_key).decode('utf-8')
 
-    def _initialize_master_key(self):
-        """Initialize or load the master key."""
+    @staticmethod
+    def _decode_master_key(encoded: bytes, source: str) -> bytes:
+        """Decode a base64 master key, refusing anything that isn't 32 bytes."""
         try:
-            # Check for environment variable first (most secure)
-            env_master_key = os.getenv("MASTER_KEY")
-            if env_master_key:
-                logger.info("Loading master key from environment variable")
-                try:
-                    # Decode base64 encoded key from environment
-                    self._master_key = base64.b64decode(env_master_key.encode('utf-8'))
-                    logger.info("Successfully loaded master key from environment variable")
-                    return
-                except Exception as e:
-                    logger.error(f"Failed to decode master key from environment variable: {str(e)}")
-                    # Fall through to file-based loading
-            
-            # Fall back to file-based storage
-            master_key_path = self.config.MASTER_KEY_PATH
-            logger.info(f"Initializing master key at: {master_key_path}")
-            
-            if os.path.exists(master_key_path):
-                # Load existing master key
-                logger.info("Loading existing master key")
-                with open(master_key_path, 'rb') as f:
-                    encoded_key = f.read()
-                    self._master_key = base64.b64decode(encoded_key)
-                logger.info("Loaded existing master key successfully")
-            else:
-                # Generate new master key
-                logger.info("Generating new master key")
-                self._master_key = secrets.token_bytes(32)  # 256-bit key
-                
-                # Save master key (in production, use secure storage)
-                key_dir = os.path.dirname(master_key_path)
-                logger.info(f"Creating key directory: {key_dir}")
-                
-                try:
-                    os.makedirs(key_dir, exist_ok=True)
-                    logger.info(f"Key directory created successfully: {key_dir}")
-                except Exception as dir_error:
-                    logger.error(f"Failed to create key directory {key_dir}: {str(dir_error)}")
-                    raise
-                
-                logger.info(f"Writing master key to: {master_key_path}")
-                with open(master_key_path, 'wb') as f:
-                    f.write(base64.b64encode(self._master_key))
+            key = base64.b64decode(encoded.strip(), validate=True)
+        except Exception:
+            raise EncryptionError(f"Master key from {source} is not valid base64")
+        if len(key) != 32:
+            raise EncryptionError(
+                f"Master key from {source} must decode to 32 bytes, got {len(key)}"
+            )
+        return key
 
-                # Set restrictive permissions
-                try:
-                    os.chmod(master_key_path, 0o600)
-                    logger.info("Set restrictive permissions on master key file")
-                except Exception as perm_error:
-                    logger.warning(f"Failed to set permissions on master key file: {str(perm_error)}")
+    @staticmethod
+    def _tenant_keys_exist() -> bool:
+        """True when any tenant key row exists (wrapped under some master key)."""
+        db = get_db_session()
+        try:
+            return db.query(TenantKey.id).first() is not None
+        finally:
+            db.close()
 
-                logger.info("Generated new master key successfully")
+    def _initialize_master_key(self):
+        """Load the master key, or create one on a fresh install only.
 
-        except Exception as e:
-            logger.error(f"Failed to initialize master key: {str(e)}")
-            import traceback
-            logger.error(f"Traceback: {traceback.format_exc()}")
-            raise EncryptionError(f"Master key initialization failed: {str(e)}")
+        Never falls through to a different key: a bad MASTER_KEY, or a missing
+        key file while tenant keys exist, is an error. Silently using a new
+        master key would make every tenant key undecryptable.
+        """
+        env_master_key = os.getenv("MASTER_KEY")
+        if env_master_key:
+            self._master_key = self._decode_master_key(
+                env_master_key.encode("utf-8"), "MASTER_KEY"
+            )
+            logger.info("Loaded master key from environment variable")
+            return
+
+        master_key_path = self.config.MASTER_KEY_PATH
+        if os.path.exists(master_key_path):
+            with open(master_key_path, "rb") as f:
+                self._master_key = self._decode_master_key(f.read(), master_key_path)
+            logger.info("Loaded master key from file")
+            return
+
+        if self._tenant_keys_exist():
+            raise EncryptionError(
+                f"Master key not found (MASTER_KEY unset, {master_key_path} missing) "
+                "but tenant keys exist; refusing to generate a new master key"
+            )
+
+        logger.info("No master key and no tenant keys: generating a new master key")
+        new_key = secrets.token_bytes(32)
+        os.makedirs(os.path.dirname(master_key_path) or ".", exist_ok=True)
+        # O_EXCL: if another process created it first, load theirs instead.
+        try:
+            fd = os.open(master_key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            with open(master_key_path, "rb") as f:
+                self._master_key = self._decode_master_key(f.read(), master_key_path)
+            return
+        with os.fdopen(fd, "wb") as f:
+            f.write(base64.b64encode(new_key))
+        self._master_key = new_key
+        logger.info("Generated new master key")
 
     def generate_tenant_key(self, tenant_id: int) -> str:
         """
@@ -228,43 +229,48 @@ class KeyManagementService:
             encrypted_key = self._encrypt_with_master_key(tenant_key)
             logger.info(f"Encrypted tenant key for tenant {tenant_id}")
 
-            # Store encrypted key in database
-            logger.info(f"Storing encrypted key in database for tenant {tenant_id}")
+            # Store it only if the tenant has no key yet. An existing key is never
+            # overwritten: data is already encrypted under it.
             db = get_db_session()
             try:
-                # Check if key already exists
-                existing_key = db.query(TenantKey).filter(TenantKey.tenant_id == tenant_id).first()
-                if existing_key:
-                    logger.warning(f"Tenant key already exists for tenant {tenant_id}, updating...")
-                    existing_key.encrypted_key_material = encrypted_key
-                    existing_key.version += 1
-                    existing_key.updated_at = datetime.now(timezone.utc)
-                else:
-                    # Create new key record
-                    tenant_key_record = TenantKey(
-                        tenant_id=tenant_id,
-                        key_id=f"tenant_{tenant_id}_v1",
-                        encrypted_key_material=encrypted_key,
-                        algorithm='AES-256-GCM',
-                        version=1,
-                        is_active=True
+                existing = db.query(TenantKey).filter(TenantKey.tenant_id == tenant_id).first()
+                if existing is None:
+                    try:
+                        db.add(TenantKey(
+                            tenant_id=tenant_id,
+                            key_id=f"tenant_{tenant_id}_v1",
+                            encrypted_key_material=encrypted_key,
+                            algorithm='AES-256-GCM',
+                            version=1,
+                            is_active=True,
+                        ))
+                        db.commit()
+                    except IntegrityError:
+                        # Another process created it first: use theirs.
+                        db.rollback()
+                    existing = db.query(TenantKey).filter(TenantKey.tenant_id == tenant_id).first()
+                    if existing is None:
+                        raise EncryptionError(f"Tenant key for tenant {tenant_id} was not stored")
+                if not existing.is_active:
+                    raise EncryptionError(
+                        f"Tenant {tenant_id} has an inactive key; refusing to replace it"
                     )
-                    db.add(tenant_key_record)
-
-                db.commit()
-                logger.info(f"Successfully stored key in database for tenant {tenant_id}")
-
-            except Exception as db_error:
+                stored_material = existing.encrypted_key_material
+                stored_key_id = existing.key_id
+            except Exception:
                 db.rollback()
-                logger.error(f"Failed to store key in database for tenant {tenant_id}: {str(db_error)}")
                 raise
             finally:
                 db.close()
 
-            # Cache the decrypted key material for performance
-            import base64
+            if stored_material != encrypted_key:
+                # Not ours (pre-existing or a racing process won): cache what's stored.
+                tenant_key = self._decrypt_with_master_key(stored_material)
+
             self._key_cache[tenant_id] = base64.b64encode(tenant_key).decode('ascii')
             self._cache_timestamps[tenant_id] = time.time()
+            if stored_material != encrypted_key:
+                return stored_key_id
 
             # Audit log
             logger.info(f"Creating audit log for tenant {tenant_id}")
@@ -444,6 +450,9 @@ class KeyManagementService:
         Raises:
             KeyRotationError: If key rotation fails
         """
+        raise EncryptionError(
+            "Key rotation is not supported: it cannot re-encrypt existing data yet"
+        )
         try:
             # Store old key for rollback
             db = get_db_session()
@@ -641,6 +650,14 @@ class KeyManagementService:
         with self._storage_lock:
             return self._key_metadata.get(tenant_id)
     
+    def has_tenant_key(self, tenant_id: int) -> bool:
+        """True when a key row exists for the tenant, active or not."""
+        db = get_db_session()
+        try:
+            return db.query(TenantKey.id).filter(TenantKey.tenant_id == tenant_id).first() is not None
+        finally:
+            db.close()
+
     def list_tenant_keys(self) -> Dict[int, Dict[str, Any]]:
         """
         List all tenant keys with metadata.
@@ -715,6 +732,9 @@ class KeyManagementService:
         Raises:
             KeyRotationError: If rotation fails
         """
+        raise EncryptionError(
+            "Key rotation is not supported: it cannot re-encrypt existing data yet"
+        )
         if not self._key_vault_provider:
             raise KeyRotationError("External key vault provider not configured")
         
