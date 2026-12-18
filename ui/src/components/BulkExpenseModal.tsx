@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { todayDateString } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { CalendarIcon, Plus, Trash2, Upload, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { expenseApi, Expense } from '@/lib/api';
-import { EXPENSE_CATEGORY_OPTIONS } from '@/constants/expenses';
+import { EXPENSE_CATEGORY_OPTIONS, isInvalidExpenseAmount } from '@/constants/expenses';
 
 interface BulkExpenseModalProps {
   open: boolean;
@@ -35,7 +36,7 @@ interface ExpenseFormData {
 const defaultExpense: ExpenseFormData = {
   amount: 0,
   currency: 'USD',
-  expense_date: new Date().toISOString().split('T')[0],
+  expense_date: todayDateString(),
   category: 'General',
   files: [],
 };
@@ -71,6 +72,10 @@ export function BulkExpenseModal({ open, onOpenChange, onSuccess }: BulkExpenseM
       // Validate all expenses
       for (let i = 0; i < expenses.length; i++) {
         const expense = expenses[i];
+        if (isInvalidExpenseAmount(expense.amount)) {
+          toast.error(`Expense ${i + 1}: ${t('expenses.amount_invalid')}`);
+          return;
+        }
         if ((!expense.amount || expense.amount <= 0) && expense.files.length === 0) {
           toast.error(`Expense ${i + 1}: Amount or attachment is required`);
           return;
@@ -165,6 +170,8 @@ export function BulkExpenseModal({ open, onOpenChange, onSuccess }: BulkExpenseM
                   <label className="text-sm font-medium">Amount *</label>
                   <Input
                     type="number"
+                    min="0"
+                    step="any"
                     value={expense.amount}
                     onChange={(e) => updateExpense(index, 'amount', Number(e.target.value))}
                     placeholder="0.00"

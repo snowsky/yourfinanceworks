@@ -14,7 +14,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { expenseApi, approvalApi, Expense, ExpenseAttachmentMeta, linkApi, clientApi } from '@/lib/api';
-import { EXPENSE_CATEGORY_OPTIONS, expenseStatusOptionsFor } from '@/constants/expenses';
+import { EXPENSE_CATEGORY_OPTIONS, expenseStatusOptionsFor, isInvalidExpenseAmount } from '@/constants/expenses';
 import { canEditExpense } from '@/utils/auth';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
@@ -140,6 +140,10 @@ export default function ExpensesEdit() {
     const effectiveExistingAfterSave = Math.max(0, existingCount - toDeleteCount);
     const hasNewFiles = newFiles.length > 0;
     const willHaveAnyAttachments = effectiveExistingAfterSave > 0 || hasNewFiles;
+    if (isInvalidExpenseAmount(form.amount)) {
+      toast.error(t('expenses.amount_invalid'));
+      return false;
+    }
     if ((!form.amount || Number(form.amount) === 0) && !willHaveAnyAttachments) {
       toast.error(t('expenses.amount_required_with_attachment'));
       return false;
@@ -188,7 +192,7 @@ export default function ExpensesEdit() {
       reference_number: form.reference_number,
       status: form.status || 'recorded',
       notes: form.notes,
-      labels: labelsFromForm.length ? labelsFromForm : undefined,
+      labels: labelsFromForm,
       invoice_id: form.invoice_id ?? null,
       client_id: form.client_id ?? null,
       is_inventory_consumption: isInventoryConsumption,
@@ -447,6 +451,7 @@ export default function ExpensesEdit() {
               <label htmlFor="expense-amount" className="text-sm">{t('expenses.labels.amount')}</label>
               <Input id="expense-amount"
                 type="number"
+                min="0"
                 step="any"
                 value={form.amount ?? ''}
                 onChange={e => setForm({ ...form, amount: e.target.value === '' || Number.isNaN(e.target.valueAsNumber) ? undefined : e.target.valueAsNumber })}

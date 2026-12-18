@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tag, Plus, Minus, Wand, Trash2, GitMerge, Download, ChevronDown } from 'lucide-react';
 import { ProfessionalButton } from '@/components/ui/professional-button';
-import { expenseApi, type Expense } from '@/lib/api';
+import { expenseApi } from '@/lib/api';
 import { toast } from 'sonner';
 import { MergeExpensesModal } from '@/components/expenses/MergeExpensesModal';
 import { downloadExpenseExport } from '@/lib/expense-export-download';
@@ -33,12 +33,8 @@ interface BulkActionsToolbarProps {
   bulkLabel: string;
   setBulkLabel: (v: string) => void;
   canPerformActionsResult: boolean;
-  categoryFilter: string;
-  labelFilter: string;
-  unlinkedOnly: boolean;
-  page: number;
-  pageSize: number;
-  onExpensesChange: (expenses: Expense[], total: number) => void;
+  /** Reload the list with the page's current filters. */
+  onRefresh: () => Promise<void> | void;
   showRecycleBin: boolean;
   onRecycleBinRefresh: () => void;
   onBulkRunReview: () => void;
@@ -52,12 +48,7 @@ export function BulkActionsToolbar({
   bulkLabel,
   setBulkLabel,
   canPerformActionsResult,
-  categoryFilter,
-  labelFilter,
-  unlinkedOnly,
-  page,
-  pageSize,
-  onExpensesChange,
+  onRefresh,
   showRecycleBin,
   onRecycleBinRefresh,
   onBulkRunReview,
@@ -108,10 +99,9 @@ export function BulkActionsToolbar({
             disabled={!canPerformActionsResult || !bulkLabel.trim()}
             onClick={async () => {
               try {
-                const skip = (page - 1) * pageSize;
                 await expenseApi.bulkLabels(selectedIds, 'add', bulkLabel.trim());
-                const result = await expenseApi.getExpensesPaginated({ category: categoryFilter, label: labelFilter || undefined, unlinkedOnly, skip, limit: pageSize, excludeStatus: 'pending_approval' });
-                onExpensesChange(result.expenses, result.total);
+                // Reload with the page's own filters (search, status) so nothing disappears.
+                await onRefresh();
                 setSelectedIds([]);
                 setBulkLabel('');
                 toast.success(t('expenses.labels.added'));
@@ -131,10 +121,9 @@ export function BulkActionsToolbar({
             disabled={!canPerformActionsResult || !bulkLabel.trim()}
             onClick={async () => {
               try {
-                const skip = (page - 1) * pageSize;
                 await expenseApi.bulkLabels(selectedIds, 'remove', bulkLabel.trim());
-                const result = await expenseApi.getExpensesPaginated({ category: categoryFilter, label: labelFilter || undefined, unlinkedOnly, skip, limit: pageSize, excludeStatus: 'pending_approval' });
-                onExpensesChange(result.expenses, result.total);
+                // Reload with the page's own filters (search, status) so nothing disappears.
+                await onRefresh();
                 setSelectedIds([]);
                 setBulkLabel('');
                 toast.success(t('expenses.labels.removed'));
@@ -224,15 +213,7 @@ export function BulkActionsToolbar({
             // After merge, refresh the list AND navigate to the new expense.
             (async () => {
               try {
-                const refreshed = await expenseApi.getExpensesPaginated({
-                  category: categoryFilter,
-                  label: labelFilter || undefined,
-                  unlinkedOnly,
-                  skip: (page - 1) * pageSize,
-                  limit: pageSize,
-                  excludeStatus: 'pending_approval',
-                });
-                onExpensesChange(refreshed.expenses, refreshed.total);
+                await onRefresh();
               } catch {
                 /* the toast in the modal already covered failures */
               }
@@ -274,8 +255,8 @@ export function BulkActionsToolbar({
                 onClick={async () => {
                   try {
                     await expenseApi.bulkDelete(selectedIds);
-                    const result = await expenseApi.getExpensesPaginated({ category: categoryFilter, label: labelFilter || undefined, unlinkedOnly, skip: (page - 1) * pageSize, limit: pageSize, excludeStatus: 'pending_approval' });
-                    onExpensesChange(result.expenses, result.total);
+                    // Reload with the page's own filters (search, status) so nothing disappears.
+                    await onRefresh();
                     // Refresh recycle bin if it's currently open
                     if (showRecycleBin) {
                       console.log('🔄 Expenses bulk delete: Refreshing recycle bin, showRecycleBin:', showRecycleBin);

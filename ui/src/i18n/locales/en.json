@@ -3097,6 +3097,7 @@
     "reprocessing_started": "Expense reprocessing started",
     "process_again": "Process Again",
     "amount_required": "Amount is required unless importing from files",
+    "amount_invalid": "Amount must be zero or more",
     "category_required": "Category is required",
     "create_multiple": "Create Multiple Expenses",
     "batch_create_description": "Batch create expenses",

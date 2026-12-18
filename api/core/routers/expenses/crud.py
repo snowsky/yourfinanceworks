@@ -1117,6 +1117,10 @@ async def update_expense(
                 if len(norm) >= 10:
                     break
             update_data["labels"] = norm or None
+            if "label" not in update_data and not norm:
+                # Removing every label also clears the legacy single label,
+                # which would otherwise be shown again.
+                update_data["label"] = None
 
         for k, v in update_data.items():
             if k == "amount":

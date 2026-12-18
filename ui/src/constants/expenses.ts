@@ -26,3 +26,10 @@ export const EXPENSE_CATEGORY_OPTIONS = [
   'Software',
   'Supplies',
 ];
+
+/** True for an amount the API will refuse: negative, NaN or infinite. Empty is not invalid. */
+export function isInvalidExpenseAmount(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') return false;
+  const n = Number(value);
+  return !Number.isFinite(n) || n < 0;
+}

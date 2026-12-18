@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
+import { todayDateString } from '@/lib/utils';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,7 +13,7 @@ import { CalendarIcon, Upload, Package, AlertCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { expenseApi, approvalApi, Expense, linkApi, clientApi } from '@/lib/api';
-import { EXPENSE_CATEGORY_OPTIONS, EXPENSE_EDITABLE_STATUS_OPTIONS } from '@/constants/expenses';
+import { EXPENSE_CATEGORY_OPTIONS, EXPENSE_EDITABLE_STATUS_OPTIONS, isInvalidExpenseAmount } from '@/constants/expenses';
 import { FileUpload, FileData } from '@/components/ui/file-upload';
 import { InventoryPurchaseForm } from '@/components/inventory/InventoryPurchaseForm';
 import { InventoryConsumptionForm } from '@/components/inventory/InventoryConsumptionForm';
@@ -41,7 +42,7 @@ export default function ExpensesNew() {
   const [form, setForm] = useState<Partial<Expense>>({
     amount: prefillAmount ? parseFloat(prefillAmount) : 0,
     currency: prefillCurrency || 'USD',
-    expense_date: new Date().toISOString().split('T')[0],
+    expense_date: todayDateString(),
     category: 'General',
     status: 'recorded',
     invoice_id: prefillInvoiceId ? Number(prefillInvoiceId) : undefined,
@@ -215,9 +216,10 @@ export default function ExpensesNew() {
       // Validate using current form state directly
       const amountValue = Number(form.amount);
       const hasValidAmount = form.amount && amountValue > 0;
-      
-      if (!hasValidAmount && files.length === 0 && !isInventoryConsumption) {
-        toast.error(t('expenses.amount_required'));
+      const amountInvalid = isInvalidExpenseAmount(form.amount);
+
+      if (amountInvalid || (!hasValidAmount && files.length === 0 && !isInventoryConsumption)) {
+        toast.error(amountInvalid ? t('expenses.amount_invalid') : t('expenses.amount_required'));
         // Re-enable button on validation failure
         if (buttonRef.current) {
           buttonRef.current.disabled = false;
@@ -353,6 +355,8 @@ export default function ExpensesNew() {
                 <label htmlFor="expense-amount" className="text-sm font-medium text-foreground">{t('expenses.labels.amount')}</label>
                 <Input id="expense-amount"
                   type="number"
+                  min="0"
+                  step="any"
                   value={form.amount === undefined || form.amount === null ? '' : String(form.amount)}
                   onChange={e => setForm({ ...form, amount: e.target.value ? Number(e.target.value) : undefined })}
                   disabled={isInventoryConsumption}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { todayDateString } from '@/lib/utils';
 import { ScanLine } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -84,7 +85,7 @@ export function ScanBillDialog({ onCreated }: ScanBillDialogProps) {
     if (!file) return;
     setBusy(true);
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayDateString();
       const payload = {
         amount: Number(fields.amount) || 0,
         currency: fields.currency || 'USD',

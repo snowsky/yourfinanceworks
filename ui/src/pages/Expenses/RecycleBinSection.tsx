@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { canPerformActions } from '@/utils/auth';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { Loader2, Trash2, RotateCcw, Receipt } from 'lucide-react';
@@ -129,15 +130,18 @@ export function RecycleBinSection({
                           <TableCell className="text-muted-foreground text-sm">{expense.deleted_by_username || t('expenseRecycleBin.unknown')}</TableCell>
                           <TableCell>
                             <div className="flex gap-2 justify-end">
-                              <ProfessionalButton
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => onRestore(expense.id)}
-                                title="Restore expense"
-                                className="hover:bg-success/10 hover:text-success"
-                              >
-                                <RotateCcw className="h-4 w-4" />
-                              </ProfessionalButton>
+                              {canPerformActions() && (
+                                <ProfessionalButton
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => onRestore(expense.id)}
+                                  title="Restore expense"
+                                  aria-label="Restore expense"
+                                  className="hover:bg-success/10 hover:text-success"
+                                >
+                                  <RotateCcw className="h-4 w-4" />
+                                </ProfessionalButton>
+                              )}
                               {isAdmin && (
                                 <ProfessionalButton
                                   variant="ghost"

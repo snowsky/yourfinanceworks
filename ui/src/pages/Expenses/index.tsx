@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import { useDebounce } from '@/hooks/use-debounce';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CardContent } from '@/components/ui/card';
@@ -82,6 +83,10 @@ const Expenses = () => {
   const [labelFilter, setLabelFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  // Search and label are typed: wait for a pause before querying.
+  const debouncedSearch = useDebounce(searchQuery, 300);
+  const debouncedLabel = useDebounce(labelFilter, 300);
+  const fetchSeqRef = useRef(0);
   // Bulk label removed
   const [unlinkedOnly, setUnlinkedOnly] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
@@ -298,18 +303,21 @@ const Expenses = () => {
 
 
   const fetchExpenses = useCallback(async () => {
+    // Only the newest request may update the list (typing fires several).
+    const requestId = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const skip = (page - 1) * pageSize;
       const result = await expenseApi.getExpensesPaginated({
         category: categoryFilter,
-        label: labelFilter || undefined,
+        label: debouncedLabel || undefined,
         status: statusFilter !== 'all' ? statusFilter : undefined,
         unlinkedOnly,
         skip,
         limit: pageSize,
-        search: searchQuery || undefined,
+        search: debouncedSearch || undefined,
       });
+      if (requestId !== fetchSeqRef.current) return;
 
       // Reset to page 1 if current page has no results but we're not on page 1
       if (result.expenses.length === 0 && page > 1) {
@@ -335,11 +343,11 @@ const Expenses = () => {
       }
 
     } catch (e) {
-      toast.error(t('expenses.load_failed'));
+      if (requestId === fetchSeqRef.current) toast.error(t('expenses.load_failed'));
     } finally {
-      setLoading(false);
+      if (requestId === fetchSeqRef.current) setLoading(false);
     }
-  }, [categoryFilter, labelFilter, statusFilter, unlinkedOnly, page, pageSize, searchQuery]);
+  }, [categoryFilter, debouncedLabel, statusFilter, unlinkedOnly, page, pageSize, debouncedSearch]);
 
   useEffect(() => {
     fetchExpenses();
@@ -821,15 +829,7 @@ const Expenses = () => {
                 bulkLabel={bulkLabel}
                 setBulkLabel={setBulkLabel}
                 canPerformActionsResult={canPerformAction}
-                categoryFilter={categoryFilter}
-                labelFilter={labelFilter}
-                unlinkedOnly={unlinkedOnly}
-                page={page}
-                pageSize={pageSize}
-                onExpensesChange={(expenses, total) => {
-                  setExpenses(expenses);
-                  setTotalExpenses(total);
-                }}
+                onRefresh={fetchExpenses}
                 showRecycleBin={showRecycleBin}
                 onRecycleBinRefresh={() => {
                   setRecycleBinCurrentPage(1);
