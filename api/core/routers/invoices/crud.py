@@ -1934,8 +1934,12 @@ async def update_invoice(
         if payment_relevant_change and not explicit_status_change:
             from core.utils.payment_status import resolve_invoice_status
             from core.models.models_per_tenant import Payment as PaymentModel
+            # Only payments in the invoice's currency count (same rule as the payments router).
+            invoice_currency = (db_invoice.currency or "").upper()
             total_paid = sum_money(
-                p.amount for p in db.query(PaymentModel).filter(PaymentModel.invoice_id == db_invoice.id).all()
+                p.amount
+                for p in db.query(PaymentModel).filter(PaymentModel.invoice_id == db_invoice.id).all()
+                if (p.currency or "").upper() == invoice_currency
             )
             db_invoice.status, db_invoice.pre_payment_status = resolve_invoice_status(
                 current_status=old_status,

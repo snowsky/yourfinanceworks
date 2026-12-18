@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, func, or_
 from sqlalchemy.ext.declarative import declarative_base
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 import logging
 import traceback
 from datetime import datetime, date, timezone
@@ -18,7 +18,7 @@ from core.routers.auth import get_current_user
 from core.services.tenant_database_manager import tenant_db_manager
 from core.services.currency_service import CurrencyService
 from core.utils.audit import log_audit_event
-from core.utils.payment_status import resolve_invoice_status
+from core.utils.payment_status import PAYMENT_LOCKED_STATUSES, resolve_invoice_status
 from core.constants.error_codes import FAILED_TO_CREATE_PAYMENT, FAILED_TO_FETCH_PAYMENTS
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 
@@ -97,49 +97,86 @@ def _prepare_payment_chart_data(payments: List[Dict[str, Any]]) -> Dict[str, Any
         }
 
 
-def sync_invoice_status(db: Session, invoice_id: int):
-    """Update invoice status based on total payments"""
-    try:
-        from sqlalchemy import func
-        from core.models.models_per_tenant import Payment
+def _lock_invoice(db: Session, invoice_id: int, include_deleted: bool = False) -> Optional[Invoice]:
+    """Load an invoice with a row lock so concurrent payment changes serialize."""
+    query = db.query(Invoice).filter(Invoice.id == invoice_id)
+    if not include_deleted:
+        query = query.filter(Invoice.is_deleted == False)  # noqa: E712
+    return query.with_for_update().first()
 
-        invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
-        if not invoice:
-            logger.warning(f"Could not find invoice {invoice_id} to sync status")
-            return
 
-        # Calculate total paid directly from DB to avoid relationship caching issues
-        total_paid = db.query(func.sum(Payment.amount)).filter(Payment.invoice_id == invoice_id).scalar() or 0
+def _recompute_invoice_status(db: Session, invoice: Invoice) -> str:
+    """Set the invoice's status from its payments; returns the previous status.
 
-        # Determine status. The pure transition logic lives in
-        # core.utils.payment_status so it can be unit-tested without a DB session.
-        old_status = invoice.status
-        invoice.status, invoice.pre_payment_status = resolve_invoice_status(
-            current_status=invoice.status,
-            pre_payment_status=invoice.pre_payment_status,
-            total_paid=total_paid,
-            amount=invoice.amount,
+    Only payments in the invoice's currency count toward it. Does not commit.
+    """
+    db.flush()
+    total_paid = (
+        db.query(func.sum(Payment.amount))
+        .filter(
+            Payment.invoice_id == invoice.id,
+            func.upper(Payment.currency) == (invoice.currency or "").upper(),
         )
+        .scalar()
+        or 0
+    )
+    old_status = invoice.status
+    invoice.status, invoice.pre_payment_status = resolve_invoice_status(
+        current_status=invoice.status,
+        pre_payment_status=invoice.pre_payment_status,
+        total_paid=total_paid,
+        amount=invoice.amount,
+    )
+    if old_status != invoice.status:
+        logger.info(f"Updated status for invoice {invoice.id}: {old_status} -> {invoice.status}")
+    return old_status
 
-        db.commit()
-        # Expire to ensure next access sees the updated status
-        db.expire(invoice)
 
-        if old_status != invoice.status:
-            logger.info(f"Updated status for invoice {invoice_id}: {old_status} -> {invoice.status} (total_paid=${total_paid:.2f})")
-            # On the transition into "paid", thank the client (best-effort, gated
-            # by invoice_settings.thank_you_email; never fails the payment).
-            if invoice.status == "paid" and old_status != "paid":
-                try:
-                    from core.services.thank_you_email import send_invoice_paid_thank_you
-                    send_invoice_paid_thank_you(db, invoice)
-                except Exception as e:
-                    logger.warning(f"Thank-you email trigger failed for invoice {invoice_id}: {e}")
-        else:
-            logger.debug(f"Status for invoice {invoice_id} remains {invoice.status} (total_paid=${total_paid:.2f})")
-    except Exception as e:
-        logger.error(f"Error syncing invoice status: {e}")
+def _after_status_commit(db: Session, invoice: Invoice, old_status: str) -> None:
+    """Side effects once the new status is committed (best-effort)."""
+    if invoice.status == "paid" and old_status != "paid":
+        try:
+            from core.services.thank_you_email import send_invoice_paid_thank_you
+            send_invoice_paid_thank_you(db, invoice)
+        except Exception as e:
+            logger.warning(f"Thank-you email trigger failed for invoice {invoice.id}: {e}")
+
+
+def sync_invoice_status(db: Session, invoice_id: int):
+    """Recompute and commit an invoice's status from its payments.
+
+    For callers that have already committed a payment (e.g. the tools API).
+    Errors propagate so a failed update isn't reported as success.
+    """
+    invoice = _lock_invoice(db, invoice_id, include_deleted=True)
+    if not invoice:
+        logger.warning(f"Could not find invoice {invoice_id} to sync status")
         db.rollback()
+        return
+    old_status = _recompute_invoice_status(db, invoice)
+    db.commit()
+    _after_status_commit(db, invoice, old_status)
+
+
+def _payment_currency(requested: Optional[str], invoice: Invoice) -> str:
+    """Payments are recorded in the invoice's currency."""
+    invoice_currency = (invoice.currency or "").upper()
+    if requested is None:
+        return invoice_currency
+    if requested.upper() != invoice_currency:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Payment currency must match the invoice currency ({invoice_currency}).",
+        )
+    return invoice_currency
+
+
+def _ensure_payments_allowed(invoice: Invoice) -> None:
+    if invoice.status in PAYMENT_LOCKED_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Payments can't be recorded on an invoice with status '{invoice.status}'.",
+        )
 
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -164,6 +201,8 @@ async def read_payments(
             Invoice, Payment.invoice_id == Invoice.id
         ).join(
             Client, Invoice.client_id == Client.id
+        ).filter(
+            Invoice.is_deleted == False  # noqa: E712
         )
 
         if payment_method:
@@ -338,7 +377,7 @@ async def read_payment(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to fetch payment: {str(e)}"
+            detail="Failed to fetch payment"
         )
 
 @router.post("/", response_model=PaymentSchema)
@@ -350,39 +389,26 @@ async def create_payment(
     # Manually set tenant context and get tenant database
     require_component_permission(db, current_user, "invoices", "user", "create payment")
     try:
-        # Get the invoice to determine currency
-        invoice = db.query(Invoice).filter(
-            Invoice.id == payment.invoice_id
-        ).first()
-        
+        invoice = _lock_invoice(db, payment.invoice_id)
         if not invoice:
             raise HTTPException(
                 status_code=404,
                 detail="Invoice not found"
             )
-        
-        # Initialize currency service
-        currency_service = CurrencyService(db)
-        
-        # Determine payment currency
-        payment_currency = payment.currency
-        if not payment_currency or payment_currency == "USD":
-            # Use invoice currency by default
-            payment_currency = invoice.currency
-        
-        # Validate currency
-        if not currency_service.validate_currency_code(payment_currency):
+        _ensure_payments_allowed(invoice)
+
+        payment_currency = _payment_currency(payment.currency, invoice)
+        if not CurrencyService(db).validate_currency_code(payment_currency):
             raise HTTPException(
                 status_code=400,
                 detail=f"Invalid currency code: {payment_currency}"
             )
-        
+
         # Convert payment_date to datetime if it's a date
         payment_date = payment.payment_date
         if isinstance(payment_date, date):
             payment_date = datetime.combine(payment_date, datetime.min.time(), tzinfo=timezone.utc)
-        
-        # Create payment using ORM
+
         db_payment = Payment(
             amount=float(payment.amount),
             currency=payment_currency,
@@ -390,17 +416,17 @@ async def create_payment(
             payment_method=payment.payment_method,
             reference_number=payment.reference_number,
             notes=payment.notes,
-            invoice_id=payment.invoice_id,
+            invoice_id=invoice.id,
             user_id=current_user.id,
             created_at=get_tenant_timezone_aware_datetime(db),
             updated_at=get_tenant_timezone_aware_datetime(db),
         )
         db.add(db_payment)
+        # Payment and invoice status commit together.
+        old_status = _recompute_invoice_status(db, invoice)
         db.commit()
         db.refresh(db_payment)
-        
-        # Sync invoice status
-        sync_invoice_status(db, db_payment.invoice_id)
+        _after_status_commit(db, invoice, old_status)
 
         # Log audit event
         log_audit_event(
@@ -456,30 +482,37 @@ async def update_payment(
                 detail="Payment not found"
             )
         
-        # Initialize currency service for validation
-        currency_service = CurrencyService(db)
-        
-        # Update payment fields
-        for field, value in payment.model_dump(exclude_unset=True).items():
+        update_data = payment.model_dump(exclude_unset=True)
+        for required in ("amount", "currency", "payment_date", "payment_method"):
+            if required in update_data and update_data[required] is None:
+                raise HTTPException(status_code=400, detail=f"{required} cannot be empty")
+        if "invoice_id" in update_data:
+            if update_data.pop("invoice_id") != db_payment.invoice_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A payment can't be moved to another invoice. Delete it and record a new one.",
+                )
+
+        invoice = _lock_invoice(db, db_payment.invoice_id, include_deleted=True)
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+        if "amount" in update_data:
+            _ensure_payments_allowed(invoice)
+        if "currency" in update_data:
+            update_data["currency"] = _payment_currency(update_data["currency"], invoice)
+
+        for field, value in update_data.items():
             if field == 'amount':
                 value = float(value)
             elif field == 'payment_date' and isinstance(value, date):
                 value = datetime.combine(value, datetime.min.time(), tzinfo=timezone.utc)
-            elif field == 'currency':
-                # Validate currency code
-                if not currency_service.validate_currency_code(value):
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Invalid currency code: {value}"
-                    )
             setattr(db_payment, field, value)
-        
+
         db_payment.updated_at = get_tenant_timezone_aware_datetime(db)
+        old_status = _recompute_invoice_status(db, invoice)
         db.commit()
         db.refresh(db_payment)
-
-        # Sync invoice status
-        sync_invoice_status(db, db_payment.invoice_id)
+        _after_status_commit(db, invoice, old_status)
 
         # Audit log for payment update
         log_audit_event(
@@ -502,7 +535,7 @@ async def update_payment(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to update payment: {str(e)}"
+            detail="Failed to update payment"
         )
 
 @router.delete("/{payment_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -524,11 +557,12 @@ async def delete_payment(
             )
         
         invoice_id = db_payment.invoice_id
+        invoice = _lock_invoice(db, invoice_id, include_deleted=True)
         db.delete(db_payment)
+        old_status = _recompute_invoice_status(db, invoice) if invoice else None
         db.commit()
-
-        # Sync invoice status
-        sync_invoice_status(db, invoice_id)
+        if invoice:
+            _after_status_commit(db, invoice, old_status)
 
         # Audit log for payment delete
         log_audit_event(
@@ -538,7 +572,7 @@ async def delete_payment(
             action="DELETE",
             resource_type="payment",
             resource_id=str(payment_id),
-            resource_name=f"Payment for Invoice #{db_payment.invoice_id}",
+            resource_name=f"Payment for Invoice #{invoice_id}",
             details={"message": "Payment deleted"},
             status="success"
         )
@@ -551,7 +585,5 @@ async def delete_payment(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to delete payment: {str(e)}"
+            detail="Failed to delete payment"
         )
-    finally:
-        db.close() 

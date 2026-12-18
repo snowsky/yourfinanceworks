@@ -10,6 +10,11 @@ from typing import Optional, Tuple
 # (draft/sent/overdue/approved/...) is a "real" lifecycle status the user set.
 PAYMENT_DRIVEN_STATUSES = ("paid", "partially_paid")
 
+# Statuses that payments must not change: the invoice is void or waiting on
+# (or refused by) the approval workflow. Recording a payment against them is
+# refused, and recomputation leaves them alone.
+PAYMENT_LOCKED_STATUSES = frozenset({"cancelled", "rejected", "pending_approval"})
+
 
 def resolve_invoice_status(
     *,
@@ -21,7 +26,10 @@ def resolve_invoice_status(
     """Return ``(new_status, new_pre_payment_status)`` for an invoice.
 
     Rules:
-    - ``total_paid >= amount`` -> ``"paid"``; ``0 < total_paid`` -> ``"partially_paid"``.
+    - ``0 < total_paid`` and ``total_paid >= amount`` -> ``"paid"``;
+      ``0 < total_paid`` -> ``"partially_paid"``. A zero-amount invoice with no
+      payments is never "paid" by this rule.
+    - Statuses in ``PAYMENT_LOCKED_STATUSES`` are returned unchanged.
     - When the invoice first enters a payment-driven status, the status it held
       beforehand is snapshotted into ``pre_payment_status`` so it can be restored.
     - When all payments are removed, the snapshot is restored. Invoices with no
@@ -30,7 +38,10 @@ def resolve_invoice_status(
     - With no payments and a non-payment status, nothing changes (a ``draft`` or
       ``overdue`` invoice is left alone).
     """
-    if total_paid >= amount:
+    if current_status in PAYMENT_LOCKED_STATUSES:
+        return current_status, pre_payment_status
+
+    if total_paid > 0 and total_paid >= amount:
         new_status: Optional[str] = "paid"
     elif total_paid > 0:
         new_status = "partially_paid"
