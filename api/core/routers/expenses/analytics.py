@@ -6,7 +6,6 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -14,6 +13,7 @@ from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import Expense
 from core.routers.auth import get_current_user
+from core.routers.expenses._shared import expense_scope, scope_expense_query
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ async def get_expense_summary(
     request: Request = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Get expense summary statistics with period comparisons"""
 
@@ -41,13 +42,7 @@ async def get_expense_summary(
             Expense.status != 'pending_approval',
             Expense.is_deleted == False
         )
-        if request and request.headers.get("X-Mobile-Expense-App-ID"):
-            base_query = base_query.filter(
-                sa.or_(
-                    Expense.created_by_user_id == current_user.id,
-                    sa.and_(Expense.created_by_user_id.is_(None), Expense.user_id == current_user.id),
-                )
-            )
+        base_query = scope_expense_query(base_query, scope_user_id)
 
         end_dt = datetime.now(timezone.utc)
         start_dt = None
@@ -149,6 +144,7 @@ async def get_expense_trends(
     group_by: str = "week",
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Get expense trends over a time period"""
 
@@ -158,7 +154,7 @@ async def get_expense_trends(
         end_date = datetime.now(timezone.utc)
         start_date = end_date - timedelta(days=days)
 
-        expenses = db.query(Expense).filter(
+        expenses = scope_expense_query(db.query(Expense), scope_user_id).filter(
             Expense.status != 'pending_approval',
             Expense.expense_date >= start_date,
             Expense.expense_date <= end_date,
@@ -247,13 +243,14 @@ async def get_expense_categories_analytics(
     category_filter: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Get expense analytics by category"""
 
     from core.models.database import set_tenant_context
     set_tenant_context(current_user.tenant_id)
     try:
-        base_query = db.query(Expense).filter(
+        base_query = scope_expense_query(db.query(Expense), scope_user_id).filter(
             Expense.status != 'pending_approval',
             Expense.is_deleted == False
         )

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Numeric, ForeignKey, Date, DateTime, Boolean, JSON, Text, UniqueConstraint, Enum, event
+from sqlalchemy import Column, Integer, String, Float, Numeric, ForeignKey, Date, DateTime, Boolean, JSON, Text, UniqueConstraint, Enum, event, false as sa_false
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 from sqlalchemy.orm import declarative_base
@@ -35,6 +35,9 @@ class User(Base):
     mfa_factor_secrets = Column(EncryptedJSON(), nullable=True)
     theme = Column(String, default="system")
     show_analytics = Column(Boolean, default=False)  # Show/hide analytics menu
+    # Restricts this member to the expenses they created (set for mobile
+    # self-signups; an org admin can lift it from the Users page).
+    own_expenses_only = Column(Boolean, default=False, nullable=False, server_default=sa_false())
 
     # Business type preference (helps with UI customization)
     business_type = Column(String, default="service")  # service, retail, wholesale, individual

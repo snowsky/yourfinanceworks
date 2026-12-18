@@ -15,7 +15,8 @@ import logging
 from core.models.database import get_master_db, get_db
 from core.models.models import MasterUser, Tenant, Invite, Settings
 from core.schemas.user import (
-    Token, UserList, InviteCreate, InviteRead, InviteAccept, UserRoleUpdate, AdminActivateUser
+    Token, UserList, InviteCreate, InviteRead, InviteAccept, UserRoleUpdate, AdminActivateUser,
+    UserExpenseAccessUpdate,
 )
 from core.utils.auth import get_password_hash, create_access_token, verify_password
 from core.models.models_per_tenant import User as TenantUser
@@ -480,9 +481,11 @@ async def list_users(
                 ).all()
 
                 tenant_role_map = {tu.id: tu.role for tu in tenant_users}
+                own_only_ids = {tu.id for tu in tenant_users if tu.own_expenses_only}
                 logger.info(f"Found {len(tenant_role_map)} tenant-specific roles: {tenant_role_map}")
 
                 for user in users:
+                    user.own_expenses_only = user.id in own_only_ids
                     if user.id in tenant_role_map:
                         user.role = tenant_role_map[user.id]
                         logger.info(f"Including user {user.email} with tenant role '{user.role}'")
@@ -580,6 +583,9 @@ async def update_user_role(
             if tenant_user:
                 tenant_user.role = role_update.role
                 tenant_user.is_active = True
+                if role_update.role == "admin":
+                    # An admin manages every expense; the own-expenses limit no longer applies.
+                    tenant_user.own_expenses_only = False
                 tenant_db.commit()
                 logger.info(f"Updated role and active status in tenant database for user {user.email}")
             else:
@@ -659,6 +665,60 @@ async def update_user_role(
         tenant_db.close()
 
     return response_user
+
+
+@router.put("/users/{user_id}/expense-access")
+async def update_user_expense_access(
+    user_id: int,
+    access: UserExpenseAccessUpdate,
+    db: Session = Depends(get_master_db),
+    current_user: MasterUser = Depends(get_current_user),
+    tenant_db: Session = Depends(get_db),
+):
+    """Limit a member to their own expenses, or give them back access to all (admin only)."""
+    require_component_permission(tenant_db, current_user, "users", "admin", "change expense access")
+    if not current_user.is_superuser and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="ROLE_NOT_ALLOWED")
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot change your own expense access")
+
+    from core.models.database import get_tenant_context
+    current_tenant_id = get_tenant_context()
+    if not current_tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant context required")
+
+    user = db.query(MasterUser).filter(MasterUser.id == user_id).first()
+    is_member = user is not None and (
+        user.tenant_id == current_tenant_id
+        or db.execute(
+            user_tenant_association.select().where(
+                user_tenant_association.c.user_id == user_id,
+                user_tenant_association.c.tenant_id == current_tenant_id,
+            )
+        ).first() is not None
+    )
+    tenant_user = tenant_db.query(TenantUser).filter(TenantUser.id == user_id).first() if is_member else None
+    if tenant_user is None:
+        raise HTTPException(status_code=404, detail="User is not a member of this organization")
+    if access.own_expenses_only and tenant_user.role == "admin":
+        raise HTTPException(status_code=400, detail="Admins always have access to all expenses")
+
+    old_value = bool(tenant_user.own_expenses_only)
+    tenant_user.own_expenses_only = access.own_expenses_only
+    tenant_db.commit()
+
+    log_audit_event(
+        db=tenant_db,
+        user_id=current_user.id,
+        user_email=current_user.email,
+        action="UPDATE",
+        resource_type="user_expense_access",
+        resource_id=str(user_id),
+        resource_name=f"Expense access for {user.email}",
+        details={"own_expenses_only": access.own_expenses_only, "previous": old_value},
+        status="success",
+    )
+    return {"id": user_id, "own_expenses_only": access.own_expenses_only}
 
 
 @router.post("/invites/{invite_id}/activate", response_model=UserList)

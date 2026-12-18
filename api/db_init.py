@@ -249,6 +249,15 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                         text(f"ALTER TABLE users ADD COLUMN {_if_not_exists(conn)}theme VARCHAR DEFAULT 'system'")
                     )
                     conn.commit()
+                if "own_expenses_only" not in existing:
+                    logger.info(f"[tenant {tenant_id}] Adding users.own_expenses_only")
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE users ADD COLUMN {_if_not_exists(conn)}"
+                            "own_expenses_only BOOLEAN NOT NULL DEFAULT FALSE"
+                        )
+                    )
+                    conn.commit()
 
             # prompt_templates: based_on_default_sha (mirrors alembic 032).
             if "prompt_templates" in inspector.get_table_names():

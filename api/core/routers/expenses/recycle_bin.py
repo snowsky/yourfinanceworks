@@ -1,6 +1,7 @@
 """Recycle bin endpoints: list deleted, empty, restore, and permanently delete expenses."""
 
 import logging
+from typing import Optional
 import traceback
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -11,6 +12,7 @@ from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import Expense, ExpenseAttachment
 from core.routers.auth import get_current_user
+from core.routers.expenses._shared import expense_scope, require_expense_in_scope, scope_expense_query
 from core.schemas.expense import PaginatedDeletedExpenses, RecycleBinExpenseResponse, RestoreExpenseRequest
 from core.utils.audit import log_audit_event
 from core.utils.file_deletion import delete_file_from_storage
@@ -51,11 +53,12 @@ async def get_deleted_expenses(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Get all deleted expenses in the recycle bin"""
     try:
-        query = db.query(Expense).filter(
+        query = scope_expense_query(db.query(Expense), scope_user_id).filter(
             Expense.is_deleted == True
         )
 
@@ -204,7 +207,8 @@ async def restore_expense(
     expense_id: int,
     restore_request: RestoreExpenseRequest = RestoreExpenseRequest(),
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Restore an expense from the recycle bin"""
     try:
@@ -231,6 +235,7 @@ async def restore_expense(
                 status_code=404,
                 detail="Deleted expense not found"
             )
+        require_expense_in_scope(db_expense, scope_user_id)
 
         db_expense.is_deleted = False
         db_expense.deleted_at = None

@@ -1,6 +1,7 @@
 """Review workflow endpoints: accept, reject, trigger, and cancel expense reviews."""
 
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -13,7 +14,11 @@ from core.schemas.expense import Expense as ExpenseSchema
 from core.services.review_service import ReviewService
 from core.utils.audit import log_audit_event
 from core.utils.rbac import require_non_viewer
-from core.routers.expenses._shared import check_expense_modification_allowed
+from core.routers.expenses._shared import (
+    check_expense_modification_allowed,
+    expense_scope,
+    require_expense_in_scope,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -26,6 +31,7 @@ async def accept_review(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     require_non_viewer(current_user, "review expenses")
 
@@ -35,6 +41,7 @@ async def accept_review(
     expense = db.query(Expense).filter(Expense.id == expense_id, Expense.is_deleted == False).first()
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    require_expense_in_scope(expense, scope_user_id)
     check_expense_modification_allowed(expense)
 
     review_service = ReviewService(db)
@@ -65,6 +72,7 @@ async def reject_review(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     require_non_viewer(current_user, "review expenses")
 
@@ -74,6 +82,7 @@ async def reject_review(
     expense = db.query(Expense).filter(Expense.id == expense_id, Expense.is_deleted == False).first()
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    require_expense_in_scope(expense, scope_user_id)
 
     review_service = ReviewService(db)
     success = review_service.reject_review(expense)
@@ -100,6 +109,7 @@ async def run_review(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Trigger a full re-review (reset status to not_started for the worker to pick up)"""
     require_non_viewer(current_user, "review expenses")
@@ -110,6 +120,7 @@ async def run_review(
     expense = db.query(Expense).filter(Expense.id == expense_id, Expense.is_deleted == False).first()
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    require_expense_in_scope(expense, scope_user_id)
 
     from commercial.ai.services.ai_config_service import AIConfigService
     if not AIConfigService.is_review_worker_enabled(db):
@@ -160,6 +171,7 @@ async def cancel_expense_review(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Cancel an in-progress review for an expense"""
     require_non_viewer(current_user, "review expenses")
@@ -170,6 +182,7 @@ async def cancel_expense_review(
     expense = db.query(Expense).filter(Expense.id == expense_id, Expense.is_deleted == False).first()
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    require_expense_in_scope(expense, scope_user_id)
 
     if expense.review_status not in ["pending", "not_started", "rejected", "failed"]:
         raise HTTPException(

@@ -62,6 +62,7 @@ type User = {
   is_superuser?: boolean;
   is_active: boolean;
   created_at: string;
+  own_expenses_only?: boolean;
 };
 
 type Invite = {
@@ -239,6 +240,17 @@ export default function UsersPage() {
       fetchUsers();
     } catch (err: any) {
       console.error("Failed to update role:", err);
+      toast.error(getErrorMessage(err, t));
+    }
+  };
+
+  const handleExpenseAccessChange = async (member: User, ownExpensesOnly: boolean) => {
+    try {
+      await api.put(`/auth/users/${member.id}/expense-access`, { own_expenses_only: ownExpensesOnly });
+      toast.success(t('users.expense_access_updated'));
+      fetchUsers();
+    } catch (err: any) {
+      console.error("Failed to update expense access:", err);
       toast.error(getErrorMessage(err, t));
     }
   };
@@ -654,6 +666,13 @@ export default function UsersPage() {
                           </SelectContent>
                         </Select>
                       )}
+                      {member.own_expenses_only && (
+                        <div className="mt-1">
+                          <StatusBadge status="warning" variant="outline">
+                            {t('users.own_expenses_only')}
+                          </StatusBadge>
+                        </div>
+                      )}
                     </ProfessionalTableCell>
                     <ProfessionalTableCell>
                       <StatusBadge status={member.is_active ? "success" : "neutral"}>
@@ -685,6 +704,12 @@ export default function UsersPage() {
                             label: 'Manage permissions',
                             onClick: () => setPermissionsTarget(member),
                           },
+                          ...(member.id !== currentUserId && member.role !== 'admin' ? [{
+                            label: member.own_expenses_only
+                              ? t('users.allow_all_expenses')
+                              : t('users.limit_to_own_expenses'),
+                            onClick: () => handleExpenseAccessChange(member, !member.own_expenses_only),
+                          }] : []),
                           {
                             label: t('users.delete'),
                             onClick: () => handleDeleteUser(member),

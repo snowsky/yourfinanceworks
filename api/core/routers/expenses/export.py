@@ -2,6 +2,7 @@
 
 import logging
 import re
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -11,6 +12,7 @@ from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import Expense, ExpenseAttachment
 from core.routers.auth import get_current_user
+from core.routers.expenses._shared import expense_scope, require_expense_in_scope
 from core.services.expense_export_service import (
     build_expense_csv_row,
     build_expense_pdf,
@@ -31,7 +33,7 @@ def _filename_stem(expense: Expense) -> str:
     return f"{stem}-{expense.id}"
 
 
-def _load_alive_expense(db: Session, expense_id: int) -> Expense:
+def _load_alive_expense(db: Session, expense_id: int, scope_user_id: Optional[int] = None) -> Expense:
     expense = (
         db.query(Expense)
         .filter(Expense.id == expense_id, Expense.is_deleted.is_(False))
@@ -39,6 +41,7 @@ def _load_alive_expense(db: Session, expense_id: int) -> Expense:
     )
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    require_expense_in_scope(expense, scope_user_id)
     return expense
 
 
@@ -47,6 +50,7 @@ async def export_expense_pdf(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """One-page receipt-style PDF of a single expense.
 
@@ -55,7 +59,7 @@ async def export_expense_pdf(
     can surface a "ZIP bundle coming soon" hint.
     """
     require_non_viewer(current_user, "export expense as PDF")
-    expense = _load_alive_expense(db, expense_id)
+    expense = _load_alive_expense(db, expense_id, scope_user_id)
     attachments = (
         db.query(ExpenseAttachment)
         .filter(ExpenseAttachment.expense_id == expense_id)
@@ -92,10 +96,11 @@ async def export_expense_csv(
     expense_id: int,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Single-row CSV for the given expense, including an attachment_count column."""
     require_non_viewer(current_user, "export expense as CSV")
-    expense = _load_alive_expense(db, expense_id)
+    expense = _load_alive_expense(db, expense_id, scope_user_id)
     attachment_count = (
         db.query(ExpenseAttachment)
         .filter(ExpenseAttachment.expense_id == expense_id)

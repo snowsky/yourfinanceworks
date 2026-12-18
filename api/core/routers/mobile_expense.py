@@ -154,7 +154,13 @@ def _ensure_tenant_user(
     role: str,
     first_name: Optional[str] = None,
     last_name: Optional[str] = None,
+    own_expenses_only: bool = False,
 ) -> None:
+    """Create or refresh the member's row in the organization database.
+
+    ``own_expenses_only`` limits a member who joins through the mobile app to
+    their own expenses. It is only ever switched on here; an org admin lifts it.
+    """
     tenant_session = tenant_db_manager.get_tenant_session(tenant_id)
     tenant_db = tenant_session()
     try:
@@ -169,6 +175,8 @@ def _ensure_tenant_user(
                 tenant_user.first_name = first_name
             if last_name:
                 tenant_user.last_name = last_name
+            if own_expenses_only:
+                tenant_user.own_expenses_only = True
         else:
             tenant_db.add(
                 TenantUser(
@@ -181,8 +189,22 @@ def _ensure_tenant_user(
                     is_active=user.is_active,
                     is_superuser=user.is_superuser,
                     is_verified=True,
+                    own_expenses_only=own_expenses_only,
                 )
             )
+        tenant_db.commit()
+    finally:
+        tenant_db.close()
+
+
+def _limit_to_own_expenses(tenant_id: int, user_id: int) -> None:
+    """Limit a member who signed up through the mobile app to their own expenses."""
+    tenant_db = tenant_db_manager.get_tenant_session(tenant_id)()
+    try:
+        tenant_user = tenant_db.query(TenantUser).filter(TenantUser.id == user_id).first()
+        if tenant_user is None:
+            raise RuntimeError(f"member {user_id} missing from organization {tenant_id} after sign up")
+        tenant_user.own_expenses_only = True
         tenant_db.commit()
     finally:
         tenant_db.close()
@@ -237,7 +259,11 @@ async def signup_mobile_expense_user(
             )
         if getattr(existing_user, "mfa_chain_enabled", False):
             raise HTTPException(status_code=403, detail="Sign in with MFA before joining this organization.")
-        role = _get_user_role_for_tenant(db, existing_user, tenant.id) or config["default_role"]
+        existing_role = _get_user_role_for_tenant(db, existing_user, tenant.id)
+        # Joining through the mobile app grants access to your own expenses only;
+        # an existing member keeps the access they already have.
+        joining_via_mobile = existing_role is None
+        role = existing_role or config["default_role"]
         _ensure_existing_user_membership(
             db,
             existing_user,
@@ -246,7 +272,14 @@ async def signup_mobile_expense_user(
             payload.first_name,
             payload.last_name,
         )
-        _ensure_tenant_user(existing_user, tenant.id, role, payload.first_name, payload.last_name)
+        _ensure_tenant_user(
+            existing_user,
+            tenant.id,
+            role,
+            payload.first_name,
+            payload.last_name,
+            own_expenses_only=joining_via_mobile,
+        )
 
         access_token = create_access_token(
             data={"sub": existing_user.email},
@@ -266,7 +299,13 @@ async def signup_mobile_expense_user(
         tenant_id=tenant.id,
         role=config["default_role"],
     )
-    return await register_user(user=user, db=db, _mobile_signup=True)
+    result = await register_user(user=user, db=db, _mobile_signup=True)
+    new_user = db.query(MasterUser).filter(MasterUser.email == payload.email).first()
+    if new_user is None:
+        raise HTTPException(status_code=500, detail="Sign up failed.")
+    if not new_user.is_superuser:
+        _limit_to_own_expenses(tenant.id, new_user.id)
+    return result
 
 
 @router.post("/auth/login")
