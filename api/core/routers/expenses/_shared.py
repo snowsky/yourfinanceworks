@@ -136,6 +136,38 @@ def require_expenses_in_scope(db: Session, expense_ids, scope_user_id: Optional[
         raise HTTPException(status_code=404, detail="Expense not found")
 
 
+def _expense_ref(result: dict) -> Optional[int]:
+    """The expense a search hit exposes: an expense, or an expense's attachment."""
+    data = result.get("data") or {}
+    if result.get("type") == "expenses":
+        ref = data.get("id")
+    elif result.get("type") == "attachments" and str(data.get("entity_type", "")).lower() in ("expense", "expenses"):
+        ref = data.get("entity_id")
+    else:
+        return None
+    try:
+        return int(ref)
+    except (TypeError, ValueError):
+        return -1  # unreadable reference: treat as not the caller's
+
+
+def filter_search_results_to_scope(db: Session, results: list, scope_user_id: Optional[int]) -> list:
+    """Drop search hits for expenses (and their attachments) outside the caller's scope."""
+    scope_user_id = resolved_scope(scope_user_id)
+    if scope_user_id is None:
+        return results
+    refs = {ref for ref in (_expense_ref(r) for r in results) if ref is not None}
+    owned = set()
+    if refs:
+        owned = {
+            row[0]
+            for row in scope_expense_query(db.query(Expense.id), scope_user_id)
+            .filter(Expense.id.in_(refs))
+            .all()
+        }
+    return [r for r in results if (ref := _expense_ref(r)) is None or ref in owned]
+
+
 def validate_status_transition(current_status: str, new_status: str) -> bool:
     """Validate if a status transition is allowed"""
     try:

@@ -264,3 +264,20 @@ def test_expense_access_refusals(db_session, _org):
     with pytest.raises(HTTPException) as exc:  # admins always see every expense
         _set_access(db_session, _platform_admin(), 9101, True)
     assert exc.value.status_code == 400
+
+
+def test_search_hides_other_members_expenses(db_session, sample_user, _clean):
+    limited = _member(db_session, "limited4@example.com", own_only=True)
+    mine = _expense(db_session, limited)
+    other = _expense(db_session, sample_user)
+    hits = [
+        {"type": "expenses", "data": {"id": mine.id}},
+        {"type": "expenses", "data": {"id": other.id}},
+        {"type": "attachments", "data": {"id": 1, "entity_type": "expense", "entity_id": str(other.id)}},
+        {"type": "attachments", "data": {"id": 2, "entity_type": "expense", "entity_id": str(mine.id)}},
+        {"type": "invoices", "data": {"id": 3}},
+    ]
+    kept = _shared.filter_search_results_to_scope(db_session, hits, limited.id)
+    assert [(h["type"], h["data"]["id"]) for h in kept] == [
+        ("expenses", mine.id), ("attachments", 2), ("invoices", 3)]
+    assert _shared.filter_search_results_to_scope(db_session, hits, None) == hits

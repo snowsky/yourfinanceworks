@@ -6,6 +6,7 @@ import logging
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.routers.auth import get_current_user
+from core.routers.expenses._shared import expense_scope, filter_search_results_to_scope
 from core.services.search_service import search_service
 from core.utils.feature_gate import require_feature
 
@@ -20,7 +21,8 @@ async def global_search(
     types: Optional[str] = Query(None, description="Comma-separated entity types to search (invoices,clients,payments,expenses,statements,attachments,inventory,reminders)"),
     limit: int = Query(50, ge=1, le=100, description="Maximum number of results"),
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Global search across all system entities"""
     try:
@@ -34,6 +36,11 @@ async def global_search(
             limit=limit,
             db=db
         )
+        visible = filter_search_results_to_scope(db, results['results'], scope_user_id)
+        hidden = len(results['results']) - len(visible)
+        results['results'] = visible
+        if hidden:
+            results['total'] = max(0, (results.get('total') or 0) - hidden)
         
         # Enhance results with URLs and additional metadata
         enhanced_results = []
@@ -145,7 +152,8 @@ async def search_suggestions(
     q: str = Query(..., min_length=1, description="Partial search query"),
     limit: int = Query(10, ge=1, le=20, description="Maximum number of suggestions"),
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_current_user),
+    scope_user_id: Optional[int] = Depends(expense_scope),
 ):
     """Get search suggestions based on partial query"""
     try:
@@ -161,7 +169,7 @@ async def search_suggestions(
         suggestions = []
         seen_titles = set()
         
-        for result in results['results']:
+        for result in filter_search_results_to_scope(db, results['results'], scope_user_id):
             entity_type = result['type']
             data = result['data']
             
