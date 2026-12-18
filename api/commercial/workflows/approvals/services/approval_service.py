@@ -5,19 +5,17 @@ This service handles the core approval workflow management for expenses.
 It manages expense submission, approval decisions, delegation, and audit trails.
 """
 
-import json
 import logging
 from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_, desc, func
+from sqlalchemy import and_, or_, func
 
 from core.models.models_per_tenant import (
-    Expense, ExpenseApproval, ApprovalRule, User, ApprovalDelegate
+    Expense, ExpenseApproval, User, ApprovalDelegate
 )
 from core.schemas.approval import (
-    ApprovalStatus, ExpenseApprovalCreate, ExpenseApprovalDecision,
-    ApprovalDelegateCreate, PendingApprovalSummary, ApprovalHistoryItem,
+    ApprovalStatus, ApprovalDelegateCreate, PendingApprovalSummary, ApprovalHistoryItem,
     ExpenseApprovalHistory, ApprovalMetrics, InvoiceApprovalHistory
 )
 from commercial.workflows.approvals.services.approval_rule_engine import ApprovalRuleEngine
@@ -27,11 +25,10 @@ from commercial.workflows.approvals.services.approval_permission_service import 
 from commercial.workflows.approvals.services.approval_validation_service import ApprovalValidationService
 from commercial.workflows.approvals.services.approval_notification_retry_service import ApprovalNotificationRetryService
 from core.exceptions.approval_exceptions import (
-    ValidationError, ApprovalServiceError, InsufficientApprovalPermissions,
-    ExpenseAlreadyApproved, ExpenseAlreadyRejected, NoApprovalRuleFound,
-    ApprovalLevelMismatch, InvalidApprovalState, ExpenseNotFoundException,
-    ApprovalNotFoundException, NotificationDeliveryError, ApprovalWorkflowError,
-    ApprovalConcurrencyError, ApprovalTimeoutError
+    ValidationError, InsufficientApprovalPermissions,
+    ExpenseAlreadyApproved, NoApprovalRuleFound,
+    ApprovalLevelMismatch, InvalidApprovalState, ApprovalWorkflowError,
+    ApprovalConcurrencyError
 )
 
 logger = logging.getLogger(__name__)
@@ -676,49 +673,6 @@ class ApprovalService:
             approval_rate=approval_rate
         )
 
-    def resubmit_expense(
-        self,
-        expense_id: int,
-        submitter_id: int,
-        approver_id: int,
-        notes: Optional[str] = None
-    ) -> List[ExpenseApproval]:
-        """
-        Resubmit a rejected expense for approval.
-
-        Args:
-            expense_id: ID of the expense to resubmit
-            submitter_id: ID of the user resubmitting
-            approver_id: ID of the approver to route the resubmission to
-            notes: Optional notes for resubmission
-
-        Returns:
-            List of created ExpenseApproval records
-
-        Raises:
-            InvalidApprovalState: If expense is not in rejected state
-        """
-        expense = self.db.query(Expense).filter(Expense.id == expense_id).first()
-        if not expense:
-            raise ValidationError(f"Expense {expense_id} not found")
-
-        if expense.status != "rejected":
-            raise InvalidApprovalState(
-                approval_id=expense_id,  # Using expense_id as identifier
-                current_state=expense.status,
-                operation="resubmit",
-                valid_states=["rejected"]
-            )
-
-        # Mark expense as resubmitted
-        expense.status = "resubmitted"
-        self.db.commit()
-
-        # Submit for approval again
-        return self.submit_for_approval(expense_id, submitter_id, approver_id, notes)
-
-    # Invoice Approval Methods
-
     def submit_invoice_for_approval(
         self,
         invoice_id: int,
@@ -840,7 +794,7 @@ class ApprovalService:
         Returns:
             Updated InvoiceApproval record
         """
-        from core.models.models_per_tenant import InvoiceApproval, Invoice
+        from core.models.models_per_tenant import InvoiceApproval
 
         # Lock the row so concurrent approve/reject can't both pass the
         # PENDING check (same as the expense path).
@@ -912,7 +866,7 @@ class ApprovalService:
         Returns:
             Updated InvoiceApproval record
         """
-        from core.models.models_per_tenant import InvoiceApproval, Invoice
+        from core.models.models_per_tenant import InvoiceApproval
 
         if not rejection_reason or not rejection_reason.strip():
             raise ValidationError("Rejection reason is required")
@@ -1074,18 +1028,6 @@ class ApprovalService:
                 expense_id=expense.id,
                 operation="submit_for_approval"
             )
-
-    def _validate_expense_for_approval(self, expense: Expense) -> None:
-        """Validate that expense has all required fields for approval."""
-        # This method is now handled by ApprovalValidationService
-        # Keeping for backward compatibility
-        try:
-            self.validation_service.validate_expense_for_approval(expense.id)
-        except Exception as e:
-            if hasattr(e, 'user_message'):
-                raise ValidationError(str(e.user_message))
-            else:
-                raise ValidationError(str(e))
 
     def _can_user_decide_invoice(self, user_id: int, approval) -> bool:
         """Assigned approver or their active delegate, with an approver role,
@@ -1333,7 +1275,7 @@ class ApprovalService:
     def _cleanup_approval_communications(self, resource_id: int, resource_type: str) -> None:
         """Helper to cancel reminders and notifications when an approval is unsubmitted."""
         from core.models.models_per_tenant import Reminder, ReminderNotification, ReminderStatus
-        from sqlalchemy import text, cast, String
+        from sqlalchemy import cast, String
 
         # 1. Cancel Reminders
         tag_pattern = f"{resource_type}-{resource_id}"

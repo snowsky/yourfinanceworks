@@ -1,7 +1,7 @@
 """Shared helpers used across expense sub-routers."""
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import List as TypingList, Literal, Optional
 
 import sqlalchemy as sa
@@ -16,7 +16,6 @@ from core.models.models_per_tenant import Expense, User as TenantUser
 from core.routers.auth import get_current_user
 from core.schemas.expense import ExpenseCreate
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 uvicorn_logger = logging.getLogger("uvicorn.error")
 

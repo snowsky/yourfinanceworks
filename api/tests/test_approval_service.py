@@ -15,10 +15,11 @@ from datetime import datetime, timezone, timedelta
 from unittest.mock import Mock, patch
 from sqlalchemy.orm import Session
 
-from commercial.workflows.approvals.services.approval_service import (
-    ApprovalService, ApprovalServiceError, InsufficientApprovalPermissions,
+from commercial.workflows.approvals.services.approval_service import ApprovalService
+from core.exceptions.approval_exceptions import (
+    ApprovalServiceError, InsufficientApprovalPermissions,
     ExpenseAlreadyApproved, NoApprovalRuleFound, ApprovalLevelMismatch,
-    InvalidApprovalState
+    InvalidApprovalState, ValidationError,
 )
 from core.models.models_per_tenant import (
     Expense, ExpenseApproval, ApprovalRule, User, ApprovalDelegate
@@ -26,7 +27,6 @@ from core.models.models_per_tenant import (
 from core.schemas.approval import (
     ApprovalStatus, ApprovalDelegateCreate, ExpenseApprovalCreate
 )
-from commercial.workflows.approvals.services.approval_service import ValidationError
 
 
 class TestApprovalService:
@@ -617,50 +617,6 @@ class TestApprovalService:
         assert result.pending_count == 1
         assert abs(result.approval_rate - 66.67) < 0.01  # 2/(2+1) * 100
         assert result.average_approval_time_hours == 18.0  # (12+24+18)/3
-    
-    def test_resubmit_expense_success(self, approval_service, mock_db, sample_expense):
-        """Test successful expense resubmission"""
-        sample_expense.status = "rejected"
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        
-        with patch.object(approval_service, 'submit_for_approval', return_value=[]) as mock_submit:
-
-            # Execute (expense_id, submitter_id, approver_id, notes)
-            approval_service.resubmit_expense(1, 2, 3, "Resubmitting with corrections")
-
-            # Verify the approver_id is forwarded to submit_for_approval
-            assert sample_expense.status == "resubmitted"
-            mock_submit.assert_called_once_with(1, 2, 3, "Resubmitting with corrections")
-    
-    def test_resubmit_expense_wrong_status(self, approval_service, mock_db, sample_expense):
-        """Test resubmission when expense is not rejected"""
-        sample_expense.status = "approved"
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        
-        # Execute and verify exception
-        with pytest.raises(InvalidApprovalState, match="cannot resubmit"):
-            approval_service.resubmit_expense(1, 2, 3)
-    
-    def test_validate_expense_for_approval_invalid_amount(self, approval_service):
-        """Test expense validation with invalid amount"""
-        expense = Expense(amount=0, category="Travel", expense_date=datetime.now().date())
-        
-        with pytest.raises(ValidationError, match="amount must be greater than 0"):
-            approval_service._validate_expense_for_approval(expense)
-    
-    def test_validate_expense_for_approval_missing_category(self, approval_service):
-        """Test expense validation with missing category"""
-        expense = Expense(amount=100.0, category="", expense_date=datetime.now().date())
-        
-        with pytest.raises(ValidationError, match="category is required"):
-            approval_service._validate_expense_for_approval(expense)
-    
-    def test_validate_expense_for_approval_missing_date(self, approval_service):
-        """Test expense validation with missing date"""
-        expense = Expense(amount=100.0, category="Travel", expense_date=None)
-        
-        with pytest.raises(ValidationError, match="date is required"):
-            approval_service._validate_expense_for_approval(expense)
     
     def test_can_user_approve_direct_approver(self, approval_service, mock_db, sample_user):
         """Test permission check for direct approver"""

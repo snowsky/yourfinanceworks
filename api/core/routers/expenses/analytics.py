@@ -16,7 +16,6 @@ from core.models.models_per_tenant import Expense
 from core.routers.auth import get_current_user
 from core.routers.expenses._shared import expense_scope, scope_expense_query
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 router = APIRouter()

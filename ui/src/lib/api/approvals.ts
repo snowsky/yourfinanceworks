@@ -73,19 +73,6 @@ export const approvalApi = {
   // Get approval dashboard statistics
   getDashboardStats: () => apiRequest<ApprovalDashboardStats>("/approvals/dashboard-stats"),
 
-  // Get expenses approved by current user
-  getApprovedExpenses: (filters?: {
-    skip?: number;
-    limit?: number;
-  }) => {
-    const params = new URLSearchParams();
-    if (filters?.skip !== undefined) params.append('skip', filters.skip.toString());
-    if (filters?.limit !== undefined) params.append('limit', filters.limit.toString());
-
-    const queryString = params.toString();
-    return apiRequest<{ expenses: Expense[]; total: number; }>(`/approvals/approved-expenses${queryString ? `?${queryString}` : ''}`);
-  },
-
   // Get expenses processed (approved/rejected) by current user
   getProcessedExpenses: (filters?: {
     skip?: number;
