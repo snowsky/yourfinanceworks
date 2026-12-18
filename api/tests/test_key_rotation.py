@@ -77,48 +77,11 @@ class TestKeyRotationService:
         )
 
     @pytest.mark.asyncio
-    async def test_successful_key_rotation(self, rotation_service, mock_key_management, mock_encryption_service):
-        """Test successful key rotation process."""
-        tenant_id = 1
-        
-        # Execute rotation
-        job = await rotation_service.rotate_tenant_key(tenant_id)
-        
-        # Verify job completion
-        assert job.status == RotationStatus.COMPLETED
-        assert job.tenant_id == tenant_id
-        assert job.old_key_id == "old-key-id-456"
-        assert job.new_key_id == "new-key-id-123"
-        assert job.progress_percentage == 100.0
-        assert job.completed_at is not None
-        
-        # Verify key management calls
-        mock_key_management.get_key_metadata.assert_called_with(tenant_id)
-        mock_key_management.generate_tenant_key.assert_called_with(tenant_id)
-        
-        # Verify encryption service cache was cleared
-        assert mock_encryption_service.clear_cache.call_count >= 2
-
-    @pytest.mark.asyncio
-    async def test_rotation_failure_and_rollback(self, rotation_service, mock_key_management, mock_encryption_service):
-        """Test rotation failure handling and rollback."""
-        tenant_id = 1
-        
-        # Mock key generation failure
-        mock_key_management.generate_tenant_key.side_effect = Exception("Key generation failed")
-        
-        # Execute rotation (should fail)
-        with pytest.raises(KeyRotationError, match="Key rotation failed"):
-            await rotation_service.rotate_tenant_key(tenant_id)
-        
-        # Verify rollback was attempted
-        assert tenant_id not in rotation_service._active_rotations
-        
-        # Check rotation history
-        history = rotation_service.get_rotation_history(tenant_id)
-        assert len(history) == 1
-        assert history[0].status == RotationStatus.ROLLED_BACK
-        assert "Key generation failed" in history[0].error_message
+    async def test_rotation_is_refused(self, rotation_service, mock_key_management, mock_encryption_service):
+        """Rotation can't re-encrypt data yet, so it must refuse rather than report success."""
+        with pytest.raises(EncryptionError, match="not supported"):
+            await rotation_service.rotate_tenant_key(1)
+        mock_key_management.generate_tenant_key.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_concurrent_rotation_prevention(self, rotation_service):
@@ -716,34 +679,6 @@ class TestSecurityValidation:
                 # Error message should not contain key material or sensitive data
                 assert "test-key-material" not in error_msg
                 assert "key" not in error_msg or "material" not in error_msg
-
-    @pytest.mark.asyncio
-    async def test_key_rotation_security_validation(self):
-        """Test security aspects of key rotation process."""
-        from core.services.key_rotation_service import KeyRotationService
-        
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
-            with patch('core.services.encryption_service.EncryptionService') as mock_enc:
-                mock_kms_instance = Mock()
-                mock_enc_instance = Mock()
-                
-                mock_kms_instance.get_key_metadata.return_value = {'key_id': 'old-key'}
-                mock_kms_instance.generate_tenant_key.return_value = 'new-key'
-                
-                mock_kms.return_value = mock_kms_instance
-                mock_enc.return_value = mock_enc_instance
-                
-                service = KeyRotationService(mock_kms_instance, mock_enc_instance)
-                
-                # Perform key rotation
-                job = await service.rotate_tenant_key(1)
-                
-                # Verify security aspects
-                assert job.old_key_id != job.new_key_id  # Keys are different
-                assert job.rollback_data is not None  # Rollback data is preserved
-                
-                # Verify cache was cleared (security measure)
-                mock_enc_instance.clear_cache.assert_called()
 
     def test_audit_trail_completeness(self, caplog):
         """Test that all encryption operations are properly audited."""
