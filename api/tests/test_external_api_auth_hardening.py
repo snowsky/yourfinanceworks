@@ -250,3 +250,13 @@ def test_invalid_ip_allowlist_is_a_400():
         router._normalise_ip_allowlist(["300.1.1.1"])
     assert exc.value.status_code == 400
     assert router._normalise_ip_allowlist(["10.0.0.0/8"]) == ["10.0.0.0/8"]
+
+
+def test_unknown_api_key_is_rejected_not_an_error():
+    import asyncio
+    from unittest.mock import MagicMock
+
+    assert not ExternalAPIAuthService.api_client_usable(None, "198.51.100.7")
+    db = MagicMock()
+    db.query.return_value.filter.return_value.first.return_value = None
+    assert asyncio.run(ExternalAPIAuthService().authenticate_api_key(db, "ak_unknown", "198.51.100.7")) is None
