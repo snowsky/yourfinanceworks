@@ -14,7 +14,6 @@ This directory contains examples for using various APIs including batch file pro
 
 ### Other Examples
 - `unified_ocr_integration_example.py` - OCR integration examples
-- `storage_monitoring_example.py` - Cloud storage monitoring examples
 - `README.md` - This file
 
 ## Batch File Processing Examples

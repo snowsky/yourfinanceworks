@@ -1,5 +1,4 @@
 import { API_BASE_URL, apiRequest, getTenantId, inertBlob } from './_base';
-import type { Expense } from './expenses';
 
 // Inventory Management Types
 export interface InventoryCategory {
@@ -514,16 +513,6 @@ export const inventoryApi = {
     }),
 
   // Import/Export
-  uploadReceipt: async (id: number, file: File) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return apiRequest<Expense>(`/expenses/${id}/receipt`, {
-      method: 'POST',
-      body: formData,
-    });
-  },
-  acceptReview: (id: number) => apiRequest<Expense>(`/expenses/${id}/accept-review`, { method: 'POST' }),
-  reReview: (id: number) => apiRequest<Expense>(`/expenses/${id}/review`, { method: 'POST' }),
   importInventoryCSV: (file: File) => {
     const formData = new FormData();
     formData.append('file', file);

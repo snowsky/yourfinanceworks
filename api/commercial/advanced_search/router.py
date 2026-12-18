@@ -74,7 +74,17 @@ async def global_search(
                 title = f"Bank Statement #{entity_id}"
                 subtitle = result['data'].get('original_filename', 'Unknown file')
             elif entity_type == 'attachments':
-                url = f"/attachments"
+                # Link to the record the file belongs to
+                parent_type = str(result['data'].get('entity_type') or '').lower()
+                parent_id = result['data'].get('entity_id')
+                if parent_id and parent_type.startswith('expense'):
+                    url = f"/expenses/edit/{parent_id}"
+                elif parent_id and parent_type.startswith('invoice'):
+                    url = f"/invoices/edit/{parent_id}"
+                elif parent_id and parent_type.startswith('inventory'):
+                    url = f"/inventory/view/{parent_id}"
+                else:
+                    url = None
                 title = result['data'].get('filename', f'Attachment {entity_id}')
                 subtitle = f"{result['data'].get('entity_type', 'Unknown')} attachment"
             elif entity_type == 'inventory':

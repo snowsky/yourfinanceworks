@@ -400,8 +400,6 @@ export const invoiceApi = {
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
   },
-  getAttachmentInfo: (invoiceId: number) =>
-    apiRequest<{ has_attachment: boolean; filename?: string; content_type?: string; file_size?: number }>(`/invoices/${invoiceId}/attachment-info`),
   previewAttachmentBlob: async (invoiceId: number, attachmentId?: number): Promise<Blob> => {
     const tenantId = getTenantId();
 
