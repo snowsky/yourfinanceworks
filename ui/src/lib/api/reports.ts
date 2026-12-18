@@ -412,7 +412,9 @@ export const reportApi = {
       }
 
       if (!response.ok) {
-        throw new Error(`Download failed: ${response.status} ${response.statusText}`);
+        const error = new Error(`Download failed: ${response.status} ${response.statusText}`) as Error & { status?: number };
+        error.status = response.status;
+        throw error;
       }
 
       return response;

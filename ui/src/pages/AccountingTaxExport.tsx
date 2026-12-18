@@ -66,15 +66,24 @@ const AccountingTaxExport: React.FC = () => {
   const includeDrafts = scope === 'all';
 
   const qualityQuery = useQuery({
-    queryKey: ['accounting-tax-export-quality', scope],
+    queryKey: ['accounting-tax-export-quality', scope, dateFrom, dateTo],
     queryFn: async () => {
       const [invoiceResponse, expenseResponse] = await Promise.all([
         invoiceApi.getInvoices(undefined, undefined, 0, 1000),
         expenseApi.getExpensesPaginated({ skip: 0, limit: 1000 }),
       ]);
 
-      const invoices = invoiceResponse.items || [];
-      const expenses = expenseResponse.expenses || [];
+      // Count only records in the chosen period, comparing calendar dates.
+      const inRange = (value?: string | null) => {
+        if (!dateFrom && !dateTo) return true;
+        const day = value ? String(value).slice(0, 10) : '';
+        if (!day) return false;
+        return (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
+      };
+      const invoices = (invoiceResponse.items || []).filter((invoice: any) =>
+        inRange(invoice.date ?? invoice.created_at));
+      const expenses = (expenseResponse.expenses || []).filter((expense: any) =>
+        inRange(expense.expense_date));
 
       const scopedInvoices =
         scope === 'processed'

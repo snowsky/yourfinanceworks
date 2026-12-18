@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { ReportData } from '@/lib/api';
 import { format } from 'date-fns';
+import { parseDateOnly } from '@/lib/utils';
 
 interface ReportPreviewProps {
   reportData: ReportData | null;
@@ -107,7 +108,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
     );
   }
 
-  const formatValue = (value: any, key: string): React.ReactNode => {
+  const formatValue = (value: any, key: string, rowCurrency?: string): React.ReactNode => {
     if (value === null || value === undefined) {
       return <span className="text-muted-foreground">-</span>;
     }
@@ -128,7 +129,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
       // Try to extract meaningful data or stringify
       // If it has a 'value' property, use that
       if ('value' in value) {
-        return formatValue(value.value, key);
+        return formatValue(value.value, key, rowCurrency);
       }
       // For dictionary-style objects (like breakdowns), format as key-value pairs
       // Check if all values are numbers or simple types
@@ -160,7 +161,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
     // Format dates
     if (key.includes('date') || key.includes('_at')) {
       try {
-        return format(new Date(value), 'MMM dd, yyyy');
+        // Timestamps (*_at) show in local time; calendar dates (expense_date,
+        // due_date…) are stored at UTC midnight, so read only the date part.
+        const parsed = key.includes('_at') ? new Date(value) : parseDateOnly(String(value).slice(0, 10));
+        return format(parsed, 'MMM dd, yyyy');
       } catch {
         return String(value);
       }
@@ -169,10 +173,11 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
     // Format amounts
     if (key.includes('amount') || key.includes('balance') || key.includes('total') || key.includes('paid')) {
       if (typeof value === 'number') {
+        // A row's amount is in that row's currency.
+        const currency = rowCurrency || reportData.summary.currency || 'USD';
         try {
-          const currency = reportData.summary.currency || 'USD';
           if (currency === 'Mixed' || currency === 'mixed') {
-            return `${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Mixed)`;
+            return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           }
           return new Intl.NumberFormat('en-US', {
             style: 'currency',
@@ -180,7 +185,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           }).format(value);
         } catch (error) {
           // Fallback for invalid currency codes
-          return `${reportData.summary.currency || 'USD'} ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          return `${currency} ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         }
       }
     }
@@ -239,38 +244,48 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             <div className="text-2xl font-bold">{reportData.summary.total_records}</div>
             <div className="text-sm text-muted-foreground">Total Records</div>
           </div>
-          {reportData.summary.total_amount !== undefined && (
-            <div className="bg-muted/50 p-4 rounded-lg">
-              <div className="text-2xl font-bold">
-                {(() => {
-                  const currency = reportData.summary.currency || 'USD';
-                  // Handle mixed currencies or invalid currency codes
-                  if (currency === 'Mixed' || currency === 'mixed') {
-                    return `${reportData.summary.total_amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Mixed)`;
-                  }
-                  try {
-                    return new Intl.NumberFormat('en-US', {
-                      style: 'currency',
-                      currency: currency,
-                    }).format(reportData.summary.total_amount);
-                  } catch (error) {
-                    // Fallback for invalid currency codes
-                    return `${currency} ${reportData.summary.total_amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                  }
-                })()}
-              </div>
-              <div className="text-sm text-muted-foreground">Total Amount</div>
-            </div>
-          )}
+          {(() => {
+            const fmt = (amount: number, currency?: string | null) => {
+              try {
+                return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD' }).format(amount);
+              } catch {
+                return `${currency ?? ''} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
+              }
+            };
+            const breakdown = reportData.summary.key_metrics?.currency_breakdown as Record<string, number> | undefined;
+            const total = reportData.summary.total_amount;
+            if (total !== undefined && total !== null) {
+              return (
+                <div className="bg-muted/50 p-4 rounded-lg">
+                  <div className="text-2xl font-bold">{fmt(total, reportData.summary.currency)}</div>
+                  <div className="text-sm text-muted-foreground">Total Amount</div>
+                </div>
+              );
+            }
+            if (breakdown && Object.keys(breakdown).length > 0) {
+              // Different currencies can't be added together: one total each.
+              return (
+                <div className="bg-muted/50 p-4 rounded-lg">
+                  <div className="space-y-1">
+                    {Object.entries(breakdown).map(([currency, amount]) => (
+                      <div key={currency} className="text-lg font-bold tabular-nums">{fmt(Number(amount), currency)}</div>
+                    ))}
+                  </div>
+                  <div className="text-sm text-muted-foreground">Total by currency</div>
+                </div>
+              );
+            }
+            return null;
+          })()}
           {reportData.summary.date_range && (
             <div className="bg-muted/50 p-4 rounded-lg">
               <div className="text-sm font-medium">
                 {reportData.summary.date_range.date_from &&
-                  format(new Date(reportData.summary.date_range.date_from), 'MMM dd, yyyy')
+                  format(parseDateOnly(String(reportData.summary.date_range.date_from).slice(0, 10)), 'MMM dd, yyyy')
                 }
                 {reportData.summary.date_range.date_from && reportData.summary.date_range.date_to && ' - '}
                 {reportData.summary.date_range.date_to &&
-                  format(new Date(reportData.summary.date_range.date_to), 'MMM dd, yyyy')
+                  format(parseDateOnly(String(reportData.summary.date_range.date_to).slice(0, 10)), 'MMM dd, yyyy')
                 }
               </div>
               <div className="text-sm text-muted-foreground">Date Range</div>
@@ -318,7 +333,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                     <TableRow key={index}>
                       {getColumnHeaders().map((header) => (
                         <TableCell key={header}>
-                          {formatValue(row[header], header)}
+                          {formatValue(row[header], header, typeof row.currency === 'string' ? row.currency : undefined)}
                         </TableCell>
                       ))}
                     </TableRow>

@@ -44,6 +44,23 @@ from core.services.inventory_service import InventoryService
 from sqlalchemy.orm import selectinload
 
 
+
+def _summary_currency(filtered: Optional[str], breakdown: Optional[Dict[str, float]]) -> Optional[str]:
+    """The one currency the total is in, or "Mixed" when amounts span several."""
+    if filtered:
+        return filtered
+    currencies = [c for c in (breakdown or {}) if c]
+    if len(currencies) == 1:
+        return currencies[0]
+    return "Mixed" if currencies else None
+
+
+def _summary_total(total: Optional[float], filtered: Optional[str], breakdown: Optional[Dict[str, float]]) -> Optional[float]:
+    """Amounts in different currencies cannot be added: no single total then
+    (per-currency totals are in key_metrics.currency_breakdown)."""
+    return None if _summary_currency(filtered, breakdown) == "Mixed" else total
+
+
 class ReportService:
     """
     Core service for generating reports with comprehensive filtering and validation.
@@ -607,8 +624,8 @@ class ReportService:
         # Calculate summary metrics
         summary = ReportSummary(
             total_records=invoice_data.total_invoices,
-            total_amount=invoice_data.total_amount,
-            currency=filters.currency or "USD",
+            total_amount=_summary_total(invoice_data.total_amount, filters.currency, invoice_data.currency_breakdown),
+            currency=_summary_currency(filters.currency, invoice_data.currency_breakdown),
             date_range={
                 "start_date": filters.date_from,
                 "end_date": filters.date_to
@@ -636,8 +653,8 @@ class ReportService:
         # Calculate summary metrics
         summary = ReportSummary(
             total_records=payment_data.total_payments,
-            total_amount=payment_data.total_amount,
-            currency=filters.currency or "USD",
+            total_amount=_summary_total(payment_data.total_amount, filters.currency, payment_data.currency_breakdown),
+            currency=_summary_currency(filters.currency, payment_data.currency_breakdown),
             date_range={
                 "start_date": filters.date_from,
                 "end_date": filters.date_to
@@ -663,8 +680,8 @@ class ReportService:
         # Calculate summary metrics
         summary = ReportSummary(
             total_records=expense_data.total_expenses,
-            total_amount=expense_data.total_amount,
-            currency=filters.currency or "USD",
+            total_amount=_summary_total(expense_data.total_amount, filters.currency, expense_data.currency_breakdown),
+            currency=_summary_currency(filters.currency, expense_data.currency_breakdown),
             date_range={
                 "start_date": filters.date_from,
                 "end_date": filters.date_to

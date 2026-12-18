@@ -118,6 +118,13 @@ async def download_report(
                 detail="Report not found"
             )
 
+        if report.status in (ReportStatus.PENDING, ReportStatus.GENERATING):
+            # Still being generated in the background: the client retries.
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Report is still being generated",
+            )
+
         if report.status != ReportStatus.COMPLETED:
             audit_service.log_access_attempt(
                 user_id=current_user.id,
@@ -240,10 +247,14 @@ async def delete_report_file(
                 detail="Report not found or already deleted"
             )
 
-        await log_audit_event(
-            db, current_user.id, "report_delete",
-            "Deleted report file",
-            {"report_id": report_id}
+        log_audit_event(
+            db=db,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            action="REPORT_DELETE",
+            resource_type="report",
+            resource_name="Deleted report file",
+            details={"report_id": report_id},
         )
 
         return {"message": "Report file deleted successfully"}
@@ -293,10 +304,14 @@ async def cleanup_expired_reports(
         history_service = ReportHistoryService(db)
         cleanup_stats = history_service.cleanup_expired_reports()
 
-        await log_audit_event(
-            db, current_user.id, "cleanup_expired",
-            "Cleaned up expired reports",
-            cleanup_stats
+        log_audit_event(
+            db=db,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            action="CLEANUP_EXPIRED",
+            resource_type="report",
+            resource_name="Cleaned up expired reports",
+            details=cleanup_stats,
         )
 
         return {"message": "Expired reports cleanup completed", "stats": cleanup_stats}
@@ -325,10 +340,14 @@ async def cleanup_orphaned_files(
         history_service = ReportHistoryService(db)
         cleanup_stats = history_service.cleanup_orphaned_files()
 
-        await log_audit_event(
-            db, current_user.id, "cleanup_orphaned",
-            "Cleaned up orphaned files",
-            cleanup_stats
+        log_audit_event(
+            db=db,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            action="CLEANUP_ORPHANED",
+            resource_type="report",
+            resource_name="Cleaned up orphaned files",
+            details=cleanup_stats,
         )
 
         return {"message": "Orphaned files cleanup completed", "stats": cleanup_stats}
