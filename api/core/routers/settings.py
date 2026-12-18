@@ -610,6 +610,9 @@ async def import_tenant_data(
             # Create a new session for the tenant DB directly
             SessionLocal_tenant = tenant_db_manager.get_tenant_session(current_user.tenant_id)
             db = SessionLocal_tenant()
+            # The upload is user-supplied: its rows' file paths must stay inside this tenant.
+            from core.utils.stored_paths import confine_imported_paths
+            confine_imported_paths(db, current_user.tenant_id)
             try:
                 # Delete all existing data for this tenant (order matters for FKs)
                 db.query(AIChatHistory).delete()

@@ -93,7 +93,21 @@ class LocalStorageProvider(CloudStorageProvider):
         Returns:
             Full path to the file
         """
-        return self.base_path / file_key
+        return self._contained(file_key)
+
+    def _contained(self, relative: str) -> Path:
+        """``base_path / relative``, refusing anything that resolves outside base_path.
+
+        Keys come from the tenant DB; an absolute key would replace the base and a
+        ``..`` or symlink could escape it, so the resolved path is checked.
+        """
+        if not relative or "\x00" in relative or Path(relative).is_absolute():
+            raise ValueError("Invalid storage key")
+        base = self.base_path.resolve()
+        candidate = (base / relative).resolve()
+        if candidate != base and base not in candidate.parents:
+            raise ValueError("Storage key resolves outside the storage directory")
+        return candidate
 
     def _generate_file_url(self, file_key: str) -> str:
         """
@@ -315,7 +329,7 @@ class LocalStorageProvider(CloudStorageProvider):
             search_path = self.base_path
 
             if prefix:
-                search_path = self.base_path / prefix
+                search_path = self._contained(prefix)
 
             if not search_path.exists():
                 return {
@@ -332,7 +346,7 @@ class LocalStorageProvider(CloudStorageProvider):
 
                     # Generate file key relative to base path
                     try:
-                        relative_path = file_path.relative_to(self.base_path)
+                        relative_path = file_path.resolve().relative_to(self.base_path.resolve())
                         file_key = str(relative_path).replace('\\', '/')
 
                         # Apply prefix filter

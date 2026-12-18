@@ -109,6 +109,31 @@ class CloudStorageService:
         
         return f"tenant_{tenant_id}/{attachment_type}/{item_id}_{timestamp}_{safe_filename}"
     
+    @staticmethod
+    def _key_in_tenant(file_key: str, tenant_id) -> bool:
+        """True if ``file_key`` is a plain key under ``tenant_<tenant_id>/``.
+
+        All tenants share one bucket (and one local directory), so a key is only
+        safe to read or delete if it is inside the caller's tenant prefix. Keys are
+        read from the tenant DB, which import features can fill from user files.
+        The tenant must also be the request's tenant when one is set.
+        """
+        if not file_key or not tenant_id:
+            return False
+        try:
+            from core.models.database import get_tenant_context
+
+            context_tenant = get_tenant_context()
+        except Exception:
+            context_tenant = None
+        if context_tenant is not None and str(context_tenant) != str(tenant_id):
+            return False
+        if file_key.startswith("/") or "\\" in file_key or "\x00" in file_key:
+            return False
+        if any(part in ("", ".", "..") for part in file_key.split("/")):
+            return False
+        return file_key.startswith(f"tenant_{tenant_id}/")
+
     def _get_primary_provider(self) -> Optional[CloudStorageProvider]:
         """
         Get the primary storage provider.
@@ -387,6 +412,9 @@ class CloudStorageService:
             StorageResult with file URL or content
         """
         logger.info(f"Retrieving file {file_key} for tenant {tenant_id}")
+        if not self._key_in_tenant(file_key, tenant_id):
+            logger.warning(f"Refused to retrieve key outside tenant {tenant_id}: {file_key!r}")
+            return StorageResult(success=False, error_message="File key is not in this tenant's storage")
         
         # Try to find file in cloud providers first (excluding local)
         cloud_providers = [StorageProvider.AWS_S3, StorageProvider.AZURE_BLOB, StorageProvider.GCP_STORAGE]
@@ -527,6 +555,9 @@ class CloudStorageService:
             True if file was deleted from at least one provider
         """
         logger.info(f"Deleting file {file_key} for tenant {tenant_id}")
+        if not self._key_in_tenant(file_key, tenant_id):
+            logger.warning(f"Refused to delete key outside tenant {tenant_id}: {file_key!r}")
+            return False
         
         deletion_success = False
         
@@ -614,6 +645,16 @@ class CloudStorageService:
             True if folder was deleted successfully from at least one provider
         """
         logger.info(f"Deleting folder {folder_prefix} for tenant {tenant_id}")
+        prefix = (folder_prefix or "").strip()
+        bad = (not prefix or prefix in ("/", ".") or prefix.startswith("/")
+               or ".." in prefix.split("/"))
+        # Providers delete from the shared platform bucket (they ignore bucket_name),
+        # which holds every tenant: always stay inside this tenant's prefix.
+        # (A folder prefix ends in "/", so check it as the folder's would-be contents.)
+        in_tenant = self._key_in_tenant(prefix.rstrip("/") + "/_", tenant_id)
+        if bad or not in_tenant:
+            logger.warning(f"Refused to delete folder outside tenant {tenant_id}: {folder_prefix!r}")
+            return False
         
         deletion_success = False
         
@@ -691,6 +732,8 @@ class CloudStorageService:
         Returns:
             Tuple of (exists, provider_name)
         """
+        if not self._key_in_tenant(file_key, tenant_id):
+            return False, None
         # Check cloud providers first
         cloud_providers = [StorageProvider.AWS_S3, StorageProvider.AZURE_BLOB, StorageProvider.GCP_STORAGE]
         
