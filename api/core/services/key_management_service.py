@@ -450,6 +450,9 @@ class KeyManagementService:
         Raises:
             KeyRotationError: If key rotation fails
         """
+        raise EncryptionError(
+            "Key rotation is not supported: it cannot re-encrypt existing data yet"
+        )
         try:
             # Store old key for rollback
             db = get_db_session()
@@ -729,6 +732,9 @@ class KeyManagementService:
         Raises:
             KeyRotationError: If rotation fails
         """
+        raise EncryptionError(
+            "Key rotation is not supported: it cannot re-encrypt existing data yet"
+        )
         if not self._key_vault_provider:
             raise KeyRotationError("External key vault provider not configured")
         

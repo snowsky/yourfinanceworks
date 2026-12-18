@@ -185,6 +185,9 @@ class KeyRotationService:
         Raises:
             KeyRotationError: If rotation fails
         """
+        raise EncryptionError(
+            "Key rotation is not supported: it cannot re-encrypt existing data yet"
+        )
         job_id = f"rotation_{tenant_id}_{int(time.time())}"
         
         # Check if rotation already in progress
