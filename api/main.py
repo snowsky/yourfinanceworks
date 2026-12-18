@@ -57,7 +57,6 @@ from core.routers import (
     organization_join,
     reminders,
     files,
-    attachments,
     license,
     analytics, # Add the new analytics router
     notifications,  # Add the notifications router
@@ -80,7 +79,6 @@ logger = logging.getLogger(__name__)
 
 # Import Commercial Modules (Conditional)
 try:
-    from commercial.cloud_storage.router import router as cloud_storage
     from commercial.accounting_export.router import router as accounting_export
     from commercial.integrations.slack.router import router as slack_simplified
     from commercial.integrations.email.router import router as email_integration
@@ -115,7 +113,6 @@ try:
 except ImportError as e:
     logger.error(f"Failed to import commercial modules: {str(e)}")
     logger.error(f"Traceback: {traceback.format_exc()}")
-    cloud_storage = None
     accounting_export = None
     slack_simplified = None
     email_integration = None
@@ -605,7 +602,6 @@ app.include_router(organization_join.router, prefix="/api/v1")  # Add the new or
 app.include_router(reminders.router, prefix="/api/v1/reminders", tags=["reminders"])  # Add the new reminders router
 app.include_router(files.router, prefix="/api/v1")  # Add the new files router
 app.include_router(notifications.router, prefix="/api/v1")  # Add the new notifications router
-app.include_router(attachments.router, prefix="/api/v1")  # Add the new attachments router
 app.include_router(license.router, prefix="/api/v1")  # Add the license management router
 app.include_router(user_preference_controls.router, prefix="/api/v1")  # Add the user preference controls router
 app.include_router(gamification.router, prefix="/api/v1")  # Add the gamification router
@@ -653,8 +649,6 @@ if email_integration:
 if slack_simplified:
     app.include_router(slack_simplified, prefix="/api/v1")
 
-if cloud_storage:
-    app.include_router(cloud_storage, prefix="/api/v1")
 if export_router:
     app.include_router(export_router, prefix="/api/v1")
 if batch_processing:

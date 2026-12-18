@@ -68,7 +68,6 @@ const Analytics = React.lazy(() => import("./pages/Analytics"));
 const Reports = React.lazy(() => import("./pages/Reports"));
 const AccountingTaxExport = React.lazy(() => import("./pages/AccountingTaxExport"));
 const ReportDetail = React.lazy(() => import("./pages/ReportDetail"));
-const AttachmentSearch = React.lazy(() => import("./pages/AttachmentSearch"));
 const ActivityPage = React.lazy(() => import("./pages/ActivityPage").then(module => ({ default: module.ActivityPage })));
 const NotificationBell = React.lazy(() => import("./components/notifications/NotificationBell").then(module => ({ default: module.NotificationBell })));
 const Favicon = React.lazy(() => import("./components/ui/favicon").then(module => ({ default: module.Favicon })));
@@ -352,7 +351,6 @@ const AppContent = () => {
                     <Route path="/reports" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><Reports /></RoleProtectedRoute>} />
                     <Route path="/reports/accounting-tax-export" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><AccountingTaxExport /></RoleProtectedRoute>} />
                     <Route path="/reports/:reportType" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><ReportDetail /></RoleProtectedRoute>} />
-                    <Route path="/attachments" element={<AttachmentSearch />} />
                     <Route path="/activity" element={<ActivityPage />} />
                     <Route path="/inventory" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><Inventory /></RoleProtectedRoute>} />
                     <Route path="/inventory/new" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><NewInventoryItem /></RoleProtectedRoute>} />

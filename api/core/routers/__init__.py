@@ -16,7 +16,6 @@ from .notifications import *
 from .analytics import *
 
 from .reports_minimal import *
-from .attachments import *
 
 from .inventory import *
 from .inventory_attachments import *

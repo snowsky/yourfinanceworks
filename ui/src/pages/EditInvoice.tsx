@@ -33,11 +33,8 @@ const EditInvoice = () => {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [selectedHistoryEntry, setSelectedHistoryEntry] = useState<InvoiceHistory | null>(null);
   const [showAllHistoryModal, setShowAllHistoryModal] = useState(false);
-  const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [showLivePreviewModal, setShowLivePreviewModal] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [livePreviewHtml, setLivePreviewHtml] = useState<string>('');
-  const [previewLoading, setPreviewLoading] = useState(false);
   const [livePreviewLoading, setLivePreviewLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -178,40 +175,6 @@ const EditInvoice = () => {
   if (!invoice.items) {
     invoice.items = [];
   }
-
-  // Handle preview functionality
-  const handlePreview = async () => {
-    if (!invoice?.id) return;
-
-    setPreviewLoading(true);
-    setShowPreviewModal(true);
-
-    try {
-      // For now, we'll use the attachment preview if available
-      // In a full implementation, this would generate a PDF preview
-      if (invoice.has_attachment) {
-        const blob = await invoiceApi.previewAttachmentBlob(invoice.id);
-        const url = URL.createObjectURL(blob);
-        setPreviewUrl(url);
-      } else {
-        // If no attachment, we could generate a preview or show a placeholder
-        toast.info("No attachment available for preview");
-        setShowPreviewModal(false);
-      }
-    } catch (error) {
-      console.error("Failed to load preview:", error);
-      toast.error("Failed to load preview");
-      setShowPreviewModal(false);
-    } finally {
-      setPreviewLoading(false);
-    }
-  };
-
-  // Handle download functionality
-  const handleDownload = () => {
-    if (!invoice?.id) return;
-    invoiceApi.downloadAttachment(invoice.id).catch(() => toast.error(t('invoices.download_failed')));
-  };
 
   // Handle live preview functionality — POSTs form data to server; renders same template as View screen
   const handleLivePreview = async () => {
@@ -802,57 +765,6 @@ const EditInvoice = () => {
           </DialogContent>
         </Dialog>
 
-        {/* Preview Modal */}
-        <Dialog
-          open={showPreviewModal}
-          onOpenChange={(open) => {
-            if (!open) {
-              setShowPreviewModal(false);
-              setPreviewUrl(null);
-              setPreviewLoading(false);
-            }
-          }}
-        >
-          <DialogContent className="max-w-4xl max-h-[80vh]">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Eye className="h-5 w-5" />
-                Invoice Preview
-              </DialogTitle>
-            </DialogHeader>
-            <div className="max-h-[70vh] overflow-auto">
-              {previewLoading ? (
-                <div className="flex items-center justify-center h-64">
-                  <Loader2 className="h-8 w-8 animate-spin mr-2" />
-                  <p>Loading preview...</p>
-                </div>
-              ) : previewUrl ? (
-                invoice.attachment_filename?.toLowerCase().endsWith('.pdf') ? (
-                  <iframe
-                    src={previewUrl}
-                    className="w-full h-[70vh]"
-                    title="PDF Preview"
-                  />
-                ) : (
-                  <img
-                    loading="lazy"
-                    decoding="async"
-                    src={previewUrl}
-                    alt="Invoice attachment preview"
-                    className="max-w-full h-auto mx-auto"
-                  />
-                )
-              ) : (
-                <div className="flex items-center justify-center h-64 text-muted-foreground">
-                  <div className="text-center">
-                    <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p>No preview available</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
 
       </div>
     </>

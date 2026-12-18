@@ -209,12 +209,6 @@ export const bankStatementApi = {
   reReview: (statementId: number) => apiRequest<{ success: boolean; statement: BankStatementSummary }>(`/statements/${statementId}/review`, { method: 'POST' }),
   cancelReview: (statementId: number) => apiRequest<{ success: boolean; statement: BankStatementSummary }>(`/statements/${statementId}/cancel-review`, { method: 'POST' }),
 
-  // Build URLs for preview/download (relative if API_BASE_URL is relative)
-  fileUrl: (statementId: number, inline = true): string => {
-    const base = API_BASE_URL.replace(/\/$/, '');
-    return `${base}/statements/${statementId}/file${inline ? '?inline=true' : ''}`;
-  },
-
   fetchFileBlob: async (
     statementId: number,
     inline = true
