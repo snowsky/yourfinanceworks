@@ -11,7 +11,10 @@ try:
 except ImportError:
     HAS_MAGIC = False
     print("Warning: python-magic not available, using fallback MIME detection")
+import asyncio
 import hashlib
+import math
+from collections import Counter
 import logging
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
@@ -174,6 +177,11 @@ class FileSecurityService:
 
         if file_size == 0:
             errors.append("File is empty")
+
+        # Don't scan what we're refusing anyway: an oversized body would only cost
+        # CPU and memory.
+        if errors:
+            return ValidationResult(is_valid=False, errors=errors, warnings=warnings, metadata=metadata)
 
         # 3. Filename security validation
         filename_security = self._validate_filename_security(filename)
@@ -362,8 +370,9 @@ class FileSecurityService:
             file_signature = file_content[:50] if len(file_content) >= 50 else file_content
             scan_details['file_signature'] = file_signature.hex()
 
-            # 2. Entropy analysis (high entropy might indicate encryption/compression)
-            entropy = self._calculate_entropy(file_content)
+            # 2. Entropy analysis (high entropy might indicate encryption/compression).
+            # Byte-level work runs in a thread so a large upload doesn't stall the event loop.
+            entropy, lowered = await asyncio.to_thread(self._entropy_and_lowered, file_content)
             scan_details['entropy'] = entropy
 
             try:
@@ -392,7 +401,7 @@ class FileSecurityService:
             
             # Only check for truly dangerous patterns, skip template-like patterns
             for pattern in suspicious_patterns:
-                if pattern in file_content.lower():
+                if pattern in lowered:
                     # Only flag as high risk for truly dangerous patterns
                     if pattern in [b'<script', b'javascript:', b'eval(', b'<?php']:
                         threats_detected.append(f"Suspicious pattern detected: {pattern.decode('utf-8', errors='ignore')}")
@@ -431,30 +440,20 @@ class FileSecurityService:
             recommendations=recommendations
         )
 
+    def _entropy_and_lowered(self, data: bytes) -> Tuple[float, bytes]:
+        """(Shannon entropy, lowercased bytes) of ``data``, each computed once."""
+        return self._calculate_entropy(data), data.lower()
+
     def _calculate_entropy(self, data: bytes) -> float:
-        """Calculate Shannon entropy of file content"""
+        """Shannon entropy of the bytes, in bits per byte (0.0 to 8.0)."""
         if not data:
             return 0.0
-
-        try:
-            # Count byte frequencies
-            byte_counts = {}
-            for byte in data:
-                byte_counts[byte] = byte_counts.get(byte, 0) + 1
-
-            # Calculate entropy
-            entropy = 0.0
-            data_len = len(data)
-
-            for count in byte_counts.values():
-                if count > 0:
-                    probability = count / data_len
-                    entropy -= probability * (probability.bit_length() - 1)  # Approximation
-
-            return entropy
-        except Exception:
-            # Return safe default if calculation fails
-            return 0.0
+        data_len = len(data)
+        entropy = 0.0
+        for count in Counter(data).values():  # Counter counts bytes in C
+            probability = count / data_len
+            entropy -= probability * math.log2(probability)
+        return entropy
 
     def get_security_stats(self) -> Dict[str, Any]:
         """Get security service statistics"""
