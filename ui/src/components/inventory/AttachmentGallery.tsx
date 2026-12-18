@@ -150,8 +150,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
       // Check if response is JSON (cloud URL response)
       if (contentType?.includes('application/json')) {
-        const data = await response.json();
-        if (data.type === 'cloud_url' && data.url) {
+        const data = await response.clone().json().catch(() => null);
+        if (data?.type === 'cloud_url' && data?.url) {
           // For cloud URLs, return the URL directly (it's pre-signed and doesn't need auth)
           return data.url;
         }
@@ -180,8 +180,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
       // Check if response is JSON (cloud URL response)
       if (contentType?.includes('application/json')) {
-        const data = await response.json();
-        if (data.type === 'cloud_url' && data.url) {
+        const data = await response.clone().json().catch(() => null);
+        if (data?.type === 'cloud_url' && data?.url) {
           // For cloud URLs, fetch the content from the URL
           const urlResponse = await fetch(data.url);
           if (!urlResponse.ok) {
@@ -245,8 +245,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
       // Check if response is JSON (cloud URL response)
       if (contentType?.includes('application/json')) {
-        const data = await response.json();
-        if (data.type === 'cloud_url' && data.url) {
+        const data = await response.clone().json().catch(() => null);
+        if (data?.type === 'cloud_url' && data?.url) {
           // For cloud URLs, fetch from the URL and download
           const urlResponse = await fetch(data.url);
           if (!urlResponse.ok) {

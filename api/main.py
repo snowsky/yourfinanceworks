@@ -489,6 +489,8 @@ app.add_middleware(
     allow_credentials=allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
+    # fetch()-based downloads read the file name from this header.
+    expose_headers=["Content-Disposition"],
 )
 
 _CSRF_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
