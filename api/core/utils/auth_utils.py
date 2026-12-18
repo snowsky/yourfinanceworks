@@ -1,15 +1,13 @@
 from fastapi import Depends, HTTPException, status, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-import jwt
-from jwt import InvalidTokenError as JWTError
 from typing import Optional
 import logging
 
 from core.models.database import get_master_db, set_tenant_context
 from core.models.models import MasterUser
-from core.routers.auth import SECRET_KEY, ALGORITHM, security as jwt_security, get_current_user
-from core.services.external_api_auth_service import ExternalAPIAuthService, AuthenticationMethod
+from core.routers.auth import security as jwt_security, get_current_user
+from core.services.external_api_auth_service import ExternalAPIAuthService
 
 logger = logging.getLogger(__name__)
 external_auth_service = ExternalAPIAuthService()
@@ -35,7 +33,7 @@ async def get_current_sync_auth(
 
     # 1. Try treating as JWT first by delegating to get_current_user
     try:
-        user = get_current_user(credentials, db)
+        user = get_current_user(request=request, credentials=credentials, db=db)
         if user and user.tenant_id:
             set_tenant_context(user.tenant_id)
         return user
@@ -50,11 +48,12 @@ async def get_current_sync_auth(
         auth_context = await external_auth_service.authenticate_api_key(db, token, client_ip)
 
         if auth_context and auth_context.is_authenticated:
-            # Load the user who owns this key
-            user = db.query(MasterUser).filter(MasterUser.id == int(auth_context.user_id)).first()
-            if user and user.is_active:
-                if user.tenant_id:
-                    set_tenant_context(user.tenant_id)
+            # auth_context.user is the key owner scoped to the key's tenant (tenant_id and
+            # per-tenant membership role), already checked for active membership/tenant.
+            # Use it so role checks and the tenant DB refer to the same tenant.
+            user = auth_context.user
+            if user is not None and user.is_active and user.tenant_id:
+                set_tenant_context(user.tenant_id)
                 return user
 
     raise HTTPException(

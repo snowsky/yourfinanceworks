@@ -752,10 +752,9 @@ async def get_tenant_status(
 ):
     """Get current tenant status and license information"""
     try:
-        from core.models.database import get_tenant_context
-
-        # Get tenant context and create tenant session
-        tenant_id = get_tenant_context()
+        # /super-admin/ routes have no tenant context (middleware skips them);
+        # licence data (InstallationInfo) lives in the super admin's own tenant DB.
+        tenant_id = current_user.tenant_id
         tenant_session = tenant_db_manager.get_tenant_session(tenant_id)
         tenant_db = tenant_session()
 
@@ -784,10 +783,9 @@ async def enforce_tenant_limits(
 ):
     """Manually enforce tenant limits based on current license"""
     try:
-        from core.models.database import get_tenant_context
-
-        # Get tenant context and create tenant session
-        tenant_id = get_tenant_context()
+        # /super-admin/ routes have no tenant context (middleware skips them);
+        # licence data (InstallationInfo) lives in the super admin's own tenant DB.
+        tenant_id = current_user.tenant_id
         tenant_session = tenant_db_manager.get_tenant_session(tenant_id)
         tenant_db = tenant_session()
 
@@ -799,8 +797,9 @@ async def enforce_tenant_limits(
             if result["success"]:
                 # Log the enforcement action
                 log_audit_event_master(
-                    master_db=master_db,
+                    db=master_db,
                     user_id=current_user.id,
+                    user_email=current_user.email,
                     action="tenant_limits_enforced",
                     resource_type="system",
                     details={
@@ -832,10 +831,9 @@ async def select_enabled_tenants(
 ):
     """Select which tenants to enable (within license limits)"""
     try:
-        from core.models.database import get_tenant_context
-
-        # Get tenant context and create tenant session
-        tenant_id = get_tenant_context()
+        # /super-admin/ routes have no tenant context (middleware skips them);
+        # licence data (InstallationInfo) lives in the super admin's own tenant DB.
+        tenant_id = current_user.tenant_id
         tenant_session = tenant_db_manager.get_tenant_session(tenant_id)
         tenant_db = tenant_session()
 
@@ -847,8 +845,9 @@ async def select_enabled_tenants(
             if result["success"]:
                 # Log the tenant selection action
                 log_audit_event_master(
-                    master_db=master_db,
+                    db=master_db,
                     user_id=current_user.id,
+                    user_email=current_user.email,
                     action="tenants_selected",
                     resource_type="system",
                     details={
