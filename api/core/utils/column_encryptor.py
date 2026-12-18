@@ -5,6 +5,8 @@ This module provides custom SQLAlchemy TypeDecorator classes that automatically
 encrypt and decrypt data when storing/retrieving from PostgreSQL databases.
 """
 
+import base64
+import binascii
 import json
 import logging
 from typing import Any, Optional, Dict
@@ -18,6 +20,31 @@ from core.models.database import get_tenant_context
 from encryption_config import EncryptionConfig
 
 logger = logging.getLogger(__name__)
+
+
+# Ciphertext is base64(12-byte nonce + ciphertext + 16-byte GCM tag).
+_MIN_CIPHERTEXT_BYTES = 12 + 16 + 1
+
+
+def is_ciphertext_shaped(value: Any) -> bool:
+    """True when value has the exact shape this module's ciphertext has."""
+    if not isinstance(value, str) or len(value) < 38:
+        return False
+    padded = value + "=" * (-len(value) % 4)
+    try:
+        raw = base64.b64decode(padded, validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    return len(raw) >= _MIN_CIPHERTEXT_BYTES
+
+
+def _decrypts_under_tenant(value: str, tenant_id: int) -> bool:
+    """True when value is ciphertext made with this tenant's key (GCM tag checks)."""
+    try:
+        get_encryption_service().decrypt_data(value, tenant_id)
+        return True
+    except Exception:
+        return False
 
 
 class EncryptedColumn(TypeDecorator):
@@ -79,19 +106,19 @@ class EncryptedColumn(TypeDecorator):
             # Convert value to string if it isn't already
             str_value = str(value)
             
-            # Check if the value is already encrypted - if so, don't encrypt again
-            if self._looks_like_encrypted_data(str_value):
-                logger.debug("Value appears to be already encrypted, storing as-is")
-                return str_value
-            
             # Get encryption service dynamically
             encryption_service = get_encryption_service()
-            
+
             # Get current tenant context
             tenant_id = get_tenant_context()
             if tenant_id is None:
                 logger.error("No tenant context available for encryption")
                 raise EncryptionError("Tenant context required for encryption")
+
+            # Already this tenant's ciphertext (e.g. a copied row): store as-is.
+            # Anything else, however base64-like, is plaintext and gets encrypted.
+            if is_ciphertext_shaped(str_value) and _decrypts_under_tenant(str_value, tenant_id):
+                return str_value
             
             # Encrypt the data
             encrypted_value = encryption_service.encrypt_data(str_value, tenant_id)
@@ -142,81 +169,22 @@ class EncryptedColumn(TypeDecorator):
                 logger.warning(f"No tenant context available for decryption in {column_context}, treating as plain text")
                 return value
 
-            # Check if the value looks like encrypted data
-            if not self._looks_like_encrypted_data(value):
-                logger.debug(f"Value appears to be plain text in {column_context}, returning as-is for tenant {tenant_id}")
+            # Values that aren't ciphertext-shaped are legacy plaintext.
+            if not is_ciphertext_shaped(value):
                 return value
 
-            # Get encryption service dynamically
             encryption_service = get_encryption_service()
-            
-            # Try to decrypt the data
-            decrypted_value = encryption_service.decrypt_data(value, tenant_id)
-            logger.debug(f"Successfully decrypted data in {column_context} for tenant {tenant_id}")
-            return decrypted_value
+            return encryption_service.decrypt_data(value, tenant_id)
 
         except Exception as e:
-            # Check if this is a common decryption failure (likely corrupted encrypted data)
-            error_str = str(e)
-            if "Failed to decrypt data:" in error_str and "Authentication tag verification failed" in error_str:
-                # This is corrupted encrypted data - log with column context
-                logger.error(f"DECRYPTION FAILED in {column_context} for tenant {tenant_id}: Authentication tag verification failed")
-                logger.error(f"Column: {column_context}")
-                logger.error(f"Data preview: {str(value)[:50]}...")
-                logger.error(f"Data length: {len(value)} characters")
+            # Keep the stored value rather than returning None: a None read back
+            # and saved would erase data that the right key could still recover.
+            logger.error(
+                f"DECRYPTION FAILED in {column_context} for tenant {get_tenant_context()}: "
+                f"{type(e).__name__}; returning the stored value unchanged"
+            )
+            return value
 
-                # Return None so callers fall back to safe defaults rather than
-                # propagating the sentinel string into the UI
-                if self._looks_like_encrypted_data(value):
-                    return None
-                else:
-                    # If it doesn't look encrypted, treat as plain text
-                    logger.debug(f"Treating as plain text data in {column_context}")
-                    return value
-            elif "Failed to decrypt data:" in error_str:
-                # Other decryption errors - log with column context
-                logger.error(f"DECRYPTION FAILED in {column_context} for tenant {tenant_id}: {error_str}")
-
-                if self._looks_like_encrypted_data(value):
-                    return None
-                else:
-                    # If it doesn't look encrypted, treat as plain text
-                    return value
-            else:
-                # Unexpected errors - log with column context
-                logger.error(f"UNEXPECTED DECRYPTION ERROR in {column_context}: {str(e)}")
-                # For other errors, treat as plain text
-                return value
-    
-    def _looks_like_encrypted_data(self, value: str) -> bool:
-        """
-        Check if a value looks like encrypted data (base64 encoded).
-        
-        Args:
-            value: The value to check
-            
-        Returns:
-            True if it looks like encrypted data, False if it looks like plain text
-        """
-        if not isinstance(value, str) or len(value) < 20:
-            return False
-        
-        # Encrypted data should be base64 encoded and reasonably long
-        # Check for base64 characteristics
-        import re
-        base64_pattern = re.compile(r'^[A-Za-z0-9+/]*={0,2}$')
-        
-        # If it contains common plain text patterns, it's probably not encrypted
-        if '@' in value and '.' in value:  # Looks like email
-            return False
-        if value.isalpha() or value.isdigit():  # Simple text or numbers
-            return False
-        if len(value) < 30:  # Encrypted data is usually longer
-            return False
-
-        # Check if it matches base64 pattern and is long enough
-        return base64_pattern.match(value) and len(value) > 30
-    
     def _get_column_context(self) -> str:
         """Get context information about which column is being processed."""
         try:
@@ -360,9 +328,8 @@ class EncryptedJSON(TypeDecorator):
                 logger.error("No tenant context available for JSON encryption")
                 raise EncryptionError("Tenant context required for JSON encryption")
             
-            # Check if the value is already encrypted JSON data (string that looks like base64)
-            if isinstance(value, str) and self._looks_like_encrypted_data(value):
-                logger.debug("JSON value appears to be already encrypted, storing as-is")
+            # Already this tenant's ciphertext: store as-is.
+            if isinstance(value, str) and is_ciphertext_shaped(value) and _decrypts_under_tenant(value, tenant_id):
                 return value
             
             # Ensure value is a dictionary or list
@@ -412,7 +379,7 @@ class EncryptedJSON(TypeDecorator):
             try:
                 return json.loads(value) if isinstance(value, str) else value
             except json.JSONDecodeError:
-                logger.warning(f"Failed to parse JSON from unencrypted value: {value}")
+                logger.warning("Failed to parse JSON from unencrypted value")
                 return value
         
         # Skip decryption during database initialization to avoid hanging
@@ -426,7 +393,7 @@ class EncryptedJSON(TypeDecorator):
             try:
                 return json.loads(value) if isinstance(value, str) else value
             except json.JSONDecodeError:
-                logger.warning(f"Failed to parse JSON during startup: {value}")
+                logger.warning("Failed to parse JSON during startup")
                 return value
         
         try:
@@ -440,128 +407,24 @@ class EncryptedJSON(TypeDecorator):
                     logger.warning("Value is not valid JSON, returning None")
                     return None
 
-            # Get encryption service dynamically
-            encryption_service = get_encryption_service()
-            
-            # Try to decrypt the JSON data
-            decrypted_value = encryption_service.decrypt_json(value, tenant_id)
-            logger.debug(f"Decrypted JSON data for tenant {tenant_id}")
-            return decrypted_value
-
-        except Exception as e:
-            # Check if this is a common decryption failure (likely corrupted encrypted data)
-            error_str = str(e)
-            if "Failed to decrypt JSON data:" in error_str and "Authentication tag verification failed" in error_str:
-                # This is corrupted encrypted data - log with column context
-                column_context = self._get_detailed_json_column_context()
-                logger.error(f"JSON DECRYPTION FAILED in {column_context} for tenant {tenant_id}: Authentication tag verification failed")
-                logger.error(f"JSON Column: {column_context}")
-                logger.error(f"JSON Data preview: {str(value)[:50]}...")
-                logger.error(f"JSON Data length: {len(value)} characters")
-                
-                # Check if this looks like encrypted string data in a JSON column
-                if self._looks_like_encrypted_string_data(value):
-                    logger.error(f"ERROR: This appears to be encrypted STRING data stored in a JSON column!")
-                    logger.error(f"SOLUTION: Run 'python api/fix_json_column_corruption.py' to fix this issue")
-                
-                # For corrupted encrypted JSON data, try auto-cleanup
-                if self._looks_like_encrypted_data(value):
-                    # Attempt automatic cleanup
-                    cleanup_attempted = self._auto_cleanup_corrupted_data(value, tenant_id)
-                    if cleanup_attempted:
-                        logger.debug(f"Auto-cleanup completed for corrupted encrypted JSON data in {column_context}")
-                    else:
-                        logger.debug(f"Auto-cleanup not possible, returning None for corrupted encrypted JSON data in {column_context}")
-                    return None
-                else:
-                    # Try to parse as plain JSON
-                    logger.debug(f"Attempting to parse as plain JSON in {column_context}")
-                    try:
-                        return json.loads(value) if isinstance(value, str) else value
-                    except json.JSONDecodeError:
-                        logger.debug(f"Value is neither encrypted JSON nor plain JSON in {column_context}, returning None")
-                        return None
-            elif "Failed to decrypt JSON data:" in error_str:
-                # Other decryption errors - log with column context
-                column_context = self._get_detailed_json_column_context()
-                logger.error(f"JSON DECRYPTION FAILED in {column_context} for tenant {tenant_id}: {error_str}")
-                
-                # For corrupted encrypted JSON data, return None
-                if self._looks_like_encrypted_data(value):
-                    logger.debug(f"Returning None for corrupted encrypted JSON data in {column_context}")
-                    return None
-                else:
-                    # Try to parse as plain JSON
-                    try:
-                        return json.loads(value) if isinstance(value, str) else value
-                    except json.JSONDecodeError:
-                        return None
-            else:
-                # Unexpected errors - still log at debug level to avoid noise
-                logger.debug(f"Failed to decrypt JSON column data: {str(e)}")
-                # Try to parse as plain JSON for other errors
+            if not is_ciphertext_shaped(value):
+                # Legacy plaintext JSON.
                 try:
                     return json.loads(value) if isinstance(value, str) else value
                 except json.JSONDecodeError:
                     return None
-    
-    def _looks_like_encrypted_data(self, value: str) -> bool:
-        """
-        Check if a value looks like encrypted data (base64 encoded).
-        
-        Args:
-            value: The value to check
-            
-        Returns:
-            True if it looks like encrypted data, False if it looks like plain text
-        """
-        if not isinstance(value, str) or len(value) < 20:
-            return False
-        
-        # Encrypted data should be base64 encoded and reasonably long
-        # Check for base64 characteristics
-        import re
-        base64_pattern = re.compile(r'^[A-Za-z0-9+/]*={0,2}$')
-        
-        # If it contains common plain text patterns, it's probably not encrypted
-        if '@' in value and '.' in value:  # Looks like email
-            return False
-        if value.isalpha() or value.isdigit():  # Simple text or numbers
-            return False
-        if len(value) < 30:  # Encrypted data is usually longer
-            return False
-        
-        # Check if it matches base64 pattern and is long enough
-        return base64_pattern.match(value) and len(value) > 30
-    
-    def _looks_like_encrypted_string_data(self, value: str) -> bool:
-        """
-        Check if a value looks like encrypted STRING data (shorter base64).
-        
-        This is different from encrypted JSON data which tends to be longer.
-        
-        Args:
-            value: The value to check
-            
-        Returns:
-            True if it looks like encrypted string data
-        """
-        if not isinstance(value, str) or len(value) < 20:
-            return False
-        
-        # Check for base64 pattern
-        import re
-        base64_pattern = re.compile(r'^[A-Za-z0-9+/]*={0,2}$')
-        if not base64_pattern.match(value):
-            return False
-        
-        # Encrypted string data is typically shorter than encrypted JSON
-        # JSON data when encrypted tends to be longer due to structure
-        if 30 <= len(value) <= 200:  # Typical range for encrypted strings
-            return True
-        
-        return False
-    
+
+            encryption_service = get_encryption_service()
+            return encryption_service.decrypt_json(value, tenant_id)
+
+        except Exception as e:
+            # Never modify the stored row from a read path; callers get None.
+            logger.error(
+                f"JSON DECRYPTION FAILED in {self._get_detailed_json_column_context()} "
+                f"for tenant {get_tenant_context()}: {type(e).__name__}"
+            )
+            return None
+
     def _get_column_context(self) -> str:
         """Get context information about which column is being processed."""
         try:
@@ -626,73 +489,6 @@ class EncryptedJSON(TypeDecorator):
         except Exception as e:
             return f"JSON context lookup failed: {str(e)}"
     
-    def _auto_cleanup_corrupted_data(self, value: str, tenant_id: int) -> bool:
-        """
-        Automatically clean up corrupted encrypted data by setting it to NULL.
-        
-        Args:
-            value: The corrupted encrypted data
-            tenant_id: Tenant ID
-            
-        Returns:
-            True if cleanup was attempted, False otherwise
-        """
-        try:
-            # Only attempt cleanup if we can identify the record
-            import inspect
-            frame = inspect.currentframe()
-            
-            # Look for SQLAlchemy model instance in the call stack
-            for i in range(15):  # Look deeper in the stack
-                frame = frame.f_back
-                if frame is None:
-                    break
-                
-                local_vars = frame.f_locals
-                if 'self' in local_vars:
-                    obj = local_vars['self']
-                    if hasattr(obj, '__tablename__') and hasattr(obj, 'id'):
-                        # Found a model instance with an ID
-                        table_name = obj.__tablename__
-                        record_id = obj.id
-                        
-                        # Find which column this is
-                        column_name = None
-                        for attr_name in dir(obj):
-                            if not attr_name.startswith('_'):
-                                try:
-                                    attr_value = getattr(obj, attr_name)
-                                    if isinstance(attr_value, str) and attr_value == value:
-                                        column_name = attr_name
-                                        break
-                                except:
-                                    continue
-                        
-                        if column_name:
-                            logger.info(f"Auto-cleanup: Found corrupted data in {table_name}.{column_name} (id={record_id})")
-                            logger.info(f"Auto-cleanup: Setting {table_name}.{column_name} (id={record_id}) to NULL")
-                            
-                            # Set the attribute to None to clear the corrupted data
-                            setattr(obj, column_name, None)
-                            
-                            # Mark the object as dirty so it gets saved
-                            from sqlalchemy.orm import object_session
-                            session = object_session(obj)
-                            if session:
-                                session.add(obj)
-                                session.flush()  # Flush to database
-                                logger.info(f"Auto-cleanup: Successfully cleared corrupted data")
-                                return True
-                            
-            return False
-            
-        except Exception as cleanup_error:
-            logger.debug(f"Auto-cleanup failed: {str(cleanup_error)}")
-            return False
-
-
-# Convenience functions for creating encrypted columns with proper indexing
-
 def create_encrypted_string_column(length: Optional[int] = None, **kwargs) -> EncryptedColumn:
     """
     Create an encrypted string column with optional length constraint.
@@ -730,6 +526,7 @@ def create_encrypted_json_column(**kwargs) -> EncryptedJSON:
 
 
 # PostgreSQL-specific optimizations
+
 
 class PostgreSQLEncryptedColumn(EncryptedColumn):
     """
