@@ -113,10 +113,12 @@ class ExternalAPIAuthService:
         return api_key[:8] + "..."
 
     @staticmethod
-    def api_client_usable(api_client: APIClient, client_ip: str) -> bool:
+    def api_client_usable(api_client: Optional[APIClient], client_ip: str) -> bool:
         """Status, revocation, expiry and IP allow-list checks shared by every API-key path."""
         from core.utils.client_ip import ip_in_allowlist
 
+        if api_client is None:
+            return False
         if not api_client.is_active or api_client.revoked_at is not None:
             return False
         if (api_client.status or "active") != "active":
