@@ -6,7 +6,6 @@ Split from a 1,904-line monolith into focused modules:
   routers/templates.py    — CRUD for /templates and /templates/{id}
   routers/scheduled.py    — CRUD for /scheduled and /scheduled/{id}
   routers/history.py      — history, download, admin cleanup
-  routers/performance.py  — cache, query/progress stats, tasks, optimization
 """
 
 from .routers import router

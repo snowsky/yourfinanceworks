@@ -19,6 +19,18 @@ from core.utils.audit import log_audit_event
 from core.utils.feature_gate import require_feature
 
 from commercial.accounting_export.service import AccountingExportService
+from core.routers.expenses._shared import require_unrestricted_member
+from core.utils.rbac import require_component_permission
+
+
+def get_accounting_export_user(
+    db: Session = Depends(get_db),
+    current_user: MasterUser = Depends(get_current_user),
+) -> MasterUser:
+    """Organization-wide financial data: not for viewers or limited members."""
+    require_component_permission(db, current_user, "reports", "user", "export accounting data")
+    require_unrestricted_member(db, current_user.id, "export accounting data")
+    return current_user
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +48,7 @@ async def export_accounting_journal(
     include_invoices: bool = Query(default=True, description="Include invoices in export"),
     include_payments: bool = Query(default=True, description="Include payments in export"),
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_accounting_export_user)
 ):
     """Export accountant-ready double-entry journal CSV."""
     try:
@@ -123,7 +135,7 @@ async def export_tax_summary(
     include_expenses: bool = Query(default=True, description="Include expenses in summary"),
     include_invoices: bool = Query(default=True, description="Include invoices in summary"),
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_accounting_export_user)
 ):
     """Export tax summary CSV grouped by input/output tax rates."""
     try:

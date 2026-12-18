@@ -26,6 +26,7 @@ from core.services.report_audit_service import ReportAuditService, extract_reque
 from core.services.report_security_service import ReportSecurityService, ReportRateLimiter
 from core.routers.auth import get_current_user
 from core.utils.rbac import require_component_permission
+from core.routers.expenses._shared import require_unrestricted_member
 from core.utils.audit import log_audit_event
 from core.exceptions.report_exceptions import (
     BaseReportException, ReportValidationException, ReportGenerationException,
@@ -81,6 +82,7 @@ def get_current_non_viewer_user(
     db: Session = Depends(get_db),
 ):
     require_component_permission(db, current_user, "reports", "user", "access reports")
+    require_unrestricted_member(db, current_user.id, "generate reports")
     return current_user
 
 
