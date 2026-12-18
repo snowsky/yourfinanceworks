@@ -202,7 +202,7 @@ def _org(db_session, monkeypatch):
     import core.models.database as database
     from core.models.models import MasterUser, Tenant
 
-    tenant = Tenant(name="Scope Org")
+    tenant = Tenant(id=9101, name="Scope Org")
     db_session.add(tenant)
     db_session.commit()
     master = MasterUser(id=9101, email="member9101@example.com", hashed_password="x",
