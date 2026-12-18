@@ -122,7 +122,7 @@ async def export_accounting_journal(
         logger.error(f"Error exporting accounting journal: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to export accounting journal: {str(e)}"
+            detail="Failed to export accounting journal"
         )
 
 
@@ -201,5 +201,5 @@ async def export_tax_summary(
         logger.error(f"Error exporting tax summary: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to export tax summary: {str(e)}"
+            detail="Failed to export tax summary"
         )

@@ -383,6 +383,9 @@ class ReportDataAggregator:
         query = self.db.query(Payment).options(
             joinedload(Payment.invoice).joinedload(Invoice.client),
             joinedload(Payment.user)
+        ).filter(
+            # Payments on invoices in the recycle bin are not counted.
+            or_(Payment.invoice_id.is_(None), Payment.invoice.has(Invoice.is_deleted == False))  # noqa: E712
         )
 
         # Apply filters if provided
@@ -474,7 +477,7 @@ class ReportDataAggregator:
         query = self.db.query(Expense).options(
             joinedload(Expense.user),
             joinedload(Expense.invoice).joinedload(Invoice.client)
-        )
+        ).filter(Expense.is_deleted == False)  # noqa: E712 - exclude recycle-bin expenses
 
         # Apply filters if provided
         if filters:
@@ -494,26 +497,6 @@ class ReportDataAggregator:
             if filters.categories:
                 query = query.filter(Expense.category.in_(filters.categories))
 
-            # Filter by labels (both single label and multiple labels)
-            if filters.labels:
-                label_conditions = []
-                for label in filters.labels:
-                    # Check single label field
-                    label_conditions.append(Expense.label == label)
-                    # Check JSON labels array - use a safer approach
-                    try:
-                        # Try using JSON extraction if supported by the database
-                        label_conditions.append(func.json_extract(Expense.labels, '$').like(f'%"{label}"%'))
-                    except Exception:
-                        # Fallback for databases that don't support json_extract
-                        label_conditions.append(Expense.labels.like(f'%"{label}"%'))
-                if label_conditions:
-                    query = query.filter(or_(*label_conditions))
-
-            # Filter by vendor
-            if filters.vendor:
-                query = query.filter(Expense.vendor.ilike(f'%{filters.vendor}%'))
-
             # Filter by status
             if filters.status:
                 query = query.filter(Expense.status.in_(filters.status))
@@ -524,6 +507,19 @@ class ReportDataAggregator:
 
         # Execute query and process results
         expenses = query.all()
+
+        # Vendor is encrypted and labels are JSON, so neither can be filtered in
+        # SQL: match them on the decrypted values instead.
+        if filters and filters.vendor:
+            needle = filters.vendor.strip().lower()
+            expenses = [e for e in expenses if needle in (e.vendor or "").lower()]
+        if filters and filters.labels:
+            wanted = set(filters.labels)
+            expenses = [
+                e for e in expenses
+                if (e.label in wanted)
+                or (isinstance(e.labels, list) and wanted.intersection(e.labels))
+            ]
 
         for expense in expenses:
             expense_data = {
@@ -561,24 +557,26 @@ class ReportDataAggregator:
                 })
 
             result.expenses.append(expense_data)
-            result.total_amount += expense.amount
+            amount = expense.amount or 0.0
+            result.total_amount += amount
 
             # Update category breakdown
             category = expense.category
-            result.category_breakdown[category] = result.category_breakdown.get(category, 0.0) + expense.amount
+            result.category_breakdown[category] = result.category_breakdown.get(category, 0.0) + amount
 
             # Update vendor breakdown
             if expense.vendor:
                 vendor = expense.vendor
-                result.vendor_breakdown[vendor] = result.vendor_breakdown.get(vendor, 0.0) + expense.amount
+                result.vendor_breakdown[vendor] = result.vendor_breakdown.get(vendor, 0.0) + amount
 
             # Update currency breakdown
             currency = expense.currency
-            result.currency_breakdown[currency] = result.currency_breakdown.get(currency, 0.0) + expense.amount
+            result.currency_breakdown[currency] = result.currency_breakdown.get(currency, 0.0) + amount
 
             # Update monthly trends
-            month_key = expense.expense_date.strftime('%Y-%m')
-            result.monthly_trends[month_key] = result.monthly_trends.get(month_key, 0.0) + expense.amount
+            if expense.expense_date:
+                month_key = expense.expense_date.strftime('%Y-%m')
+                result.monthly_trends[month_key] = result.monthly_trends.get(month_key, 0.0) + amount
 
         result.total_expenses = len(result.expenses)
 
