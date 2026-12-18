@@ -10,7 +10,7 @@ import logging
 from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_, desc
+from sqlalchemy import and_, or_, desc, func
 
 from core.models.models_per_tenant import (
     Expense, ExpenseApproval, ApprovalRule, User, ApprovalDelegate
@@ -22,6 +22,7 @@ from core.schemas.approval import (
 )
 from commercial.workflows.approvals.services.approval_rule_engine import ApprovalRuleEngine
 from core.services.notification_service import NotificationService
+from core.utils.rbac import can_approve_expenses
 from commercial.workflows.approvals.services.approval_permission_service import ApprovalPermissionService
 from commercial.workflows.approvals.services.approval_validation_service import ApprovalValidationService
 from commercial.workflows.approvals.services.approval_notification_retry_service import ApprovalNotificationRetryService
@@ -34,6 +35,10 @@ from core.exceptions.approval_exceptions import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# Invoices that haven't been sent or paid; only these can enter approval.
+INVOICE_SUBMITTABLE_STATUSES = ("draft", "rejected")
 
 
 class ApprovalService:
@@ -114,16 +119,8 @@ class ApprovalService:
                         current_status=expense.status
                     )
 
-            # Direct approver selection is now mandatory
-            if not approver_id:
-                raise ValidationError("You must specify an approver for this expense")
-
-            # Validate that the approver exists and is not the submitter
-            approver = self.db.query(User).filter(User.id == approver_id).first()
-            if not approver:
-                raise ValidationError(f"Approver with ID {approver_id} not found")
-            if approver_id == submitter_id:
-                raise ValidationError("You cannot submit an expense for approval to yourself")
+            # Direct approver selection is mandatory
+            self._validate_assigned_approver(approver_id, submitter_id, expense.user_id, "expense")
 
             # Check if expense should be auto-approved (skip for direct assignments)
             if self.rule_engine.should_auto_approve(expense):
@@ -252,8 +249,19 @@ class ApprovalService:
         # Get the expense
         expense = approval.expense
 
-        # Check if this completes all required approvals
-        next_level = self.rule_engine.get_next_approval_level(expense)
+        # Another level is needed only if approval rows for it exist. Submission
+        # creates a single directly-assigned approval, so asking the rule engine
+        # here could name a level nobody was ever assigned to, leaving the
+        # expense pending forever.
+        next_level = (
+            self.db.query(func.min(ExpenseApproval.approval_level))
+            .filter(
+                ExpenseApproval.expense_id == expense.id,
+                ExpenseApproval.status == ApprovalStatus.PENDING,
+                ExpenseApproval.approval_level > approval.approval_level,
+            )
+            .scalar()
+        )
 
         if next_level is None:
             # All approvals complete - mark expense as approved
@@ -354,124 +362,43 @@ class ApprovalService:
 
         return approval
 
-    def _get_user_tenant_ids(self, user_id: int) -> List[int]:
-        """
-        Get all tenant IDs that a user belongs to.
-
-        Args:
-            user_id: The user's ID in the master database
-
-        Returns:
-            List of tenant IDs the user has access to
-        """
-        from core.models.database import get_master_db
-        from core.models.models import user_tenant_association
-        from sqlalchemy import select
-
-        try:
-            master_db = next(get_master_db())
-
-            # Query the user_tenant_association table
-            stmt = select(user_tenant_association.c.tenant_id).where(
-                and_(
-                    user_tenant_association.c.user_id == user_id,
-                    user_tenant_association.c.is_active == True
-                )
-            )
-            result = master_db.execute(stmt)
-            tenant_ids = [row[0] for row in result]
-
-            master_db.close()
-            return tenant_ids
-        except Exception as e:
-            logger.error(f"Error fetching tenant IDs for user {user_id}: {e}")
-            return []
-
     def get_pending_approvals(
-        self, 
-        approver_id: int, 
+        self,
+        approver_id: int,
         limit: Optional[int] = None,
         offset: Optional[int] = None
     ) -> List[ExpenseApproval]:
         """
-        Get pending approvals for a specific approver across ALL tenants they belong to.
-
-        Args:
-            approver_id: ID of the approver
-            limit: Optional limit for pagination
-            offset: Optional offset for pagination
-
-        Returns:
-            List of pending ExpenseApproval records from all tenants
+        Pending, current-level approvals assigned to ``approver_id`` in the
+        active organization. Approve/reject act on the active organization's
+        database by approval ID, so listing other organizations' approvals
+        would wire those actions to the wrong records.
         """
-        from core.services.tenant_database_manager import tenant_db_manager
-
-        # Get all tenant IDs the user belongs to
-        tenant_ids = self._get_user_tenant_ids(approver_id)
-
-        if not tenant_ids:
-            logger.warning(f"User {approver_id} has no tenant memberships")
-            return []
-
-        all_approvals = []
-
-        # Query each tenant database for pending approvals
-        for tenant_id in tenant_ids:
-            try:
-                # Get tenant-specific session
-                TenantSession = tenant_db_manager.get_tenant_session(tenant_id)
-                tenant_db = TenantSession()
-
-                try:
-                    # Query for pending approvals in this tenant
-                    approvals = tenant_db.query(ExpenseApproval).options(
-                        joinedload(ExpenseApproval.approved_by),
-                        joinedload(ExpenseApproval.rejected_by)
-                    ).filter(
-                        and_(
-                            ExpenseApproval.approver_id == approver_id,
-                            ExpenseApproval.status == ApprovalStatus.PENDING,
-                            ExpenseApproval.is_current_level == True
-                        )
-                    ).all()
-
-                    # Add tenant_id to each approval for UI context
-                    for approval in approvals:
-                        # Store tenant_id as a transient attribute
-                        approval.tenant_id = tenant_id
-
-                    all_approvals.extend(approvals)
-
-                finally:
-                    tenant_db.close()
-
-            except Exception as e:
-                logger.error(f"Error querying approvals from tenant {tenant_id}: {e}")
-                # Continue with other tenants even if one fails
-                continue
-
-        # Sort all approvals by submitted_at
-        all_approvals.sort(key=lambda x: x.submitted_at)
-
-        # Apply pagination if specified
+        query = (
+            self.db.query(ExpenseApproval)
+            .options(
+                joinedload(ExpenseApproval.expense),
+                joinedload(ExpenseApproval.approved_by),
+                joinedload(ExpenseApproval.rejected_by),
+            )
+            .filter(
+                ExpenseApproval.approver_id == approver_id,
+                ExpenseApproval.status == ApprovalStatus.PENDING,
+                ExpenseApproval.is_current_level == True,  # noqa: E712
+            )
+            .order_by(ExpenseApproval.submitted_at)
+        )
         if offset:
-            all_approvals = all_approvals[offset:]
+            query = query.offset(offset)
         if limit:
-            all_approvals = all_approvals[:limit]
-
-        return all_approvals
+            query = query.limit(limit)
+        return query.all()
 
     def get_pending_approvals_summary(self, approver_id: int) -> PendingApprovalSummary:
-        """
-        Get summary of pending approvals for dashboard display.
-
-        Args:
-            approver_id: ID of the approver
-
-        Returns:
-            PendingApprovalSummary with aggregated information
-        """
-        pending_approvals = self.get_pending_approvals(approver_id)
+        """Dashboard summary of pending approvals. Amounts are only added up
+        within one currency: ``total_amount``/``currency`` is the currency with
+        the most pending items, and ``totals_by_currency`` lists every one."""
+        pending_approvals = [a for a in self.get_pending_approvals(approver_id) if a.expense is not None]
 
         if not pending_approvals:
             return PendingApprovalSummary(
@@ -479,38 +406,36 @@ class ApprovalService:
                 total_amount=0.0,
                 currency="USD",
                 oldest_submission=None,
-                by_category=[]
+                by_category=[],
+                totals_by_currency=[],
             )
 
-        # Calculate totals (assuming same currency for simplicity)
-        total_amount = sum(approval.expense.amount for approval in pending_approvals)
-        currency = pending_approvals[0].expense.currency if pending_approvals else "USD"
-        oldest_submission = min(approval.submitted_at for approval in pending_approvals)
-
-        # Group by category
-        category_counts = {}
+        by_currency: Dict[str, Dict[str, Any]] = {}
+        category_counts: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for approval in pending_approvals:
-            category = approval.expense.category
-            if category not in category_counts:
-                category_counts[category] = {"count": 0, "amount": 0.0}
-            category_counts[category]["count"] += 1
-            category_counts[category]["amount"] += approval.expense.amount
+            expense = approval.expense
+            currency = expense.currency or "USD"
+            amount = float(expense.amount or 0)
+            bucket = by_currency.setdefault(currency, {"currency": currency, "count": 0, "amount": 0.0})
+            bucket["count"] += 1
+            bucket["amount"] += amount
+            category = expense.category or "General"
+            cat = category_counts.setdefault(
+                (category, currency), {"category": category, "currency": currency, "count": 0, "amount": 0.0}
+            )
+            cat["count"] += 1
+            cat["amount"] += amount
 
-        by_category = [
-            {
-                "category": category,
-                "count": data["count"],
-                "amount": data["amount"]
-            }
-            for category, data in category_counts.items()
-        ]
+        totals = sorted(by_currency.values(), key=lambda b: (-b["count"], b["currency"]))
+        main = totals[0]
 
         return PendingApprovalSummary(
             total_pending=len(pending_approvals),
-            total_amount=total_amount,
-            currency=currency,
-            oldest_submission=oldest_submission,
-            by_category=by_category
+            total_amount=main["amount"],
+            currency=main["currency"],
+            oldest_submission=min(a.submitted_at for a in pending_approvals),
+            by_category=list(category_counts.values()),
+            totals_by_currency=totals,
         )
 
     def get_approval_history(self, expense_id: int) -> ExpenseApprovalHistory:
@@ -832,12 +757,17 @@ class ApprovalService:
                         details={"message": "Invoice is already in approval workflow"}
                     )
 
-            # Validate approver
-            approver = self.db.query(User).filter(User.id == approver_id).first()
-            if not approver:
-                raise ValidationError(f"Approver with ID {approver_id} not found")
-            if approver_id == submitter_id:
-                raise ValidationError("You cannot submit an invoice for approval to yourself")
+            # Only invoices that haven't gone out can be submitted; submitting a
+            # sent/paid invoice would overwrite its status and, on unsubmit,
+            # turn it back into an editable draft.
+            if invoice.status not in INVOICE_SUBMITTABLE_STATUSES:
+                raise ValidationError(
+                    f"Only draft or rejected invoices can be submitted for approval (status: {invoice.status})"
+                )
+
+            self._validate_assigned_approver(
+                approver_id, submitter_id, getattr(invoice, "created_by_user_id", None), "invoice"
+            )
 
             # Create approval record
             created_approvals = []
@@ -904,18 +834,25 @@ class ApprovalService:
         """
         from core.models.models_per_tenant import InvoiceApproval, Invoice
 
-        # Get the approval record
+        # Lock the row so concurrent approve/reject can't both pass the
+        # PENDING check (same as the expense path).
         approval = self.db.query(InvoiceApproval).filter(
             InvoiceApproval.id == approval_id
-        ).first()
+        ).with_for_update().first()
 
         if not approval:
             raise ValidationError(f"Approval {approval_id} not found")
 
-        # Verify approver permissions
-        if approval.approver_id != approver_id:
+        # Verify approver permissions (assignee or delegate; not the creator)
+        if not self._can_user_decide_invoice(approver_id, approval):
             raise InsufficientApprovalPermissions(
                 user_id=approver_id, required_permission="approve_invoice", expense_id=approval.invoice_id, approval_level=approval.approval_level
+            )
+        if not approval.is_current_level and approval.status == ApprovalStatus.PENDING:
+            raise ApprovalLevelMismatch(
+                approval_id=approval.id,
+                current_level=approval.approval_level,
+                expected_level=1,
             )
 
         # Check approval state
@@ -972,18 +909,25 @@ class ApprovalService:
         if not rejection_reason or not rejection_reason.strip():
             raise ValidationError("Rejection reason is required")
 
-        # Get the approval record
+        # Lock the row so concurrent approve/reject can't both pass the
+        # PENDING check (same as the expense path).
         approval = self.db.query(InvoiceApproval).filter(
             InvoiceApproval.id == approval_id
-        ).first()
+        ).with_for_update().first()
 
         if not approval:
             raise ValidationError(f"Approval {approval_id} not found")
 
-        # Verify approver permissions
-        if approval.approver_id != approver_id:
+        # Verify approver permissions (assignee or delegate; not the creator)
+        if not self._can_user_decide_invoice(approver_id, approval):
             raise InsufficientApprovalPermissions(
                 user_id=approver_id, required_permission="approve_invoice", expense_id=approval.invoice_id, approval_level=approval.approval_level
+            )
+        if not approval.is_current_level and approval.status == ApprovalStatus.PENDING:
+            raise ApprovalLevelMismatch(
+                approval_id=approval.id,
+                current_level=approval.approval_level,
+                expected_level=1,
             )
 
         # Check approval state
@@ -1131,6 +1075,37 @@ class ApprovalService:
             else:
                 raise ValidationError(str(e))
 
+    def _can_user_decide_invoice(self, user_id: int, approval) -> bool:
+        """Assigned approver or their active delegate, with an approver role,
+        and never the invoice's creator (segregation of duties)."""
+        user = self.db.query(User).filter(User.id == user_id).first()
+        if not user or not can_approve_expenses(user):
+            return False
+        invoice = approval.invoice
+        if invoice is not None and getattr(invoice, "created_by_user_id", None) == user_id:
+            return False
+        if approval.approver_id == user_id:
+            return True
+        return self.permission_service.resolve_effective_approver(approval.approver_id) == user_id
+
+    def _validate_assigned_approver(self, approver_id: int, submitter_id: int, owner_id: Optional[int], kind: str) -> None:
+        """An assigned approver must exist, be active, be able to approve, and be
+        neither the submitter nor the owner of the record (who could never
+        decide it, leaving it stuck)."""
+        if not approver_id:
+            raise ValidationError(f"You must specify an approver for this {kind}")
+        approver = self.db.query(User).filter(User.id == approver_id).first()
+        if not approver:
+            raise ValidationError(f"Approver with ID {approver_id} not found")
+        if approver_id == submitter_id:
+            raise ValidationError(f"You cannot submit an {kind} for approval to yourself")
+        if owner_id is not None and approver_id == owner_id:
+            raise ValidationError(f"The owner of this {kind} cannot approve it")
+        if not getattr(approver, "is_active", True):
+            raise ValidationError("The selected approver is not an active user")
+        if (getattr(approver, "role", None) or "").lower() == "viewer":
+            raise ValidationError("Viewers cannot approve; choose another approver")
+
     def _can_user_approve(self, user_id: int, approval: ExpenseApproval) -> bool:
         """Check if user can approve the given approval record."""
         # Get the user
@@ -1138,11 +1113,18 @@ class ApprovalService:
         if not user:
             return False
 
-        # Check basic approval permissions first
-        try:
-            self.permission_service.validate_approval_permission(user, approval.expense, approval.approval_level)
-        except Exception:
-            return False
+        if approval.approval_rule_id is None:
+            # Directly assigned at submission: the submitter picked this person,
+            # so only the basic role check applies. Rule limits only govern
+            # rule-generated approvals (otherwise a plain user with no rule
+            # could never decide what was assigned to them).
+            if not can_approve_expenses(user):
+                return False
+        else:
+            try:
+                self.permission_service.validate_approval_permission(user, approval.expense, approval.approval_level)
+            except Exception:
+                return False
 
         # Direct approver
         if approval.approver_id == user_id:
@@ -1237,15 +1219,20 @@ class ApprovalService:
             "decided_at": datetime.now(timezone.utc)
         })
 
-    def unsubmit_expense_approval(self, expense_id: int, submitter_id: int) -> bool:
+    def unsubmit_expense_approval(self, expense_id: int, submitter_id: int, is_admin: bool = False) -> bool:
         """
         Unsubmit an expense approval request.
-        Only allowed for expenses in 'pending_approval' status.
+        Only allowed for expenses in 'pending_approval' status, by the expense's
+        owner/creator or an admin.
         """
         try:
             expense = self.db.query(Expense).filter(Expense.id == expense_id).first()
             if not expense:
                 raise ValidationError(f"Expense {expense_id} not found")
+            if not is_admin and submitter_id not in (expense.user_id, expense.created_by_user_id):
+                raise InsufficientApprovalPermissions(
+                    user_id=submitter_id, required_permission="unsubmit_expense", expense_id=expense_id
+                )
 
             if expense.status != "pending_approval":
                 raise InvalidApprovalState(
@@ -1281,16 +1268,21 @@ class ApprovalService:
             logger.error(f"Error unsubmitting expense approval: {str(e)}")
             raise
 
-    def unsubmit_invoice_approval(self, invoice_id: int, submitter_id: int) -> bool:
+    def unsubmit_invoice_approval(self, invoice_id: int, submitter_id: int, is_admin: bool = False) -> bool:
         """
         Unsubmit an invoice approval request.
-        Only allowed for invoices in 'pending_approval' status.
+        Only allowed for invoices in 'pending_approval' status, by the invoice's
+        creator or an admin.
         """
         try:
             from core.models.models_per_tenant import Invoice, InvoiceApproval
             invoice = self.db.query(Invoice).filter(Invoice.id == invoice_id).first()
             if not invoice:
                 raise ValidationError(f"Invoice {invoice_id} not found")
+            if not is_admin and submitter_id != getattr(invoice, "created_by_user_id", None):
+                raise InsufficientApprovalPermissions(
+                    user_id=submitter_id, required_permission="unsubmit_invoice", expense_id=invoice_id
+                )
 
             if invoice.status != "pending_approval":
                 raise InvalidApprovalState(

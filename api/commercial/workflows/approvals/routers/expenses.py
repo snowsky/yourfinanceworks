@@ -38,6 +38,7 @@ from core.exceptions.approval_exceptions import (
 )
 from core.utils.audit import log_audit_event
 from core.utils.rbac import (
+    is_admin,
     require_approval_permission,
     require_approval_submission,
     require_non_viewer,
@@ -240,91 +241,42 @@ async def get_pending_approvals(
     approval_service=Depends(get_approval_service),
     db: Session = Depends(get_db),
 ):
-    """Get pending expense approvals for the current user (paginated, cross-tenant)."""
+    """Get pending expense approvals assigned to the current user in the active organization."""
     try:
         require_non_viewer(current_user)
 
-        pending_approvals = approval_service.get_pending_approvals(
-            approver_id=current_user.id,
-            limit=None,
-            offset=None,
-        )
+        from core.models.database import get_tenant_context
 
-        from core.models.models_per_tenant import Expense, ExpenseApproval
-        from core.models.models import user_tenant_association, Tenant
-        from core.models.database import get_master_db
-        from core.schemas.approval import ApprovalStatus
-        from core.services.tenant_database_manager import tenant_db_manager
-        from sqlalchemy import select
-
-        master_db = next(get_master_db())
-        stmt = select(user_tenant_association.c.tenant_id).where(
-            and_(
-                user_tenant_association.c.user_id == current_user.id,
-                user_tenant_association.c.is_active == True,
-            )
-        )
-        tenant_ids = [row[0] for row in master_db.execute(stmt)]
-        tenant_names = {t.id: t.name for t in master_db.query(Tenant).filter(Tenant.id.in_(tenant_ids)).all()}
-        master_db.close()
-
-        total = 0
-        for tenant_id in tenant_ids:
-            try:
-                TenantSession = tenant_db_manager.get_tenant_session(tenant_id)
-                tenant_db = TenantSession()
-                try:
-                    total += tenant_db.query(ExpenseApproval).filter(
-                        and_(
-                            ExpenseApproval.approver_id == current_user.id,
-                            ExpenseApproval.status == ApprovalStatus.PENDING,
-                            ExpenseApproval.is_current_level == True,
-                        )
-                    ).count()
-                finally:
-                    tenant_db.close()
-            except Exception as e:
-                logger.error("Error counting approvals from tenant %s: %s", tenant_id, e)
+        tenant_id = get_tenant_context()
+        pending_approvals = approval_service.get_pending_approvals(approver_id=current_user.id)
 
         enriched_approvals = []
         for approval in pending_approvals:
-            approval_tenant_id = getattr(approval, "tenant_id", None)
-            if not approval_tenant_id:
-                logger.warning("Approval %s missing tenant_id", approval.id)
-                continue
-            TenantSession = tenant_db_manager.get_tenant_session(approval_tenant_id)
-            tenant_db = TenantSession()
-            try:
-                expense = tenant_db.query(Expense).filter(Expense.id == approval.expense_id).first()
-                enriched_approvals.append({
-                    "id": approval.id,
-                    "expense_id": approval.expense_id,
-                    "approver_id": approval.approver_id,
-                    "approval_rule_id": approval.approval_rule_id,
-                    "status": approval.status,
-                    "rejection_reason": approval.rejection_reason,
-                    "notes": approval.notes,
-                    "submitted_at": approval.submitted_at.isoformat(),
-                    "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
-                    "approval_level": approval.approval_level,
-                    "is_current_level": approval.is_current_level,
-                    "tenant_id": approval_tenant_id,
-                    "tenant_name": tenant_names.get(approval_tenant_id, f"Org {approval_tenant_id}"),
-                    "expense": {
-                        "id": expense.id,
-                        "amount": float(expense.amount),
-                        "currency": expense.currency,
-                        "expense_date": expense.expense_date,
-                        "category": expense.category or "General",
-                        "vendor": expense.vendor,
-                        "status": expense.status,
-                        "notes": expense.notes,
-                    } if expense else None,
-                })
-            except Exception as e:
-                logger.error("Error enriching approval %s: %s", approval.id, e)
-            finally:
-                tenant_db.close()
+            expense = approval.expense
+            enriched_approvals.append({
+                "id": approval.id,
+                "expense_id": approval.expense_id,
+                "approver_id": approval.approver_id,
+                "approval_rule_id": approval.approval_rule_id,
+                "status": approval.status,
+                "rejection_reason": approval.rejection_reason,
+                "notes": approval.notes,
+                "submitted_at": approval.submitted_at.isoformat(),
+                "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
+                "approval_level": approval.approval_level,
+                "is_current_level": approval.is_current_level,
+                "tenant_id": tenant_id,
+                "expense": {
+                    "id": expense.id,
+                    "amount": float(expense.amount or 0),
+                    "currency": expense.currency,
+                    "expense_date": expense.expense_date,
+                    "category": expense.category or "General",
+                    "vendor": expense.vendor,
+                    "status": expense.status,
+                    "notes": expense.notes,
+                } if expense else None,
+            })
 
         try:
             enriched_approvals, total = filter_pending_expenses(
@@ -335,8 +287,8 @@ async def get_pending_approvals(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         logger.info(
-            "Retrieved %d pending approvals (total: %d) for user %s across %d orgs",
-            len(enriched_approvals), total, current_user.id, len(tenant_ids),
+            "Retrieved %d pending approvals (total: %d) for user %s",
+            len(enriched_approvals), total, current_user.id,
         )
         return {"approvals": enriched_approvals, "total": total}
 
@@ -658,6 +610,7 @@ async def unsubmit_expense_approval(
         success = approval_service.unsubmit_expense_approval(
             expense_id=expense_id,
             submitter_id=current_user.id,
+            is_admin=is_admin(current_user) or bool(getattr(current_user, "is_superuser", False)),
         )
 
         log_audit_event(
@@ -675,6 +628,10 @@ async def unsubmit_expense_approval(
 
     except InvalidApprovalState as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except InsufficientApprovalPermissions:
+        raise HTTPException(status_code=403, detail="Only the expense's owner or an admin can withdraw it from approval")
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Expense not found")
     except Exception as e:
         logger.error("Unexpected error unsubmitting expense %s: %s", expense_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")

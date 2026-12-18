@@ -61,3 +61,37 @@ def validate_approval_threshold(invoice_settings: Dict[str, Any]) -> None:
         raise ValueError("approval_threshold_amount must be a number")
     if value < 0:
         raise ValueError("approval_threshold_amount must be zero or positive")
+
+
+# Statuses only the approval workflow may set (submit/approve/reject).
+APPROVAL_ONLY_STATUSES = frozenset({"pending_approval", "approved", "rejected"})
+
+
+def client_status_change_error(db: Session, invoice, old_status, new_status) -> "str | None":
+    """Why a client-requested status change is refused, or None if allowed.
+
+    - approval statuses come only from the approval workflow;
+    - an invoice in approval can only leave it by being decided or withdrawn;
+    - while approval is required and not granted, it can't be moved to a
+      sent/paid-style status (that would bypass the send guard).
+    """
+    if new_status is None or new_status == old_status:
+        return None
+    if new_status in APPROVAL_ONLY_STATUSES:
+        return "Approval statuses are set by the approval workflow, not by editing the invoice"
+    if old_status == "pending_approval":
+        return "This invoice is awaiting approval; withdraw it from approval before changing its status"
+    if (
+        old_status in _UNAPPROVED_STATUSES
+        and new_status not in _UNAPPROVED_STATUSES
+        and new_status != "cancelled"
+        and invoice_requires_approval(db, invoice)
+    ):
+        return "This invoice requires approval before it can be marked as " + new_status
+    return None
+
+
+def client_initial_status_error(db: Session, invoice, status) -> "str | None":
+    """Why a create/restore status is refused, or None. ``invoice`` only needs
+    an ``amount`` for the policy threshold."""
+    return client_status_change_error(db, invoice, "draft", status)
