@@ -52,7 +52,9 @@ import {
 } from 'lucide-react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
-import { apiRequest, API_BASE_URL } from '@/lib/api';
+import { apiRequest } from '@/lib/api';
+import { toast } from 'sonner';
+import { buildApprovalReportCsv } from '@/utils/approvalReportCsv';
 import { useTranslation } from 'react-i18next';
 
 interface ApprovalMetrics {
@@ -213,6 +215,8 @@ export default function ApprovalReportsPage() {
 
   // Data states
   const [metrics, setMetrics] = useState<ApprovalMetrics | null>(null);
+  // The date range the loaded metrics belong to (the CSV is labelled with it).
+  const [metricsRange, setMetricsRange] = useState<DateRange | undefined>(undefined);
   const [patterns, setPatterns] = useState<PatternAnalysis | null>(null);
   const [compliance, setCompliance] = useState<ComplianceReport | null>(null);
 
@@ -223,6 +227,9 @@ export default function ApprovalReportsPage() {
   const loadReportData = async () => {
     setLoading(true);
     setError(null);
+    // Drop the previous report so a failed reload can't be exported under the new filters.
+    setMetrics(null);
+    const requestedRange = dateRange;
 
     try {
       const params = new URLSearchParams();
@@ -242,6 +249,7 @@ export default function ApprovalReportsPage() {
       // Load metrics
       const metricsData = await apiRequest<ApprovalMetrics>(`/approval-reports/metrics?${params}`);
       setMetrics(metricsData);
+      setMetricsRange(requestedRange);
 
       // Load patterns
       const patternsData = await apiRequest<PatternAnalysis>(`/approval-reports/patterns?${params}`);
@@ -264,46 +272,20 @@ export default function ApprovalReportsPage() {
     }
   };
 
-  const exportReport = async (format: string) => {
-    try {
-      const params = new URLSearchParams();
-      if (dateRange?.from) {
-        params.append('date_from', dateRange.from.toISOString());
-      }
-      if (dateRange?.to) {
-        params.append('date_to', dateRange.to.toISOString());
-      }
-
-      const response = await fetch(`${API_BASE_URL}/approval-reports/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          report_type: 'metrics',
-          filters: {
-            date_from: dateRange?.from?.toISOString(),
-            date_to: dateRange?.to?.toISOString(),
-            approver_ids: selectedApprover !== 'all' ? [parseInt(selectedApprover)] : null,
-            categories: selectedCategory !== 'all' ? [selectedCategory] : null,
-          },
-          export_format: format,
-        }),
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `approval-report-${format}.${format}`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-      }
-    } catch (err) {
-      console.error('Error exporting report:', err);
+  const exportReport = () => {
+    if (!metrics) {
+      toast.error(t('approvalReports.nothing_to_export'));
+      return;
     }
+    const csv = buildApprovalReportCsv({ dateFrom: metricsRange?.from, dateTo: metricsRange?.to, metrics });
+    const url = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `approval-report-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
   };
 
   const formatHours = (hours: number) => {
@@ -363,19 +345,11 @@ export default function ApprovalReportsPage() {
         <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
           <Button
             variant="outline"
-            onClick={() => exportReport('pdf')}
-            disabled={loading}
+            onClick={exportReport}
+            disabled={loading || !metrics}
           >
             <Download className="h-4 w-4 mr-2" />
-            {t('approvalReports.export_pdf')}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => exportReport('excel')}
-            disabled={loading}
-          >
-            <Download className="h-4 w-4 mr-2" />
-            {t('approvalReports.export_excel')}
+            {t('approvalReports.export_csv')}
           </Button>
           <Button onClick={loadReportData} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />

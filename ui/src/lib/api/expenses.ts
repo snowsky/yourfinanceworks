@@ -316,14 +316,18 @@ export const expenseApi = {
     start_date?: string;
     end_date?: string;
     compare_with_previous?: boolean;
+    currency?: string;
   }) => {
     const searchParams = new URLSearchParams();
+    if (params?.currency) searchParams.set('currency', params.currency);
     if (params?.period) searchParams.set('period', params.period);
     if (params?.start_date) searchParams.set('start_date', params.start_date);
     if (params?.end_date) searchParams.set('end_date', params.end_date);
     if (params?.compare_with_previous !== undefined) searchParams.set('compare_with_previous', params.compare_with_previous.toString());
     return apiRequest<{
       period: any;
+      currency: string;
+      currencies: string[];
       current_period: any;
       previous_period?: any;
       changes?: any;
@@ -335,12 +339,16 @@ export const expenseApi = {
   getExpenseTrends: (params?: {
     days?: number;
     group_by?: string;
+    currency?: string;
   }) => {
     const searchParams = new URLSearchParams();
+    if (params?.currency) searchParams.set('currency', params.currency);
     if (params?.days) searchParams.set('days', params.days.toString());
     if (params?.group_by) searchParams.set('group_by', params.group_by);
     return apiRequest<{
       period: any;
+      currency: string;
+      currencies: string[];
       trends: any[];
       analysis: any;
     }>(`/expenses/analytics/trends${searchParams.toString() ? `?${searchParams.toString()}` : ''}`);
@@ -350,13 +358,17 @@ export const expenseApi = {
     start_date?: string;
     end_date?: string;
     category_filter?: string;
+    currency?: string;
   }) => {
     const searchParams = new URLSearchParams();
+    if (params?.currency) searchParams.set('currency', params.currency);
     if (params?.start_date) searchParams.set('start_date', params.start_date);
     if (params?.end_date) searchParams.set('end_date', params.end_date);
     if (params?.category_filter) searchParams.set('category_filter', params.category_filter);
     return apiRequest<{
       date_range: any;
+      currency: string;
+      currencies: string[];
       grand_total: number;
       categories: any[];
       total_categories: number;

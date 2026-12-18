@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { expenseApi } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
+import { AnalyticsCurrencySelect, formatAnalyticsAmount } from './AnalyticsCurrencySelect';
 
 interface ExpenseSummaryProps {
   className?: string;
@@ -19,6 +20,8 @@ interface SummaryData {
     end_date: string;
     period_type: string;
   };
+  currency: string;
+  currencies: string[];
   current_period: {
     total_amount: number;
     total_count: number;
@@ -49,6 +52,7 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
   const [summaryData, setSummaryData] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState('month');
+  const [currency, setCurrency] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const loadSummary = async () => {
@@ -57,7 +61,8 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
       setError(null);
       const data = await expenseApi.getExpenseSummary({
         period,
-        compare_with_previous: true
+        compare_with_previous: true,
+        currency: currency || undefined,
       });
       setSummaryData(data as SummaryData);
     } catch (err) {
@@ -70,14 +75,9 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
 
   useEffect(() => {
     loadSummary();
-  }, [period]);
+  }, [period, currency]);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
+  const formatCurrency = (amount: number) => formatAnalyticsAmount(amount, summaryData?.currency);
 
   const formatDate = (dateString: string) => {
     try {
@@ -211,6 +211,11 @@ const ExpenseSummary: React.FC<ExpenseSummaryProps> = ({ className }) => {
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
                 <label className="text-sm font-medium">Period:</label>
+                <AnalyticsCurrencySelect
+                  value={summaryData.currency}
+                  currencies={summaryData.currencies}
+                  onChange={setCurrency}
+                />
                 <Select value={period} onValueChange={setPeriod}>
                   <SelectTrigger className="w-[120px]">
                     <SelectValue />

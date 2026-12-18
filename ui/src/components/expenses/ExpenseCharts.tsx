@@ -6,6 +6,7 @@ import { TrendingUp, BarChart3, RefreshCw, LineChartIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { expenseApi } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
+import { AnalyticsCurrencySelect, formatAnalyticsAmount } from './AnalyticsCurrencySelect';
 import {
   LineChart as RechartsLineChart,
   Line,
@@ -29,6 +30,8 @@ interface TrendsData {
     days: number;
     group_by: string;
   };
+  currency: string;
+  currencies: string[];
   trends: Array<{
     period: string;
     total_amount: number;
@@ -50,6 +53,7 @@ const ExpenseCharts: React.FC<ExpenseChartsProps> = ({ className }) => {
   const [loading, setLoading] = useState(true);
   const [days, setDays] = useState(90);
   const [groupBy, setGroupBy] = useState('week');
+  const [currency, setCurrency] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [chartType, setChartType] = useState<'line' | 'bar'>('line');
 
@@ -59,7 +63,8 @@ const ExpenseCharts: React.FC<ExpenseChartsProps> = ({ className }) => {
       setError(null);
       const data = await expenseApi.getExpenseTrends({
         days,
-        group_by: groupBy
+        group_by: groupBy,
+        currency: currency || undefined,
       });
       setTrendsData(data as TrendsData);
     } catch (err) {
@@ -72,14 +77,9 @@ const ExpenseCharts: React.FC<ExpenseChartsProps> = ({ className }) => {
 
   useEffect(() => {
     loadTrends();
-  }, [days, groupBy]);
+  }, [days, groupBy, currency]);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
+  const formatCurrency = (amount: number) => formatAnalyticsAmount(amount, trendsData?.currency);
 
   const formatTooltip = (value: any, name: string) => {
     if (name === 'total_amount') {
@@ -188,6 +188,11 @@ const ExpenseCharts: React.FC<ExpenseChartsProps> = ({ className }) => {
                 </SelectContent>
               </Select>
             </div>
+            <AnalyticsCurrencySelect
+              value={trendsData.currency}
+              currencies={trendsData.currencies}
+              onChange={setCurrency}
+            />
             <Button onClick={loadTrends} size="sm" variant="outline">
               <RefreshCw className="h-4 w-4 mr-2" />
               {t('expenses.refresh')}

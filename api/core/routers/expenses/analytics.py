@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from core.models.database import get_db
@@ -21,12 +22,31 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _pick_currency(query, requested: Optional[str]) -> tuple[str, list[str]]:
+    """Choose the one currency to total (amounts in different currencies are never added).
+
+    Returns the chosen code and every currency present in ``query``, most used
+    first. Without a request, the most used currency is chosen.
+    """
+    rows = (
+        query.with_entities(Expense.currency, func.count(Expense.id))
+        .group_by(Expense.currency)
+        .order_by(func.count(Expense.id).desc(), Expense.currency)
+        .all()
+    )
+    currencies = [code for code, _ in rows if code]
+    if requested:
+        return requested.strip().upper(), currencies
+    return (currencies[0] if currencies else "USD"), currencies
+
+
 @router.get("/analytics/summary")
 async def get_expense_summary(
     period: str = "month",
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     compare_with_previous: bool = True,
+    currency: Optional[str] = None,
     request: Request = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
@@ -43,6 +63,8 @@ async def get_expense_summary(
             Expense.is_deleted == False
         )
         base_query = scope_expense_query(base_query, scope_user_id)
+        currency, currencies = _pick_currency(base_query, currency)
+        base_query = base_query.filter(Expense.currency == currency)
 
         end_dt = datetime.now(timezone.utc)
         start_dt = None
@@ -115,6 +137,8 @@ async def get_expense_summary(
                 "end_date": end_dt.isoformat(),
                 "period_type": period
             },
+            "currency": currency,
+            "currencies": currencies,
             "current_period": {
                 "total_amount": current_total,
                 "total_count": current_count,
@@ -142,6 +166,7 @@ async def get_expense_summary(
 async def get_expense_trends(
     days: int = 90,
     group_by: str = "week",
+    currency: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
     scope_user_id: Optional[int] = Depends(expense_scope),
@@ -154,11 +179,15 @@ async def get_expense_trends(
         end_date = datetime.now(timezone.utc)
         start_date = end_date - timedelta(days=days)
 
-        expenses = scope_expense_query(db.query(Expense), scope_user_id).filter(
+        base_query = scope_expense_query(db.query(Expense), scope_user_id).filter(
             Expense.status != 'pending_approval',
+            Expense.is_deleted == False
+        )
+        currency, currencies = _pick_currency(base_query, currency)
+        expenses = base_query.filter(
+            Expense.currency == currency,
             Expense.expense_date >= start_date,
             Expense.expense_date <= end_date,
-            Expense.is_deleted == False
         ).all()
 
         trend_data = defaultdict(float)
@@ -221,6 +250,8 @@ async def get_expense_trends(
                 "days": days,
                 "group_by": group_by
             },
+            "currency": currency,
+            "currencies": currencies,
             "trends": sorted_trends,
             "analysis": {
                 "trend_direction": trend_direction,
@@ -241,6 +272,7 @@ async def get_expense_categories_analytics(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     category_filter: Optional[str] = None,
+    currency: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
     scope_user_id: Optional[int] = Depends(expense_scope),
@@ -254,6 +286,8 @@ async def get_expense_categories_analytics(
             Expense.status != 'pending_approval',
             Expense.is_deleted == False
         )
+        currency, currencies = _pick_currency(base_query, currency)
+        base_query = base_query.filter(Expense.currency == currency)
 
         if start_date:
             try:
@@ -318,6 +352,8 @@ async def get_expense_categories_analytics(
                 "start_date": start_date,
                 "end_date": end_date
             },
+            "currency": currency,
+            "currencies": currencies,
             "grand_total": grand_total,
             "categories": category_analytics,
             "total_categories": len(category_analytics)

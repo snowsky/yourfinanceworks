@@ -155,6 +155,8 @@ class ApprovalHistoryItem(BaseModel):
     approver_id: int = Field(..., description="ID of the approver")
     approver_name: str = Field(..., description="Name of the approver")
     approver_email: str = Field(..., description="Email of the approver")
+    decided_by_user_id: Optional[int] = Field(None, description="Who approved or rejected (may be a delegate)")
+    decided_by_name: Optional[str] = None
     status: ApprovalStatus
     approval_level: int
     submitted_at: datetime

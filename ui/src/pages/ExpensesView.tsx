@@ -97,11 +97,11 @@ export default function ExpensesView() {
           } else {
             // If not pending, try to get approval history to show completed approvals
             try {
-              const historyResponse = await approvalApi.getExpenseApprovalHistory(Number(id));
-              // Get the most recent approval (approved or rejected)
-              const completedApproval = historyResponse.approval_history
-                ?.filter((a: any) => a.status === 'approved' || a.status === 'rejected')
-                .sort((a: any, b: any) => new Date(b.decided_at || b.timestamp).getTime() - new Date(a.decided_at || a.timestamp).getTime())[0];
+              const { history } = await approvalApi.getApprovalHistory(Number(id));
+              // Newest decision first: show the latest approval or rejection.
+              const completedApproval = history.find(
+                (entry) => entry.status === 'approved' || entry.status === 'rejected',
+              );
 
               if (completedApproval) {
                 setApproval(completedApproval as any);
@@ -235,7 +235,7 @@ export default function ExpensesView() {
           actions={
             <div className="flex flex-wrap gap-2">
               {form.id && <ShareButton recordType="expense" recordId={form.id as number} />}
-              {approval && (
+              {approval && approval.status === 'pending' && (
                 <ApprovalActionButtons
                   approval={approval}
                   onAction={handleApprovalAction}

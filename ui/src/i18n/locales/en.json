@@ -2747,8 +2747,8 @@
     "description": "Comprehensive insights into your expense approval workflow",
     "loading": "Loading approval reports...",
     "failed_to_load": "Failed to load report data",
-    "export_pdf": "Export PDF",
-    "export_excel": "Export Excel",
+    "export_csv": "Export CSV",
+    "nothing_to_export": "Load the report before exporting it",
     "refresh": "Refresh",
     "filters": {
       "title": "Report Filters",
@@ -3210,6 +3210,7 @@
     "time_range": "Time Range",
     "group_by": "Group by",
     "chart_type": "Chart Type",
+    "analytics_currency": "Currency",
     "refresh": "Refresh",
     "total_amount": "Total Amount",
     "volatility": "Volatility",
