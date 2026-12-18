@@ -61,6 +61,14 @@ class _Row(_Base):
     note = Column(String)
 
 
+class _Attachment(_Base):
+    __tablename__ = "attachments"
+    id = Column(Integer, primary_key=True)
+    file_path = Column(String, nullable=False)
+    stored_filename = Column(String, nullable=False)
+    filename = Column(String)
+
+
 def test_import_session_confines_every_new_row():
     engine = create_engine("sqlite://")
     _Base.metadata.create_all(engine)
@@ -151,3 +159,33 @@ def test_cloud_service_retrieve_and_delete_refuse_foreign_keys(monkeypatch):
     assert asyncio.run(service.file_exists("tenant_7/expenses/a.pdf", "3", user_id=1)) == (False, None)
     assert asyncio.run(service.delete_folder("", "3")) is False
     assert asyncio.run(service.delete_folder("tenant_7/", "3")) is False
+
+
+def test_refused_required_paths_get_a_missing_placeholder_and_names_stay_plain():
+    from core.utils.stored_paths import missing_file_path
+
+    engine = create_engine("sqlite://")
+    _Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        confine_imported_paths(session, 3)
+        session.add(_Attachment(id=1, file_path="merged_statements/m.txt",
+                                stored_filename="../../../app/.env", filename="a/b/receipt.pdf"))
+        session.add(_Attachment(id=2, file_path="tenant_3/expenses/ok.pdf", stored_filename="ok.pdf",
+                                filename="..\\..\\x.pdf"))
+        session.commit()  # NOT NULL columns must not make the import fail
+        rows = {r.id: r for r in session.query(_Attachment)}
+    assert rows[1].file_path == missing_file_path(3)
+    assert rows[1].stored_filename == ".env" and rows[1].filename == "receipt.pdf"
+    assert rows[2].file_path == "tenant_3/expenses/ok.pdf" and rows[2].stored_filename == "ok.pdf"
+    assert rows[2].filename == "x.pdf"
+
+
+def test_folder_delete_with_a_named_bucket_still_needs_the_tenant_prefix(monkeypatch):
+    from commercial.cloud_storage.service import CloudStorageService
+    from core.models import database
+
+    monkeypatch.setattr(database, "get_tenant_context", lambda: 3)
+    service = CloudStorageService.__new__(CloudStorageService)
+    # providers ignore bucket_name and act on the shared bucket
+    assert asyncio.run(service.delete_folder("tenant_7/", "3", bucket_name="mine")) is False
+    assert asyncio.run(service.delete_folder("exported/job/", "3", bucket_name="mine")) is False

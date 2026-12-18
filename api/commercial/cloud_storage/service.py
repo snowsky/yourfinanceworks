@@ -648,10 +648,11 @@ class CloudStorageService:
         prefix = (folder_prefix or "").strip()
         bad = (not prefix or prefix in ("/", ".") or prefix.startswith("/")
                or ".." in prefix.split("/"))
-        # The shared platform bucket holds every tenant: stay inside this tenant's prefix.
+        # Providers delete from the shared platform bucket (they ignore bucket_name),
+        # which holds every tenant: always stay inside this tenant's prefix.
         # (A folder prefix ends in "/", so check it as the folder's would-be contents.)
         in_tenant = self._key_in_tenant(prefix.rstrip("/") + "/_", tenant_id)
-        if bad or (bucket_name is None and not in_tenant):
+        if bad or not in_tenant:
             logger.warning(f"Refused to delete folder outside tenant {tenant_id}: {folder_prefix!r}")
             return False
         

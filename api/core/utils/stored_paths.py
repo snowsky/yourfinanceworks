@@ -49,8 +49,32 @@ def tenant_scoped_path(value: Optional[str], tenant_id: int) -> Optional[str]:
     return value if value.startswith(prefixes) else None
 
 
+# Columns holding a bare file name that code joins onto a tenant directory.
+FILENAME_COLUMNS = frozenset({"stored_filename", "filename"})
+
+
+def missing_file_path(tenant_id: int) -> str:
+    """A path inside the tenant that never exists: for NOT NULL columns whose
+    imported value was refused (the row imports; its file reads as missing)."""
+    return f"tenant_{int(tenant_id)}/missing/import-path-removed"
+
+
+def safe_filename(value: Optional[str]) -> Optional[str]:
+    """``value`` reduced to one plain path segment (no directories, ``..`` or NUL)."""
+    if not value or not isinstance(value, str):
+        return value
+    name = value.replace("\\", "/").replace("\x00", "").rsplit("/", 1)[-1]
+    return name if name not in ("", ".", "..") else "file"
+
+
+def _nullable(obj: object, column: str) -> bool:
+    table = getattr(obj, "__table__", None)
+    col = table.columns.get(column) if table is not None else None
+    return True if col is None else bool(col.nullable)
+
+
 def confine_row_paths(obj: object, tenant_id: int) -> None:
-    """Null out any path column on ``obj`` that points outside the tenant's storage."""
+    """Keep ``obj``'s path columns inside the tenant's storage and its file names plain."""
     for column in PATH_COLUMNS:
         if not hasattr(obj, column):
             continue
@@ -62,7 +86,13 @@ def confine_row_paths(obj: object, tenant_id: int) -> None:
             logger.warning(
                 "Dropped imported %s.%s outside tenant %s storage", type(obj).__name__, column, tenant_id
             )
-            setattr(obj, column, safe)
+            setattr(obj, column, safe if _nullable(obj, column) else missing_file_path(tenant_id))
+    for column in FILENAME_COLUMNS:
+        if hasattr(obj, column):
+            value = getattr(obj, column)
+            safe = safe_filename(value)
+            if safe != value:
+                setattr(obj, column, safe)
 
 
 def confine_imported_paths(session: Session, tenant_id: int) -> None:
