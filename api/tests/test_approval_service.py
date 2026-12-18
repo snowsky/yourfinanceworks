@@ -15,10 +15,11 @@ from datetime import datetime, timezone, timedelta
 from unittest.mock import Mock, patch
 from sqlalchemy.orm import Session
 
-from commercial.workflows.approvals.services.approval_service import (
-    ApprovalService, ApprovalServiceError, InsufficientApprovalPermissions,
+from commercial.workflows.approvals.services.approval_service import ApprovalService
+from core.exceptions.approval_exceptions import (
+    ApprovalServiceError, InsufficientApprovalPermissions,
     ExpenseAlreadyApproved, NoApprovalRuleFound, ApprovalLevelMismatch,
-    InvalidApprovalState
+    InvalidApprovalState, ValidationError,
 )
 from core.models.models_per_tenant import (
     Expense, ExpenseApproval, ApprovalRule, User, ApprovalDelegate
@@ -26,7 +27,6 @@ from core.models.models_per_tenant import (
 from core.schemas.approval import (
     ApprovalStatus, ApprovalDelegateCreate, ExpenseApprovalCreate
 )
-from commercial.workflows.approvals.services.approval_service import ValidationError
 
 
 class TestApprovalService:

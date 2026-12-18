@@ -163,6 +163,10 @@ def test_bulk_soft_delete_keeps_files(db_session, sample_user, _clean, monkeypat
     async def fake_delete(path, *a, **k):
         deleted.append(path)
 
+    from core.utils import file_deletion
+
+    # Patch at the source, so any import path to the deleter is caught.
+    monkeypatch.setattr(file_deletion, "delete_file_from_storage", fake_delete)
     monkeypatch.setattr(crud, "delete_file_from_storage", fake_delete, raising=False)
     e = _expense(db_session, sample_user, amount=None, receipt_path="/r/1.pdf")
     _attach(db_session, e.id, "/a/1.pdf")

@@ -601,8 +601,9 @@ const Expenses = () => {
                 </span>
               </div>
             </div>
-            {canPerformAction && (
-              <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
+            {/* Refresh, recycle bin and analytics only read, so every role sees them
+                (viewers can look in the bin; restore/delete there are gated). */}
+            <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
                 <ProfessionalButton
                   variant="outline"
                   size="default"
@@ -633,6 +634,7 @@ const Expenses = () => {
                   {t('expenses.analytics')}
                   {showAnalytics ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                 </ProfessionalButton>
+                {canPerformAction && (
                 <div className="flex gap-1">
                   <ScanBillDialog onCreated={fetchExpenses} />
                   <Link to="/expenses/new">
@@ -666,8 +668,8 @@ const Expenses = () => {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </div>
-            )}
+                )}
+            </div>
           </div>
         </div>
 
