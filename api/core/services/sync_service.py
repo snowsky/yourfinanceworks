@@ -308,6 +308,9 @@ class SyncService:
         engine = sqlalchemy.create_engine(f"sqlite:///{sqlite_path}")
         SessionLocal = sessionmaker(bind=engine)
         source_db = SessionLocal()
+        # The package is user-supplied: its rows' file paths must stay inside this tenant.
+        from core.utils.stored_paths import confine_imported_paths
+        confine_imported_paths(target_db, tenant_id)
 
         try:
             # 1. Clear existing data (in reverse order of FK dependencies)
