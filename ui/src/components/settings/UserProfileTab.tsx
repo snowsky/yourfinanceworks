@@ -80,6 +80,8 @@ export const UserProfileTab: React.FC = () => {
         supported_factors: [],
     });
     const [enrollmentData, setEnrollmentData] = useState<Record<string, EnrollmentDraft>>({});
+    // Proof of possession: changing an active MFA setup needs a current authenticator code.
+    const [currentMfaCode, setCurrentMfaCode] = useState('');
 
     const { data: user, isLoading } = useQuery({
         queryKey: ['currentUser'],
@@ -93,6 +95,11 @@ export const UserProfileTab: React.FC = () => {
     });
 
     const isSSOUser = user && (user.has_sso === true || user.sso_provider !== null);
+    // Mirrors the server rule: MFA currently protects login (saved state, not the draft).
+    const mfaCurrentlyActive = Boolean(
+        fetchedMFASettings?.enabled && fetchedMFASettings.enrolled_factors.length > 0
+    );
+    const currentCodeOrUndefined = currentMfaCode.length === 6 ? currentMfaCode : undefined;
 
     useEffect(() => {
         if (user) {
@@ -200,8 +207,10 @@ export const UserProfileTab: React.FC = () => {
                 enabled: mfaSettings.enabled,
                 mode: mfaSettings.mode,
                 factors: mfaSettings.factors,
+                current_code: currentCodeOrUndefined,
             });
             setMfaSettings(saved);
+            setCurrentMfaCode('');
             queryClient.invalidateQueries({ queryKey: ['mfaChainSettings'] });
             toast.success('MFA chain settings saved');
         } catch (error) {
@@ -214,7 +223,7 @@ export const UserProfileTab: React.FC = () => {
 
     const enrollFactor = async (factorId: string) => {
         try {
-            const enrolled = await authApi.enrollMFAFactor(factorId);
+            const enrolled = await authApi.enrollMFAFactor(factorId, currentCodeOrUndefined);
             setMfaSettings((prev) => ({
                 ...prev,
                 factors: prev.factors.includes(factorId) ? prev.factors : [...prev.factors, factorId],
@@ -233,7 +242,7 @@ export const UserProfileTab: React.FC = () => {
             toast.success(`${enrolled.factor_label} secret generated. Confirm with a 6-digit code.`);
         } catch (error) {
             console.error('Failed to enroll MFA factor:', error);
-            toast.error('Failed to enroll factor');
+            toast.error(getErrorMessage(error, (key: string) => t(key)));
         }
     };
 
@@ -262,7 +271,7 @@ export const UserProfileTab: React.FC = () => {
         try {
             await authApi.verifyMFAFactorEnrollment(factorId, {
                 user_input: draft.verificationCode,
-                window: 1,
+                current_code: currentCodeOrUndefined,
             });
             const refreshed = await authApi.getMFAChainSettings();
             setMfaSettings((prev) => ({
@@ -569,6 +578,24 @@ export const UserProfileTab: React.FC = () => {
                                 </div>
                             </div>
                         </div>
+
+                        {mfaCurrentlyActive && (
+                            <div className="rounded-xl border border-border/50 p-4 bg-muted/20 space-y-2">
+                                <ProfessionalInput
+                                    id="mfa_current_code"
+                                    label="Current authenticator code"
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    placeholder="Enter 6-digit code"
+                                    value={currentMfaCode}
+                                    onChange={(e) => setCurrentMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Required to turn off MFA, change your authenticators or sequence, or re-enroll an authenticator you sign in with.
+                                </p>
+                            </div>
+                        )}
 
                         <div className="flex justify-end">
                             <ProfessionalButton variant="default" onClick={saveMFASettings} loading={savingMFA}>

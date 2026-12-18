@@ -86,12 +86,13 @@ export const authApi = {
     enrolled_factors: string[];
     supported_factors: Array<{ id: string; label: string; type: string }>;
   }>('/auth/mfa-chain/settings'),
-  updateMFAChainSettings: (data: { enabled: boolean; mode: 'fixed' | 'random'; factors: string[] }) =>
+  updateMFAChainSettings: (data: { enabled: boolean; mode: 'fixed' | 'random'; factors: string[]; current_code?: string }) =>
     apiRequest<any>('/auth/mfa-chain/settings', {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
-  enrollMFAFactor: (factorId: string) =>
+  // currentCode is required when re-enrolling a factor that currently protects login
+  enrollMFAFactor: (factorId: string, currentCode?: string) =>
     apiRequest<{
       factor_id: string;
       factor_label: string;
@@ -100,8 +101,9 @@ export const authApi = {
       qr_png_base64: string;
     }>(`/auth/mfa-chain/factors/${factorId}/enroll`, {
       method: 'POST',
+      body: JSON.stringify(currentCode ? { current_code: currentCode } : {}),
     }),
-  verifyMFAFactorEnrollment: (factorId: string, payload: { user_input: string; window?: number }) =>
+  verifyMFAFactorEnrollment: (factorId: string, payload: { user_input: string; current_code?: string }) =>
     apiRequest<{ success: boolean; factor_id: string; message: string }>(`/auth/mfa-chain/factors/${factorId}/verify-enrollment`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -114,7 +116,7 @@ export const authApi = {
     }>(`/auth/mfa-chain/attempt/${sessionId}`, {
       method: 'GET',
     }, { isLogin: true, skipTenant: true }),
-  verifyMFAAttempt: (payload: { session_id: string; factor_id: string; user_input: string; window?: number }) =>
+  verifyMFAAttempt: (payload: { session_id: string; factor_id: string; user_input: string }) =>
     apiRequest<any>('/auth/mfa-chain/attempt/verify', {
       method: 'POST',
       body: JSON.stringify(payload),
