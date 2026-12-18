@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { expenseApi, type DeletedExpense } from "@/lib/api";
-import { getCurrentUser } from "@/utils/auth";
+import { canPerformActions, getCurrentUser } from "@/utils/auth";
 import { toast } from "sonner";
 import { formatDate } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,8 @@ const ExpenseRecycleBin = () => {
   // Permanent deletion and emptying the bin are admin-only on the backend
   // (returns 403 otherwise); restore stays available to non-admins.
   const isAdmin = getCurrentUser()?.role === 'admin';
+  // Viewers can look at the recycle bin but not restore from it.
+  const canRestore = canPerformActions();
   const [deletedExpenses, setDeletedExpenses] = useState<DeletedExpense[]>([]);
   const [loading, setLoading] = useState(true);
   const [permanentDeleteModalOpen, setPermanentDeleteModalOpen] = useState(false);
@@ -231,6 +233,7 @@ const ExpenseRecycleBin = () => {
                         <TableCell>{formatDate(expense.deleted_at)}</TableCell>
                         <TableCell>{expense.deleted_by_username || t('expenseRecycleBin.unknown')}</TableCell>
                         <TableCell className="text-right">
+                          {(canRestore || isAdmin) && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="icon" aria-label={t('expenses.actions_for', { id: expense.id })}>
@@ -238,9 +241,11 @@ const ExpenseRecycleBin = () => {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem className="text-success focus:text-success" onClick={() => handleRestore(expense.id)}>
-                                <RotateCcw className="mr-2 h-4 w-4" /> {t('expenseRecycleBin.restore_expense')}
-                              </DropdownMenuItem>
+                              {canRestore && (
+                                <DropdownMenuItem className="text-success focus:text-success" onClick={() => handleRestore(expense.id)}>
+                                  <RotateCcw className="mr-2 h-4 w-4" /> {t('expenseRecycleBin.restore_expense')}
+                                </DropdownMenuItem>
+                              )}
                               {isAdmin && (
                                 <>
                                   <DropdownMenuSeparator />
@@ -251,6 +256,7 @@ const ExpenseRecycleBin = () => {
                               )}
                             </DropdownMenuContent>
                           </DropdownMenu>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))

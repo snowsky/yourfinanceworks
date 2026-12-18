@@ -30,6 +30,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { InventoryConsumptionForm } from '@/components/inventory/InventoryConsumptionForm';
 import { ApprovalActionButtons } from '@/components/approvals/ApprovalActionButtons';
+import { canPerformActions } from '@/utils/auth';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -152,6 +153,8 @@ export default function ExpensesView() {
 
 
   const [unsubmitLoading, setUnsubmitLoading] = useState(false);
+  // Viewers can read an expense but not change it (the API refuses them too).
+  const canAct = canPerformActions();
   const handleUnsubmit = async () => {
     try {
       setUnsubmitLoading(true);
@@ -241,7 +244,7 @@ export default function ExpensesView() {
                   onAction={handleApprovalAction}
                 />
               )}
-              {form.status === 'pending_approval' && (
+              {canAct && form.status === 'pending_approval' && (
                 <Button
                   onClick={handleUnsubmit}
                   variant="outline"
@@ -280,6 +283,8 @@ export default function ExpensesView() {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}
+                  {canAct && (
+                    <>
                   <Button
                     onClick={() => navigate(`/expenses/edit/${id}`)}
                     variant="outline"
@@ -320,6 +325,8 @@ export default function ExpensesView() {
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -722,14 +729,16 @@ export default function ExpensesView() {
 
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => navigate(-1)}>{t('common.back')}</Button>
-          <Button
-            variant="default"
-            onClick={() => navigate(`/expenses/edit/${id}`)}
-            className="flex items-center gap-2"
-          >
-            <Pencil className="w-4 h-4" />
-            {t('common.edit')}
-          </Button>
+          {canAct && (
+            <Button
+              variant="default"
+              onClick={() => navigate(`/expenses/edit/${id}`)}
+              className="flex items-center gap-2"
+            >
+              <Pencil className="w-4 h-4" />
+              {t('common.edit')}
+            </Button>
+          )}
         </div>
 
         {/* File inline preview dialog */}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { todayDateString } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
@@ -56,7 +57,7 @@ export default function ExpensesImport() {
         const base = {
           amount: 0,
           currency: 'USD',
-          expense_date: new Date().toISOString().split('T')[0],
+          expense_date: todayDateString(),
           category: 'General',
           status: 'recorded',
           notes: `Imported from file: ${next[i].file.name}`,

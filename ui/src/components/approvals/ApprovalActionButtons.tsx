@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { parseDateOnly } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -81,7 +82,7 @@ export function ApprovalActionButtons({ approval, onAction }: ApprovalActionButt
                 <div><strong>Amount:</strong> {approval.expense?.currency || 'USD'} {approval.expense?.amount?.toFixed(2)}</div>
                 <div><strong>Category:</strong> {approval.expense?.category || 'General'}</div>
                 {approval.expense?.vendor && <div><strong>Vendor:</strong> {approval.expense.vendor}</div>}
-                <div><strong>Date:</strong> {approval.expense?.expense_date ? new Date(approval.expense.expense_date).toLocaleDateString() : new Date().toLocaleDateString()}</div>
+                <div><strong>Date:</strong> {approval.expense?.expense_date ? parseDateOnly(approval.expense.expense_date).toLocaleDateString() : new Date().toLocaleDateString()}</div>
               </div>
             </div>
             
@@ -152,7 +153,7 @@ export function ApprovalActionButtons({ approval, onAction }: ApprovalActionButt
                 <div><strong>Amount:</strong> {approval.expense?.currency || 'USD'} {approval.expense?.amount?.toFixed(2)}</div>
                 <div><strong>Category:</strong> {approval.expense?.category || 'General'}</div>
                 {approval.expense?.vendor && <div><strong>Vendor:</strong> {approval.expense.vendor}</div>}
-                <div><strong>Date:</strong> {approval.expense?.expense_date ? new Date(approval.expense.expense_date).toLocaleDateString() : new Date().toLocaleDateString()}</div>
+                <div><strong>Date:</strong> {approval.expense?.expense_date ? parseDateOnly(approval.expense.expense_date).toLocaleDateString() : new Date().toLocaleDateString()}</div>
               </div>
             </div>
             

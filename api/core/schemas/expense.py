@@ -1,8 +1,29 @@
+import math
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Optional, List, Dict, Any
 from datetime import datetime, date
 from core.constants.expense_status import ExpenseStatus
 from core.utils.currency import CURRENCY_SYMBOL_MAP
+
+
+MAX_EXPENSE_AMOUNT = 1_000_000_000_000
+
+
+def _check_money(value: Optional[float], field: str) -> Optional[float]:
+    """Amounts are finite, not negative and below a sanity cap."""
+    if value is None:
+        return value
+    if not math.isfinite(value) or value < 0 or value > MAX_EXPENSE_AMOUNT:
+        raise ValueError(f"{field} must be a number between 0 and {MAX_EXPENSE_AMOUNT:,}")
+    return value
+
+
+def _check_tax_rate(value: Optional[float]) -> Optional[float]:
+    if value is None:
+        return value
+    if not math.isfinite(value) or value < 0 or value > 100:
+        raise ValueError("tax_rate must be between 0 and 100")
+    return value
 
 
 class ExpenseBase(BaseModel):
@@ -87,7 +108,18 @@ class ExpenseBase(BaseModel):
 
 
 class ExpenseCreate(ExpenseBase):
-    pass
+    # Checked on input only: the response schema shares ExpenseBase, and older
+    # rows must still be readable.
+    @field_validator('amount', 'tax_amount', 'total_amount')
+    @classmethod
+    def validate_amount(cls, v, info):
+        """None is allowed (OCR fills it from an attachment); otherwise 0 or more."""
+        return _check_money(v, info.field_name)
+
+    @field_validator('tax_rate')
+    @classmethod
+    def validate_tax_rate(cls, v):
+        return _check_tax_rate(v)
 
 
 class ExpenseUpdate(BaseModel):
@@ -123,6 +155,16 @@ class ExpenseUpdate(BaseModel):
     disable_ai_recognition: Optional[bool] = None
     receipt_timestamp: Optional[datetime] = None
     receipt_time_extracted: Optional[bool] = None
+
+    @field_validator('amount', 'tax_amount', 'total_amount')
+    @classmethod
+    def validate_amount(cls, v, info):
+        return _check_money(v, info.field_name)
+
+    @field_validator('tax_rate')
+    @classmethod
+    def validate_tax_rate(cls, v):
+        return _check_tax_rate(v)
 
     @field_validator('currency')
     @classmethod

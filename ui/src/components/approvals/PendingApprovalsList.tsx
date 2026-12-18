@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { parseDateOnly } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -277,7 +278,7 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
 
                       <Badge variant="outline" className="flex items-center gap-1">
                         <Calendar className="h-3 w-3" />
-                        {new Date(approval.expense?.expense_date || '').toLocaleDateString()}
+                        {(approval.expense?.expense_date ? parseDateOnly(approval.expense.expense_date).toLocaleDateString() : '')}
                       </Badge>
                     </div>
 

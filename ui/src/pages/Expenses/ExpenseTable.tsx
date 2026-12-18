@@ -305,9 +305,10 @@ export function ExpenseTable({
                           doesn't shift a day backward in behind-UTC zones. */}
                       {e.expense_date ? safeParseDateString(e.expense_date).toLocaleDateString(getLocale()) : 'N/A'}
                     </div>
+                    {/* The receipt's printed clock time is stored as-is (marked UTC): show it unconverted. */}
                     {e.receipt_timestamp && e.receipt_time_extracted && (
                       <span className="text-xs text-muted-foreground">
-                        🕐 {new Date(e.receipt_timestamp).toLocaleTimeString(getLocale(), { timeZone: timezone, hour: '2-digit', minute: '2-digit' })}
+                        🕐 {new Date(e.receipt_timestamp).toLocaleTimeString(getLocale(), { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })}
                       </span>
                     )}
                   </div>
@@ -425,7 +426,8 @@ export function ExpenseTable({
                 </TableCell>}
                 {isVisible('receipt') && <TableCell>{renderReceiptCell(e)}</TableCell>}
                 <TableCell className="sticky right-0 z-20 bg-background text-center shadow-[-6px_0_10px_-6px_hsl(var(--foreground)/0.25)]">
-                  {canPerformActions() && (
+                  {/* Everyone can open an expense; changing it is gated per action. */}
+                  {(
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" aria-label={t('expenses.actions_for', { id: e.id })}>
@@ -445,9 +447,11 @@ export function ExpenseTable({
                             </Link>
                           </DropdownMenuItem>
                         )}
-                        <DropdownMenuItem onClick={() => onSetShareExpenseId(e.id)}>
-                          <Share2 className="mr-2 w-4 h-4" /> Share
-                        </DropdownMenuItem>
+                        {canPerformActions() && (
+                          <DropdownMenuItem onClick={() => onSetShareExpenseId(e.id)}>
+                            <Share2 className="mr-2 w-4 h-4" /> Share
+                          </DropdownMenuItem>
+                        )}
                         {canDeleteExpense(e) && (
                           <>
                             <DropdownMenuSeparator />
