@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import Expense, ExpenseAttachment
+from core.routers.expenses._integrity import file_path_shared
+from core.routers.expenses._shared import check_expense_modification_allowed
 from core.routers.auth import get_current_user
 from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
@@ -57,6 +59,7 @@ async def upload_receipt(
         ).with_for_update().first()
         if not expense:
             raise HTTPException(status_code=404, detail="Expense not found")
+        check_expense_modification_allowed(expense)
 
         if not file.filename:
             raise HTTPException(status_code=400, detail="Filename is required")
@@ -276,6 +279,7 @@ async def reprocess_expense(
         ).first()
         if not expense:
             raise HTTPException(status_code=404, detail="Expense not found")
+        check_expense_modification_allowed(expense)
 
         if expense.analysis_status not in ["not_started", "pending", "queued", "failed", "cancelled", "done"]:
             raise HTTPException(status_code=400, detail=f"Cannot reprocess expense with status: {expense.analysis_status}")
@@ -405,12 +409,18 @@ async def delete_expense_attachment(
     att = db.query(ExpenseAttachment).filter(ExpenseAttachment.id == attachment_id, ExpenseAttachment.expense_id == expense_id).first()
     if not att:
         raise HTTPException(status_code=404, detail="Attachment not found")
+    expense = db.query(Expense).filter(Expense.id == expense_id).first()
+    if expense is not None:
+        check_expense_modification_allowed(expense)
 
-    if att.file_path:
-        await delete_file_from_storage(att.file_path, current_user.tenant_id, current_user.id, db)
-
+    file_path = att.file_path
     db.delete(att)
     db.commit()
+
+    # Delete the file only after the row is gone, and only if no other
+    # attachment (e.g. a merged copy) still points at it.
+    if file_path and not file_path_shared(db, file_path):
+        await delete_file_from_storage(file_path, current_user.tenant_id, current_user.id, db)
     return None
 
 

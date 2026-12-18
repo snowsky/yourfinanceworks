@@ -99,6 +99,34 @@ def map_extraction_to_fields(extracted: Any) -> Dict[str, Any]:
     return fields
 
 
+# Expense fields OCR may set. While an expense is in the approval workflow
+# (pending or approved), OCR only fills fields that are still empty: what the
+# approver saw (or is about to see) must not change underneath them.
+_OCR_EXPENSE_FIELDS = (
+    "currency", "expense_date", "receipt_timestamp", "receipt_time_extracted",
+    "category", "vendor", "tax_rate", "tax_amount", "amount", "total_amount",
+    "payment_method", "reference_number", "notes",
+)
+_APPROVAL_LOCKED_STATUSES = ("pending_approval", "approved")
+
+
+def _snapshot_locked_fields(expense: Any) -> Dict[str, Any]:
+    """Current non-empty OCR-writable values for an approval-locked expense."""
+    if getattr(expense, "status", None) not in _APPROVAL_LOCKED_STATUSES:
+        return {}
+    snapshot = {}
+    for field in _OCR_EXPENSE_FIELDS:
+        value = getattr(expense, field, None)
+        if value not in (None, ""):
+            snapshot[field] = value
+    return snapshot
+
+
+def _restore_locked_fields(expense: Any, snapshot: Dict[str, Any]) -> None:
+    for field, value in snapshot.items():
+        setattr(expense, field, value)
+
+
 async def apply_ocr_extraction_to_expense(
     db: Session,
     expense: Any,
@@ -115,6 +143,7 @@ async def apply_ocr_extraction_to_expense(
 
     expense_id = expense.id
     logger.info(f"Applying OCR extraction to expense {expense_id}. Attachment: {attachment_id}")
+    locked_snapshot = _snapshot_locked_fields(expense)
 
     extracted = extracted if isinstance(extracted, dict) else {}
     logger.info(
@@ -324,6 +353,7 @@ async def apply_ocr_extraction_to_expense(
             attachment.extracted_amount = final_attachment_amount
             attachment.analysis_result = extracted
             attachment.analysis_error = None
+            _restore_locked_fields(expense, locked_snapshot)
             db.commit()
             logger.info(
                 f"Updated attachment {attachment_id} with extracted amount {final_attachment_amount}"
@@ -449,6 +479,7 @@ async def apply_ocr_extraction_to_expense(
     except Exception:
         logger.debug(f"Could not log OCR field preview for expense {expense.id}", exc_info=True)
 
+    _restore_locked_fields(expense, locked_snapshot)
     db.commit()
     logger.info(f"Expense {expense.id} analysis updated: {expense.analysis_status}")
 

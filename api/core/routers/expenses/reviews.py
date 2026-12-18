@@ -13,6 +13,7 @@ from core.schemas.expense import Expense as ExpenseSchema
 from core.services.review_service import ReviewService
 from core.utils.audit import log_audit_event
 from core.utils.rbac import require_non_viewer
+from core.routers.expenses._shared import check_expense_modification_allowed
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ async def accept_review(
     expense = db.query(Expense).filter(Expense.id == expense_id, Expense.is_deleted == False).first()
     if not expense:
         raise HTTPException(status_code=404, detail="Expense not found")
+    check_expense_modification_allowed(expense)
 
     review_service = ReviewService(db)
     success = review_service.accept_review(expense)

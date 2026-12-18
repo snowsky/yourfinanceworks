@@ -143,6 +143,17 @@ async def merge(
             detail={"code": exc.code, "message": str(exc)},
         )
 
+    # Keep search in step: index the merged expense, drop soft-deleted sources.
+    try:
+        from core.services.search_service import search_service
+
+        search_service.index_expense(merged)
+        if not payload.keep_sources:
+            for source_id in payload.expense_ids:
+                search_service.delete_document("expenses", str(source_id))
+    except Exception:
+        logger.warning("Failed to update search index after merge", exc_info=True)
+
     log_audit_event(
         db=db,
         user_id=current_user.id,

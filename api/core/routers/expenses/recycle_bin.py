@@ -16,11 +16,34 @@ from core.utils.audit import log_audit_event
 from core.utils.file_deletion import delete_file_from_storage
 from core.utils.rbac import require_admin, require_non_viewer
 from core.utils.timezone import get_tenant_timezone_aware_datetime
+from core.routers.expenses._integrity import file_path_shared, sync_expense_stock
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+
+def _expense_file_paths(db: Session, expense: Expense) -> list:
+    """Receipt and attachment file paths of ``expense`` (deduplicated)."""
+    paths = [expense.receipt_path] if expense.receipt_path else []
+    for att in db.query(ExpenseAttachment).filter(ExpenseAttachment.expense_id == expense.id).all():
+        if att.file_path:
+            paths.append(att.file_path)
+    return list(dict.fromkeys(paths))
+
+
+async def _delete_unreferenced_files(db: Session, paths, tenant_id: int, user_id: int) -> None:
+    """Delete files after their rows are committed away; skip any file another
+    expense or attachment still references (merge copies share files)."""
+    for path in paths:
+        if file_path_shared(db, path):
+            continue
+        try:
+            await delete_file_from_storage(path, tenant_id, user_id, db)
+        except Exception as e:
+            logger.warning(f"Failed to delete expense file {path}: {e}")
 
 
 @router.get("/recycle-bin", response_model=PaginatedDeletedExpenses)
@@ -115,38 +138,22 @@ async def empty_expense_recycle_bin(
             db_task = SessionLocal_tenant()
             try:
                 deleted_expenses = db_task.query(Expense).filter(Expense.is_deleted == True).all()
+                file_paths = []
+                for expense in deleted_expenses:
+                    file_paths.extend(_expense_file_paths(db_task, expense))
 
-                try:
-                    import asyncio
-
-                    async def delete_files():
-                        for expense in deleted_expenses:
-                            if expense.receipt_path:
-                                try:
-                                    await delete_file_from_storage(expense.receipt_path, tenant_id, user_id, db_task)
-                                except Exception as e:
-                                    logger.warning(f"Failed to delete receipt file {expense.receipt_path}: {e}")
-
-                            attachments = db_task.query(ExpenseAttachment).filter(ExpenseAttachment.expense_id == expense.id).all()
-                            for att in attachments:
-                                if att.file_path:
-                                    try:
-                                        await delete_file_from_storage(att.file_path, tenant_id, user_id, db_task)
-                                    except Exception as e:
-                                        logger.warning(f"Failed to delete attachment file {att.file_path}: {e}")
-
-                        if deleted_expenses:
-                            logger.info(f"Deleted attachment files for {len(deleted_expenses)} expense(s) during recycle bin empty")
-
-                    asyncio.run(delete_files())
-
-                except Exception as e:
-                    logger.warning(f"Failed to delete attachment files during expense recycle bin empty: {e}")
-
+                # Rows first: if the commit fails, no file has been removed yet.
                 for expense in deleted_expenses:
                     db_task.delete(expense)
 
                 db_task.commit()
+
+                try:
+                    import asyncio
+
+                    asyncio.run(_delete_unreferenced_files(db_task, list(dict.fromkeys(file_paths)), tenant_id, user_id))
+                except Exception as e:
+                    logger.warning(f"Failed to delete attachment files during expense recycle bin empty: {e}")
 
                 log_audit_event(
                     db=db_task,
@@ -232,6 +239,13 @@ async def restore_expense(
         db_expense.updated_at = get_tenant_timezone_aware_datetime(db)
 
         db.commit()
+        sync_expense_stock(db, db_expense, current_user.id)
+        try:
+            from core.services.search_service import search_service
+
+            search_service.index_expense(db_expense)
+        except Exception as e:
+            logger.warning(f"Failed to re-index restored expense {expense_id}: {e}")
 
         log_audit_event(
             db=db,
@@ -284,28 +298,14 @@ async def permanently_delete_expense(
                 detail="Deleted expense not found"
             )
 
-        try:
-            if db_expense.receipt_path:
-                try:
-                    await delete_file_from_storage(db_expense.receipt_path, current_user.tenant_id, current_user.id, db)
-                except Exception as e:
-                    logger.warning(f"Failed to delete receipt file {db_expense.receipt_path}: {e}")
+        file_paths = _expense_file_paths(db, db_expense)
 
-            attachments = db.query(ExpenseAttachment).filter(ExpenseAttachment.expense_id == expense_id).all()
-            for att in attachments:
-                if att.file_path:
-                    try:
-                        await delete_file_from_storage(att.file_path, current_user.tenant_id, current_user.id, db)
-                    except Exception as e:
-                        logger.warning(f"Failed to delete attachment file {att.file_path}: {e}")
-
-            if attachments or db_expense.receipt_path:
-                logger.info(f"Deleted attachment files for expense {expense_id}")
-        except Exception as e:
-            logger.warning(f"Failed to delete attachment files for expense {expense_id}: {e}")
-
+        # Rows first: if the commit fails (e.g. a restricting foreign key), no
+        # file has been removed yet.
         db.delete(db_expense)
         db.commit()
+
+        await _delete_unreferenced_files(db, file_paths, current_user.tenant_id, current_user.id)
 
         log_audit_event(
             db=db,
