@@ -206,6 +206,8 @@ class TenantDatabaseManager:
                 tenant_url,
                 **pool_engine_kwargs(),  # env-tunable; defaults = pool_size 5 / overflow 10 / timeout 10
             )
+            from core.utils.column_encryptor import TENANT_DIALECT_ATTR
+            setattr(tenant_engine.dialect, TENANT_DIALECT_ATTR, tenant_id)
 
             # Register optional plugin tables for newly created tenant databases.
             from plugins.loader import plugin_loader
@@ -336,6 +338,9 @@ class TenantDatabaseManager:
             )
             # Register the enforcement listener for this engine
             event.listen(engine, "before_cursor_execute", _enforce_database_isolation)
+            # Encrypted columns use this database's tenant key, not the caller's.
+            from core.utils.column_encryptor import TENANT_DIALECT_ATTR
+            setattr(engine.dialect, TENANT_DIALECT_ATTR, tenant_id)
 
             # Publish the session factory before the engine: readers that see
             # the engine can always find its session factory.

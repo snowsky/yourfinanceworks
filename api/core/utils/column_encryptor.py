@@ -38,6 +38,22 @@ def is_ciphertext_shaped(value: Any) -> bool:
     return len(raw) >= _MIN_CIPHERTEXT_BYTES
 
 
+# Set on each tenant database engine's dialect by TenantDatabaseManager.
+TENANT_DIALECT_ATTR = "yfw_tenant_id"
+
+
+def _tenant_for(dialect: Any) -> Optional[int]:
+    """Tenant whose key protects this database.
+
+    A tenant engine carries its tenant id, so values are always encrypted and
+    decrypted with the key of the database they live in, even when code opens
+    another tenant's database (super-admin, user sync, join approval). Other
+    engines (tests, SQLite export/import) fall back to the request context.
+    """
+    tenant_id = getattr(dialect, TENANT_DIALECT_ATTR, None)
+    return tenant_id if tenant_id is not None else get_tenant_context()
+
+
 def _decrypts_under_tenant(value: str, tenant_id: int) -> bool:
     """True when value is ciphertext made with this tenant's key (GCM tag checks)."""
     try:
@@ -110,7 +126,7 @@ class EncryptedColumn(TypeDecorator):
             encryption_service = get_encryption_service()
 
             # Get current tenant context
-            tenant_id = get_tenant_context()
+            tenant_id = _tenant_for(dialect)
             if tenant_id is None:
                 logger.error("No tenant context available for encryption")
                 raise EncryptionError("Tenant context required for encryption")
@@ -164,7 +180,7 @@ class EncryptedColumn(TypeDecorator):
         
         try:
             # Get current tenant context
-            tenant_id = get_tenant_context()
+            tenant_id = _tenant_for(dialect)
             if tenant_id is None:
                 logger.warning(f"No tenant context available for decryption in {column_context}, treating as plain text")
                 return value
@@ -180,7 +196,7 @@ class EncryptedColumn(TypeDecorator):
             # Keep the stored value rather than returning None: a None read back
             # and saved would erase data that the right key could still recover.
             logger.error(
-                f"DECRYPTION FAILED in {column_context} for tenant {get_tenant_context()}: "
+                f"DECRYPTION FAILED in {column_context} for tenant {_tenant_for(dialect)}: "
                 f"{type(e).__name__}; returning the stored value unchanged"
             )
             return value
@@ -323,7 +339,7 @@ class EncryptedJSON(TypeDecorator):
         
         try:
             # Get current tenant context
-            tenant_id = get_tenant_context()
+            tenant_id = _tenant_for(dialect)
             if tenant_id is None:
                 logger.error("No tenant context available for JSON encryption")
                 raise EncryptionError("Tenant context required for JSON encryption")
@@ -398,7 +414,7 @@ class EncryptedJSON(TypeDecorator):
         
         try:
             # Get current tenant context
-            tenant_id = get_tenant_context()
+            tenant_id = _tenant_for(dialect)
             if tenant_id is None:
                 logger.warning("No tenant context available for JSON decryption, attempting to parse as plain JSON")
                 try:
@@ -421,7 +437,7 @@ class EncryptedJSON(TypeDecorator):
             # Never modify the stored row from a read path; callers get None.
             logger.error(
                 f"JSON DECRYPTION FAILED in {self._get_detailed_json_column_context()} "
-                f"for tenant {get_tenant_context()}: {type(e).__name__}"
+                f"for tenant {_tenant_for(dialect)}: {type(e).__name__}"
             )
             return None
 

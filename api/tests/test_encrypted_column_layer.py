@@ -108,3 +108,42 @@ def test_json_legacy_plaintext_and_failure(svc):
     assert col.process_result_value('{"a": 1}', None) == {"a": 1}
     foreign = svc.encrypt_json({"a": 1}, 2)
     assert col.process_result_value(foreign, None) is None
+
+
+class _Dialect:
+    pass
+
+
+def test_tagged_database_uses_its_own_tenant_key(svc):
+    # Request context is tenant 1, but the session points at tenant 2's database.
+    tenant2_db = _Dialect()
+    setattr(tenant2_db, ce.TENANT_DIALECT_ATTR, 2)
+    col = EncryptedColumn()
+    stored = col.process_bind_param("jane@example.com", tenant2_db)
+    assert svc.decrypt_data(stored, 2) == "jane@example.com"
+    assert col.process_result_value(stored, tenant2_db) == "jane@example.com"
+
+    js = EncryptedJSON()
+    stored_json = js.process_bind_param({"k": "v"}, tenant2_db)
+    assert svc.decrypt_json(stored_json, 2) == {"k": "v"}
+    assert js.process_result_value(stored_json, tenant2_db) == {"k": "v"}
+
+
+def test_untagged_engine_falls_back_to_request_context(svc):
+    stored = EncryptedColumn().process_bind_param("x" * 5, _Dialect())
+    assert svc.decrypt_data(stored, 1) == "xxxxx"
+
+
+def test_tenant_engines_are_tagged(monkeypatch, tmp_path):
+    from core.services.tenant_database_manager import TenantDatabaseManager
+
+    mgr = TenantDatabaseManager.__new__(TenantDatabaseManager)
+    mgr.tenant_engines, mgr.tenant_sessions = {}, {}
+    import threading
+    mgr._engine_lock = threading.Lock()
+    monkeypatch.setattr(mgr, "tenant_database_exists", lambda tid: True, raising=False)
+    monkeypatch.setattr(mgr, "get_tenant_database_url",
+                        lambda tid: f"sqlite:///{tmp_path}/t{tid}.db", raising=False)
+    engine = mgr.get_tenant_engine(42)
+    assert getattr(engine.dialect, ce.TENANT_DIALECT_ATTR) == 42
+    engine.dispose()
