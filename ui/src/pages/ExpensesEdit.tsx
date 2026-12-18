@@ -27,6 +27,15 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useFeatures } from '@/contexts/FeatureContext';
 import { ProfessionalButton } from '@/components/ui/professional-button';
 
+/**
+ * Older expenses keep their tag in the single legacy `label` field. Seed the
+ * label list from it, so saving the form (which always sends `labels`) keeps it.
+ */
+function withLegacyLabel<T extends { label?: string | null; labels?: string[] | null }>(exp: T): T {
+  const labels = Array.isArray(exp.labels) ? exp.labels : [];
+  return labels.length === 0 && exp.label ? { ...exp, labels: [exp.label] } : exp;
+}
+
 export default function ExpensesEdit() {
   const { t } = useTranslation();
   const { confirm, confirmDialog } = useConfirm();
@@ -78,7 +87,7 @@ export default function ExpensesEdit() {
         setInitialStatus(exp.status ?? null);
         // Ensure currency has a value
         setForm({
-          ...exp,
+          ...withLegacyLabel(exp),
           currency: exp.currency || 'USD'
         });
 
@@ -398,7 +407,7 @@ export default function ExpensesEdit() {
                       toast.success(t('expenses.reprocessing_started'));
                       // Refresh the expense data
                       const exp = await expenseApi.getExpense(Number(id));
-                      setForm(exp);
+                      setForm(withLegacyLabel(exp));
                     } catch (e: any) {
                       const addNotification = (window as any).addAINotification;
                       addNotification?.('error', 'Expense Reprocessing Failed', `Failed to reprocess expense: ${e?.message || 'Unknown error'}`);
