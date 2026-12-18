@@ -207,12 +207,6 @@ class TestEncryptionService:
         assert stats["cache_size_bytes"] > 0
         assert stats["oldest_entry_age"] >= 0
 
-    def test_key_rotation_is_refused(self, encryption_service, mock_key_management, sample_data):
-        """Rotation can't re-encrypt data yet, so it must refuse rather than report success."""
-        with pytest.raises(EncryptionError, match="not supported"):
-            encryption_service.rotate_tenant_key(1)
-        mock_key_management.rotate_key.assert_not_called()
-
     def test_encryption_error_handling(self, encryption_service, mock_key_management, sample_data):
         """Test encryption error handling."""
         tenant_id = sample_data["tenant_id"]

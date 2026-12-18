@@ -36,13 +36,11 @@ if [ -z "$1" ]; then
     log_info "Environments: development, staging, production"
     log_info "Options:"
     log_info "  --skip-encryption-init  Skip encryption initialization"
-    log_info "  --force-key-rotation     Force key rotation during deployment"
     exit 1
 fi
 
 ENVIRONMENT=$1
 SKIP_ENCRYPTION_INIT=false
-FORCE_KEY_ROTATION=false
 
 # Parse additional options
 shift
@@ -50,10 +48,6 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --skip-encryption-init)
             SKIP_ENCRYPTION_INIT=true
-            shift
-            ;;
-        --force-key-rotation)
-            FORCE_KEY_ROTATION=true
             shift
             ;;
         *)
@@ -169,35 +163,6 @@ initialize_encryption() {
     fi
 }
 
-# Perform key rotation if requested
-perform_key_rotation() {
-    if [ "$FORCE_KEY_ROTATION" != true ]; then
-        return 0
-    fi
-    
-    if [ "$ENCRYPTION_ENABLED" != "true" ]; then
-        log_info "Encryption disabled, skipping key rotation"
-        return 0
-    fi
-    
-    log_info "Performing forced key rotation..."
-    
-    cd "$API_DIR"
-    python -c "
-from services.key_rotation_service import KeyRotationService
-from integrations.key_vault_factory import KeyVaultFactory
-
-key_vault = KeyVaultFactory.create_key_vault()
-rotation_service = KeyRotationService(key_vault)
-
-# Get all tenant IDs (this would need to be implemented)
-# For now, we'll skip automatic rotation and log a message
-print('Key rotation would be performed here for all tenants')
-print('Manual key rotation can be triggered through the admin interface')
-"
-    
-    log_info "Key rotation completed"
-}
 
 # Deploy application
 deploy_application() {
@@ -295,12 +260,6 @@ main() {
     # Deploy application
     if ! deploy_application; then
         log_error "Application deployment failed"
-        exit 1
-    fi
-    
-    # Perform key rotation if requested
-    if ! perform_key_rotation; then
-        log_error "Key rotation failed"
         exit 1
     fi
     

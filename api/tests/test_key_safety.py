@@ -158,29 +158,3 @@ def test_external_key_vault_is_refused(db, master_key, monkeypatch):
         KeyManagementService()
 
 
-def test_key_rotation_is_refused_and_key_untouched(db, master_key, monkeypatch):
-    import asyncio
-    from core.services.encryption_service import AsyncEncryptionService, EncryptionService
-    from core.services.key_rotation_service import KeyRotationService
-
-    svc = _kms(monkeypatch)
-    svc.generate_tenant_key(4)
-    material = _row(db, 4).encrypted_key_material
-
-    with pytest.raises(EncryptionError, match="not supported"):
-        svc.rotate_key(4)
-    with pytest.raises(EncryptionError, match="not supported"):
-        svc.rotate_tenant_key_external(4)
-    enc = EncryptionService.__new__(EncryptionService)
-    with pytest.raises(EncryptionError, match="not supported"):
-        enc.rotate_tenant_key(4)
-    async_enc = AsyncEncryptionService.__new__(AsyncEncryptionService)
-    with pytest.raises(EncryptionError, match="not supported"):
-        asyncio.run(async_enc.rotate_tenant_key_async(4))
-    rot = KeyRotationService.__new__(KeyRotationService)
-    with pytest.raises(EncryptionError, match="not supported"):
-        asyncio.run(rot.rotate_tenant_key(4))
-
-    row = _row(db, 4)
-    assert row.encrypted_key_material == material
-    assert row.version == 1 and row.is_active

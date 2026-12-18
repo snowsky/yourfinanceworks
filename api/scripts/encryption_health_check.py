@@ -18,7 +18,6 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.services.encryption_service import EncryptionService
 from core.services.key_management_service import KeyManagementService
-from core.services.key_rotation_service import KeyRotationService
 from commercial.integrations.key_vault_factory import KeyVaultFactory
 from encryption_config import EncryptionConfig
 
@@ -52,7 +51,6 @@ class EncryptionHealthChecker:
         self.check_key_cache_performance()
         
         # Key management checks
-        self.check_key_rotation_status()
         self.check_tenant_key_integrity()
         
         # Security checks
@@ -257,42 +255,6 @@ class EncryptionHealthChecker:
             self.results['checks'][check_name] = {
                 'status': 'FAIL',
                 'message': f'Cache performance check error: {str(e)}'
-            }
-    
-    def check_key_rotation_status(self):
-        """Check key rotation status and schedule compliance."""
-        check_name = 'key_rotation_status'
-        
-        try:
-            vault = KeyVaultFactory.create_key_vault()
-            rotation_service = KeyRotationService(vault)
-            
-            status_info = rotation_service.get_rotation_status()
-            
-            due_count = len(status_info.get('due_for_rotation', []))
-            overdue_count = len(status_info.get('overdue', []))
-            
-            if overdue_count > 0:
-                status = 'FAIL'
-                message = f'Key rotation critical: {overdue_count} overdue, {due_count} due'
-            elif due_count > 10:
-                status = 'WARN'
-                message = f'Many keys due for rotation: {due_count} tenants'
-            else:
-                status = 'PASS'
-                message = f'Key rotation status good: {due_count} due, {overdue_count} overdue'
-            
-            self.results['checks'][check_name] = {
-                'status': status,
-                'message': message,
-                'due_count': due_count,
-                'overdue_count': overdue_count
-            }
-            
-        except Exception as e:
-            self.results['checks'][check_name] = {
-                'status': 'FAIL',
-                'message': f'Key rotation check error: {str(e)}'
             }
     
     def check_tenant_key_integrity(self):
@@ -530,8 +492,6 @@ class EncryptionHealthChecker:
                     recommendations.append("Check key vault credentials and network connectivity")
                 elif check_name == 'master_key':
                     recommendations.append("Generate or restore master encryption key")
-                elif check_name == 'key_rotation_status':
-                    recommendations.append("Perform overdue key rotations immediately")
                 elif check_name == 'tenant_key_integrity':
                     recommendations.append("Regenerate corrupted tenant keys")
                 elif check_name == 'security_compliance':
@@ -544,8 +504,6 @@ class EncryptionHealthChecker:
                     recommendations.append("Optimize encryption performance or scale resources")
                 elif check_name == 'key_cache_performance':
                     recommendations.append("Tune key cache configuration")
-                elif check_name == 'key_rotation_status':
-                    recommendations.append("Schedule key rotations for due tenants")
                 elif check_name == 'resource_usage':
                     recommendations.append("Monitor resource usage and consider scaling")
         

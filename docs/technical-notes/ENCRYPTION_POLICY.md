@@ -198,7 +198,6 @@ The system includes comprehensive validation tools:
 ### Monitoring
 - Encryption status validation on startup
 - Failed decryption logging
-- Key rotation tracking
 - Data integrity checks
 
 ## Migration and Maintenance
@@ -211,23 +210,21 @@ The system includes comprehensive validation tools:
 5. Update documentation
 
 ### Key Rotation
-1. Use `data_reencryption.py` for key rotation
-2. Validate data integrity after rotation
-3. Update key references
-4. Test all encrypted operations
+Not supported: rotation is refused because existing data cannot be
+re-encrypted yet. See `encryption_operations.md`.
 
 ### Backup and Recovery
 - Encrypted data remains encrypted in backups
-- Recovery procedures maintain encryption
-- Key backup separate from data backup
-- Disaster recovery includes key restoration
+- Back up the master key, the master database (`tenant_keys`) and the
+  organization databases together; see `encryption_operations.md`
+- Store the master key separately from database backups
 
 ## Compliance and Best Practices
 
 ### GDPR/CCPA Compliance
 - PII fields are encrypted
 - Data minimization principles followed
-- Right to erasure supported
+- Right to erasure: no automated handler; delete a person's records through the app or the database
 - Audit trails maintained
 
 ### Security Best Practices

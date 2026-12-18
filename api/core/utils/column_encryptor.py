@@ -544,56 +544,6 @@ def create_encrypted_json_column(**kwargs) -> EncryptedJSON:
 # PostgreSQL-specific optimizations
 
 
-class PostgreSQLEncryptedColumn(EncryptedColumn):
-    """
-    PostgreSQL-optimized encrypted column with additional features.
-    
-    This version includes PostgreSQL-specific optimizations such as:
-    - Better handling of PostgreSQL-specific data types
-    - Optimized storage for encrypted data
-    - Support for PostgreSQL indexing strategies
-    """
-    
-    def __init__(self, *args, **kwargs):
-        """Initialize PostgreSQL-optimized encrypted column."""
-        super().__init__(*args, **kwargs)
-        # Add PostgreSQL-specific optimizations here if needed
-    
-    def process_bind_param(self, value: Any, dialect: Dialect) -> Optional[str]:
-        """PostgreSQL-optimized encryption with better performance."""
-        # Use parent implementation but could add PostgreSQL-specific optimizations
-        return super().process_bind_param(value, dialect)
-    
-    def process_result_value(self, value: Any, dialect: Dialect) -> Optional[str]:
-        """PostgreSQL-optimized decryption with better performance."""
-        # Use parent implementation but could add PostgreSQL-specific optimizations
-        return super().process_result_value(value, dialect)
-
-
-class PostgreSQLEncryptedJSON(EncryptedJSON):
-    """
-    PostgreSQL-optimized encrypted JSON column.
-    
-    This version is specifically optimized for PostgreSQL JSONB operations
-    while maintaining encryption capabilities.
-    """
-    
-    def __init__(self, *args, **kwargs):
-        """Initialize PostgreSQL-optimized encrypted JSON column."""
-        super().__init__(*args, **kwargs)
-        # Add PostgreSQL JSONB-specific optimizations here if needed
-    
-    def process_bind_param(self, value: Any, dialect: Dialect) -> Optional[str]:
-        """PostgreSQL JSONB-optimized encryption."""
-        # Use parent implementation but could add JSONB-specific optimizations
-        return super().process_bind_param(value, dialect)
-    
-    def process_result_value(self, value: Any, dialect: Dialect) -> Optional[Dict[str, Any]]:
-        """PostgreSQL JSONB-optimized decryption."""
-        # Use parent implementation but could add JSONB-specific optimizations
-        return super().process_result_value(value, dialect)
-
-
 # Utility functions for migration and testing
 
 def is_encrypted_data(value: str) -> bool:
@@ -635,13 +585,13 @@ def get_encryption_metadata(column_type) -> Dict[str, Any]:
         'supports_indexing': False
     }
     
-    if isinstance(column_type, (EncryptedColumn, PostgreSQLEncryptedColumn)):
+    if isinstance(column_type, EncryptedColumn):
         metadata.update({
             'is_encrypted': True,
             'encryption_type': 'string',
             'supports_indexing': False  # Encrypted data cannot be indexed directly
         })
-    elif isinstance(column_type, (EncryptedJSON, PostgreSQLEncryptedJSON)):
+    elif isinstance(column_type, EncryptedJSON):
         metadata.update({
             'is_encrypted': True,
             'encryption_type': 'json',

@@ -332,29 +332,6 @@ class TestOCREncryptionIntegration:
         assert len(results) == 10
         assert sorted(results) == list(range(10))
     
-    def test_key_rotation_impact(self, encryption_service, key_management_service, test_tenant_id, sample_ocr_data):
-        """Test that key rotation doesn't break existing encrypted data."""
-        # Encrypt data with original key
-        encrypted_data = encryption_service.encrypt_json(sample_ocr_data, test_tenant_id)
-        
-        # Verify decryption works with original key
-        decrypted_data = encryption_service.decrypt_json(encrypted_data, test_tenant_id)
-        assert decrypted_data == sample_ocr_data
-        
-        # Rotate the key
-        rotation_success = key_management_service.rotate_key(test_tenant_id)
-        assert rotation_success
-        
-        # Clear encryption service cache to force key reload
-        encryption_service.clear_cache(test_tenant_id)
-        
-        # Old encrypted data should still be decryptable with the old key
-        # Note: In a real system, you'd need key versioning to handle this
-        # For now, we test that new encryption works with the new key
-        new_encrypted_data = encryption_service.encrypt_json(sample_ocr_data, test_tenant_id)
-        new_decrypted_data = encryption_service.decrypt_json(new_encrypted_data, test_tenant_id)
-        assert new_decrypted_data == sample_ocr_data
-    
     def test_error_handling_invalid_data(self, encryption_service, test_tenant_id):
         """Test error handling for invalid encrypted data."""
         # Test invalid base64 data
