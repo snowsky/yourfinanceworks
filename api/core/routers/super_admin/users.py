@@ -26,6 +26,69 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+MEMBERSHIP_ROLES = ("admin", "user", "viewer")
+
+
+def _validate_role(role: Any) -> str:
+    if role not in MEMBERSHIP_ROLES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid role. Must be one of: {', '.join(MEMBERSHIP_ROLES)}",
+        )
+    return role
+
+
+def _membership_tenant_ids(
+    master_db: Session, user: MasterUser, active_only: bool = False
+) -> List[int]:
+    """The user's primary tenant plus every tenant they are a member of."""
+    rows = master_db.execute(
+        user_tenant_association.select().where(user_tenant_association.c.user_id == user.id)
+    ).fetchall()
+    ids = {row.tenant_id for row in rows if not active_only or row.is_active}
+    if user.tenant_id:
+        ids.add(user.tenant_id)
+    return sorted(ids)
+
+
+def _sync_tenant_user(tenant_id: int, user_id: int, apply) -> bool:
+    """Apply *apply(tenant_user)* to the user's row in one tenant database.
+
+    Returns False (and logs) if the tenant database could not be updated.
+    A tenant with no row for the user counts as success: there is nothing to sync.
+    """
+    tenant_session = None
+    try:
+        tenant_session = tenant_db_manager.get_tenant_session(tenant_id)()
+        tenant_user = tenant_session.query(TenantUser).filter(TenantUser.id == user_id).first()
+        if tenant_user:
+            apply(tenant_user)
+            tenant_session.commit()
+        return True
+    except Exception as exc:
+        logger.error(f"Failed to sync user {user_id} to tenant {tenant_id} database: {exc}")
+        if tenant_session is not None:
+            try:
+                tenant_session.rollback()
+            except Exception:
+                pass
+        return False
+    finally:
+        if tenant_session is not None:
+            tenant_session.close()
+
+
+def _sync_tenant_users(tenant_ids, user_id: int, apply) -> List[int]:
+    """Sync to several tenants; returns the tenant ids that failed."""
+    return [tid for tid in tenant_ids if not _sync_tenant_user(tid, user_id, apply)]
+
+
+def _with_sync_failures(body: Dict[str, Any], failed: List[int]) -> Dict[str, Any]:
+    if failed:
+        body["tenant_sync_failures"] = failed
+    return body
+
+
 def _disable_mfa_fields(user: Any) -> None:
     user.mfa_chain_enabled = False
     user.mfa_chain_mode = "fixed"
@@ -254,9 +317,10 @@ async def create_user(
             tenant_session.commit()
             tenant_session.close()
 
-        except Exception:
-            # Continue with other tenants if one fails
-            pass
+        except Exception as exc:
+            # Continue with other tenants if one fails; the user is created
+            # lazily in that tenant database on first access.
+            logger.error(f"Failed to create user {master_user.id} in tenant {tenant_id} database: {exc}")
 
     master_db.commit()
 
@@ -282,6 +346,12 @@ async def update_user(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    provided_tenant_roles_update: Dict[str, str] = user_data.get('tenant_roles', {}) or {}
+    if 'role' in user_data:
+        _validate_role(user_data['role'])
+    for role in provided_tenant_roles_update.values():
+        _validate_role(role)
+
     # Update basic fields in master database
     basic_fields = ['first_name', 'last_name', 'email', 'role']
     for field in basic_fields:
@@ -292,7 +362,6 @@ async def update_user(
         user.hashed_password = get_password_hash(user_data['password'])
 
     # Normalize primary tenant id and optionally align master role with per-tenant role
-    provided_tenant_roles_update: Dict[str, str] = user_data.get('tenant_roles', {}) or {}
     if 'primary_tenant_id' in user_data:
         user.tenant_id = int(user_data['primary_tenant_id'])
         # If a specific role is provided for the primary tenant, sync it to master user.role
@@ -300,60 +369,96 @@ async def update_user(
         if maybe_primary_role:
             user.role = maybe_primary_role
 
-    # Handle tenant memberships if provided
+    role_syncs: Dict[int, str] = {}
+    added_tenant_ids: set = set()
+    removed_tenant_ids: set = set()
+
+    # Handle tenant memberships if provided: change only what differs, so
+    # existing memberships keep their state and created_at.
     if 'tenant_ids' in user_data:
-        from core.utils.user_sync import remove_user_from_tenant_database
-        tenant_ids = [int(tid) for tid in user_data['tenant_ids']]
+        try:
+            tenant_ids = sorted({int(tid) for tid in user_data['tenant_ids']})
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="tenant_ids must be integers")
+        if tenant_ids:
+            found = {
+                row.id for row in master_db.query(Tenant.id).filter(Tenant.id.in_(tenant_ids)).all()
+            }
+            missing = [tid for tid in tenant_ids if tid not in found]
+            if missing:
+                raise HTTPException(status_code=400, detail=f"Unknown tenant ids: {missing}")
 
-        # Find existing memberships to identify removals
-        existing_memberships = master_db.execute(
-            user_tenant_association.select().where(
-                user_tenant_association.c.user_id == user_id
-            )
-        ).fetchall()
-        existing_tenant_ids = {row.tenant_id for row in existing_memberships}
-        removed_tenant_ids = existing_tenant_ids - set(tenant_ids)
+        existing = {
+            row.tenant_id: row
+            for row in master_db.execute(
+                user_tenant_association.select().where(
+                    user_tenant_association.c.user_id == user_id
+                )
+            ).fetchall()
+        }
+        removed_tenant_ids = set(existing) - set(tenant_ids)
 
-        # Remove existing memberships
-        master_db.execute(
-            user_tenant_association.delete().where(
-                user_tenant_association.c.user_id == user_id
-            )
-        )
-
-        # Add new memberships respecting per-tenant roles if provided
-        for tenant_id in tenant_ids:
-            role_for_tenant = provided_tenant_roles_update.get(str(tenant_id), user_data.get('role', 'user'))
+        if removed_tenant_ids:
             master_db.execute(
-                user_tenant_association.insert().values(
-                    user_id=user_id,
-                    tenant_id=tenant_id,
-                    role=role_for_tenant
+                user_tenant_association.delete().where(
+                    user_tenant_association.c.user_id == user_id,
+                    user_tenant_association.c.tenant_id.in_(removed_tenant_ids),
                 )
             )
-            # Also update role in each tenant database if user exists
-            try:
-                tenant_session = tenant_db_manager.get_tenant_session(tenant_id)()
-                tenant_user = tenant_session.query(TenantUser).filter(TenantUser.id == user_id).first()
-                if tenant_user:
-                    tenant_user.role = role_for_tenant
-                    tenant_user.is_active = True  # Ensure active if re-enabling
-                    tenant_session.commit()
-                tenant_session.close()
-            except Exception:
-                pass
 
-        # Sync removals to tenant databases
-        for tenant_id in removed_tenant_ids:
+        for tenant_id in tenant_ids:
+            role_for_tenant = provided_tenant_roles_update.get(
+                str(tenant_id), user_data.get('role', 'user')
+            )
+            if tenant_id in existing:
+                if existing[tenant_id].role != role_for_tenant:
+                    master_db.execute(
+                        user_tenant_association.update()
+                        .where(
+                            user_tenant_association.c.user_id == user_id,
+                            user_tenant_association.c.tenant_id == tenant_id,
+                        )
+                        .values(role=role_for_tenant)
+                    )
+            else:
+                master_db.execute(
+                    user_tenant_association.insert().values(
+                        user_id=user_id,
+                        tenant_id=tenant_id,
+                        role=role_for_tenant,
+                    )
+                )
+                added_tenant_ids.add(tenant_id)
+            role_syncs[tenant_id] = role_for_tenant
+
+    # Commit the master change before touching tenant databases, so a tenant
+    # database never reflects a membership the master rejected.
+    master_db.commit()
+    master_db.refresh(user)
+
+    failed: List[int] = []
+    for tenant_id, role_for_tenant in role_syncs.items():
+        reactivate = tenant_id in added_tenant_ids
+
+        def _apply(tenant_user, role=role_for_tenant, reactivate=reactivate):
+            tenant_user.role = role
+            if reactivate:
+                tenant_user.is_active = True
+
+        if not _sync_tenant_user(tenant_id, user_id, _apply):
+            failed.append(tenant_id)
+
+    if removed_tenant_ids:
+        from core.utils.user_sync import remove_user_from_tenant_database
+        for tenant_id in sorted(removed_tenant_ids):
             try:
                 remove_user_from_tenant_database(user_id, tenant_id)
             except Exception as e:
                 logger.error(f"Failed to sync removal for user {user_id} in tenant {tenant_id}: {e}")
+                failed.append(tenant_id)
 
-    master_db.commit()
-    master_db.refresh(user)
+    return _with_sync_failures({"message": "User info updated successfully"}, sorted(set(failed)))
 
-    return {"message": "User info updated successfully"}
 
 
 @router.delete("/users/{user_id}")
@@ -374,24 +479,15 @@ async def delete_user(
             detail="Cannot delete yourself"
         )
 
-    # Delete from tenant database first
-    try:
-        tenant_session = tenant_db_manager.get_tenant_session(user.tenant_id)()
-        tenant_user = tenant_session.query(TenantUser).filter(
-            TenantUser.id == user_id
-        ).first()
-
-        if tenant_user:
-            tenant_user.is_active = False
-            tenant_session.commit()
-
-        tenant_session.close()
-    except Exception:
-        pass  # Continue even if tenant deactivation fails
-
-    # Deactivate in master database (soft delete)
+    # Deactivate in master database (soft delete); the master flag is what
+    # login and token checks rely on.
     user.is_active = False
     master_db.commit()
+
+    def _deactivate(tenant_user):
+        tenant_user.is_active = False
+
+    failed = _sync_tenant_users(_membership_tenant_ids(master_db, user), user_id, _deactivate)
 
     # Log audit event in master database
     log_audit_event_master(
@@ -412,7 +508,7 @@ async def delete_user(
         status="success"
     )
 
-    return {"message": "User deleted successfully"}
+    return _with_sync_failures({"message": "User deleted successfully"}, failed)
 
 
 @router.patch("/users/{user_id}/toggle-status")
@@ -436,19 +532,18 @@ async def toggle_user_status(
     user.is_active = not user.is_active
     master_db.commit()
 
-    # Update in tenant database too
-    try:
-        tenant_session = tenant_db_manager.get_tenant_session(user.tenant_id)()
-        tenant_user = tenant_session.query(TenantUser).filter(TenantUser.id == user_id).first()
-        if tenant_user:
-            tenant_user.is_active = user.is_active
-            tenant_session.commit()
-        tenant_session.close()
-    except Exception:
-        pass
+    # Update every tenant database the user belongs to
+    new_state = user.is_active
+
+    def _set_active(tenant_user):
+        tenant_user.is_active = new_state
+
+    # Re-enabling only restores organizations whose membership is still active.
+    tenant_ids = _membership_tenant_ids(master_db, user, active_only=new_state)
+    failed = _sync_tenant_users(tenant_ids, user_id, _set_active)
 
     status_text = "enabled" if user.is_active else "disabled"
-    return {"message": f"User {user.email} {status_text} successfully"}
+    return _with_sync_failures({"message": f"User {user.email} {status_text} successfully"}, failed)
 
 
 @router.post("/users/{user_id}/reset-password")
@@ -475,19 +570,16 @@ async def super_admin_reset_password(
     user.must_reset_password = bool(payload.force_reset_on_login)
     master_db.commit()
 
-    # Sync to tenant DB
-    try:
-        tenant_session = tenant_db_manager.get_tenant_session(user.tenant_id)()
-        from core.models.models_per_tenant import User as TenantUserModel
-        tenant_user = tenant_session.query(TenantUserModel).filter(TenantUserModel.id == user.id).first()
-        if tenant_user:
-            tenant_user.hashed_password = get_password_hash(payload.new_password)
-            tenant_user.updated_at = datetime.now(timezone.utc)
-            tenant_user.must_reset_password = bool(payload.force_reset_on_login)
-            tenant_session.commit()
-        tenant_session.close()
-    except Exception:
-        pass
+    # Sync to every tenant database the user belongs to
+    new_hash = user.hashed_password
+    force_reset = bool(payload.force_reset_on_login)
+
+    def _apply_password(tenant_user):
+        tenant_user.hashed_password = new_hash
+        tenant_user.updated_at = datetime.now(timezone.utc)
+        tenant_user.must_reset_password = force_reset
+
+    failed = _sync_tenant_users(_membership_tenant_ids(master_db, user), user.id, _apply_password)
 
     # Audit
     log_audit_event_master(
@@ -503,7 +595,7 @@ async def super_admin_reset_password(
         status="success"
     )
 
-    return {"message": "Password updated"}
+    return _with_sync_failures({"message": "Password updated"}, failed)
 
 
 @router.post("/users/{user_id}/disable-mfa")
@@ -673,18 +765,12 @@ async def promote_to_super_admin(
     user.role = 'admin'
     master_db.commit()
 
-    # Also update in tenant DB if user exists there
-    try:
-        tenant_id = user.tenant_id
-        tenant_session = tenant_db_manager.get_tenant_session(tenant_id)()
-        tenant_user = tenant_session.query(TenantUser).filter(TenantUser.id == user.id).first()
-        if tenant_user:
-            tenant_user.is_superuser = True
-            tenant_user.role = 'admin'
-            tenant_session.commit()
-        tenant_session.close()
-    except Exception:
-        pass  # Ignore tenant DB errors
+    # Also update in the primary tenant DB if the user exists there
+    def _promote(tenant_user):
+        tenant_user.is_superuser = True
+        tenant_user.role = 'admin'
+
+    _sync_tenant_user(user.tenant_id, user.id, _promote)
 
     # Log audit event in master database
     log_audit_event_master(
@@ -762,17 +848,11 @@ async def demote_super_admin(
     user.is_superuser = False
     master_db.commit()
 
-    # Also update in tenant DB if user exists there
-    try:
-        tenant_id = user.tenant_id
-        tenant_session = tenant_db_manager.get_tenant_session(tenant_id)()
-        tenant_user = tenant_session.query(TenantUser).filter(TenantUser.email == request.email).first()
-        if tenant_user:
-            tenant_user.is_superuser = False
-            tenant_session.commit()
-        tenant_session.close()
-    except Exception:
-        pass  # Ignore tenant DB errors
+    # Clear the flag in every tenant database the user belongs to
+    def _demote(tenant_user):
+        tenant_user.is_superuser = False
+
+    _sync_tenant_users(_membership_tenant_ids(master_db, user), user.id, _demote)
 
     # Log audit event in master database
     log_audit_event_master(
