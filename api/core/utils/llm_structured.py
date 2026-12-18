@@ -48,6 +48,10 @@ def configure_litellm() -> None:
         import litellm
 
         litellm.drop_params = True
+        # Never let LiteLLM substitute a platform env key for a tenant endpoint.
+        from core.utils.llm_key_guard import install as install_key_guard
+
+        install_key_guard(litellm)
     except ImportError:  # pragma: no cover - litellm is a hard dependency in the image
         logger.warning("LiteLLM not installed; skipping configuration")
 
