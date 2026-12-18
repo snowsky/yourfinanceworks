@@ -158,7 +158,7 @@ class TestReportDataAggregatorIntegration:
             assert result['metrics']['invoices']['total_paid'] == result['metrics']['payments']['total_amount']
             assert result['metrics']['expenses']['total_amount'] == 5000.0
     
-    def test_performance_with_large_datasets(self, aggregator):
+    def test_performance_with_large_datasets(self, aggregator, monkeypatch):
         """Test that the aggregator handles large datasets efficiently"""
         # Mock a large dataset
         large_client_list = []
@@ -177,6 +177,8 @@ class TestReportDataAggregatorIntegration:
         mock_query.filter.return_value = mock_query
         mock_query.all.return_value = large_client_list
         aggregator.db.query.return_value = mock_query
+        from tests.test_report_data_aggregator import _use_mock_balances
+        _use_mock_balances(monkeypatch, large_client_list)
         
         # Execute aggregation
         result = aggregator.aggregate_client_data()

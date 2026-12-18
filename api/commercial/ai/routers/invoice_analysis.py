@@ -15,7 +15,7 @@ import os
 from core.models.database import get_db
 from core.routers.auth import get_current_user
 from core.models.models import MasterUser
-from core.models.models_per_tenant import Invoice, Client
+from core.models.models_per_tenant import Invoice
 from core.utils.feature_gate import require_feature
 from core.constants.recommendation_codes import (
     CONSIDER_STRICTER_PAYMENT_TERMS,
@@ -146,7 +146,8 @@ async def suggest_actions(
 
         # Get clients with outstanding balances
         # No tenant_id filtering needed since we're in the tenant's database
-        clients_with_balance = db.query(Client).filter(Client.balance > 0).all()
+        from core.services.client_balances import clients_with_outstanding
+        clients_with_balance = [c for c, _fields in clients_with_outstanding(db)]
 
         # Get recent invoices that might need follow-up
         # No tenant_id filtering needed since we're in the tenant's database

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 import sqlalchemy as sa
 from typing import List, Dict, Any, Optional
@@ -16,7 +17,7 @@ from core.schemas.client_record import ClientRecordUpdateRequest, ClientTaskCrea
 from core.routers.auth import get_current_user
 from core.utils.rbac import require_component_permission
 from core.utils.audit import log_audit_event
-from core.constants.error_codes import CLIENT_ALREADY_EXISTS, CLIENT_NOT_FOUND, CLIENT_HAS_INVOICES, FAILED_TO_CREATE_CLIENT, FAILED_TO_UPDATE_CLIENT, FAILED_TO_FETCH_CLIENTS, FAILED_TO_FETCH_CLIENT
+from core.constants.error_codes import CLIENT_ALREADY_EXISTS, CLIENT_NOT_FOUND, CLIENT_HAS_INVOICES, CLIENT_IN_USE, FAILED_TO_DELETE_CLIENT, FAILED_TO_CREATE_CLIENT, FAILED_TO_UPDATE_CLIENT, FAILED_TO_FETCH_CLIENTS, FAILED_TO_FETCH_CLIENT
 from core.services.client_record_service import ClientRecordService
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 
@@ -39,6 +40,7 @@ def _client_to_dict(
     client: Client,
     balances: Optional[ClientBalances] = None,
 ) -> Dict[str, Any]:
+    balance_fields = (balances or ClientBalances()).fields()
     return {
         "id": client.id,
         "name": client.name,
@@ -46,8 +48,10 @@ def _client_to_dict(
         "phone": client.phone,
         "address": client.address,
         "company": client.company,
-        "balance": client.balance,
-        **(balances or ClientBalances()).fields(),
+        # The stored Client.balance column is never maintained; report the
+        # computed outstanding amount instead.
+        "balance": balance_fields["outstanding_balance"],
+        **balance_fields,
         "preferred_currency": client.preferred_currency,
         "labels": client.labels,
         "owner_user_id": client.owner_user_id,
@@ -367,11 +371,10 @@ async def delete_client(
                 detail=CLIENT_NOT_FOUND
             )
         
-        # Check if client has associated invoices
-        # No tenant_id filtering needed since we're in the tenant's database
-        has_invoices = db.query(Invoice).filter(
-            Invoice.client_id == client_id,
-            Invoice.is_deleted == False
+        # Any invoice blocks deletion, including ones in the recycle bin:
+        # deleting the client would otherwise destroy them and their payments.
+        has_invoices = db.query(Invoice.id).filter(
+            Invoice.client_id == client_id
         ).first() is not None
         
         if has_invoices:
@@ -380,9 +383,13 @@ async def delete_client(
                 detail=CLIENT_HAS_INVOICES
             )
         
-        # Delete the client
+        client_name = db_client.name
         db.delete(db_client)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=CLIENT_IN_USE)
         # Audit log for client delete
         log_audit_event(
             db=db,
@@ -391,7 +398,7 @@ async def delete_client(
             action="DELETE",
             resource_type="client",
             resource_id=str(client_id),
-            resource_name=db_client.name,
+            resource_name=client_name,
             details={"message": "Client deleted"},
             status="success"
         )
@@ -403,8 +410,8 @@ async def delete_client(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=FAILED_TO_FETCH_CLIENTS
-        ) 
+            detail=FAILED_TO_DELETE_CLIENT
+        )
 
 
 @router.get("/{client_id}/record", response_model=ClientRecordResponse)

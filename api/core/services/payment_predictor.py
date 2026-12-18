@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Invoice, Payment
 
-OUTSTANDING_STATUSES = ("sent", "pending", "overdue", "partially_paid")
+from core.services.client_balances import OPEN_INVOICE_STATUSES as OUTSTANDING_STATUSES
 
 # Minimum samples for each basis.
 CLIENT_MIN = 2

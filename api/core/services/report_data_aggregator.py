@@ -187,12 +187,6 @@ class ReportDataAggregator:
         if filters:
             date_range = DateRange(filters.date_from, filters.date_to)
 
-            # Filter by balance range
-            if filters.balance_min is not None:
-                query = query.filter(Client.balance >= filters.balance_min)
-            if filters.balance_max is not None:
-                query = query.filter(Client.balance <= filters.balance_max)
-
             # Filter by currency
             if filters.currency:
                 query = query.filter(Client.preferred_currency == filters.currency)
@@ -204,10 +198,22 @@ class ReportDataAggregator:
         # Execute query and process results
         clients = query.all()
 
-        for client in clients:
-            # Calculate client metrics
-            client_invoices = client.invoices
+        # Balances are computed from invoices and payments; the stored
+        # Client.balance / paid_amount columns are not maintained.
+        from core.services.client_balances import client_balances
+        balances = client_balances(self.db, [c.id for c in clients])
 
+        for client in clients:
+            balance_fields = balances[client.id].fields()
+            balance = balance_fields["outstanding_balance"]
+            paid_amount = balance_fields["paid_amount"]
+            if filters and filters.balance_min is not None and balance < filters.balance_min:
+                continue
+            if filters and filters.balance_max is not None and balance > filters.balance_max:
+                continue
+
+            # Calculate client metrics (recycle-bin invoices excluded)
+            client_invoices = [inv for inv in client.invoices if not inv.is_deleted]
 
             total_invoices = len(client_invoices)
             total_invoice_amount = sum(inv.amount for inv in client_invoices)
@@ -218,8 +224,10 @@ class ReportDataAggregator:
                 'email': client.email,
                 'phone': client.phone,
                 'address': client.address,
-                'balance': client.balance,
-                'paid_amount': client.paid_amount,
+                'balance': balance,
+                'paid_amount': paid_amount,
+                'outstanding_by_currency': balance_fields["outstanding_by_currency"],
+                'paid_by_currency': balance_fields["paid_by_currency"],
                 'preferred_currency': client.preferred_currency,
                 'total_invoices': total_invoices,
                 'total_invoice_amount': total_invoice_amount,
@@ -228,8 +236,8 @@ class ReportDataAggregator:
             }
 
             result.clients.append(client_data)
-            result.total_balance += client.balance or 0.0
-            result.total_paid_amount += client.paid_amount or 0.0
+            result.total_balance += balance
+            result.total_paid_amount += paid_amount
 
             if client.preferred_currency and client.preferred_currency not in result.currencies:
                 result.currencies.append(client.preferred_currency)

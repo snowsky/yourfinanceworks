@@ -96,7 +96,7 @@ class ClientRecordService:
             "phone": client.phone,
             "address": client.address,
             "company": client.company,
-            "balance": client.balance,
+            "balance": balances["outstanding_balance"],
             **balances,
             "preferred_currency": client.preferred_currency,
             "labels": client.labels,
