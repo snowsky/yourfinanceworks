@@ -190,3 +190,42 @@ class BulkExpenseCreateRequest(BaseModel):
 
 class BulkDeleteRequest(BaseModel):
     expense_ids: TypingList[int]
+
+
+AI_EXPENSE_NOT_LICENSED = {
+    "error": "FEATURE_NOT_LICENSED",
+    "message": "AI expense processing requires a business license. Please upgrade to access AI-powered expense analysis.",
+    "feature_id": "ai_expense",
+    "upgrade_required": True,
+}
+
+
+def ai_expense_licensed(db: Session) -> bool:
+    """True when the current tenant's license includes the ai_expense feature."""
+    from core.models.database import SessionLocal
+    from core.services.license_service import LicenseService
+
+    # Managed master session, closed right after the check (see #414).
+    master_db = SessionLocal()
+    try:
+        return bool(LicenseService(db, master_db=master_db).has_feature("ai_expense"))
+    finally:
+        master_db.close()
+
+
+def require_ai_expense_feature(db: Session) -> None:
+    """402 unless the tenant is licensed for AI expense processing."""
+    from fastapi import HTTPException
+
+    if not ai_expense_licensed(db):
+        raise HTTPException(status_code=402, detail=AI_EXPENSE_NOT_LICENSED)
+
+
+async def read_upload_limited(file, max_bytes: int, too_large_detail: str) -> bytes:
+    """Read an upload without buffering more than ``max_bytes`` + 1 bytes."""
+    from fastapi import HTTPException
+
+    contents = await file.read(max_bytes + 1)
+    if len(contents) > max_bytes:
+        raise HTTPException(status_code=400, detail=too_large_detail)
+    return contents

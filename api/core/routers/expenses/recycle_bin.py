@@ -81,7 +81,7 @@ async def get_deleted_expenses(
         logger.error(f"Error getting deleted expenses: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to get deleted expenses: {str(e)}"
+            detail="Failed to get deleted expenses"
         )
 
 
@@ -188,7 +188,7 @@ async def empty_expense_recycle_bin(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to empty expense recycle bin: {str(e)}"
+            detail="Failed to empty expense recycle bin"
         )
 
 
@@ -257,7 +257,7 @@ async def restore_expense(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to restore expense: {str(e)}"
+            detail="Failed to restore expense"
         )
 
 
@@ -331,5 +331,5 @@ async def permanently_delete_expense(
         logger.error(traceback.format_exc())
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to permanently delete expense: {str(e)}"
+            detail="Failed to permanently delete expense"
         )

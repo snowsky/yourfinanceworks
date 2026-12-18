@@ -38,11 +38,14 @@ class EmailClassificationService:
             }
         """
         try:
-            logger.info(f"[DEBUG] classify_email called: subject='{subject}', sender='{sender}', has_attachments={has_attachments}")
-            
             # Get AI configuration
             ai_config = AIConfigService.get_ai_config(self.db, "ocr")
-            logger.info(f"[DEBUG] AI config result: {ai_config}")
+            if ai_config:
+                logger.debug(
+                    "Email classification using provider=%s model=%s",
+                    ai_config.get("provider_name"),
+                    ai_config.get("model_name"),
+                )
             
             if not ai_config:
                 logger.warning("No AI config available for email classification")

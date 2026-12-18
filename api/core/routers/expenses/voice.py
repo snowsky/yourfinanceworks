@@ -14,6 +14,12 @@ from sqlalchemy.orm import Session
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.routers.auth import get_current_user
+from core.routers.expenses._shared import (
+    ai_expense_licensed,
+    read_upload_limited,
+    require_ai_expense_feature,
+)
+from core.utils.rbac import require_non_viewer
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -65,6 +71,7 @@ def _get_ai_config(db: Session) -> Optional[Any]:
                 self.model_name: str = d.get("model_name", "")
                 self.api_key: Optional[str] = d.get("api_key")
                 self.provider_url: Optional[str] = d.get("provider_url")
+                self.source: str = d.get("source", "")
 
         return _AIConfig(config_dict)
     except Exception as exc:
@@ -72,12 +79,61 @@ def _get_ai_config(db: Session) -> Optional[Any]:
         return None
 
 
+# Placeholder key sent to tenant-configured endpoints that have no key of
+# their own, so LiteLLM never substitutes a platform key from the environment.
+_NO_KEY = "sk-no-key-configured"
+
+
+def _whisper_credentials(ai_config: Any) -> Dict[str, Any]:
+    """API key and base URL for Whisper, never mixing tenant and platform values.
+
+    A tenant's own AI config (``source == "database"``, not Ollama) is used as a
+    pair: its key with its URL. Platform keys from the environment are only sent
+    to the default OpenAI endpoint or to an environment-configured URL, so a
+    tenant-chosen ``provider_url`` can never receive a platform key.
+    """
+    import os
+
+    if ai_config and ai_config.source == "database" and ai_config.provider_name != "ollama":
+        creds: Dict[str, Any] = {}
+        if ai_config.provider_url:
+            creds["api_base"] = ai_config.provider_url
+            # Always send an explicit key with a tenant URL: without one,
+            # LiteLLM falls back to platform env keys (OPENAI_API_KEY, ...).
+            creds["api_key"] = ai_config.api_key or _NO_KEY
+        elif ai_config.api_key:
+            creds["api_key"] = ai_config.api_key
+        return creds
+
+    dedicated = os.environ.get("OPENAI_API_KEY")
+    if dedicated:
+        # Dedicated Whisper key: default OpenAI endpoint.
+        return {"api_key": dedicated}
+
+    creds = {}
+    env_config = ai_config if ai_config and ai_config.source == "environment" else None
+    if env_config and env_config.provider_name != "ollama":
+        if env_config.api_key:
+            creds["api_key"] = env_config.api_key
+        if env_config.provider_url:
+            creds["api_base"] = env_config.provider_url
+        return creds
+
+    key = os.environ.get("LLM_API_KEY") or os.environ.get("AI_API_KEY")
+    if key:
+        creds["api_key"] = key
+    return creds
+
+
 def _completion_options(ai_config: Any) -> Dict[str, Any]:
     """Provider/model/credentials for core.utils.llm_structured from an AI config object."""
+    api_key = ai_config.api_key
+    if getattr(ai_config, "source", "") == "database" and ai_config.provider_url and not api_key:
+        api_key = _NO_KEY  # see _NO_KEY: never fall back to platform env keys
     return {
         "provider_name": ai_config.provider_name,
         "model_name": ai_config.model_name,
-        "api_key": ai_config.api_key,
+        "api_key": api_key,
         "api_base": ai_config.provider_url,
     }
 
@@ -160,11 +216,13 @@ async def parse_voice_expense(
     variables (LLM_MODEL_EXPENSES / OLLAMA_MODEL), then to a rule-based heuristic
     parser if no LLM is reachable.
     """
+    require_non_viewer(current_user, "create expenses")
     transcript = request.transcript.strip()
     if not transcript:
         raise HTTPException(status_code=400, detail="Transcript cannot be empty")
 
-    ai_config = _get_ai_config(db)
+    # Unlicensed tenants still get the rule-based parser, never the LLM.
+    ai_config = _get_ai_config(db) if ai_expense_licensed(db) else None
 
     if ai_config:
         try:
@@ -228,6 +286,8 @@ async def transcribe_audio(
     Requires an OpenAI-compatible endpoint with access to a Whisper model, or a
     locally hosted Whisper-compatible endpoint.
     """
+    require_non_viewer(current_user, "create expenses")
+    require_ai_expense_feature(db)
     content_type = file.content_type or ""
     if content_type not in _ALLOWED_AUDIO_TYPES and not content_type.startswith("audio/"):
         raise HTTPException(
@@ -235,9 +295,9 @@ async def transcribe_audio(
             detail=f"Unsupported audio type '{content_type}'. Supported: m4a, mp4, mp3, wav, ogg, webm.",
         )
 
-    contents = await file.read()
-    if len(contents) > _MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=400, detail="Audio file too large. Maximum size is 25 MB.")
+    contents = await read_upload_limited(
+        file, _MAX_AUDIO_BYTES, "Audio file too large. Maximum size is 25 MB."
+    )
 
     ai_config = _get_ai_config(db)
 
@@ -253,24 +313,7 @@ async def transcribe_audio(
 
         kwargs: Dict[str, Any] = dict(model=whisper_model, file=audio_buf)
 
-        # Whisper always runs against an OpenAI-compatible endpoint.
-        # Resolution order:
-        #   1. OPENAI_API_KEY  — dedicated key for Whisper (works alongside Ollama for parse-voice)
-        #   2. Active AI config key from Settings (if provider is not Ollama)
-        #   3. LLM_API_KEY / AI_API_KEY env vars
-        import os as _os
-        whisper_key = (
-            _os.environ.get("OPENAI_API_KEY")
-            or (ai_config.api_key if ai_config and ai_config.provider_name != "ollama" else None)
-            or _os.environ.get("LLM_API_KEY")
-            or _os.environ.get("AI_API_KEY")
-        )
-        if whisper_key:
-            kwargs["api_key"] = whisper_key
-
-        # Custom API base (e.g. local Whisper endpoint) if configured
-        if ai_config and ai_config.provider_url and ai_config.provider_name != "ollama":
-            kwargs["api_base"] = ai_config.provider_url
+        kwargs.update(_whisper_credentials(ai_config))
 
         response = await atranscription(**kwargs)
         return TranscribeResponse(transcript=response.text, success=True)
@@ -284,5 +327,5 @@ async def transcribe_audio(
         logger.error("Audio transcription failed: %s", exc)
         raise HTTPException(
             status_code=503,
-            detail=f"Transcription failed: {exc}. Ensure WHISPER_MODEL and an API key are configured.",
+            detail="Transcription failed. Ensure WHISPER_MODEL and an API key are configured.",
         )

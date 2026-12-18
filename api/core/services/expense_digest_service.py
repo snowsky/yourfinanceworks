@@ -606,6 +606,8 @@ class ExpenseDigestService:
         period_label = f"{start_utc.strftime('%Y-%m-%d')} to {end_utc.strftime('%Y-%m-%d')}"
         subject = f"{company_name} - {interval.title()} Expense Digest ({period_label})"
 
+        # Vendor/category values come from user input and OCR of untrusted
+        # receipts: escape them in the HTML body.
         html_template = Template(
             """
             <html>
@@ -661,7 +663,8 @@ class ExpenseDigestService:
               {% endif %}
             </body>
             </html>
-            """
+            """,
+            autoescape=True,
         )
 
         text_template = Template(
