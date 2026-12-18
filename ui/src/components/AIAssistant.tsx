@@ -169,10 +169,7 @@ const SuggestedActionsCard = ({ data }: { data: any }) => {
 const PaymentChartsCard = ({ data }: { data: any }) => {
   return (
     <div className="mt-4">
-      <PaymentCharts
-        chartData={data.chart_data}
-        payments={data.data}
-      />
+      <PaymentCharts chartData={data.chart_data} />
     </div>
   );
 };

@@ -26,75 +26,62 @@ from core.utils.timezone import get_tenant_timezone_aware_datetime
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-def _prepare_payment_chart_data(payments: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Prepare payment data for charts"""
-    try:
-        # Group payments by date for timeline chart
-        payments_by_date = defaultdict(float)
-        payments_by_method = defaultdict(float)
-        
-        for payment in payments:
-            # Date grouping
-            if payment.get('payment_date'):
-                try:
-                    payment_date = payment['payment_date']
-                    if isinstance(payment_date, str):
-                        payment_date = datetime.fromisoformat(payment_date).strftime('%Y-%m-%d')
-                    else:
-                        payment_date = payment_date.strftime('%Y-%m-%d')
-                    payments_by_date[payment_date] += float(payment.get('amount', 0))
-                except Exception as e:
-                    logger.warning(f"Error processing payment date: {e}")
-                    continue
-            
-            # Payment method grouping
-            method = payment.get('payment_method', 'unknown')
-            payments_by_method[method] += float(payment.get('amount', 0))
-        
-        # Prepare chart datasets
-        timeline_data = [
-            {'date': date, 'amount': amount} 
-            for date, amount in sorted(payments_by_date.items())
-        ]
-        
-        method_data = [
-            {'method': method, 'amount': amount} 
-            for method, amount in payments_by_method.items()
-        ]
-        
-        # Calculate summary stats
-        total_amount = sum(float(p.get('amount', 0)) for p in payments)
-        avg_amount = total_amount / len(payments) if payments else 0
-        
-        return {
-            'timeline': timeline_data,
-            'by_method': method_data,
-            'summary': {
-                'total_amount': total_amount,
-                'total_payments': len(payments),
-                'average_amount': avg_amount,
-                'date_range': {
-                    'earliest': min(payments_by_date.keys()) if payments_by_date else None,
-                    'latest': max(payments_by_date.keys()) if payments_by_date else None
-                }
-            }
+def _prepare_payment_chart_data(rows) -> Dict[str, Any]:
+    """Chart data for payments, kept separate per currency.
+
+    *rows* are ``(payment_date, currency, payment_method, amount)`` tuples for
+    the whole filtered set (not just the current page). Amounts in different
+    currencies are never added together.
+    """
+    by_date: Dict[tuple, float] = defaultdict(float)
+    by_method: Dict[tuple, float] = defaultdict(float)
+    totals: Dict[str, float] = defaultdict(float)
+    counts: Dict[str, int] = defaultdict(int)
+    dates = []
+
+    for payment_date, currency, method, amount in rows:
+        currency = (currency or "").upper() or "USD"
+        amount = float(amount or 0)
+        totals[currency] += amount
+        counts[currency] += 1
+        by_method[(method or "unknown", currency)] += amount
+        if payment_date is not None:
+            day = payment_date.strftime("%Y-%m-%d") if hasattr(payment_date, "strftime") else str(payment_date)[:10]
+            by_date[(day, currency)] += amount
+            dates.append(day)
+
+    totals_by_currency = [
+        {
+            "currency": currency,
+            "amount": round(totals[currency], 4),
+            "count": counts[currency],
+            "average": round(totals[currency] / counts[currency], 4) if counts[currency] else 0,
         }
-        
-    except Exception as e:
-        logger.error(f"Error preparing chart data: {e}")
-        return {
-            'timeline': [],
-            'by_method': [],
-            'summary': {
-                'total_amount': 0,
-                'total_payments': 0,
-                'average_amount': 0,
-                'date_range': {
-                    'earliest': None,
-                    'latest': None
-                }
-            }
-        }
+        for currency in sorted(totals)
+    ]
+    single = totals_by_currency[0] if len(totals_by_currency) == 1 else None
+    return {
+        "timeline": [
+            {"date": day, "currency": currency, "amount": round(amount, 4)}
+            for (day, currency), amount in sorted(by_date.items())
+        ],
+        "by_method": [
+            {"method": method, "currency": currency, "amount": round(amount, 4)}
+            for (method, currency), amount in sorted(by_method.items(), key=lambda kv: -kv[1])
+        ],
+        "summary": {
+            "total_payments": sum(counts.values()),
+            "totals_by_currency": totals_by_currency,
+            # Only meaningful when every payment is in one currency.
+            "currency": single["currency"] if single else None,
+            "total_amount": single["amount"] if single else None,
+            "average_amount": single["average"] if single else None,
+            "date_range": {
+                "earliest": min(dates) if dates else None,
+                "latest": max(dates) if dates else None,
+            },
+        },
+    }
 
 
 def _lock_invoice(db: Session, invoice_id: int, include_deleted: bool = False) -> Optional[Invoice]:
@@ -258,8 +245,12 @@ async def read_payments(
             }
             result.append(payment_dict)
 
-        # Prepare chart data
-        chart_data = _prepare_payment_chart_data(result)
+        # Chart data covers the whole filtered set, per currency.
+        chart_data = _prepare_payment_chart_data(
+            payments_with_context_query.with_entities(
+                Payment.payment_date, Payment.currency, Payment.payment_method, Payment.amount
+            ).all()
+        )
         
         return {
             "success": True,

@@ -191,12 +191,26 @@ const Clients = () => {
   const handleBulkDelete = async () => {
     setDeleting(true);
     try {
-      await Promise.all(selectedIds.map(id => clientApi.deleteClient(id)));
-      setClients(prev => prev.filter(c => !selectedIds.includes(c.id)));
-      setTotalClients(total => Math.max(0, total - selectedIds.length));
-      setSelectedIds([]);
+      const ids = [...selectedIds];
+      const results = await Promise.allSettled(ids.map(id => clientApi.deleteClient(id)));
+      const deleted = ids.filter((_, i) => results[i].status === 'fulfilled');
+      const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+
+      // Reflect what actually happened: remove the deleted clients, keep the
+      // ones that failed selected so the user can see them.
+      setClients(prev => prev.filter(c => !deleted.includes(c.id)));
+      setTotalClients(total => Math.max(0, total - deleted.length));
+      setSelectedIds(ids.filter(id => !deleted.includes(id)));
       setBulkDeleteModalOpen(false);
-      toast.success(t('clients.bulk_delete_success', { count: selectedIds.length }));
+      if (failures.length === 0) {
+        toast.success(t('clients.bulk_delete_success', { count: deleted.length }));
+      } else {
+        toast.error(t('clients.bulk_delete_partial', {
+          deleted: deleted.length,
+          failed: failures.length,
+          reason: getErrorMessage(failures[0].reason, t),
+        }));
+      }
     } catch (error) {
       console.error("Failed to delete clients:", error);
       toast.error(getErrorMessage(error, t));
