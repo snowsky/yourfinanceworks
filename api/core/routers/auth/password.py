@@ -3,7 +3,7 @@
 # Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
 # See LICENSE-AGPLv3.txt for details.
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -12,7 +12,13 @@ import logging
 from core.models.database import get_master_db
 from core.models.models import MasterUser, Tenant, PasswordResetToken, Settings
 from core.schemas.password_reset import PasswordResetRequest, PasswordResetConfirm, PasswordResetResponse
-from core.utils.auth import verify_password, get_password_hash
+from core.utils.auth import (
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    create_access_token,
+    get_password_hash,
+    mark_password_changed,
+    verify_password,
+)
 from core.utils.password_validation import validate_password_strength
 from core.models.models_per_tenant import User as TenantUser
 from core.services.tenant_database_manager import tenant_db_manager
@@ -22,6 +28,7 @@ from core.routers.auth._shared import (
     get_current_user, get_email_service_for_tenant,
     create_password_reset_token, ChangePasswordRequest,
     MAX_RESET_ATTEMPTS, RATE_LIMIT_WINDOW_SECONDS,
+    AUTH_COOKIE_NAME, _is_production,
 )
 
 router = APIRouter()
@@ -70,11 +77,20 @@ def verify_reset_token(db: Session, token: str) -> Optional[PasswordResetToken]:
 @router.post("/change-password", response_model=PasswordResetResponse)
 async def change_password(
     payload: ChangePasswordRequest,
+    response: Response,
     db: Session = Depends(get_master_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
-    """Allow a logged-in user to change their password and clear must_reset_password."""
-    if not verify_password(payload.current_password, current_user.hashed_password):
+    """Allow a logged-in user to change their password and clear must_reset_password.
+
+    Every other session is signed out; this one gets a fresh cookie.
+    """
+    # current_user can be a detached per-tenant copy (when working in a non-primary
+    # organization); always update the persisted master row.
+    db_user = db.query(MasterUser).filter(MasterUser.id == current_user.id).first()
+    if db_user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not verify_password(payload.current_password, db_user.hashed_password):
         raise HTTPException(status_code=401, detail=INCORRECT_PASSWORD)
     if payload.new_password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="Passwords do not match")
@@ -83,14 +99,29 @@ async def change_password(
     if not is_valid:
         raise HTTPException(status_code=400, detail={"message": "Password does not meet requirements", "errors": errors})
 
-    current_user.hashed_password = get_password_hash(payload.new_password)
-    current_user.updated_at = datetime.now(timezone.utc)
-    current_user.must_reset_password = False
+    db_user.hashed_password = get_password_hash(payload.new_password)
+    db_user.updated_at = datetime.now(timezone.utc)
+    db_user.must_reset_password = False
+    mark_password_changed(db_user)
     db.commit()
 
+    # Re-issue this session after the change (the old token predates password_changed_at).
+    access_token = create_access_token(
+        data={"sub": db_user.email}, expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
+    response.set_cookie(
+        key=AUTH_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        samesite="lax",
+        secure=_is_production,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+
     try:
-        tenant_session = tenant_db_manager.get_tenant_session(current_user.tenant_id)()
-        tenant_user = tenant_session.query(TenantUser).filter(TenantUser.id == current_user.id).first()
+        tenant_session = tenant_db_manager.get_tenant_session(db_user.tenant_id)()
+        tenant_user = tenant_session.query(TenantUser).filter(TenantUser.id == db_user.id).first()
         if tenant_user:
             tenant_user.hashed_password = get_password_hash(payload.new_password)
             tenant_user.updated_at = datetime.now(timezone.utc)
@@ -212,6 +243,7 @@ async def reset_password(
 
     user.hashed_password = get_password_hash(request.new_password)
     user.updated_at = datetime.now(timezone.utc)
+    mark_password_changed(user)
 
     reset_token.is_used = True
     reset_token.used_at = datetime.now(timezone.utc)

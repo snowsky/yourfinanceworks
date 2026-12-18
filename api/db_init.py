@@ -74,6 +74,7 @@ def ensure_required_columns(database_url):
 
                 required_columns = {
                     "must_reset_password": "BOOLEAN NOT NULL DEFAULT FALSE",
+                    "password_changed_at": "TIMESTAMP WITH TIME ZONE",
                     "show_analytics": "BOOLEAN NOT NULL DEFAULT FALSE",
                     "theme": "VARCHAR DEFAULT 'system'",
                     "count_against_license": "BOOLEAN NOT NULL DEFAULT TRUE",

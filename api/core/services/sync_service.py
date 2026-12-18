@@ -582,7 +582,10 @@ class SyncService:
                 else:
                     # User exists, ensure they have membership record for this tenant
                     # and update password if it changed (mirror behavior)
-                    mu.hashed_password = tu.hashed_password
+                    if mu.hashed_password != tu.hashed_password:
+                        from core.utils.auth import mark_password_changed
+                        mu.hashed_password = tu.hashed_password
+                        mark_password_changed(mu)
                     mu.role = tu.role
                     mu.is_active = tu.is_active
 

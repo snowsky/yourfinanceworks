@@ -29,8 +29,33 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=15)
     to_encode.update({"exp": expire})
+    # Issued-at lets sessions be revoked by a later password change (see token_revoked).
+    to_encode.setdefault("iat", int(datetime.now(timezone.utc).timestamp()))
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+
+def mark_password_changed(user) -> None:
+    """Record a password change so every session issued before now stops working."""
+    user.password_changed_at = datetime.now(timezone.utc)
+
+
+def token_revoked(payload: dict, user) -> bool:
+    """True when the token was issued before the user's last password change.
+
+    Tokens without ``iat`` predate issued-at stamping; they are only accepted for users
+    who have not changed their password since. ``iat`` has whole-second precision, so
+    compare against the change time truncated to the second.
+    """
+    changed_at = getattr(user, "password_changed_at", None)
+    if changed_at is None:
+        return False
+    if changed_at.tzinfo is None:
+        changed_at = changed_at.replace(tzinfo=timezone.utc)
+    issued_at = payload.get("iat")
+    if not isinstance(issued_at, (int, float)):
+        return True
+    return int(issued_at) < int(changed_at.timestamp())
 
 
 def validate_staff_claims(payload: dict) -> str:
