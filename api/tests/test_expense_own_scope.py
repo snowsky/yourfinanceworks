@@ -191,3 +191,76 @@ def test_mobile_signup_member_is_limited(db_session, sample_user, monkeypatch):
     mobile_expense._ensure_tenant_user(existing, 1, sample_user.role)
     db_session.expire_all()
     assert db_session.get(TenantUser, sample_user.id).own_expenses_only is False
+
+
+# ── admin endpoint: lift or set the limit ────────────────────────────────────
+
+
+@pytest.fixture
+def _org(db_session, monkeypatch):
+    """A tenant with one ordinary member (master + organization rows share the id)."""
+    import core.models.database as database
+    from core.models.models import MasterUser, Tenant
+
+    tenant = Tenant(name="Scope Org")
+    db_session.add(tenant)
+    db_session.commit()
+    master = MasterUser(id=9101, email="member9101@example.com", hashed_password="x",
+                        tenant_id=tenant.id, role="user")
+    db_session.add(master)
+    db_session.commit()
+    member = TenantUser(id=9101, email=master.email, hashed_password="x", is_active=True,
+                        role="user", own_expenses_only=True)
+    db_session.add(member)
+    db_session.commit()
+    monkeypatch.setattr(database, "get_tenant_context", lambda: tenant.id)
+    yield SimpleNamespace(tenant=tenant, master=master, member=member)
+    db_session.rollback()
+    db_session.query(TenantUser).filter(TenantUser.id == 9101).delete()
+    db_session.query(MasterUser).filter(MasterUser.id == 9101).delete()
+    db_session.query(Tenant).filter(Tenant.id == tenant.id).delete()
+    db_session.commit()
+
+
+def _platform_admin():
+    return SimpleNamespace(id=1, email="admin@example.com", role="admin", is_superuser=True, tenant_id=1)
+
+
+def _set_access(db, who, user_id, value):
+    from core.routers.auth import invites
+    from core.schemas.user import UserExpenseAccessUpdate
+
+    return asyncio.run(invites.update_user_expense_access(
+        user_id, UserExpenseAccessUpdate(own_expenses_only=value),
+        db=db, current_user=who, tenant_db=db))
+
+
+def test_admin_can_lift_and_restore_the_limit(db_session, _org):
+    assert _set_access(db_session, _platform_admin(), 9101, False) == {"id": 9101, "own_expenses_only": False}
+    db_session.expire_all()
+    assert db_session.get(TenantUser, 9101).own_expenses_only is False
+
+    _set_access(db_session, _platform_admin(), 9101, True)
+    db_session.expire_all()
+    assert db_session.get(TenantUser, 9101).own_expenses_only is True
+
+
+def test_expense_access_refusals(db_session, _org):
+    plain = SimpleNamespace(id=5, email="u@example.com", role="user", is_superuser=False, tenant_id=_org.tenant.id)
+    with pytest.raises(HTTPException) as exc:
+        _set_access(db_session, plain, 9101, False)
+    assert exc.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc:  # yourself
+        _set_access(db_session, SimpleNamespace(**{**vars(_platform_admin()), "id": 9101}), 9101, False)
+    assert exc.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc:  # not in this organization
+        _set_access(db_session, _platform_admin(), 424242, False)
+    assert exc.value.status_code == 404
+
+    _org.member.role = "admin"
+    db_session.commit()
+    with pytest.raises(HTTPException) as exc:  # admins always see every expense
+        _set_access(db_session, _platform_admin(), 9101, True)
+    assert exc.value.status_code == 400
