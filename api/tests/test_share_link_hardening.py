@@ -1,0 +1,201 @@
+"""Public share-link hardening: throttling, one-time links, disabled orgs, audit refs."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import core.routers.share_tokens as st
+from core.models.models import MasterUser, ShareToken, Tenant
+from core.schemas.share_token import PublicClientView, ShareTokenAccessRequest
+from core.utils import rate_limiter
+from core.utils.auth import get_password_hash
+
+
+@pytest.fixture
+def master_factory():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    for table in (Tenant.__table__, MasterUser.__table__, ShareToken.__table__):
+        table.create(engine)
+    return sessionmaker(bind=engine)
+
+
+@pytest.fixture
+def env(master_factory, monkeypatch):
+    rate_limiter._in_memory_store.clear()
+    monkeypatch.setattr(rate_limiter, "_get_redis", lambda: None)
+    monkeypatch.setattr(st._db_module, "SessionLocal", master_factory)
+
+    tenant_db = MagicMock()
+    manager = MagicMock()
+    manager.get_tenant_session.return_value = lambda: tenant_db
+    monkeypatch.setattr(
+        "core.services.tenant_database_manager.tenant_db_manager", manager
+    )
+    monkeypatch.setattr(st, "set_tenant_context", lambda _tid: None)
+    monkeypatch.setattr(st, "clear_tenant_context", lambda: None)
+    monkeypatch.setattr(
+        st,
+        "_fetch_public_record",
+        lambda _db, _t, rid: PublicClientView(id=rid, name="Acme", company=None, created_at=datetime.now(timezone.utc)),
+    )
+
+    db = master_factory()
+    db.add(Tenant(id=1, name="Org", is_active=True, is_enabled=True))
+    db.commit()
+    db.close()
+    yield SimpleNamespace(factory=master_factory, tenant_db=tenant_db)
+    rate_limiter._in_memory_store.clear()
+
+
+def _make_share(factory, **kw):
+    db = factory()
+    fields = dict(
+        token=kw.pop("token", "tok-" + str(len(kw)) + datetime.now().isoformat()),
+        tenant_id=1,
+        record_type="client",
+        record_id=7,
+        is_active=True,
+        access_type="public",
+        access_count=0,
+    )
+    fields.update(kw)
+    share = ShareToken(**fields)
+    db.add(share)
+    db.commit()
+    token = share.token
+    db.close()
+    return token
+
+
+def _request():
+    return SimpleNamespace(client=SimpleNamespace(host="198.51.100.9"), headers={})
+
+
+def _call(token, payload=None):
+    return st._get_shared_record_response(token, _request(), payload)
+
+
+def _status(fn):
+    with pytest.raises(HTTPException) as exc:
+        fn()
+    return exc.value.status_code
+
+
+def test_public_link_returns_record_and_counts_view(env):
+    token = _make_share(env.factory, token="pub")
+    assert _call(token).id == 7
+    db = env.factory()
+    assert db.query(ShareToken).filter_by(token=token).one().access_count == 1
+
+
+def test_one_time_link_works_once(env):
+    token = _make_share(env.factory, token="once", max_access_count=1)
+    _call(token)
+    assert _status(lambda: _call(token)) == 410
+
+
+def test_consume_access_is_conditional_update(env):
+    """A stale in-memory share (count read before a concurrent view) is still refused."""
+    token = _make_share(env.factory, token="race", max_access_count=1)
+    db = env.factory()
+    stale = db.query(ShareToken).filter_by(token=token).one()
+    other = env.factory()
+    assert st._consume_access(other, other.query(ShareToken).filter_by(token=token).one())
+    assert stale.access_count == 0  # this session still sees the old count
+    assert st._consume_access(db, stale) is False
+
+
+def test_disabled_tenant_link_is_not_found(env):
+    db = env.factory()
+    db.query(Tenant).filter_by(id=1).update({"is_enabled": False})
+    db.commit()
+    token = _make_share(env.factory, token="off")
+    assert _status(lambda: _call(token)) == 404
+
+
+def test_inactive_tenant_link_is_not_found(env):
+    db = env.factory()
+    db.query(Tenant).filter_by(id=1).update({"is_active": False})
+    db.commit()
+    token = _make_share(env.factory, token="inactive")
+    assert _status(lambda: _call(token)) == 404
+
+
+def test_expired_link_writes_no_audit_row(env):
+    token = _make_share(
+        env.factory, token="old", expires_at=datetime.now(timezone.utc) - timedelta(hours=1)
+    )
+    assert _status(lambda: _call(token)) == 410
+    env.tenant_db.add.assert_not_called()
+
+
+def test_password_guessing_is_throttled_per_link(env):
+    token = _make_share(
+        env.factory,
+        token="pw",
+        access_type="password",
+        password_hash=get_password_hash("right-pass"),
+    )
+    wrong = ShareTokenAccessRequest(password="nope")
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS):
+        assert _status(lambda: _call(token, wrong)) == 403
+    # Even the correct password is refused once the link is throttled.
+    with pytest.raises(HTTPException) as exc:
+        _call(token, ShareTokenAccessRequest(password="right-pass"))
+    assert exc.value.status_code == 429
+    assert exc.value.headers["Retry-After"] == str(st.SHARE_ACCESS_WINDOW_SECONDS)
+
+
+def test_question_link_throttled_and_other_links_unaffected(env):
+    q = _make_share(
+        env.factory,
+        token="q",
+        access_type="question",
+        security_question="Pet?",
+        security_answer_hash=get_password_hash("rex"),
+    )
+    other = _make_share(
+        env.factory,
+        token="q2",
+        access_type="question",
+        security_question="Pet?",
+        security_answer_hash=get_password_hash("rex"),
+    )
+    wrong = ShareTokenAccessRequest(security_answer="cat")
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS):
+        _status(lambda: _call(q, wrong))
+    assert _status(lambda: _call(q, wrong)) == 429
+    assert _call(other, ShareTokenAccessRequest(security_answer="Rex ")).id == 7
+
+
+def test_protected_link_without_payload_is_not_throttled_or_counted(env):
+    token = _make_share(
+        env.factory, token="pw2", access_type="password", password_hash=get_password_hash("x")
+    )
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS + 3):
+        assert _status(lambda: _call(token)) == 401
+    db = env.factory()
+    assert db.query(ShareToken).filter_by(token=token).one().access_count == 0
+
+
+def test_access_audit_row_has_token_ref_not_token(env):
+    token = _make_share(env.factory, token="secret-token-value")
+    _call(token)
+    row = env.tenant_db.add.call_args[0][0]
+    assert row.action == "SHARE_TOKEN_ACCESSED"
+    assert "token" not in row.details
+    assert row.details["token_ref"] == st._token_ref(token)
+    assert token not in str(row.details)
+
+
+def test_token_ref_is_short_and_stable():
+    assert st._token_ref("abc") == st._token_ref("abc")
+    assert len(st._token_ref("abc")) == 12
+    assert st._token_ref("abc") != st._token_ref("abd")
