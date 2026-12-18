@@ -27,6 +27,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/clients", tags=["clients"])
 
 
+def _audit_fields(data: dict) -> dict:
+    """Audit details for a client change: which fields, not their values.
+
+    Client contact fields are encrypted at rest; the audit log is not.
+    """
+    return {"fields": sorted(data.keys())}
+
+
 def _client_to_dict(
     client: Client,
     balances: Optional[ClientBalances] = None,
@@ -126,7 +134,6 @@ async def create_client(
     require_component_permission(db, current_user, "customers", "user", "create clients")
     
     try:
-        logger.info(f"DEBUG: Attempting to create client: name='{client.name}', email='{client.email}'")
 
         # Prepare client data and normalize email (convert empty strings to None)
         client_data = client.model_dump()
@@ -145,13 +152,12 @@ async def create_client(
             existing_clients = db.query(Client).all()
             for existing_client in existing_clients:
                 if existing_client.name == client.name and existing_client.email == client_data['email']:
-                    logger.warning(f"Attempted to create duplicate client: name='{client.name}', email='{client_data['email']}'")
+                    logger.warning("Attempted to create a duplicate client")
                     raise HTTPException(
                         status_code=400,
                         detail=CLIENT_ALREADY_EXISTS
                     )
 
-        logger.info("DEBUG: No duplicate client found, proceeding with creation")
         
         # If no preferred_currency is provided, use tenant's default currency
         if not client_data.get('preferred_currency') or client_data.get('preferred_currency').strip() == "":
@@ -187,7 +193,7 @@ async def create_client(
             resource_type="client",
             resource_id=str(db_client.id),
             resource_name=db_client.name,
-            details=client.model_dump(),
+            details=_audit_fields(client.model_dump(exclude_unset=True)),
             status="success"
         )
         
@@ -220,7 +226,7 @@ async def create_client(
             resource_type="client",
             resource_id=None,
             resource_name=client.name,
-            details=client.model_dump(),
+            details=_audit_fields(client.model_dump(exclude_unset=True)),
             status="error",
             error_message=str(e.detail) if hasattr(e, 'detail') else str(e)
         )
@@ -235,7 +241,7 @@ async def create_client(
             resource_type="client",
             resource_id=None,
             resource_name=client.name,
-            details=client.model_dump(),
+            details=_audit_fields(client.model_dump(exclude_unset=True)),
             status="error",
             error_message=str(e)
         )
@@ -303,7 +309,7 @@ async def update_client(
             resource_type="client",
             resource_id=str(db_client.id),
             resource_name=db_client.name,
-            details=update_data,
+            details=_audit_fields(update_data),
             status="success"
         )
         # Return client data as dict to avoid DetachedInstanceError
@@ -318,7 +324,7 @@ async def update_client(
             resource_type="client",
             resource_id=str(client_id),
             resource_name=None,
-            details=client.model_dump(),
+            details=_audit_fields(client.model_dump(exclude_unset=True)),
             status="error",
             error_message=str(e.detail) if hasattr(e, 'detail') else str(e)
         )
@@ -333,7 +339,7 @@ async def update_client(
             resource_type="client",
             resource_id=str(client_id),
             resource_name=None,
-            details=client.dict(),
+            details=_audit_fields(client.model_dump(exclude_unset=True)),
             status="error",
             error_message=str(e)
         )
