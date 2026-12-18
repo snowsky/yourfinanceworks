@@ -424,144 +424,18 @@ class ExportDestinationService:
             raise
 
     def _get_fallback_credentials(self, destination_type: str) -> Dict[str, Any]:
+        """Credentials for a destination that has none stored.
+
+        Only local destinations work without credentials. Cloud destinations
+        never fall back to the platform's own cloud credentials: that would let
+        an organization write into the platform's storage.
         """
-        Get credentials from environment variables as fallback.
-
-        Checks for destination-specific environment variables when credentials
-        are not configured in the database. Logs when fallback is used.
-
-        Args:
-            destination_type: Type of destination
-
-        Returns:
-            Credentials dictionary from environment variables
-
-        Raises:
-            ValueError: If required environment variables are not set
-        """
-        logger.warning(
-            f"No credentials configured for {destination_type} destination. "
-            f"Attempting to use environment variable fallback for tenant {self.tenant_id}"
+        if destination_type == 'local':
+            return {'type': 'local'}
+        raise ValueError(
+            "No credentials are configured for this export destination. "
+            "Add them in the export destination settings."
         )
-
-        if destination_type == 's3':
-            # For S3: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, AWS_S3_BUCKET
-            access_key = os.getenv('AWS_ACCESS_KEY_ID')
-            secret_key = os.getenv('AWS_SECRET_ACCESS_KEY')
-            region = os.getenv('AWS_REGION', 'us-east-1')
-            bucket = os.getenv('AWS_S3_BUCKET')
-
-            if not all([access_key, secret_key, bucket]):
-                missing = []
-                if not access_key:
-                    missing.append('AWS_ACCESS_KEY_ID')
-                if not secret_key:
-                    missing.append('AWS_SECRET_ACCESS_KEY')
-                if not bucket:
-                    missing.append('AWS_S3_BUCKET')
-                raise ValueError(
-                    f"Missing required S3 environment variables: {', '.join(missing)}. "
-                    "Please configure credentials in the export destination settings."
-                )
-
-            logger.info(
-                f"Using S3 environment variable fallback: bucket={bucket}, region={region}"
-            )
-
-            return {
-                'access_key_id': access_key,
-                'secret_access_key': secret_key,
-                'region': region,
-                'bucket_name': bucket,
-                'path_prefix': os.getenv('AWS_S3_PATH_PREFIX', '')
-            }
-
-        elif destination_type == 'azure':
-            # For Azure: AZURE_STORAGE_CONNECTION_STRING, AZURE_STORAGE_CONTAINER
-            connection_string = os.getenv('AZURE_STORAGE_CONNECTION_STRING')
-            container = os.getenv('AZURE_STORAGE_CONTAINER')
-
-            if not all([connection_string, container]):
-                missing = []
-                if not connection_string:
-                    missing.append('AZURE_STORAGE_CONNECTION_STRING')
-                if not container:
-                    missing.append('AZURE_STORAGE_CONTAINER')
-                raise ValueError(
-                    f"Missing required Azure environment variables: {', '.join(missing)}. "
-                    "Please configure credentials in the export destination settings."
-                )
-
-            logger.info(
-                f"Using Azure environment variable fallback: container={container}"
-            )
-
-            return {
-                'connection_string': connection_string,
-                'container_name': container,
-                'path_prefix': os.getenv('AZURE_STORAGE_PATH_PREFIX', '')
-            }
-
-        elif destination_type == 'gcs':
-            # For GCS: GOOGLE_APPLICATION_CREDENTIALS, GCS_BUCKET_NAME
-            credentials_path = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
-            bucket = os.getenv('GCS_BUCKET_NAME')
-
-            if not all([credentials_path, bucket]):
-                missing = []
-                if not credentials_path:
-                    missing.append('GOOGLE_APPLICATION_CREDENTIALS')
-                if not bucket:
-                    missing.append('GCS_BUCKET_NAME')
-                raise ValueError(
-                    f"Missing required GCS environment variables: {', '.join(missing)}. "
-                    "Please configure credentials in the export destination settings."
-                )
-
-            # Read service account JSON
-            try:
-                with open(credentials_path, 'r') as f:
-                    service_account_json = f.read()
-            except FileNotFoundError:
-                raise ValueError(
-                    f"GCS service account file not found at {credentials_path}. "
-                    "Please ensure GOOGLE_APPLICATION_CREDENTIALS points to a valid file."
-                )
-            except Exception as e:
-                raise ValueError(
-                    f"Failed to read GCS service account file: {str(e)}"
-                )
-
-            logger.info(
-                f"Using GCS environment variable fallback: bucket={bucket}"
-            )
-
-            return {
-                'service_account_json': service_account_json,
-                'bucket_name': bucket,
-                'path_prefix': os.getenv('GCS_PATH_PREFIX', '')
-            }
-
-        elif destination_type == 'google_drive':
-            logger.error(
-                "Google Drive does not support environment variable fallback (OAuth2 required)"
-            )
-            raise ValueError(
-                "Google Drive requires OAuth2 authentication and does not support "
-                "environment variable fallback. Please configure credentials in the "
-                "export destination settings."
-            )
-
-        elif destination_type == 'local':
-            # Local destination doesn't require credentials
-            logger.info("Local destination type - no credentials required")
-            return {
-                'type': 'local',
-                'path': os.getenv('LOCAL_EXPORT_PATH', 'exports')
-            }
-
-        else:
-            raise ValueError(f"Unknown destination type: {destination_type}")
 
     def mask_credentials(self, credentials: Dict[str, Any]) -> Dict[str, str]:
         """
@@ -702,15 +576,12 @@ class ExportDestinationService:
             import os
 
             # Extract credentials with environment variable fallback
-            access_key_id = credentials.get('access_key_id', '').strip() or os.getenv('AWS_S3_ACCESS_KEY_ID', '')
-            secret_access_key = credentials.get('secret_access_key', '').strip() or os.getenv('AWS_S3_SECRET_ACCESS_KEY', '')
-            region = credentials.get('region', '').strip() or os.getenv('AWS_S3_REGION', 'us-east-1')
-            bucket_name = credentials.get('bucket_name', '').strip() or os.getenv('AWS_S3_BUCKET_NAME', '')
+            access_key_id = (credentials.get('access_key_id') or '').strip()
+            secret_access_key = (credentials.get('secret_access_key') or '').strip()
+            region = (credentials.get('region') or '').strip() or 'us-east-1'
+            bucket_name = (credentials.get('bucket_name') or '').strip()
             path_prefix = credentials.get('path_prefix', '').strip()
 
-            using_env_fallback = not credentials.get('access_key_id')
-            if using_env_fallback:
-                logger.info("Using environment variables for S3 credentials")
 
             # Create S3 client
             s3_client = boto3.client(
