@@ -1577,7 +1577,11 @@ async def update_invoice(
         # Approval workflow: approval statuses come only from the workflow, an
         # invoice in approval can't be edited, and editing an approved invoice
         # sends it back to draft for re-approval.
-        status_error = client_status_change_error(db, db_invoice, db_invoice.status, update_data.get("status"))
+        # The amount-dependent approval rule is checked below, against the amount this
+        # edit produces (the stored amount would refuse e.g. lowering below the threshold).
+        status_error = client_status_change_error(
+            db, db_invoice, db_invoice.status, update_data.get("status"), check_threshold=False
+        )
         if status_error:
             raise HTTPException(status_code=400, detail=status_error)
         needs_reapproval = False

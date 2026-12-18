@@ -453,7 +453,9 @@ async def update_user(
         from core.utils.user_sync import remove_user_from_tenant_database
         for tenant_id in sorted(removed_tenant_ids):
             try:
-                remove_user_from_tenant_database(user_id, tenant_id)
+                # The helper reports failure by returning False (it logs and swallows errors).
+                if remove_user_from_tenant_database(user_id, tenant_id) is False:
+                    failed.append(tenant_id)
             except Exception as e:
                 logger.error(f"Failed to sync removal for user {user_id} in tenant {tenant_id}: {e}")
                 failed.append(tenant_id)

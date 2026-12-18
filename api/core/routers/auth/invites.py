@@ -19,6 +19,7 @@ from core.schemas.user import (
     UserExpenseAccessUpdate,
 )
 from core.utils.auth import get_password_hash, create_access_token, verify_password
+from core.utils.password_validation import validate_password_strength
 from core.models.models_per_tenant import User as TenantUser
 from core.services.tenant_database_manager import tenant_db_manager
 from core.middleware.tenant_context_middleware import set_tenant_context
@@ -337,6 +338,9 @@ async def accept_invite(
             )
         master_user = existing_master_user
     else:
+        is_valid, errors = validate_password_strength(invite_data.password)
+        if not is_valid:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(errors))
         master_user = MasterUser(
             email=invite.email,
             hashed_password=get_password_hash(invite_data.password),

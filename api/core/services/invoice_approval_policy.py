@@ -67,13 +67,18 @@ def validate_approval_threshold(invoice_settings: Dict[str, Any]) -> None:
 APPROVAL_ONLY_STATUSES = frozenset({"pending_approval", "approved", "rejected"})
 
 
-def client_status_change_error(db: Session, invoice, old_status, new_status) -> "str | None":
+def client_status_change_error(
+    db: Session, invoice, old_status, new_status, check_threshold: bool = True
+) -> "str | None":
     """Why a client-requested status change is refused, or None if allowed.
 
     - approval statuses come only from the approval workflow;
     - an invoice in approval can only leave it by being decided or withdrawn;
     - while approval is required and not granted, it can't be moved to a
       sent/paid-style status (that would bypass the send guard).
+
+    ``check_threshold=False`` skips the amount-dependent rule, for callers that
+    check it later against the amount the edit produces.
     """
     if new_status is None or new_status == old_status:
         return None
@@ -85,6 +90,7 @@ def client_status_change_error(db: Session, invoice, old_status, new_status) -> 
         old_status in _UNAPPROVED_STATUSES
         and new_status not in _UNAPPROVED_STATUSES
         and new_status != "cancelled"
+        and check_threshold
         and invoice_requires_approval(db, invoice)
     ):
         return "This invoice requires approval before it can be marked as " + new_status

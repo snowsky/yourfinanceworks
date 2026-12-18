@@ -306,6 +306,14 @@ def test_update_user_reports_tenant_sync_failures(master, monkeypatch):
     assert result["tenant_sync_failures"] == [2]
 
 
+def test_update_user_reports_failed_removal(master, monkeypatch):
+    # The removal helper reports failure by returning False rather than raising.
+    monkeypatch.setattr(su, "tenant_db_manager", FakeTenantDBs({2: {10: _row()}}))
+    monkeypatch.setattr("core.utils.user_sync.remove_user_from_tenant_database", lambda uid, tid: False)
+    result = _run(su.update_user(10, {"tenant_ids": [2]}, master_db=master, current_user=SimpleNamespace(id=1)))
+    assert result["tenant_sync_failures"] == [1]
+
+
 def test_toggle_disable_covers_all_memberships(master, monkeypatch):
     t1, t2 = _row(), _row()
     monkeypatch.setattr(su, "tenant_db_manager", FakeTenantDBs({1: {10: t1}, 2: {10: t2}}))

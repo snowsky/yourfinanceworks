@@ -240,3 +240,32 @@ def test_shared_files_survive_attachment_delete(db_session, sample_user, _clean,
         a.id, src_att.id, db=db_session, current_user=_admin(sample_user)
     ))
     assert deleted == []  # the merged copy still points at the file
+
+
+def test_restore_is_undone_when_stock_cannot_be_reapplied(db_session, sample_user, _clean, monkeypatch):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from core.routers.expenses import recycle_bin
+
+    gone = datetime.now(timezone.utc)
+    e = _expense(db_session, sample_user, is_deleted=True, deleted_at=gone, deleted_by=sample_user.id,
+                 status="recorded", is_inventory_consumption=True)
+    calls = []
+
+    def fake_sync(db, expense, user_id, strict=False):
+        calls.append((strict, expense.is_deleted))
+        if strict:
+            raise ValueError("Insufficient stock. Current: 0, Requested: 2")
+
+    monkeypatch.setattr(recycle_bin, "sync_expense_stock", fake_sync)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(recycle_bin.restore_expense(e.id, recycle_bin.RestoreExpenseRequest(), db=db_session,
+                                                current_user=_admin(sample_user), scope_user_id=None))
+    assert exc.value.status_code == 409 and "Insufficient stock" in exc.value.detail
+    db_session.expire_all()
+    fresh = db_session.get(Expense, e.id)
+    assert fresh.is_deleted and fresh.deleted_by == sample_user.id and fresh.deleted_at is not None
+    # strict attempt on the restored expense, then a best-effort re-sync of the deleted one
+    assert calls == [(True, False), (False, True)]

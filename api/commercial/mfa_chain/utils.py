@@ -271,7 +271,18 @@ def verify_mfa_step(session_id: str, factor_id: str, user_input: str, user: Mast
     Strict order; any failure restarts the chain from the first factor (a fresh order in
     random mode); MAX_SESSION_FAILURES failures discard the session. On completion the
     session is consumed and the payload carries ``user_id``.
+
+    Checks of one session run one at a time across workers, so simultaneous guesses
+    can't overwrite each other's failure count and only one can complete the login.
     """
+    try:
+        with shared_state.locked(MFA_SESSION_NAMESPACE, session_id or ""):
+            return _verify_mfa_step_locked(session_id, factor_id, user_input, user)
+    except shared_state.StateBusy as exc:
+        raise ValueError("Another verification of this login is in progress; try again") from exc
+
+
+def _verify_mfa_step_locked(session_id: str, factor_id: str, user_input: str, user: MasterUser) -> dict[str, Any]:
     state = _load_session(session_id)
     if user is None or user.id != state["user_id"]:
         raise KeyError("Unknown or expired MFA session")

@@ -284,3 +284,27 @@ def test_raising_amount_over_threshold_while_marking_sent_is_refused(world, thre
     assert exc.value.status_code == 400
     world.db.refresh(inv)
     assert inv.status == "draft"
+
+
+def test_lowering_amount_below_threshold_while_marking_sent_is_allowed(world, threshold_500):
+    inv = world.invoice()
+    _put(world, inv.id, items=[{"description": "Work", "quantity": 1, "price": 900}], discount_value=0)
+    world.db.refresh(inv)
+    assert float(inv.amount) >= 500 and inv.status == "draft"
+
+    _put(world, inv.id, status="sent",
+         items=[{"description": "Work", "quantity": 1, "price": 100}], discount_value=0)
+    world.db.refresh(inv)
+    assert inv.status == "sent"
+
+
+def test_marking_an_over_threshold_invoice_sent_is_still_refused(world, threshold_500):
+    from fastapi import HTTPException
+
+    inv = world.invoice()
+    _put(world, inv.id, items=[{"description": "Work", "quantity": 1, "price": 900}], discount_value=0)
+    with pytest.raises(HTTPException) as exc:
+        _put(world, inv.id, status="sent")
+    assert exc.value.status_code == 400
+    world.db.refresh(inv)
+    assert inv.status == "draft"

@@ -64,11 +64,28 @@ def test_token_issued_before_change_is_revoked():
     assert auth_utils.token_revoked({"iat": int(changed.timestamp()) - 60}, user)
 
 
-def test_token_issued_in_or_after_the_change_second_is_valid():
+def test_whole_second_token_from_the_change_second_is_revoked():
+    # Tokens with only ``iat`` predate ``iat_us``; one stamped in the change's second
+    # may have been issued just before it, so it is revoked.
     changed = datetime.now(timezone.utc)
     user = SimpleNamespace(password_changed_at=changed)
-    assert not auth_utils.token_revoked({"iat": int(changed.timestamp())}, user)
+    assert auth_utils.token_revoked({"iat": int(changed.timestamp())}, user)
     assert not auth_utils.token_revoked({"iat": int(changed.timestamp()) + 5}, user)
+
+
+def test_session_from_earlier_in_the_same_second_is_revoked():
+    changed = datetime(2026, 12, 17, 12, 0, 0, 900_000, tzinfo=timezone.utc)
+    user = SimpleNamespace(password_changed_at=changed)
+    issued = datetime(2026, 12, 17, 12, 0, 0, 100_000, tzinfo=timezone.utc)
+    assert auth_utils.token_revoked({"iat": int(issued.timestamp()), "iat_us": auth_utils._epoch_us(issued)}, user)
+
+
+def test_session_issued_after_the_change_stays_valid():
+    user = SimpleNamespace(password_changed_at=None)
+    auth_utils.mark_password_changed(user)
+    payload = jwt.decode(_token(), auth_utils.SECRET_KEY, algorithms=[auth_utils.ALGORITHM])
+    assert payload["iat_us"] >= auth_utils._epoch_us(user.password_changed_at)
+    assert not auth_utils.token_revoked(payload, user)
 
 
 def test_legacy_token_without_iat_is_revoked_once_password_changed():

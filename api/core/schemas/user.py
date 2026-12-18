@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, field_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime
 from core.utils.password_validation import validate_password_strength
@@ -95,17 +95,11 @@ class InviteRead(BaseModel):
 
 class InviteAccept(BaseModel):
     token: str
-    password: str
+    # Strength is checked by the endpoint only when this creates a new account: for an
+    # existing account it is that account's current password, which may predate the policy.
+    password: str = Field(..., min_length=1, max_length=256)
     first_name: Optional[str] = None
     last_name: Optional[str] = None
-    
-    @field_validator('password')
-    @classmethod
-    def validate_password(cls, v):
-        is_valid, errors = validate_password_strength(v)
-        if not is_valid:
-            raise ValueError('; '.join(errors))
-        return v
 
 class UserList(BaseModel):
     id: int

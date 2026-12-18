@@ -237,6 +237,7 @@ async def restore_expense(
             )
         require_expense_in_scope(db_expense, scope_user_id)
 
+        deleted_state = (db_expense.deleted_at, db_expense.deleted_by, db_expense.status)
         db_expense.is_deleted = False
         db_expense.deleted_at = None
         db_expense.deleted_by = None
@@ -244,7 +245,22 @@ async def restore_expense(
         db_expense.updated_at = get_tenant_timezone_aware_datetime(db)
 
         db.commit()
-        sync_expense_stock(db, db_expense, current_user.id)
+        try:
+            # Restoring re-applies the expense's stock change; if that can't be done
+            # (e.g. the stock was used meanwhile) the restore must not stand.
+            sync_expense_stock(db, db_expense, current_user.id, strict=True)
+        except Exception as stock_error:
+            db.rollback()
+            db_expense.is_deleted = True
+            db_expense.deleted_at, db_expense.deleted_by, db_expense.status = deleted_state
+            db.commit()
+            # Idempotent: reverses any adjustment that went through before the failure.
+            sync_expense_stock(db, db_expense, current_user.id)
+            raise HTTPException(
+                status_code=409,
+                detail="Can't restore this expense: its stock change can't be re-applied"
+                + (f" ({stock_error})" if isinstance(stock_error, ValueError) else ""),
+            )
         try:
             from core.services.search_service import search_service
 
