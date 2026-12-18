@@ -59,7 +59,9 @@ async def get_api_auth_context(
             detail="API key required. Provide via Authorization header (Bearer <key>) or X-API-Key header.",
         )
 
-    client_ip = request.client.host if request.client else "unknown"
+    from core.utils.client_ip import get_client_ip
+
+    client_ip = get_client_ip(request)
     auth_context = await auth_service.authenticate_api_key(master_db, api_key, client_ip)
 
     if not auth_context:

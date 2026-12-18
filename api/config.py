@@ -52,6 +52,10 @@ class Config:
     SECRET_KEY: str = _require_env("SECRET_KEY")
     JWT_SECRET_KEY: str = _require_env("JWT_SECRET_KEY")
     YFW_SECRET_KEY: str = os.getenv("YFW_SECRET_KEY", "")
+    # Comma-separated IPs/CIDRs of the reverse proxies whose X-Forwarded-For is trusted when
+    # resolving the client IP for API-key IP allow-lists. Loopback only by default: list your
+    # proxy's exact address (e.g. the nginx container's IP/subnet) to honour its header.
+    TRUSTED_PROXY_CIDRS: str = os.getenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128")
 
     # Tenant settings
     MULTI_TENANT: bool = os.getenv("MULTI_TENANT", "true").lower() == "true"

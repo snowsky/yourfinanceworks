@@ -60,6 +60,8 @@ class APIClientResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     custom_quotas: Optional[Dict[str, Any]] = None
+    expires_at: Optional[datetime] = None
+    revoked_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True

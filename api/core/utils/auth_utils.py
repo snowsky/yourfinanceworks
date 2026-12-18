@@ -44,7 +44,9 @@ async def get_current_sync_auth(
 
     # 2. Try treating as Static API Key
     if token.startswith("ak_"):
-        client_ip = request.client.host if request.client else "unknown"
+        from core.utils.client_ip import get_client_ip
+
+        client_ip = get_client_ip(request)
         auth_context = await external_auth_service.authenticate_api_key(db, token, client_ip)
 
         if auth_context and auth_context.is_authenticated:

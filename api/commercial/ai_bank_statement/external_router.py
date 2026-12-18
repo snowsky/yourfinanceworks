@@ -62,8 +62,9 @@ async def get_api_auth_context(
         )
     
     # Get client IP
-    client_ip = request.client.host if request.client else "unknown"
-    
+    from core.utils.client_ip import get_client_ip
+    client_ip = get_client_ip(request)
+
     # Authenticate API key
     auth_context = await auth_service.authenticate_api_key(db, api_key, client_ip)
     

@@ -55,6 +55,25 @@ def _get_api_key_prefix(api_key: str) -> str:
     return api_key[:7] + "..."
 
 
+def _normalise_ip_allowlist(entries):
+    """400 on an invalid IP/CIDR entry; returns the normalised list (or None)."""
+    from core.utils.client_ip import validate_allowlist
+
+    try:
+        return validate_allowlist(entries)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+def _ensure_not_revoked(api_client: APIClient) -> None:
+    """Revocation is permanent: a revoked key can't be re-enabled, approved or rotated."""
+    if api_client.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This API key has been revoked and cannot be reactivated. Create a new key instead.",
+        )
+
+
 def _resolve_api_tier(tenant_db: Session) -> dict:
     """Resolve API access config from tenant's licensed features."""
     return {
@@ -151,10 +170,11 @@ async def create_api_key(
         rate_limit_per_minute=tier_config["rate_limit_per_minute"],
         rate_limit_per_hour=tier_config["rate_limit_per_hour"],
         rate_limit_per_day=tier_config["rate_limit_per_day"],
-        allowed_ip_addresses=request_data.allowed_ip_addresses,
+        allowed_ip_addresses=_normalise_ip_allowlist(request_data.allowed_ip_addresses),
         webhook_url=request_data.webhook_url,
         is_sandbox=request_data.is_sandbox,
         custom_quotas=custom_quotas,
+        expires_at=expires_at,
         created_by=current_user.id,
         terms_accepted_at=datetime.now(timezone.utc),
         privacy_policy_accepted_at=datetime.now(timezone.utc)
@@ -220,7 +240,9 @@ async def list_api_keys(
             last_used_at=client.last_used_at,
             created_at=client.created_at,
             updated_at=client.updated_at,
-            custom_quotas=client.custom_quotas
+            custom_quotas=client.custom_quotas,
+            expires_at=client.expires_at,
+            revoked_at=client.revoked_at,
         )
         for client in api_clients
     ]
@@ -267,7 +289,9 @@ async def get_api_key(
         last_used_at=api_client.last_used_at,
         created_at=api_client.created_at,
         updated_at=api_client.updated_at,
-        custom_quotas=api_client.custom_quotas
+        custom_quotas=api_client.custom_quotas,
+        expires_at=api_client.expires_at,
+        revoked_at=api_client.revoked_at,
     )
 
 
@@ -307,6 +331,11 @@ async def update_api_key(
                     detail=f"Invalid document type: {doc_type}. Must be one of: {valid_types}"
                 )
     
+    if update_data.get("is_active") is True:
+        _ensure_not_revoked(api_client)
+    if "allowed_ip_addresses" in update_data:
+        update_data["allowed_ip_addresses"] = _normalise_ip_allowlist(update_data["allowed_ip_addresses"])
+
     for field, value in update_data.items():
         setattr(api_client, field, value)
     
@@ -333,7 +362,9 @@ async def update_api_key(
         last_used_at=api_client.last_used_at,
         created_at=api_client.created_at,
         updated_at=api_client.updated_at,
-        custom_quotas=api_client.custom_quotas
+        custom_quotas=api_client.custom_quotas,
+        expires_at=api_client.expires_at,
+        revoked_at=api_client.revoked_at,
     )
 
 
@@ -389,6 +420,8 @@ async def regenerate_api_key(
             detail="API client not found"
         )
     
+    _ensure_not_revoked(api_client)
+
     # Generate new API key
     new_api_key = _generate_api_key()
     new_api_key_hash = _hash_api_key(new_api_key)
@@ -414,7 +447,7 @@ async def regenerate_api_key(
             "per_hour": api_client.rate_limit_per_hour,
             "per_day": api_client.rate_limit_per_day
         },
-        expires_at=None,  # Regenerated keys don't have expiration by default
+        expires_at=api_client.expires_at,  # rotation keeps the original expiry
         created_at=api_client.updated_at  # Use update time as creation time for new key
     )
 
@@ -537,7 +570,9 @@ async def admin_list_all_api_keys(
             last_used_at=client.last_used_at,
             created_at=client.created_at,
             updated_at=client.updated_at,
-            custom_quotas=client.custom_quotas
+            custom_quotas=client.custom_quotas,
+            expires_at=client.expires_at,
+            revoked_at=client.revoked_at,
         )
         for client in api_clients
     ]
@@ -562,6 +597,8 @@ async def admin_approve_api_key(
             detail="API client not found"
         )
     
+    _ensure_not_revoked(api_client)
+
     api_client.approved_by = current_user.id
     api_client.approved_at = datetime.now(timezone.utc)
     api_client.is_active = True
