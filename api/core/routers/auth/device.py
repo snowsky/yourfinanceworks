@@ -59,6 +59,25 @@ def _save(device_code: str, session: dict[str, Any]) -> None:
         shared_state.put(_NS, device_code, session, remaining)
 
 
+def _update_session(device_code: str, change) -> Optional[dict[str, Any]]:
+    """Re-read the session under its lock, apply ``change`` and save it.
+
+    Returns None (and saves nothing) when the session is gone, e.g. already exchanged
+    for a token, so a stale request can never bring a consumed session back. ``change``
+    may raise to refuse the update.
+    """
+    try:
+        with shared_state.locked(_NS, device_code):
+            session = shared_state.get(_NS, device_code)
+            if not session:
+                return None
+            change(session)
+            _save(device_code, session)
+            return session
+    except shared_state.StateBusy:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Device login busy; try again.")
+
+
 def _generate_user_code() -> str:
     alphabet = string.ascii_uppercase + string.digits
     return "-".join(
@@ -158,9 +177,21 @@ async def verify_device_login(
         return HTMLResponse("<h1>Device login denied</h1><p>Your account or organization is disabled.</p>", status_code=403)
 
     csrf_token = secrets.token_urlsafe(32)
-    session["approval_nonce"] = csrf_token
-    session["approval_user_id"] = user.id
-    _save(device_code, session)
+
+    def _offer(current: dict[str, Any]) -> None:
+        if current.get("approved_at"):
+            raise HTTPException(status_code=409, detail="This device login is already approved.")
+        current["approval_nonce"] = csrf_token
+        current["approval_user_id"] = user.id
+
+    try:
+        offered = _update_session(device_code, _offer)
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        return HTMLResponse("<h1>CLI login already approved</h1><p>Return to the CLI.</p>", status_code=409)
+    if offered is None:
+        return HTMLResponse("<h1>Device login expired</h1><p>Return to the CLI and start login again.</p>", status_code=404)
     return HTMLResponse(
         f'<h1>Approve CLI login?</h1><p>Device code: {escape(normalized_code)}</p>'
         f'<p>Account: {escape(user.email)}</p>'
@@ -183,16 +214,20 @@ async def approve_device_login(request: Request, db: Session = Depends(get_maste
     tenant = db.query(Tenant).filter(Tenant.id == user.tenant_id).first()
     if not tenant or not tenant.is_active or not tenant.is_enabled:
         raise HTTPException(status_code=403, detail="Organization disabled.")
-    device_code, session = _session_by_user_code(code)
-    if (not session or session.get("approved_at") or not nonce
-            or session.get("approval_user_id") != user.id
-            or not secrets.compare_digest(session.get("approval_nonce", ""), nonce)):
+    device_code, _ = _session_by_user_code(code)
+
+    def _approve(session: dict[str, Any]) -> None:
+        if (session.get("approved_at") or not nonce
+                or session.get("approval_user_id") != user.id
+                or not secrets.compare_digest(session.get("approval_nonce", ""), nonce)):
+            raise HTTPException(status_code=403, detail="Invalid device approval.")
+        session.pop("approval_nonce", None)
+        session["approved_email"] = user.email
+        session["approved_tenant_id"] = user.tenant_id
+        session["approved_at"] = time.time()
+
+    if not device_code or _update_session(device_code, _approve) is None:
         raise HTTPException(status_code=403, detail="Invalid device approval.")
-    session.pop("approval_nonce", None)
-    session["approved_email"] = user.email
-    session["approved_tenant_id"] = user.tenant_id
-    session["approved_at"] = time.time()
-    _save(device_code, session)
     return HTMLResponse("<h1>CLI login approved</h1><p>Return to the CLI.</p>")
 
 
@@ -207,8 +242,13 @@ async def exchange_device_token(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="expired_token")
     if not pending.get("approved_email"):
         raise HTTPException(status_code=status.HTTP_428_PRECONDITION_REQUIRED, detail="authorization_pending")
-    # Atomic consume: only one poller (on any worker) receives the token.
-    session = shared_state.pop(_NS, request.device_code)
+    # Atomic consume: only one poller (on any worker) receives the token. Under the
+    # session lock, so an in-flight browser update can't save it back afterwards.
+    try:
+        with shared_state.locked(_NS, request.device_code):
+            session = shared_state.pop(_NS, request.device_code)
+    except shared_state.StateBusy:
+        raise HTTPException(status_code=status.HTTP_428_PRECONDITION_REQUIRED, detail="authorization_pending")
     if not session or not session.get("approved_email"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="expired_token")
     shared_state.delete(_NS_CODE, session["user_code"])

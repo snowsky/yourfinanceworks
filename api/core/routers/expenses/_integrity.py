@@ -50,14 +50,20 @@ def initial_analysis_status(requested) -> str:
     return requested if requested in CLIENT_INITIAL_ANALYSIS_STATUSES else "not_started"
 
 
-def sync_expense_stock(db: Session, expense: Expense, user_id: int) -> None:
-    """Best-effort: align stock movements with the expense (see
-    InventoryIntegrationService.sync_expense_inventory). Call after commit."""
+def sync_expense_stock(db: Session, expense: Expense, user_id: int, strict: bool = False) -> None:
+    """Align stock movements with the expense (see
+    InventoryIntegrationService.sync_expense_inventory). Call after commit.
+
+    Best-effort by default (failures are logged); with ``strict`` the failure is
+    re-raised so the caller can undo the expense change.
+    """
     if not (expense.is_inventory_purchase or expense.is_inventory_consumption):
         return
     try:
         from core.services.inventory_integration_service import InventoryIntegrationService
 
         InventoryIntegrationService(db).sync_expense_inventory(expense, user_id)
-    except Exception as exc:  # stock sync must not undo the expense change
+    except Exception as exc:
         logger.error(f"Failed to sync stock for expense {expense.id}: {exc}")
+        if strict:
+            raise

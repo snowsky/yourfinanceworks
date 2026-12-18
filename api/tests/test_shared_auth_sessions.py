@@ -6,6 +6,7 @@ so each step behaves as if it ran on a different worker. Runnable with ``--nocon
 """
 
 import asyncio
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -23,6 +24,7 @@ class FakeRedis:
     def __init__(self):
         self.data = {}
         self.exp = {}
+        self._mutex = threading.Lock()  # SET NX must be atomic, as in Redis
 
     def _alive(self, k):
         if k in self.exp and self.exp[k] <= time.time():
@@ -31,12 +33,21 @@ class FakeRedis:
         return k in self.data
 
     def set(self, k, v, ex=None, nx=False):
-        if nx and self._alive(k):
-            return None
-        self.data[k] = str(v)
-        if ex:
-            self.exp[k] = time.time() + ex
-        return True
+        with self._mutex:
+            if nx and self._alive(k):
+                return None
+            self.data[k] = str(v)
+            if ex:
+                self.exp[k] = time.time() + ex
+            return True
+
+    def eval(self, script, numkeys, key, token):
+        # Only the lock-release script is used: delete if the token still matches.
+        with self._mutex:
+            if self.get(key) == token:
+                self.delete(key)
+                return 1
+            return 0
 
     def get(self, k):
         return self.data.get(k) if self._alive(k) else None
@@ -267,6 +278,41 @@ def test_device_approval_requires_matching_nonce(fake_redis, monkeypatch):
     assert exc.value.status_code == 403
 
 
+def _approved_device(monkeypatch):
+    user = SimpleNamespace(id=7, email="cli@example.com", tenant_id=3, is_active=True)
+    tenant = SimpleNamespace(is_active=True, is_enabled=True)
+    monkeypatch.setattr(device, "_current_browser_user", lambda request, db: user)
+    db = MagicMock()
+    db.query.return_value.filter.return_value.first.side_effect = lambda: tenant
+    started = _run(device.start_device_login(SimpleNamespace(base_url="http://api/", url=None)))
+    page = _run(device.verify_device_login(SimpleNamespace(), started["user_code"], db))
+    nonce = page.body.decode().split('name="csrf_token" value="')[1].split('"')[0]
+    _run(device.approve_device_login(_FormRequest({"user_code": started["user_code"], "csrf_token": nonce}), db))
+    return started, db, user, tenant
+
+
+def test_stale_browser_update_cannot_restore_a_consumed_session(fake_redis, monkeypatch):
+    started, db, user, tenant = _approved_device(monkeypatch)
+    code = started["device_code"]
+    db.query.return_value.filter.return_value.first.side_effect = [user, tenant]
+    assert _run(device.exchange_device_token(device.DeviceTokenRequest(device_code=code), db))["access_token"]
+
+    # A browser request that read the session before the exchange saves afterwards.
+    assert device._update_session(code, lambda s: s.update(approval_nonce="late")) is None
+    assert shared_state.get(device._NS, code) is None
+    with pytest.raises(HTTPException) as exc:
+        _run(device.exchange_device_token(device.DeviceTokenRequest(device_code=code), db))
+    assert exc.value.status_code == 400
+
+
+def test_reopening_an_approved_device_page_changes_nothing(fake_redis, monkeypatch):
+    started, db, _user_, _tenant = _approved_device(monkeypatch)
+    before = shared_state.get(device._NS, started["device_code"])
+    page = _run(device.verify_device_login(SimpleNamespace(), started["user_code"], db))
+    assert page.status_code == 409 and b"already approved" in page.body
+    assert shared_state.get(device._NS, started["device_code"]) == before
+
+
 # ------------------------------------------------------------------ rate limiter window
 
 def test_redis_rate_limit_window_always_has_expiry(monkeypatch):
@@ -275,3 +321,84 @@ def test_redis_rate_limit_window_always_has_expiry(monkeypatch):
     results = [rate_limiter.record_and_check("login:a@b.co", 2, 60) for _ in range(3)]
     assert results == [False, False, True]
     assert 0 < r.ttl("rl:login:a@b.co") <= 60
+
+
+# ------------------------------------------------------------------ concurrent checks
+
+def _run_together(n, fn):
+    barrier = threading.Barrier(n)
+    out = []
+
+    def worker():
+        barrier.wait()
+        try:
+            out.append(("ok", fn()))
+        except Exception as exc:  # collect for assertions
+            out.append(("err", exc))
+
+    threads = [threading.Thread(target=worker) for _ in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    return out
+
+
+def test_simultaneous_wrong_codes_are_all_counted(fake_redis, monkeypatch):
+    secret = pyotp.random_base32()
+    user = _user(["google_auth"], {"google_auth": secret})
+    sid = mfa_utils.maybe_start_mfa_session(user)["session_id"]
+
+    def slow_wrong(*_a):
+        time.sleep(0.03)  # widen the read-modify-write window
+        return False
+
+    monkeypatch.setattr(mfa_utils, "_totp_matches", slow_wrong)
+    results = _run_together(8, lambda: mfa_utils.verify_mfa_step(sid, "google_auth", "000000", user))
+
+    resets = [r for kind, r in results if kind == "ok"]
+    locked = [e for kind, e in results if kind == "err" and isinstance(e, mfa_utils.MFASessionLocked)]
+    gone = [e for kind, e in results if kind == "err" and isinstance(e, KeyError)]
+    # Exactly MAX_SESSION_FAILURES guesses are judged; the rest find the session gone.
+    assert len(resets) == mfa_utils.MAX_SESSION_FAILURES - 1
+    assert len(locked) == 1
+    assert len(gone) == 8 - mfa_utils.MAX_SESSION_FAILURES
+
+
+def test_only_one_simultaneous_final_step_completes(fake_redis, monkeypatch):
+    secret = pyotp.random_base32()
+    user = _user(["google_auth"], {"google_auth": secret})
+    sid = mfa_utils.maybe_start_mfa_session(user)["session_id"]
+
+    def slow_right(*_a):
+        time.sleep(0.03)
+        return True
+
+    monkeypatch.setattr(mfa_utils, "_totp_matches", slow_right)
+    results = _run_together(4, lambda: mfa_utils.verify_mfa_step(sid, "google_auth", "123456", user))
+    completed = [r for kind, r in results if kind == "ok" and r.get("is_complete")]
+    assert len(completed) == 1
+    assert all(isinstance(e, KeyError) for kind, e in results if kind == "err")
+
+
+def test_lock_is_released_and_reusable(fake_redis):
+    with shared_state.locked("ns", "k"):
+        assert any(k.startswith("ss:ns:lock:") for k in fake_redis.data)
+    assert not any(k.startswith("ss:ns:lock:") for k in fake_redis.data)
+    with shared_state.locked("ns", "k"):
+        pass
+
+
+def test_busy_lock_times_out(fake_redis):
+    with shared_state.locked("ns", "k"):
+        with pytest.raises(shared_state.StateBusy):
+            with shared_state.locked("ns", "k", wait_seconds=0.05):
+                pass
+
+
+def test_in_process_lock_serializes_without_redis(monkeypatch):
+    monkeypatch.setattr(shared_state, "_redis", lambda: None)
+    with shared_state.locked("ns", "k"):
+        with pytest.raises(shared_state.StateBusy):
+            with shared_state.locked("ns", "k", wait_seconds=0.05):
+                pass

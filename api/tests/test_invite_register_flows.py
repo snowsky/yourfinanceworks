@@ -137,6 +137,25 @@ def test_accept_invite_existing_account_with_password_joins():
     assert _inserted_membership(db)
 
 
+def test_existing_account_with_a_pre_policy_password_can_still_accept():
+    # The account's current password may be weaker than today's creation policy.
+    existing = _master()
+    invite = _invite()
+    db = _db([invite, None, existing])
+    with patch.object(invites, "verify_password", return_value=True):
+        result, _mint = _accept(db, password="short1")
+    assert result["access_token"] == "jwt"
+
+
+def test_new_account_still_needs_a_strong_password():
+    invite = _invite()
+    db = _db([invite, None, None])
+    with pytest.raises(HTTPException) as exc:
+        _accept(db, password="short1")
+    assert exc.value.status_code == 422
+    db.add.assert_not_called()
+
+
 def test_failed_accept_never_deletes_preexisting_account():
     existing = _master()
     invite = _invite()

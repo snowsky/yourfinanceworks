@@ -10,9 +10,11 @@ an owner's entries can be dropped at once (e.g. "void this user's MFA logins").
 
 import json
 import logging
+import secrets
 import threading
 import time
-from typing import Any, Dict, Optional, Tuple
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -148,3 +150,52 @@ def pop(namespace: str, key: str) -> Optional[Dict[str, Any]]:
         if entry is None or entry[0] <= now:
             return None
         return entry[1]
+
+
+class StateBusy(Exception):
+    """Another request held the entry's lock for longer than we were willing to wait."""
+
+
+# Striped in-process locks (fixed pool, so a lock is never dropped while waited on).
+_memory_locks = [threading.Lock() for _ in range(64)]
+_RELEASE_LUA = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
+
+
+@contextmanager
+def locked(namespace: str, key: str, wait_seconds: float = 5.0, hold_seconds: int = 10) -> Iterator[None]:
+    """Serialize read-modify-write of one entry across requests (and workers, with Redis).
+
+    Holders must re-read the entry inside the block. ``hold_seconds`` bounds how long a
+    crashed holder can block others; raises StateBusy after ``wait_seconds``.
+    """
+    deadline = time.monotonic() + wait_seconds
+    r = _redis()
+    if r is not None:
+        token = secrets.token_hex(16)
+        lock_key = f"ss:{namespace}:lock:{key}"
+        try:
+            while not r.set(lock_key, token, nx=True, ex=hold_seconds):
+                if time.monotonic() >= deadline:
+                    raise StateBusy(f"{namespace} entry is busy")
+                time.sleep(0.02)
+        except StateBusy:
+            raise
+        except Exception as e:
+            logger.warning(f"shared_state: Redis lock failed ({e}); using in-process lock")
+            r = None
+        if r is not None:
+            try:
+                yield
+            finally:
+                try:
+                    r.eval(_RELEASE_LUA, 1, lock_key, token)
+                except Exception as e:
+                    logger.warning(f"shared_state: Redis unlock failed ({e}); lock expires in {hold_seconds}s")
+            return
+    mlock = _memory_locks[hash((namespace, key)) % len(_memory_locks)]
+    if not mlock.acquire(timeout=max(0.0, deadline - time.monotonic())):
+        raise StateBusy(f"{namespace} entry is busy")
+    try:
+        yield
+    finally:
+        mlock.release()
