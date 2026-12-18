@@ -304,7 +304,7 @@ class TestReportHistoryService:
         # Assert
         assert result is True
         assert not os.path.exists(test_file)
-        assert sample_report_history.file_path is None
+        mock_db.delete.assert_called_once_with(sample_report_history)
         mock_db.commit.assert_called_once()
     
     def test_delete_report_file_not_found(self, history_service, mock_db):

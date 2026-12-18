@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { TemplateGenerateDialog } from '../reports/TemplateGenerateDialog';
-import { reportApi } from '@/lib/api';
+import { reportApi, downloadReportWhenReady } from '@/lib/api';
 
 // Mock the API
 vi.mock('@/lib/api', () => ({
@@ -12,6 +12,7 @@ vi.mock('@/lib/api', () => ({
     generateReport: vi.fn(),
     downloadReport: vi.fn(),
   },
+  downloadReportWhenReady: vi.fn(),
 }));
 
 // Mock toast
@@ -198,16 +199,13 @@ describe('TemplateGenerateDialog', () => {
     expect(formatSelector).toHaveValue('csv');
   });
 
-  it('handles report generation with download URL', async () => {
+  it('downloads the generated file once it is ready', async () => {
     vi.mocked(reportApi.generateReport).mockResolvedValue({
       success: true,
       report_id: 123,
-      download_url: 'https://example.com/download/123',
+      download_url: '/api/v1/reports/download/123',
     });
-    
-    // Mock window.open
-    const mockOpen = vi.fn();
-    Object.defineProperty(window, 'open', { value: mockOpen });
+    vi.mocked(downloadReportWhenReady).mockResolvedValue(undefined);
     
     renderComponent();
     
@@ -222,7 +220,7 @@ describe('TemplateGenerateDialog', () => {
         export_format: 'pdf',
         template_id: 1,
       });
-      expect(mockOpen).toHaveBeenCalledWith('https://example.com/download/123', '_blank');
+      expect(downloadReportWhenReady).toHaveBeenCalledWith(123, 'pdf');
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
     });
   });

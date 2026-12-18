@@ -7,6 +7,7 @@ Provides secure access control and automatic cleanup of expired reports.
 
 import os
 import shutil
+import logging
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
@@ -18,6 +19,8 @@ from core.schemas.report import (
     ReportStatus, ExportFormat
 )
 from core.utils.file_validation import validate_file_path
+
+logger = logging.getLogger(__name__)
 
 
 class ReportHistoryError(Exception):
@@ -319,20 +322,22 @@ class ReportHistoryService:
         try:
             report = self.get_report_history(report_id, user_id)
 
-            if not report or not report.file_path:
+            if not report:
                 return False
 
-            # Delete the physical file
-            try:
-                safe_path = validate_file_path(report.file_path)
-                if os.path.exists(safe_path):
-                    os.remove(safe_path)
-            except ValueError:
-                pass
-
-            # Clear file path from database
-            report.file_path = None
+            # Remove the history entry first, then its file: a failed commit
+            # must not leave a listed report whose file is gone.
+            file_path = report.file_path
+            self.db.delete(report)
             self.db.commit()
+
+            if file_path:
+                try:
+                    safe_path = validate_file_path(file_path)
+                    if os.path.exists(safe_path):
+                        os.remove(safe_path)
+                except (ValueError, OSError) as e:
+                    logger.warning(f"Report {report_id} removed but its file was not deleted: {e}")
 
             return True
 

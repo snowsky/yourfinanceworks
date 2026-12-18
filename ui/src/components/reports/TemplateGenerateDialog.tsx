@@ -7,10 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { 
-  reportApi, 
+  reportApi,
+  downloadReportWhenReady,
   ReportTemplate, 
-  ReportGenerateRequest,
-  ReportFilters
+  ReportGenerateRequest
 } from '@/lib/api';
 import { ExportFormatSelector } from './ExportFormatSelector';
 import { ReportPreview } from './ReportPreview';
@@ -58,7 +58,7 @@ export const TemplateGenerateDialog: React.FC<TemplateGenerateDialogProps> = ({
 
   // Generate mutation
   const generateMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const request: ReportGenerateRequest = {
         report_type: template.report_type,
         filters: template.filters,
@@ -66,46 +66,23 @@ export const TemplateGenerateDialog: React.FC<TemplateGenerateDialogProps> = ({
         export_format: exportFormat,
         template_id: template.id,
       };
-      return reportApi.generateReport(request);
-    },
-    onSuccess: (result) => {
-      if (result.success) {
-        if (result.download_url) {
-          window.open(result.download_url, '_blank');
-        } else if (result.report_id) {
-          handleDownload(result.report_id);
-        }
-        toast.success('Report generated successfully!');
-        onOpenChange(false);
-      } else {
-        toast.error(result.error_message || 'Failed to generate report');
+      const result = await reportApi.generateReport(request);
+      if (!result.success) {
+        throw new Error(result.error_message || 'Failed to generate report');
       }
+      if (result.report_id) {
+        await downloadReportWhenReady(result.report_id, exportFormat);
+      }
+      return result;
+    },
+    onSuccess: () => {
+      toast.success('Report downloaded');
+      onOpenChange(false);
     },
     onError: (error: any) => {
       toast.error(error.message || 'Failed to generate report');
     },
   });
-
-  const handleDownload = async (reportId: number) => {
-    try {
-      const response = await reportApi.downloadReport(reportId);
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${template.name}-${reportId}.${exportFormat}`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-      } else {
-        throw new Error('Failed to download report');
-      }
-    } catch (error) {
-      toast.error('Failed to download report');
-    }
-  };
 
   const handlePreview = () => {
     previewMutation.mutate();

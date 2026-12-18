@@ -56,3 +56,10 @@ def test_download_of_report_still_generating_returns_409(monkeypatch):
         assert exc.status_code == 409
     else:
         raise AssertionError("expected 409")
+
+
+def test_history_status_filter_does_not_shadow_fastapi_status():
+    import inspect
+    params = inspect.signature(history.get_report_history.__wrapped__).parameters
+    assert "status" not in params and "report_status" in params
+    assert history.status.HTTP_500_INTERNAL_SERVER_ERROR == 500

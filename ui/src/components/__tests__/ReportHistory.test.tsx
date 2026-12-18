@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { ReportHistory } from '../reports/ReportHistory';
-import { reportApi } from '@/lib/api';
+import { reportApi, downloadReportWhenReady } from '@/lib/api';
 import { toast } from 'sonner';
 
 // Mock dependencies
@@ -10,8 +10,10 @@ vi.mock('@/lib/api', () => ({
   reportApi: {
     getHistory: vi.fn(),
     downloadReport: vi.fn(),
+    deleteReport: vi.fn(),
     generateReport: vi.fn()
-  }
+  },
+  downloadReportWhenReady: vi.fn(),
 }));
 
 vi.mock('sonner', () => ({
@@ -19,17 +21,6 @@ vi.mock('sonner', () => ({
     success: vi.fn(),
     error: vi.fn()
   }
-}));
-
-// Mock child components
-vi.mock('../reports/ReportSharing', () => ({
-  ReportSharing: ({ open, onOpenChange }: any) => 
-    open ? <div data-testid="report-sharing-dialog">Report Sharing Dialog</div> : null
-}));
-
-vi.mock('../reports/ReportRegeneration', () => ({
-  ReportRegeneration: ({ open, onOpenChange }: any) => 
-    open ? <div data-testid="report-regeneration-dialog">Report Regeneration Dialog</div> : null
 }));
 
 const mockReports = [
@@ -147,7 +138,7 @@ describe('ReportHistory', () => {
     fireEvent.click(screen.getByText('Client Reports'));
 
     await waitFor(() => {
-      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 0);
+      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 0, undefined, undefined);
     });
   });
 
@@ -166,118 +157,45 @@ describe('ReportHistory', () => {
     fireEvent.click(screen.getByText('Completed'));
 
     await waitFor(() => {
-      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 0);
+      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 0, undefined, undefined);
     });
   });
 
+  const findIconButton = (iconClass: string) => {
+    const button = screen.getAllByRole('button').find(btn =>
+      btn.querySelector('svg')?.classList.contains(iconClass)
+    );
+    expect(button).toBeDefined();
+    return button!;
+  };
+
   it('handles report download', async () => {
-    const mockBlob = new Blob(['test content'], { type: 'application/pdf' });
-    const mockResponse = {
-      ok: true,
-      blob: () => Promise.resolve(mockBlob)
-    };
-    (reportApi.downloadReport as any).mockResolvedValue(mockResponse);
-
-    // Mock URL.createObjectURL
-    global.URL.createObjectURL = vi.fn(() => 'mock-url');
-    global.URL.revokeObjectURL = vi.fn();
-
+    (downloadReportWhenReady as any).mockResolvedValue(undefined);
     render(<ReportHistory />);
-    
+
     await waitFor(() => {
       expect(screen.getByText('Completed')).toBeInTheDocument();
     });
+    fireEvent.click(findIconButton('lucide-download'));
 
-    // Find and click download button for completed report
-    const downloadButtons = screen.getAllByRole('button');
-    const downloadButton = downloadButtons.find(btn => 
-      btn.querySelector('svg')?.classList.contains('lucide-download')
-    );
-    
-    if (downloadButton) {
-      fireEvent.click(downloadButton);
-      
-      await waitFor(() => {
-        expect(reportApi.downloadReport).toHaveBeenCalledWith(1);
-        expect(toast.success).toHaveBeenCalledWith('Report downloaded successfully');
-      });
-    }
+    await waitFor(() => {
+      expect(downloadReportWhenReady).toHaveBeenCalledWith(1, 'pdf');
+      expect(toast.success).toHaveBeenCalledWith('Report downloaded');
+    });
   });
 
   it('handles download failure', async () => {
-    (reportApi.downloadReport as any).mockRejectedValue(new Error('Download failed'));
-
+    (downloadReportWhenReady as any).mockRejectedValue(new Error('Download failed'));
     render(<ReportHistory />);
-    
+
     await waitFor(() => {
       expect(screen.getByText('Completed')).toBeInTheDocument();
     });
+    fireEvent.click(findIconButton('lucide-download'));
 
-    // Find and click download button
-    const downloadButtons = screen.getAllByRole('button');
-    const downloadButton = downloadButtons.find(btn => 
-      btn.querySelector('svg')?.classList.contains('lucide-download')
-    );
-    
-    if (downloadButton) {
-      fireEvent.click(downloadButton);
-      
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith('Failed to download report');
-      });
-    }
-  });
-
-  it('opens regeneration dialog', async () => {
-    render(<ReportHistory />);
-    
     await waitFor(() => {
-      expect(screen.getByText('Client Reports')).toBeInTheDocument();
+      expect(toast.error).toHaveBeenCalledWith('Download failed');
     });
-
-    // Find and click more options button
-    const moreButtons = screen.getAllByRole('button');
-    const moreButton = moreButtons.find(btn => 
-      btn.querySelector('svg')?.classList.contains('lucide-more-horizontal')
-    );
-    
-    if (moreButton) {
-      fireEvent.click(moreButton);
-      
-      // Click regenerate option
-      const regenerateOption = screen.getByText('Regenerate with Current Data');
-      fireEvent.click(regenerateOption);
-      
-      await waitFor(() => {
-        expect(screen.getByTestId('report-regeneration-dialog')).toBeInTheDocument();
-      });
-    }
-  });
-
-  it('opens sharing dialog for completed reports', async () => {
-    render(<ReportHistory />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('Client Reports')).toBeInTheDocument();
-    });
-
-    // Find and click more options button
-    const moreButtons = screen.getAllByRole('button');
-    const moreButton = moreButtons.find(btn => 
-      btn.querySelector('svg')?.classList.contains('lucide-more-horizontal')
-    );
-    
-    if (moreButton) {
-      fireEvent.click(moreButton);
-      
-      // Click share option
-      const shareOption = screen.getByText('Share Report');
-      fireEvent.click(shareOption);
-      
-      await waitFor(() => {
-        expect(screen.getByTestId('report-sharing-dialog')).toBeInTheDocument();
-      });
-    }
   });
 
   it('opens delete confirmation dialog', async () => {
@@ -329,7 +247,7 @@ describe('ReportHistory', () => {
     fireEvent.click(nextButton);
 
     await waitFor(() => {
-      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 20);
+      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 20, undefined, undefined);
     });
   });
 

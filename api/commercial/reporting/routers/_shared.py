@@ -17,7 +17,6 @@ from core.models.models import MasterUser
 from core.utils.feature_gate import require_feature
 from core.services.report_service import ReportService
 from core.services.report_template_service import ReportTemplateService
-from core.services.scheduled_report_service import ScheduledReportService
 from core.services.report_history_service import ReportHistoryService, ReportHistoryError
 from core.services.report_cache_service import CacheConfig, CacheStrategy
 from core.services.report_query_optimizer import OptimizationConfig
@@ -38,8 +37,7 @@ from core.schemas.report import (
     ReportType, ExportFormat, ReportGenerateRequest, ReportPreviewRequest,
     ReportResult, ReportData, ReportTypesResponse, ReportStatus,
     ReportTemplateCreate, ReportTemplateUpdate, ReportTemplate as ReportTemplateSchema,
-    ReportTemplateListResponse, ScheduledReportCreate, ScheduledReportUpdate,
-    ScheduledReport as ScheduledReportSchema, ScheduledReportListResponse,
+    ReportTemplateListResponse,
     ReportHistory as ReportHistorySchema, ReportHistoryListResponse
 )
 from core.constants.error_codes import (

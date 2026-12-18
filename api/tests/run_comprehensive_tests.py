@@ -130,11 +130,9 @@ class ComprehensiveTestRunner:
             "test_report_data_aggregator.py", 
             "test_report_exporter.py",
             "test_report_template_service.py",
-            "test_report_scheduler.py",
             "test_report_validation_service.py",
             "test_report_retry_service.py",
             "test_report_error_handling.py",
-            "test_report_cleanup_service.py",
             "test_report_history_service.py"
         ]
         
@@ -147,7 +145,6 @@ class ComprehensiveTestRunner:
             "test_reporting_integration_simple.py",
             "test_report_data_aggregator_integration.py",
             "test_report_template_integration.py",
-            "test_report_scheduler_integration.py"
         ]
         
         return self._run_pytest_files(integration_test_files, "Integration Tests")

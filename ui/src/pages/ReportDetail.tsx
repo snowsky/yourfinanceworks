@@ -11,6 +11,7 @@ import { ReportRelationshipCloud } from '@/components/reports/ReportRelationship
 import { ReportRelationshipSummary } from '@/components/reports/ReportRelationshipSummary';
 import {
     reportApi,
+    downloadReportWhenReady,
     ReportFilters as ReportFiltersType,
     ReportGenerateRequest,
     ReportPreviewRequest,
@@ -20,18 +21,6 @@ import { Eye, FileDown, RefreshCw, ArrowLeft } from 'lucide-react';
 import { ensureAuthenticated } from '@/utils/auth';
 import { saveBlob } from '@/lib/api/_base';
 import { PageHeader, ContentSection } from "@/components/ui/professional-layout";
-
-const EXTENSIONS: Record<string, string> = { pdf: 'pdf', csv: 'csv', excel: 'xlsx', json: 'json' };
-
-function filenameFromResponse(response: Response, reportId: number, format: string): string {
-    const disposition = response.headers.get('content-disposition') || '';
-    const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
-    if (match) {
-        const name = decodeURIComponent((match[1] || match[2] || '').trim());
-        if (name) return name;
-    }
-    return `report-${reportId}.${EXTENSIONS[format] ?? format}`;
-}
 
 const ReportDetail: React.FC = () => {
     const { reportType } = useParams<{ reportType: string }>();
@@ -80,7 +69,7 @@ const ReportDetail: React.FC = () => {
                 throw new Error(result.error_message || 'Failed to generate report');
             }
             if (result.report_id) {
-                await downloadWhenReady(result.report_id, request.export_format);
+                await downloadReportWhenReady(result.report_id, request.export_format);
             } else if (result.data) {
                 const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: 'application/json' });
                 saveBlob(blob, `report-${Date.now()}.json`);
@@ -99,26 +88,6 @@ const ReportDetail: React.FC = () => {
         },
     });
 
-    // File exports are generated in the background: the download returns 409
-    // until the file is ready, so retry for a short while.
-    const downloadWhenReady = async (reportId: number, format: string) => {
-        const attempts = 30;
-        for (let i = 0; i < attempts; i++) {
-            try {
-                const response = await reportApi.downloadReport(reportId);
-                const blob = await response.blob();
-                saveBlob(blob, filenameFromResponse(response, reportId, format));
-                return;
-            } catch (error: any) {
-                if (error?.status !== 409 || i === attempts - 1) {
-                    throw error?.status === 409
-                        ? new Error('The report is taking longer than expected. Try again in a moment.')
-                        : error;
-                }
-                await new Promise((resolve) => setTimeout(resolve, 1000));
-            }
-        }
-    };
 
     // Generate preview
     const handlePreview = () => {

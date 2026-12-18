@@ -188,7 +188,6 @@ def verify_service_files():
         ("routers/reports.py", "Reports router"),
         ("services/report_service.py", "Report service"),
         ("services/report_template_service.py", "Report template service"),
-        ("services/scheduled_report_service.py", "Scheduled report service"),
         ("services/report_history_service.py", "Report history service"),
         ("services/report_data_aggregator.py", "Report data aggregator"),
         ("services/report_exporter.py", "Report exporter"),

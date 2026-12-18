@@ -15,7 +15,6 @@ from .audit_log import *
 from .notifications import *
 from .analytics import *
 
-from .reports_minimal import *
 
 from .inventory import *
 from .inventory_attachments import *
