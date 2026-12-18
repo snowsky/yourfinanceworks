@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiRequest } from './_base';
+import { API_BASE_URL, apiRequest, getTenantId, inertBlob } from './_base';
 import type { Expense } from './expenses';
 
 // Inventory Management Types
@@ -564,5 +564,32 @@ export const inventoryApi = {
     }
 
     return response.blob();
+  },
+
+  /**
+   * An inventory attachment's bytes, fetched for the active organization.
+   * `blob` is inert (only images/PDFs can render from it); `contentType` is the
+   * stored type, for deciding how to preview (e.g. read text).
+   */
+  fetchAttachmentFile: async (
+    itemId: number | string,
+    attachmentId: number,
+  ): Promise<{ blob: Blob; contentType: string }> => {
+    const headers: Record<string, string> = {};
+    const tenantId = getTenantId();
+    if (tenantId) headers['X-Tenant-ID'] = tenantId;
+    const response = await fetch(`${API_BASE_URL}/inventory/${itemId}/attachments/${attachmentId}/download`, {
+      headers,
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      let message = text || 'Failed to load attachment';
+      try { message = JSON.parse(text).detail || message; } catch { /* plain text */ }
+      throw new Error(message);
+    }
+    const contentType = (response.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim();
+    const raw = await response.blob();
+    return { blob: inertBlob(raw, contentType), contentType };
   },
 };

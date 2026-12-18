@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { inventoryApi, InventoryItem, getErrorMessage, apiRequest } from '@/lib/api';
+import { inventoryApi, InventoryItem, getErrorMessage, apiRequest, saveBlob } from '@/lib/api';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { CurrencyDisplay } from '@/components/ui/currency-display';
@@ -37,28 +37,9 @@ const InventoryItemDetail: React.FC = () => {
   const canPerformAction = canPerformActions();
 
   const fetchImageWithAuth = async (attachmentId: number): Promise<string | null> => {
+    if (!id) return null;
     try {
-      const response = await fetch(`/api/v1/inventory/${id}/attachments/${attachmentId}/download`, {
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch image');
-      }
-
-      const contentType = response.headers.get('content-type');
-
-      // Check if response is JSON (cloud URL response)
-      if (contentType?.includes('application/json')) {
-        const data = await response.clone().json().catch(() => null);
-        if (data?.type === 'cloud_url' && data?.url) {
-          // For cloud URLs, return the URL directly (it's pre-signed and doesn't need auth)
-          return data.url;
-        }
-      }
-
-      // Otherwise, it's a blob (local file served directly)
-      const blob = await response.blob();
+      const { blob } = await inventoryApi.fetchAttachmentFile(id, attachmentId);
       return URL.createObjectURL(blob);
     } catch (error) {
       console.error('Failed to fetch image with auth:', error);
@@ -197,7 +178,7 @@ const InventoryItemDetail: React.FC = () => {
                 <div className="aspect-video bg-muted rounded-lg overflow-hidden">
                   <img
                     decoding="async"
-                    src={imageUrls[primaryImage.id] || `/api/v1/inventory/${item.id}/attachments/${primaryImage.id}/download`}
+                    src={imageUrls[primaryImage.id] || '/placeholder-image.png'}
                     alt={primaryImage.alt_text || primaryImage.filename}
                     className="w-full h-full object-contain"
                     onError={(e) => {
@@ -213,50 +194,8 @@ const InventoryItemDetail: React.FC = () => {
                       size="sm"
                       onClick={async () => {
                         try {
-                          const response = await fetch(`/api/v1/inventory/${item.id}/attachments/${primaryImage.id}/download`, {
-                            credentials: 'include'
-                          });
-
-                          if (!response.ok) {
-                            throw new Error('Download failed');
-                          }
-
-                          const contentType = response.headers.get('content-type');
-
-                          // Check if response is JSON (cloud URL response)
-                          if (contentType?.includes('application/json')) {
-                            const data = await response.clone().json().catch(() => null);
-                            if (data?.type === 'cloud_url' && data?.url) {
-                              // For cloud URLs, fetch from the URL and download
-                              const urlResponse = await fetch(data.url);
-                              if (!urlResponse.ok) {
-                                throw new Error('Failed to fetch from cloud URL');
-                              }
-                              const blob = await urlResponse.blob();
-                              const url = window.URL.createObjectURL(blob);
-                              const link = document.createElement('a');
-                              link.href = url;
-                              link.download = data.filename || primaryImage.filename;
-                              document.body.appendChild(link);
-                              link.click();
-                              document.body.removeChild(link);
-                              window.URL.revokeObjectURL(url);
-                              toast.success('File downloaded successfully');
-                              return;
-                            }
-                          }
-
-                          // Otherwise, it's a blob (local file served directly)
-                          const blob = await response.blob();
-                          const url = window.URL.createObjectURL(blob);
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download = primaryImage.filename;
-                          document.body.appendChild(link);
-                          link.click();
-                          document.body.removeChild(link);
-                          window.URL.revokeObjectURL(url);
-
+                          const { blob } = await inventoryApi.fetchAttachmentFile(item.id, primaryImage.id);
+                          saveBlob(blob, primaryImage.filename);
                           toast.success('File downloaded successfully');
                         } catch (error) {
                           toast.error('Failed to download file');
@@ -271,30 +210,11 @@ const InventoryItemDetail: React.FC = () => {
                       size="sm"
                       onClick={async () => {
                         try {
-                          const response = await fetch(`/api/v1/inventory/${item.id}/attachments/${primaryImage.id}/download`, {
-                            credentials: 'include'
-                          });
-
-                          if (!response.ok) {
-                            throw new Error('Failed to load image');
-                          }
-
-                          const contentType = response.headers.get('content-type');
-
-                          // Check if response is JSON (cloud URL response)
-                          if (contentType?.includes('application/json')) {
-                            const data = await response.clone().json().catch(() => null);
-                            if (data?.type === 'cloud_url' && data?.url) {
-                              // For cloud URLs, open directly
-                              window.open(data.url, '_blank');
-                              return;
-                            }
-                          }
-
-                          // Otherwise, it's a blob (local file served directly)
-                          const blob = await response.blob();
-                          const url = window.URL.createObjectURL(blob);
-                          window.open(url, '_blank');
+                          // inert blob: only images/PDFs open; anything else downloads
+                          const { blob } = await inventoryApi.fetchAttachmentFile(item.id, primaryImage.id);
+                          const url = URL.createObjectURL(blob);
+                          window.open(url, '_blank', 'noopener');
+                          setTimeout(() => URL.revokeObjectURL(url), 60_000);
                         } catch (error) {
                           toast.error('Failed to open image');
                         }

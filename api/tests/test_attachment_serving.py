@@ -205,3 +205,33 @@ def test_a_missing_requested_attachment_is_404_not_another_file(local_only, endp
     with pytest.raises(HTTPException) as exc:
         asyncio.run(getattr(mod, endpoint)(9, 12345, db, _user()))
     assert exc.value.status_code == 404
+
+
+# ------------------------------------------------------------------ inventory upload types
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect/></svg>'
+
+
+@pytest.mark.parametrize("name,data", [
+    ("logo.svg", SVG),
+    ("logo.svgz", SVG),
+    ("page.html", b"<html><script>alert(1)</script></html>"),
+    ("disguised.png", SVG),  # SVG content under an image name (content sniffing)
+])
+def test_inventory_uploads_refuse_active_web_content(name, data):
+    from core.services import file_security_service as fss
+    from core.services.file_security_service import FileSecurityService
+
+    if name == "disguised.png" and not getattr(fss, "HAS_MAGIC", False):
+        pytest.skip("content sniffing needs python-magic (present in the API image)")
+
+    result = asyncio.run(FileSecurityService().validate_file(data, name, "images"))
+    assert not result.is_valid
+
+
+def test_inventory_uploads_still_take_ordinary_images():
+    from core.services.file_security_service import FileSecurityService
+
+    result = asyncio.run(FileSecurityService().validate_file(PNG, "photo.png", "images"))
+    assert result.is_valid, result.errors

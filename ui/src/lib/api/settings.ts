@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiRequest, getTenantId } from './_base';
+import { API_BASE_URL, apiRequest, getTenantId, tenantHeaders, saveBlob, filenameFromContentDisposition } from './_base';
 
 // Add settings types
 export interface CompanyInfo {
@@ -291,7 +291,9 @@ export const settingsApi = {
       }),
     }),
   exportData: async () => {
+    // Export the organization being worked in, not the user's primary one.
     const response = await fetch(`${API_BASE_URL}/settings/export-data`, {
+      headers: tenantHeaders(),
       credentials: 'include',
     });
 
@@ -304,35 +306,25 @@ export const settingsApi = {
     let filename = `data_export_${new Date().toISOString().split('T')[0]}.sqlite`;
 
     if (contentDisposition) {
-      const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-      if (filenameMatch) {
-        filename = filenameMatch[1];
-      }
+      filename = filenameFromContentDisposition(contentDisposition) || filename;
     }
 
-    // Create blob and download
-    const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
+    saveBlob(await response.blob(), filename);
   },
   importData: async (file: File) => {
     const formData = new FormData();
     formData.append('file', file);
 
+    // Restore into the organization being worked in, never the user's primary one.
     const response = await fetch(`${API_BASE_URL}/settings/import-data`, {
       method: 'POST',
+      headers: tenantHeaders(),
       body: formData,
       credentials: 'include',
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
+      const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.detail || 'Failed to import data');
     }
 

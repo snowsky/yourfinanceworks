@@ -318,3 +318,35 @@ export function filenameFromContentDisposition(header: string | null): string | 
   const name = value.split(/[\\/]/).pop();
   return name || undefined;
 }
+
+// Types a browser can show from a blob: URL without running script in our origin.
+const RENDERABLE_BLOB_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']);
+
+/**
+ * A copy of `blob` that can only render if it is an image or PDF.
+ * blob: URLs run in the app's origin, so an uploaded SVG/HTML opened from one
+ * could run script with the user's session; anything else becomes a download.
+ */
+export function inertBlob(blob: Blob, contentType?: string | null): Blob {
+  const type = (contentType || blob.type || '').split(';')[0].trim().toLowerCase();
+  if (RENDERABLE_BLOB_TYPES.has(type)) return blob.type === type ? blob : new Blob([blob], { type });
+  return new Blob([blob], { type: 'application/octet-stream' });
+}
+
+/** Save a blob under `filename` via a temporary link. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** `{ 'X-Tenant-ID': … }` for the organization being worked in, for raw fetch() calls. */
+export function tenantHeaders(): Record<string, string> {
+  const tenantId = getTenantId();
+  return tenantId ? { 'X-Tenant-ID': tenantId } : {};
+}
