@@ -59,7 +59,8 @@ class FileSecurityService:
         return {
             'images': [
                 'image/jpeg', 'image/jpg', 'image/png', 'image/gif',
-                'image/webp', 'image/bmp', 'image/tiff', 'image/svg+xml',
+                # No SVG: it can carry script and would run if ever opened in our origin.
+                'image/webp', 'image/bmp', 'image/tiff',
                 'image/heic', 'image/heif'
             ],
             'documents': [
@@ -92,7 +93,10 @@ class FileSecurityService:
             'docm', 'dotm', 'xlsm', 'xltm', 'pptm', 'potm',
 
             # Other potentially dangerous
-            'dll', 'ocx', 'cpl', 'drv', 'sys'
+            'dll', 'ocx', 'cpl', 'drv', 'sys',
+
+            # Active web content (runs script when opened by a browser)
+            'svg', 'svgz', 'html', 'htm', 'xhtml', 'shtml'
         ]
 
     def _get_suspicious_patterns(self) -> List[Dict[str, Any]]:

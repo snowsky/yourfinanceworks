@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, inventoryApi, saveBlob } from '@/lib/api';
 
 export interface Attachment {
   id: number;
@@ -138,27 +138,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
   const fetchImageWithAuth = async (attachmentId: number): Promise<string | null> => {
     try {
-      const response = await fetch(`/api/v1/inventory/${itemId}/attachments/${attachmentId}/download`, {
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch image');
-      }
-
-      const contentType = response.headers.get('content-type');
-
-      // Check if response is JSON (cloud URL response)
-      if (contentType?.includes('application/json')) {
-        const data = await response.clone().json().catch(() => null);
-        if (data?.type === 'cloud_url' && data?.url) {
-          // For cloud URLs, return the URL directly (it's pre-signed and doesn't need auth)
-          return data.url;
-        }
-      }
-
-      // Otherwise, it's a blob (local file served directly)
-      const blob = await response.blob();
+      const { blob } = await inventoryApi.fetchAttachmentFile(itemId, attachmentId);
       return URL.createObjectURL(blob);
     } catch (error) {
       console.error('Failed to fetch image with auth:', error);
@@ -168,51 +148,10 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
   const fetchAttachmentContent = async (attachmentId: number): Promise<{ content: string; contentType: string; isTruncated?: boolean } | null> => {
     try {
-      const response = await fetch(`/api/v1/inventory/${itemId}/attachments/${attachmentId}/download`, {
-        credentials: 'include'
-      });
+      const { blob, contentType } = await inventoryApi.fetchAttachmentFile(itemId, attachmentId);
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch attachment');
-      }
-
-      const contentType = response.headers.get('content-type');
-
-      // Check if response is JSON (cloud URL response)
-      if (contentType?.includes('application/json')) {
-        const data = await response.clone().json().catch(() => null);
-        if (data?.type === 'cloud_url' && data?.url) {
-          // For cloud URLs, fetch the content from the URL
-          const urlResponse = await fetch(data.url);
-          if (!urlResponse.ok) {
-            throw new Error('Failed to fetch from cloud URL');
-          }
-          const blob = await urlResponse.blob();
-          const blobContentType = urlResponse.headers.get('content-type') || blob.type || 'application/octet-stream';
-
-          // For text files, read as text
-          if (blobContentType.startsWith('text/') || blobContentType === 'application/json' || blobContentType === 'application/javascript') {
-            const text = await blob.text();
-            const lines = text.split('\n');
-            const isTruncated = lines.length > 100;
-            const truncatedContent = isTruncated ? lines.slice(0, 100).join('\n') + '\n\n[Content truncated - showing first 100 lines only]' : text;
-
-            return {
-              content: truncatedContent,
-              contentType: blobContentType,
-              isTruncated
-            };
-          }
-          return null;
-        }
-      }
-
-      // Otherwise, it's a blob (local file served directly)
-      const blob = await response.blob();
-      const blobContentType = contentType || blob.type || 'application/octet-stream';
-
-      // For text files, read as text
-      if (blobContentType.startsWith('text/') || blobContentType === 'application/json' || blobContentType === 'application/javascript') {
+      // For text files, read as text (shown as plain text, never as markup)
+      if (contentType.startsWith('text/') || contentType === 'application/json' || contentType === 'application/javascript') {
         const text = await blob.text();
         const lines = text.split('\n');
         const isTruncated = lines.length > 100;
@@ -220,7 +159,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
         return {
           content: truncatedContent,
-          contentType: blobContentType,
+          contentType,
           isTruncated
         };
       }
@@ -234,49 +173,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
   const handleDownload = async (attachment: Attachment) => {
     try {
-      const response = await fetch(`/api/v1/inventory/${itemId}/attachments/${attachment.id}/download`, {
-        credentials: 'include'
-      });
-      if (!response.ok) {
-        throw new Error('Download failed');
-      }
-
-      const contentType = response.headers.get('content-type');
-
-      // Check if response is JSON (cloud URL response)
-      if (contentType?.includes('application/json')) {
-        const data = await response.clone().json().catch(() => null);
-        if (data?.type === 'cloud_url' && data?.url) {
-          // For cloud URLs, fetch from the URL and download
-          const urlResponse = await fetch(data.url);
-          if (!urlResponse.ok) {
-            throw new Error('Failed to fetch from cloud URL');
-          }
-          const blob = await urlResponse.blob();
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = data.filename || attachment.filename;
-          document.body.appendChild(a);
-          a.click();
-          window.URL.revokeObjectURL(url);
-          document.body.removeChild(a);
-          toast.success('File downloaded successfully');
-          return;
-        }
-      }
-
-      // Otherwise, it's a blob (local file served directly)
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = attachment.filename;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-
+      const { blob } = await inventoryApi.fetchAttachmentFile(itemId, attachment.id);
+      saveBlob(blob, attachment.filename);
       toast.success('File downloaded successfully');
     } catch (error) {
       toast.error('Failed to download file');
@@ -342,8 +240,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
     const getThumbnailUrl = (attachment: Attachment) => {
       if (attachment.attachment_type === 'image') {
-        // Use blob URL if available, otherwise fall back to direct download (which may not work without auth)
-        return imageUrls[attachment.id] || `/api/v1/inventory/${itemId}/attachments/${attachment.id}/download`;
+        // Blob URL once loaded (fetched with the organization header)
+        return imageUrls[attachment.id] || null;
       }
       return null;
     };
@@ -357,7 +255,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
               <img
                 loading="lazy"
                 decoding="async"
-                src={getThumbnailUrl(attachment)}
+                src={getThumbnailUrl(attachment) ?? undefined}
                 alt={attachment.alt_text || attachment.filename}
                 className="w-full h-full object-cover"
                 onError={() => setImageError(true)}
@@ -686,7 +584,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                   <img
                     loading="lazy"
                     decoding="async"
-                    src={imageUrls[selectedAttachment.id] || `/api/v1/inventory/${itemId}/attachments/${selectedAttachment.id}/download`}
+                    src={imageUrls[selectedAttachment.id] || '/placeholder-image.png'}
                     alt={selectedAttachment.alt_text || selectedAttachment.filename}
                     className="max-w-full max-h-96 object-contain rounded-lg"
                   />

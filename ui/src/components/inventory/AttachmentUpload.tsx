@@ -51,6 +51,23 @@ const ALLOWED_DOCUMENT_TYPES = [
   'text/plain', 'text/csv'
 ];
 
+// File picker / drop filter: every allowed type with its extensions (documents included).
+const DROPZONE_ACCEPT: Record<string, string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/gif': ['.gif'],
+  'image/webp': ['.webp'],
+  'image/bmp': ['.bmp'],
+  'image/tiff': ['.tif', '.tiff'],
+  'application/pdf': ['.pdf'],
+  'application/msword': ['.doc'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+  'application/vnd.ms-excel': ['.xls'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+  'text/plain': ['.txt'],
+  'text/csv': ['.csv'],
+};
+
 export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   itemId,
   onUploadComplete,
@@ -133,10 +150,13 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
 
   const { getRootProps, getInputProps, isDragActive: dropzoneDragActive } = useDropzone({
     onDrop,
-    accept: {
-      'image/*': ALLOWED_IMAGE_TYPES.map(type => type.replace('image/', '.')),
-      // 'application/*': ALLOWED_DOCUMENT_TYPES
+    // Say why a file was refused instead of silently ignoring it.
+    onDropRejected: (rejections) => {
+      rejections.forEach(({ file, errors }) => {
+        onUploadError?.(`${file.name}: ${errors[0]?.message || 'file not accepted'}`);
+      });
     },
+    accept: DROPZONE_ACCEPT,
     maxSize: maxFileSize * 1024 * 1024,
     multiple: true,
     disabled: uploadItems.length >= maxFiles || isUploading

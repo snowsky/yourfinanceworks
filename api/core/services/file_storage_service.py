@@ -377,7 +377,7 @@ class FileStorageService(CloudStorageProvider):
         if attachment_type == 'images':
             return [
                 'image/jpeg', 'image/jpg', 'image/png', 'image/gif',
-                'image/webp', 'image/bmp', 'image/tiff', 'image/svg+xml'
+                'image/webp', 'image/bmp', 'image/tiff'
             ]
         elif attachment_type == 'documents':
             return [
