@@ -20,7 +20,6 @@ from core.routers.expenses._shared import (
     require_expense_in_scope,
 )
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 router = APIRouter()

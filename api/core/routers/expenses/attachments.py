@@ -23,7 +23,6 @@ from core.routers.expenses._shared import (
     require_expense_in_scope,
 )
 from core.routers.auth import get_current_user
-from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
 from core.utils.file_deletion import delete_file_from_storage
 from core.utils.rbac import require_non_viewer
@@ -31,7 +30,6 @@ from core.routers.expenses._shared import read_upload_limited
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from commercial.ai.services.ocr_service import queue_or_process_attachment
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 router = APIRouter()

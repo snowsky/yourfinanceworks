@@ -63,7 +63,6 @@ const NotFound = React.lazy(() => import("./pages/NotFound"));
 const AIAssistant = React.lazy(() => import("./components/AIAssistant"));
 const AuditLog = React.lazy(() => import("./pages/AuditLog"));
 const RecycleBin = React.lazy(() => import("./pages/RecycleBin"));
-const ExpenseRecycleBin = React.lazy(() => import("./pages/ExpenseRecycleBin"));
 const StatementRecycleBin = React.lazy(() => import("./pages/StatementRecycleBin"));
 const Analytics = React.lazy(() => import("./pages/Analytics"));
 const Reports = React.lazy(() => import("./pages/Reports"));
@@ -361,7 +360,8 @@ const AppContent = () => {
                     <Route path="/inventory/edit/:id" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><EditInventoryItem /></RoleProtectedRoute>} />
                     <Route path="/inventory/new-inventory" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><NewInventoryInvoice /></RoleProtectedRoute>} />
                     <Route path="/prompts" element={<RoleProtectedRoute allowedRoles={['admin']}><PromptManagement standalone /></RoleProtectedRoute>} />
-                    <Route path="/expenses/recycle-bin" element={<ExpenseRecycleBin />} />
+                    {/* The expense recycle bin lives on the Expenses page. */}
+                    <Route path="/expenses/recycle-bin" element={<Navigate to="/expenses" replace />} />
                     <Route path="/statements/recycle-bin" element={<StatementRecycleBin />} />
                   </Route>
 

@@ -20,7 +20,6 @@ from core.utils.rbac import require_admin, require_non_viewer
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from core.routers.expenses._integrity import file_path_shared, sync_expense_stock
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 router = APIRouter()

@@ -24,7 +24,6 @@ const pageLabels: Record<string, [string, string]> = {
   '/portal/:slug': ['portal.defaultName', 'Client portal'],
   '/p/:pluginId/*': ['plugins.title', 'Public tools'],
   '/expenses/import': ['expenses.page.title', 'Import expenses'],
-  '/expenses/recycle-bin': ['expenseRecycleBin.title', 'Expense recycle bin'],
   '/statements/recycle-bin': ['statementRecycleBin.title', 'Statement recycle bin'],
   '/recycle-bin': ['recycleBin.title', 'Invoice recycle bin'],
   '/statements': ['navigation.bank_statements', 'Bank statements'],

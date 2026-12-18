@@ -354,28 +354,6 @@ export const expenseApi = {
     }>(`/expenses/analytics/trends${searchParams.toString() ? `?${searchParams.toString()}` : ''}`);
   },
 
-  getExpenseCategoriesAnalytics: (params?: {
-    start_date?: string;
-    end_date?: string;
-    category_filter?: string;
-    currency?: string;
-  }) => {
-    const searchParams = new URLSearchParams();
-    if (params?.currency) searchParams.set('currency', params.currency);
-    if (params?.start_date) searchParams.set('start_date', params.start_date);
-    if (params?.end_date) searchParams.set('end_date', params.end_date);
-    if (params?.category_filter) searchParams.set('category_filter', params.category_filter);
-    return apiRequest<{
-      date_range: any;
-      currency: string;
-      currencies: string[];
-      grand_total: number;
-      categories: any[];
-      total_categories: number;
-    }>(`/expenses/analytics/categories${searchParams.toString() ? `?${searchParams.toString()}` : ''}`);
-  },
-
-  // Recycle bin methods
   getDeletedExpenses: (skip: number = 0, limit: number = 100) =>
     apiRequest<{ items: DeletedExpense[]; total: number }>(`/expenses/recycle-bin?skip=${skip}&limit=${limit}`),
   restoreExpense: (id: number, newStatus: string = 'recorded') =>

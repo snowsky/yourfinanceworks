@@ -40,7 +40,6 @@ import { ExpenseFilters } from './ExpenseFilters';
 import { BulkActionsToolbar } from './BulkActionsToolbar';
 import { ExpenseTable } from './ExpenseTable';
 import { RecycleBinSection } from './RecycleBinSection';
-import { ExpenseEditDialog } from './ExpenseEditDialog';
 import { AttachmentPreviewDialog } from './AttachmentPreviewDialog';
 import { DuplicateExpensePanel } from './DuplicateExpensePanel';
 
@@ -99,9 +98,6 @@ const Expenses = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [uploadingId, setUploadingId] = useState<number | null>(null);
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [editExpense, setEditExpense] = useState<Partial<Expense> & { id?: number }>({});
-  const [editReceiptFile, setEditReceiptFile] = useState<File | null>(null);
   const [attachmentPreviewOpen, setAttachmentPreviewOpen] = useState<AttachmentPreviewState>({ expenseId: null });
   const [attachments, setAttachments] = useState<Record<number, ExpenseAttachmentMeta[]>>({});
 
@@ -110,11 +106,8 @@ const Expenses = () => {
   const [isBulkCreateOpen, setIsBulkCreateOpen] = useState(false);
 
 
-  // Inventory consumption state for edit expense
-  const [isEditInventoryConsumption, setIsEditInventoryConsumption] = useState(false);
   const [expenseIdToDelete, setExpenseIdToDelete] = useState<number | null>(null);
   const [shareExpenseId, setShareExpenseId] = useState<number | null>(null);
-  const [editConsumptionItems, setEditConsumptionItems] = useState<any[]>([]);
 
   // Processing lock state for expenses
   const [processingLocks, setProcessingLocks] = useState<Set<number>>(new Set());
@@ -248,14 +241,6 @@ const Expenses = () => {
     // so the banner appears as soon as the page mounts.
   });
   const expenseDuplicateCount = expenseDuplicateData?.count ?? 0;
-
-  // Calculate amount from consumption items for edit expense
-  useEffect(() => {
-    if (isEditInventoryConsumption && editConsumptionItems.length > 0) {
-      const total = editConsumptionItems.reduce((sum, item) => sum + (item.quantity * (item.unit_cost || 0)), 0);
-      setEditExpense(prev => ({ ...prev, amount: total }));
-    }
-  }, [editConsumptionItems, isEditInventoryConsumption]);
 
   useEffect(() => {
     return () => {
@@ -504,70 +489,6 @@ const Expenses = () => {
         addNotification?.('error', 'Expense Reprocessing Failed', errorMessage);
         toast.error(errorMessage);
       }
-    }
-  };
-
-  const handleUpdate = async () => {
-    try {
-      if (!editExpense.id) return;
-      if (!editExpense.amount || !editExpense.category) {
-        toast.error(t('expenses.validation.amount_category_required'));
-        return;
-      }
-      if (isEditInventoryConsumption && (!editConsumptionItems || editConsumptionItems.length === 0)) {
-        toast.error(t('expenses.validation.inventory_item_required'));
-        return;
-      }
-      const payload = {
-        amount: Number(editExpense.amount),
-        currency: editExpense.currency || 'USD',
-        expense_date: editExpense.expense_date,
-        category: editExpense.category,
-        vendor: editExpense.vendor,
-        tax_rate: editExpense.tax_rate,
-        tax_amount: editExpense.tax_amount,
-        total_amount: editExpense.total_amount,
-        payment_method: editExpense.payment_method,
-        reference_number: editExpense.reference_number,
-        status: editExpense.status || 'recorded',
-        notes: editExpense.notes,
-        is_inventory_consumption: isEditInventoryConsumption,
-        consumption_items: isEditInventoryConsumption ? editConsumptionItems : null,
-      } as any;
-      const updated = await expenseApi.updateExpense(editExpense.id, payload);
-      let finalUpdated = updated;
-      if (editReceiptFile) {
-        const addNotification = (window as any).addAINotification;
-        addNotification?.('processing', 'Processing Expense Receipt', `Analyzing receipt file with AI...`);
-
-        try {
-          setUploadingId(updated.id);
-          const uploadResp = await expenseApi.uploadReceipt(updated.id, editReceiptFile);
-          finalUpdated = { ...updated, receipt_filename: uploadResp?.receipt_filename || updated.receipt_filename } as Expense;
-
-          addNotification?.('success', 'Expense Receipt Uploaded', `Successfully uploaded receipt file. AI analysis in progress.`);
-          const startPolling = (window as any).startExpensePolling;
-          if (typeof startPolling === 'function') {
-            startPolling(updated.id);
-          } else {
-            console.warn('startExpensePolling is not available globally');
-          }
-        } catch (e) {
-          console.error('Receipt upload failed on update:', e);
-          addNotification?.('error', 'Expense Receipt Failed', `Failed to upload receipt: ${e instanceof Error ? e.message : 'Unknown error'}`);
-          toast.error(t('expenses.receipt.upload_failed'));
-        } finally {
-          setUploadingId(null);
-          setEditReceiptFile(null);
-        }
-      }
-      setExpenses(prev => prev.map(x => (x.id === finalUpdated.id ? finalUpdated : x)));
-      setIsEditOpen(false);
-      // Invalidate duplicate detection — an edit may resolve or create a duplicate
-      queryClient.invalidateQueries({ queryKey: ['expense-potential-duplicates'] });
-      toast.success(t('expenses.update_success'));
-    } catch (e: any) {
-      toast.error(e?.message || t('expenses.update_failed'));
     }
   };
 
@@ -910,22 +831,6 @@ const Expenses = () => {
             </div>
           </CardContent>
         </ProfessionalCard>
-
-        <ExpenseEditDialog
-          isEditOpen={isEditOpen}
-          setIsEditOpen={setIsEditOpen}
-          editExpense={editExpense}
-          setEditExpense={setEditExpense}
-          isEditInventoryConsumption={isEditInventoryConsumption}
-          setIsEditInventoryConsumption={setIsEditInventoryConsumption}
-          editConsumptionItems={editConsumptionItems}
-          setEditConsumptionItems={setEditConsumptionItems}
-          setEditReceiptFile={setEditReceiptFile}
-          onUpdate={handleUpdate}
-          expenses={expenses}
-          hasAIExpenseFeature={hasAIExpenseFeature}
-          categoryOptions={categoryOptions}
-        />
 
         <AttachmentPreviewDialog
           attachmentPreviewOpen={attachmentPreviewOpen}

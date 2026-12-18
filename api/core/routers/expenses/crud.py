@@ -22,17 +22,13 @@ from core.models.models_per_tenant import (
 )
 from core.routers.auth import get_current_user
 from core.schemas.expense import (
-    DeletedExpense,
     Expense as ExpenseSchema,
     ExpenseCreate,
     ExpenseListResponse,
     ExpenseUpdate,
-    PaginatedDeletedExpenses,
     RecycleBinExpenseResponse,
-    RestoreExpenseRequest,
 )
 from core.services.currency_service import CurrencyService
-from core.services.review_service import ReviewService
 from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
 from core.utils.anomaly_trigger import trigger_anomaly_audit
@@ -55,7 +51,6 @@ from ._shared import (
     validate_status_transition,
 )
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 uvicorn_logger = logging.getLogger("uvicorn.error")
 
