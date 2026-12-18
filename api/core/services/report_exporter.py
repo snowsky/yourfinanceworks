@@ -272,8 +272,8 @@ class PDFExporter(BaseExporter):
                 # Format values appropriately
                 formatted_value = self._format_table_value(value, header)
                 # Wrap in Paragraph for automatic wrapping/sizing in table cell
-                # Paragraph parses markup: escape user text so '<' or '&' can't break the PDF.
-                p = Paragraph(xml_escape(str(formatted_value)), self.styles['TableCell'])
+                # Paragraph parses markup: _format_table_value escapes the data.
+                p = Paragraph(str(formatted_value), self.styles['TableCell'])
                 table_row.append(p)
             table_data.append(table_row)
 
@@ -344,7 +344,8 @@ class PDFExporter(BaseExporter):
 
         # Return as string (Paragraph will handle the wrapping)
         else:
-            return str(value).replace('\n', '<br/>')
+            # Escape markup from the data first, then add our own line breaks.
+            return xml_escape(str(value)).replace('\n', '<br/>')
 
     def _calculate_column_widths(self, headers: List[str], table_data: List[List], num_cols: int) -> List[float]:
         """Calculate intelligent column widths based on content and available space"""

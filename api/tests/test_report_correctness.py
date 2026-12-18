@@ -130,3 +130,9 @@ def test_expense_journal_entry_balances(amount, tax, total):
     debit = sum(Decimal(r["debit"] or "0") for r in rows)
     credit = sum(Decimal(r["credit"] or "0") for r in rows)
     assert debit == credit == Decimal(str(total))
+
+
+def test_pdf_cell_keeps_line_breaks_and_escapes_markup():
+    from core.services.report_exporter import PDFExporter
+    cell = PDFExporter()._format_table_value("Smith & <b>Sons\nsecond line", "vendor")
+    assert cell == "Smith &amp; &lt;b&gt;Sons<br/>second line"
