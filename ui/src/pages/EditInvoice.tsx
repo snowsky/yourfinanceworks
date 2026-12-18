@@ -210,7 +210,7 @@ const EditInvoice = () => {
   // Handle download functionality
   const handleDownload = () => {
     if (!invoice?.id) return;
-    invoiceApi.downloadAttachment(invoice.id);
+    invoiceApi.downloadAttachment(invoice.id).catch(() => toast.error(t('invoices.download_failed')));
   };
 
   // Handle live preview functionality — POSTs form data to server; renders same template as View screen

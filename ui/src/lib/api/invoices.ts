@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiRequest } from './_base';
+import { API_BASE_URL, apiRequest, getTenantId, filenameFromContentDisposition } from './_base';
 import type { InvoiceHistory, InvoiceHistoryCreate } from './discounts';
 
 // Import DashboardStats type from the dashboard component
@@ -374,34 +374,31 @@ export const invoiceApi = {
       throw new Error('Invalid response from server');
     }
   },
-  downloadAttachment: (invoiceId: number, attachmentId?: number) => {
-    const tenantId = localStorage.getItem('selected_tenant_id') ||
-      (() => {
-        try {
-          const user = JSON.parse(localStorage.getItem('user') || '{}');
-          return user.tenant_id?.toString();
-        } catch { return undefined; }
-      })();
-
-    // Create a form to submit with proper headers
-    // Auth is handled via the httpOnly cookie sent automatically by the browser
-    const form = document.createElement('form');
-    form.method = 'GET';
-    form.action = `${API_BASE_URL}/invoices/${invoiceId}/download-attachment`;
-    form.target = '_blank';
-
-    const url = new URL(form.action);
-    if (tenantId) {
-      url.searchParams.set('tenant_id', tenantId);
+  downloadAttachment: async (invoiceId: number, attachmentId?: number): Promise<void> => {
+    // fetch (not a GET <form>, whose submit drops the action's query string),
+    // so the chosen attachment and the active organization reach the server.
+    const tenantId = getTenantId();
+    const headers: Record<string, string> = {};
+    if (tenantId) headers['X-Tenant-ID'] = tenantId;
+    let url = `${API_BASE_URL}/invoices/${invoiceId}/download-attachment`;
+    if (attachmentId) url += `?attachment_id=${attachmentId}`;
+    const resp = await fetch(url, { headers, credentials: 'include' });
+    if (!resp.ok) {
+      const text = await resp.text();
+      let message = text || 'Failed to download attachment';
+      try { message = JSON.parse(text).detail || message; } catch { /* plain text */ }
+      throw new Error(message);
     }
-    if (attachmentId) {
-      url.searchParams.set('attachment_id', attachmentId.toString());
-    }
-    form.action = url.toString();
-
-    document.body.appendChild(form);
-    form.submit();
-    document.body.removeChild(form);
+    const blob = await resp.blob();
+    const filename = filenameFromContentDisposition(resp.headers.get('Content-Disposition')) || 'attachment';
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
   },
   getAttachmentInfo: (invoiceId: number) =>
     apiRequest<{ has_attachment: boolean; filename?: string; content_type?: string; file_size?: number }>(`/invoices/${invoiceId}/attachment-info`),

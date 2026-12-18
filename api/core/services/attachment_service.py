@@ -676,8 +676,8 @@ class AttachmentService:
         if not file_path:
             return False
         
-        # Local file paths start with '/' (absolute paths)
-        if file_path.startswith('/'):
+        # Local file paths start with '/' (absolute paths) or the local upload folder
+        if file_path.startswith('/') or file_path.startswith('attachments/') or file_path.startswith('./'):
             return False
         
         # Cloud storage file keys typically follow pattern: tenant_X/type/filename
@@ -1132,35 +1132,30 @@ class AttachmentService:
             File content as bytes or None if not found
         """
         try:
-            # Try direct path first (for absolute paths)
-            if attachment.file_path.startswith('/'):
-                path = Path(attachment.file_path)
-                if path.exists():
-                    return path.read_bytes()
-            
-            # Try constructing path from base directory
+            # Every candidate must resolve inside this tenant's storage directory.
             from config import config
-            base_path = Path(config.UPLOAD_PATH)
-            
-            # Handle different path formats
+            base_path = Path(config.UPLOAD_PATH).resolve()
+            tenant_root = base_path / f"tenant_{tenant_id}"
+            file_path = attachment.file_path or ""
+            attachment_type = 'images' if attachment.attachment_type == 'image' else 'documents'
+
             possible_paths = []
-            
-            # 1. Direct relative path from base
-            if not attachment.file_path.startswith('/'):
-                possible_paths.append(base_path / attachment.file_path)
-            
-            # 2. Construct from tenant and stored_filename
-            if attachment.stored_filename:
-                attachment_type = 'images' if attachment.attachment_type == 'image' else 'documents'
-                constructed_path = base_path / f"tenant_{tenant_id}" / attachment_type / attachment.stored_filename
-                possible_paths.append(constructed_path)
-            
-            # Check each possible path
+            if file_path:
+                possible_paths.append(Path(file_path))  # as stored (e.g. attachments/tenant_N/inventory/...)
+                if not Path(file_path).is_absolute():
+                    possible_paths.append(base_path / file_path)  # stored relative to the upload root
+            if attachment.stored_filename and "/" not in attachment.stored_filename:
+                possible_paths.append(tenant_root / "inventory" / attachment_type / attachment.stored_filename)
+                possible_paths.append(tenant_root / attachment_type / attachment.stored_filename)  # older layout
+
             for path in possible_paths:
-                if path.exists():
-                    logger.debug(f"Reading file content from: {path}")
-                    return path.read_bytes()
-            
+                resolved = path.resolve()
+                if tenant_root not in resolved.parents:
+                    continue
+                if resolved.is_file():
+                    logger.debug(f"Reading file content from: {resolved}")
+                    return resolved.read_bytes()
+
             logger.warning(f"File not found in any local paths for attachment {attachment.id}")
             return None
             

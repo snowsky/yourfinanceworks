@@ -88,8 +88,12 @@ export function useAttachmentManagement({ invoice, attachment, isEdit }: UseAtta
   // Download attachment
   const downloadAttachment = useCallback(async (attachmentId: number) => {
     if (!invoice?.id) return;
-    invoiceApi.downloadAttachment(invoice.id, attachmentId);
-  }, [invoice?.id]);
+    try {
+      await invoiceApi.downloadAttachment(invoice.id, attachmentId);
+    } catch {
+      toast.error(t('invoices.download_failed'));
+    }
+  }, [invoice?.id, t]);
 
   // Delete existing attachment
   const deleteAttachment = useCallback(async (attachmentId: number, onUpdate?: (updatedInvoice: Invoice) => void) => {

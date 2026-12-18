@@ -9,6 +9,7 @@ with the unified cloud storage interface.
 import logging
 import mimetypes
 import urllib.parse
+from core.utils.download_headers import file_response_headers
 from pathlib import Path
 from typing import Optional
 from datetime import datetime
@@ -105,20 +106,9 @@ async def serve_file(
         # Get filename for response
         filename = Path(validated_path).name
         
-        # Prepare response headers
-        if inline:
-            headers = {"Content-Disposition": f"inline; filename=\"{filename}\""}
-            return FileResponse(
-                path=validated_path, 
-                media_type=content_type, 
-                headers=headers
-            )
-        else:
-            return FileResponse(
-                path=validated_path, 
-                media_type=content_type, 
-                filename=filename
-            )
+        # Only known-safe types are shown inline; everything else is a download.
+        media_type, headers = file_response_headers(filename, content_type, inline=inline)
+        return FileResponse(path=validated_path, media_type=media_type, headers=headers)
         
     except HTTPException:
         raise

@@ -300,3 +300,21 @@ export const downloadCsvExport = async (
   const blob = await response.blob();
   return { blob, filename };
 };
+
+/** File name from a Content-Disposition header (RFC 6266 `filename*` first, then `filename`). */
+export function filenameFromContentDisposition(header: string | null): string | undefined {
+  if (!header) return undefined;
+  const extended = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header);
+  if (extended) {
+    try {
+      const decoded = decodeURIComponent(extended[1].trim().replace(/^"|"$/g, '')).split(/[\\/]/).pop();
+      if (decoded) return decoded;
+    } catch { /* fall through */ }
+  }
+  const plain = /filename\s*=\s*("((?:[^"\\]|\\.)*)"|[^;]+)/.exec(header);
+  if (!plain) return undefined;
+  const value = plain[2] !== undefined ? plain[2].replace(/\\(.)/g, '$1') : plain[1].trim();
+  // never let a header choose a path
+  const name = value.split(/[\\/]/).pop();
+  return name || undefined;
+}

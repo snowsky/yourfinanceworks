@@ -269,7 +269,7 @@ const InvoicesWithTaxIntegration: React.FC = () => {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => invoiceApi.downloadAttachment(invoice.id)}
+                            onClick={() => invoiceApi.downloadAttachment(invoice.id).catch(() => toast.error(t('invoices.download_failed')))}
                           >
                             <Download className="h-4 w-4" />
                           </Button>
