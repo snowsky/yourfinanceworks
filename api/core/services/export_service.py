@@ -435,18 +435,15 @@ class ExportService:
             credentials = dest_service.get_decrypted_credentials(destination_config.id)
             
             # Extract S3 configuration with environment fallback
-            access_key_id = credentials.get('access_key_id', '').strip() or os.getenv('AWS_S3_ACCESS_KEY_ID', '')
-            secret_access_key = credentials.get('secret_access_key', '').strip() or os.getenv('AWS_S3_SECRET_ACCESS_KEY', '')
-            region = credentials.get('region', '').strip() or os.getenv('AWS_S3_REGION', 'us-east-1')
-            bucket_name = credentials.get('bucket_name', '').strip() or os.getenv('AWS_S3_BUCKET_NAME', '')
+            access_key_id = (credentials.get('access_key_id') or '').strip()
+            secret_access_key = (credentials.get('secret_access_key') or '').strip()
+            region = (credentials.get('region') or '').strip() or 'us-east-1'
+            bucket_name = (credentials.get('bucket_name') or '').strip()
             path_prefix = credentials.get('path_prefix', '').strip()
             
-            using_env_fallback = not credentials.get('access_key_id')
-            if using_env_fallback:
-                logger.info("Using environment variables for S3 credentials")
             
             if not all([access_key_id, secret_access_key, bucket_name]):
-                raise ValueError("Missing required S3 credentials (check export destination or environment variables)")
+                raise ValueError("Missing required S3 credentials in the export destination settings")
             
             # Log credential info for debugging (without exposing secrets)
             logger.debug(
@@ -864,30 +861,18 @@ class ExportService:
             import os
             from pathlib import Path
             
-            # Get local path from config
-            config = destination_config.config or {}
-            base_path = config.get('path', '/exports')
-            
-            # Extract directory from filename (job_id/filename format)
-            # filename is like: a557d10d-fd4d-4195-8462-969ceaba09e5/batch_export_...csv
-            file_parts = filename.split('/')
-            if len(file_parts) > 1:
-                # Has subdirectory
-                subdir = '/'.join(file_parts[:-1])
-                actual_filename = file_parts[-1]
-                local_dir = Path(base_path) / f"tenant_{tenant_id}" / subdir
-            else:
-                # No subdirectory
-                actual_filename = filename
-                local_dir = Path(base_path) / f"tenant_{tenant_id}"
-            
-            # Create all parent directories
-            local_dir.mkdir(parents=True, exist_ok=True)
-            
-            # Save file
-            file_path = local_dir / actual_filename
+            # The folder comes from the server, never from the organization's
+            # destination settings: an organization must not choose where on
+            # the server its files are written.
+            root = Path(os.getenv("EXPORT_LOCAL_ROOT", "/exports")).resolve()
+            tenant_root = (root / f"tenant_{int(tenant_id)}").resolve()
+            file_path = (tenant_root / filename).resolve()
+            if not file_path.is_relative_to(tenant_root) or file_path == tenant_root:
+                raise ValueError("Export filename resolves outside the organization's export folder")
+
+            file_path.parent.mkdir(parents=True, exist_ok=True)
             file_path.write_bytes(csv_content)
-            
+
             logger.info(f"Successfully saved to local storage: {file_path}")
             
             # Return file path as URL-like string

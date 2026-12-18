@@ -423,7 +423,9 @@ async def test_export_destination(
     """
     # Check if advanced_export feature is enabled
     check_feature("advanced_export", db)
-    
+    # Testing uses the stored credentials: same level as editing a destination.
+    require_component_permission(db, current_user, "integrations", "user", "test export destinations")
+
     try:
         # Test connection
         success, error_message = await service.test_connection(destination_id)
@@ -457,7 +459,7 @@ async def test_export_destination(
         logger.error(f"Error testing export destination {destination_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to test export destination: {str(e)}"
+            detail="Failed to test export destination"
         )
 
 
