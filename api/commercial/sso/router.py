@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone, date
@@ -8,7 +8,6 @@ import os
 import secrets
 from httpx_oauth.clients.google import GoogleOAuth2
 import logging
-import traceback
 import json
 import base64
 from urllib.parse import quote
@@ -20,19 +19,19 @@ try:
 except Exception:
     _redis_state_client = None
 
-from core.models.database import get_db, get_master_db
+from core.models.database import get_master_db
 from core.models.models import Tenant, MasterUser, Invite
 from core.schemas.user import UserRead
 from core.models.models_per_tenant import User as TenantUser
 from core.services.tenant_database_manager import tenant_db_manager
 from core.middleware.tenant_context_middleware import set_tenant_context
-from core.utils.feature_gate import require_feature, check_feature
+from core.utils.feature_gate import check_feature
 from core.utils.auth import create_access_token, get_password_hash, ACCESS_TOKEN_EXPIRE_MINUTES
 from core.routers.auth import AUTH_COOKIE_NAME
 from config import config
 from sqlalchemy import func
-from core.utils.rbac import require_admin
 from core.services.license_service import LicenseService
+from commercial.sso.identity import resolve_azure_user, resolve_google_user
 
 try:
     from commercial.mfa_chain.utils import build_user_b64
@@ -159,6 +158,85 @@ def check_user_has_valid_invite(db: Session, email: str) -> Optional[Invite]:
         Invite.expires_at > datetime.now(timezone.utc)
     ).first()
 
+# Login-page error codes (ui/src/pages/Login.tsx maps them to messages).
+SSO_ERROR_FOR_OUTCOME = {
+    "untrusted_email": "sso_email_unverified",
+    "conflict": "sso_account_conflict",
+}
+
+
+def _sso_error_redirect(code: str) -> RedirectResponse:
+    return RedirectResponse(url=f"{config.UI_BASE_URL}/login?error={quote(code)}")
+
+
+def _login_block_reason(db: Session, user: MasterUser) -> Optional[str]:
+    """Same account/organization checks as password login (login_register.login)."""
+    if not user.is_active:
+        return "account_disabled"
+    tenant = db.query(Tenant).filter(Tenant.id == user.tenant_id).first()
+    if not tenant or not tenant.is_active:
+        return "organization_disabled"
+    return None
+
+
+def _complete_sso_login(db: Session, user: MasterUser, redirect_next: str) -> RedirectResponse:
+    """Shared tail of the SSO callbacks: account checks, MFA hand-off, session cookie."""
+    ui_base = config.UI_BASE_URL
+
+    block = _login_block_reason(db, user)
+    if block:
+        logger.warning("SSO login refused for user %s: %s", user.id, block)
+        return _sso_error_redirect(block)
+
+    try:
+        mfa_prompt = _maybe_require_mfa_for_user(user, next_path=redirect_next)
+    except ValueError:
+        return _sso_error_redirect("mfa_setup_incomplete")
+
+    if mfa_prompt:
+        redirect_url = (
+            f"{ui_base}/login?mfa_session={quote(mfa_prompt['session_id'])}"
+            f"&next={quote(redirect_next)}&factor={quote(mfa_prompt['current_factor_label'])}"
+        )
+        return RedirectResponse(url=redirect_url)
+
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
+
+    user_b64 = build_user_b64(user)
+    redirect_url = f"{ui_base}/oauth-callback?user={user_b64}&next={quote(redirect_next)}"
+    redirect_response = RedirectResponse(url=redirect_url)
+    redirect_response.set_cookie(
+        key=AUTH_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        samesite="lax",
+        secure=_is_production,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    return redirect_response
+
+
+async def _fetch_google_userinfo(access_token: str) -> Dict[str, Any]:
+    """Google userinfo: numeric account id (the format stored in MasterUser.google_id)
+    plus `verified_email`, which gates email-based linking."""
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(
+                "https://www.googleapis.com/oauth2/v2/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+    except Exception as e:
+        logger.error(f"Google userinfo request failed: {e}")
+        raise HTTPException(status_code=400, detail="Failed to fetch Google user info")
+    if response.status_code != 200:
+        logger.error(f"Google userinfo failed: {response.status_code}")
+        raise HTTPException(status_code=400, detail="Failed to fetch Google user info")
+    return response.json()
+
+
 # -------------------- Google OAuth (SSO) endpoints --------------------
 @router.get("/google/login")
 async def google_login(request: Request, next: Optional[str] = None, db: Session = Depends(get_master_db)):
@@ -212,45 +290,26 @@ async def google_callback(request: Request, code: Optional[str] = None, state: O
         token = await google_oauth_client.get_access_token(code, redirect_uri=callback_url)
     except Exception as e:
         logger.error(f"Google token exchange failed: {e}")
-        raise HTTPException(status_code=400, detail=f"Failed to exchange code: {e}")
+        raise HTTPException(status_code=400, detail="Failed to exchange authorization code")
 
-    # Fetch user info
-    first_name = None
-    last_name = None
-    try:
-        user_info = await google_oauth_client.get_id_email(token["access_token"])  # returns tuple (id, email, verified)
-        google_id, email, verified_email = user_info
-        logger.info(f"Successfully fetched Google user info: {email}")
-    except Exception as e:
-        logger.error(f"get_id_email failed: {e}")
-        # Fallback to userinfo endpoint if needed
-        try:
-            import httpx
-            async with httpx.AsyncClient() as client:
-                response = await client.get(
-                    "https://www.googleapis.com/oauth2/v2/userinfo",
-                    headers={"Authorization": f"Bearer {token['access_token']}"}
-                )
-                if response.status_code == 200:
-                    user_data = response.json()
-                    google_id = user_data.get("id")
-                    email = user_data.get("email")
-                    verified_email = user_data.get("verified_email", False)
-                    first_name = user_data.get("given_name")
-                    last_name = user_data.get("family_name")
-                    logger.info(f"Successfully fetched Google user info via userinfo endpoint: {email}")
-                else:
-                    logger.error(f"Userinfo endpoint failed: {response.status_code} - {response.text}")
-                    raise HTTPException(status_code=400, detail="Failed to fetch Google user info")
-        except Exception as e2:
-            logger.error(f"Both methods failed: {e2}")
-            raise HTTPException(status_code=400, detail="Failed to fetch Google user info")
+    user_data = await _fetch_google_userinfo(token["access_token"])
+    google_id = user_data.get("id")
+    email = user_data.get("email")
+    verified_email = user_data.get("verified_email") is True
+    first_name = user_data.get("given_name")
+    last_name = user_data.get("family_name")
+    if not google_id:
+        raise HTTPException(status_code=400, detail="Google account has no id")
 
     if not email:
         raise HTTPException(status_code=400, detail="Google account has no email")
 
-    # Find or create user in master database
-    user = db.query(MasterUser).filter((MasterUser.google_id == google_id) | (MasterUser.email == email)).first()
+    # Find or create user in master database (see commercial/sso/identity.py for the rules)
+    resolution = resolve_google_user(db, str(google_id), email, verified_email)
+    if not resolution.ok:
+        logger.warning("Google SSO refused for %s: %s", email, resolution.outcome)
+        return _sso_error_redirect(SSO_ERROR_FOR_OUTCOME[resolution.outcome])
+    user = resolution.user
     if not user:
         # Determine if this is the first user in the entire system (Global Super Admin)
         is_global_first_user = db.query(MasterUser).count() == 0
@@ -369,8 +428,7 @@ async def google_callback(request: Request, code: Optional[str] = None, state: O
         finally:
             tenant_db.close()
     else:
-        # Ensure google_id is linked
-        if not user.google_id:
+        if resolution.outcome == "link":
             user.google_id = str(google_id)
             db.commit()
 
@@ -384,38 +442,8 @@ async def google_callback(request: Request, code: Optional[str] = None, state: O
             finally:
                 tenant_db.close()
 
-    ui_base = config.UI_BASE_URL
     redirect_next = state_data.get("next") or "/dashboard"
-
-    try:
-        mfa_prompt = _maybe_require_mfa_for_user(user, next_path=redirect_next)
-    except ValueError:
-        return RedirectResponse(url=f"{ui_base}/login?error=mfa_setup_incomplete")
-
-    if mfa_prompt:
-        redirect_url = (
-            f"{ui_base}/login?mfa_session={quote(mfa_prompt['session_id'])}"
-            f"&next={quote(redirect_next)}&factor={quote(mfa_prompt['current_factor_label'])}"
-        )
-        return RedirectResponse(url=redirect_url)
-
-    # Issue JWT
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
-
-    user_b64 = build_user_b64(user)
-    redirect_url = f"{ui_base}/oauth-callback?user={user_b64}&next={redirect_next}"
-    redirect_response = RedirectResponse(url=redirect_url)
-    redirect_response.set_cookie(
-        key=AUTH_COOKIE_NAME,
-        value=access_token,
-        httponly=True,
-        samesite="lax",
-        secure=_is_production,
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        path="/",
-    )
-    return redirect_response
+    return _complete_sso_login(db, user, redirect_next)
 
 # -------------------- Azure AD OAuth (SSO) endpoints --------------------
 @router.get("/azure/login")
@@ -465,31 +493,38 @@ async def azure_callback(request: Request, code: Optional[str] = None, state: Op
         )
 
         if "error" in result:
-            raise HTTPException(status_code=400, detail=f"Azure AD error: {result.get('error_description', result['error'])}")
+            logger.error(f"Azure AD token error: {result.get('error_description', result['error'])}")
+            raise HTTPException(status_code=400, detail="Azure AD sign-in failed")
 
-        access_token = result["access_token"]
         id_token_claims = result.get("id_token_claims", {})
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Azure AD token exchange failed: {e}")
-        raise HTTPException(status_code=400, detail=f"Failed to exchange code: {e}")
+        raise HTTPException(status_code=400, detail="Failed to exchange authorization code")
 
     # Extract user info from ID token claims
     email = id_token_claims.get("email") or id_token_claims.get("preferred_username")
-    oid = id_token_claims.get("oid")  # Object ID (unique identifier)
+    oid = id_token_claims.get("oid")  # Object ID: stable per user within a directory
+    tid = id_token_claims.get("tid")  # Directory (tenant) ID
     first_name = id_token_claims.get("given_name")
     last_name = id_token_claims.get("family_name")
 
     if not email:
         raise HTTPException(status_code=400, detail="Azure account has no email")
+    if not oid or not tid:
+        raise HTTPException(status_code=400, detail="Azure token is missing oid/tid claims")
 
     logger.info(f"Successfully authenticated Azure user: {email}")
 
-    # Find or create user in master database
-    # For now, we don't have an azure_id field, so we'll match by email or maybe rely on google_id if we want to share
-    # Or ideally, add an azure_id field. For now, matching by email is the safest best-effort.
-    # Note: We should probably add azure_id to the User model, but for minimal changes we'll stick to email matching for now.
-    user = db.query(MasterUser).filter(MasterUser.email == email).first()
+    # Find or create user in master database. Identity is (oid, tid); email is used only when
+    # the directory is trusted to vouch for it (see commercial/sso/identity.py).
+    resolution = resolve_azure_user(db, id_token_claims, email)
+    if not resolution.ok:
+        logger.warning("Azure SSO refused for %s (tid=%s): %s", email, tid, resolution.outcome)
+        return _sso_error_redirect(SSO_ERROR_FOR_OUTCOME[resolution.outcome])
+    user = resolution.user
 
     if not user:
         # Determine if this is the first user in the entire system (Global Super Admin)
@@ -562,7 +597,8 @@ async def azure_callback(request: Request, code: Optional[str] = None, state: Op
             is_active=True,
             is_superuser=is_global_first_user,
             is_verified=True,
-            # google_id=str(oid), # Do NOT reuse google_id for azure OID
+            azure_ad_id=str(oid),
+            azure_tenant_id=str(tid),
         )
         db.add(user)
         db.commit()
@@ -608,6 +644,11 @@ async def azure_callback(request: Request, code: Optional[str] = None, state: Op
         finally:
             tenant_db.close()
     else:
+        if resolution.outcome == "link":
+            user.azure_ad_id = str(oid)
+            user.azure_tenant_id = str(tid)
+            db.commit()
+
         # License check for EXISTING users who are not the global first user
         if not user.is_superuser:
             set_tenant_context(user.tenant_id)
@@ -618,35 +659,5 @@ async def azure_callback(request: Request, code: Optional[str] = None, state: Op
             finally:
                 tenant_db.close()
 
-    ui_base = config.UI_BASE_URL
     redirect_next = state_data.get("next") or "/dashboard"
-
-    try:
-        mfa_prompt = _maybe_require_mfa_for_user(user, next_path=redirect_next)
-    except ValueError:
-        return RedirectResponse(url=f"{ui_base}/login?error=mfa_setup_incomplete")
-
-    if mfa_prompt:
-        redirect_url = (
-            f"{ui_base}/login?mfa_session={quote(mfa_prompt['session_id'])}"
-            f"&next={quote(redirect_next)}&factor={quote(mfa_prompt['current_factor_label'])}"
-        )
-        return RedirectResponse(url=redirect_url)
-
-    # Issue JWT
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
-
-    user_b64 = build_user_b64(user)
-    redirect_url = f"{ui_base}/oauth-callback?user={user_b64}&next={redirect_next}"
-    redirect_response = RedirectResponse(url=redirect_url)
-    redirect_response.set_cookie(
-        key=AUTH_COOKIE_NAME,
-        value=access_token,
-        httponly=True,
-        samesite="lax",
-        secure=_is_production,
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        path="/",
-    )
-    return redirect_response
+    return _complete_sso_login(db, user, redirect_next)

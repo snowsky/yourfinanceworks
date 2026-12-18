@@ -36,12 +36,15 @@ def test_superuser_and_license_bypass_logic(db_session: Session):
     # Mock settings
     with patch("commercial.sso.router.config.IGNORE_LICENSE_FOR_FIRST_SSO_USER", True), \
          patch("commercial.sso.router.google_oauth_client") as mock_google, \
+         patch("commercial.sso.router._fetch_google_userinfo", new_callable=AsyncMock) as mock_userinfo, \
          patch("commercial.sso.router.check_feature") as mock_check_feature:
         
         # Mock Google OAuth client
         mock_google.get_access_token = AsyncMock(return_value={"access_token": "fake_token"})
-        # Mock get_id_email (tuple of id, email, verified)
-        mock_google.get_id_email = AsyncMock(return_value=("google_123", "first@example.com", True))
+        # Mock the Google userinfo response (id, email, verified_email)
+        def _userinfo(gid, email):
+            return {"id": gid, "email": email, "verified_email": True}
+        mock_userinfo.return_value = _userinfo("google_123", "first@example.com")
         
         with patch("commercial.sso.router.OAUTH_STATE_STORE", {"test_state": {"ts": 9999999999, "next": "/dashboard"}}):
             
@@ -64,7 +67,7 @@ def test_superuser_and_license_bypass_logic(db_session: Session):
             # --- PHASE 2: Second User (New Organization) ---
             # Reset state store for next request
             with patch("commercial.sso.router.OAUTH_STATE_STORE", {"test_state2": {"ts": 9999999999, "next": "/dashboard"}}):
-                mock_google.get_id_email.return_value = ("google_456", "second@example.com", True)
+                mock_userinfo.return_value = _userinfo("google_456", "second@example.com")
 
                 response = client.get("/api/v1/auth/google/callback?code=fake_code2&state=test_state2", follow_redirects=False)
 
@@ -93,7 +96,7 @@ def test_superuser_and_license_bypass_logic(db_session: Session):
                 mock_t_db.query().count.return_value = 1 # Already has 1 user
                 mock_tenant_session.return_value = MagicMock(return_value=mock_t_db)
                 
-                mock_google.get_id_email.return_value = ("google_789", "third@example.com", True)
+                mock_userinfo.return_value = _userinfo("google_789", "third@example.com")
                 
                 # Mock a valid invite to join user1's tenant
                 with patch("commercial.sso.router.check_user_has_valid_invite") as mock_invite:
