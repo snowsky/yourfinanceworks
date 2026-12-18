@@ -5,7 +5,7 @@ from datetime import timedelta
 from typing import List as TypingList, Literal, Optional
 
 import sqlalchemy as sa
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -79,6 +79,19 @@ def member_limited_to_own_expenses(db: Session, user_id: int) -> bool:
     return bool(
         db.query(TenantUser.own_expenses_only).filter(TenantUser.id == user_id).scalar()
     )
+
+
+def require_unrestricted_member(db: Session, user_id: int, action: str = "use this feature") -> None:
+    """Refuse members limited to their own expenses.
+
+    Organization-wide data (reports, accounting exports) would show them every
+    member's expenses, so these features are not available to them.
+    """
+    if member_limited_to_own_expenses(db, user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Your access is limited to your own expenses, so you cannot {action}.",
+        )
 
 
 def expense_scope(

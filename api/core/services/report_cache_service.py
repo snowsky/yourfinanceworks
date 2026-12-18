@@ -23,6 +23,7 @@ except ImportError:
     REDIS_AVAILABLE = False
 
 from core.schemas.report import ReportData, ReportType, ExportFormat
+from core.models.database import get_tenant_context
 
 
 class CacheStrategy(Enum):
@@ -148,7 +149,10 @@ class ReportCacheService:
             'report_type': report_type.value if isinstance(report_type, ReportType) else str(report_type),
             'filters': self._normalize_filters(filters),
             'export_format': export_format.value if isinstance(export_format, ExportFormat) else str(export_format),
-            'user_id': user_id
+            'user_id': user_id,
+            # Users can belong to several organizations: never share a cached
+            # report across them.
+            'tenant_id': get_tenant_context(),
         }
         
         if additional_params:

@@ -27,6 +27,7 @@ from core.services.report_security_service import ReportSecurityService
 from core.routers.auth import get_current_user
 from core.utils.rbac import require_component_permission
 from core.utils.audit import log_audit_event
+from ._shared import get_report_reader_user
 from core.schemas.report import (
     ReportType, ReportStatus, ReportHistory as ReportHistorySchema, ReportHistoryListResponse
 )
@@ -45,7 +46,7 @@ async def get_report_history(
     report_type: ReportType = Query(None),
     status: str = Query(None),
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_report_reader_user)
 ):
     """Get user's report generation history."""
     try:
@@ -85,7 +86,7 @@ async def download_report(
     report_id: int,
     http_request: Request,
     db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
+    current_user: MasterUser = Depends(get_report_reader_user)
 ):
     """Download a generated report file."""
     security_service = ReportSecurityService(db)
