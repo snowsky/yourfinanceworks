@@ -23,6 +23,13 @@ from core.models.database import (
 from scripts.reset_users_id_sequences import reset_all_users_id_sequences
 from core.services.tenant_database_manager import tenant_db_manager
 
+def _if_not_exists(conn) -> str:
+    """``IF NOT EXISTS `` on PostgreSQL. Every API replica runs db_init at
+    startup, so two of them can add the same column at once; without this the
+    loser fails with DuplicateColumn and skips the rest of its checks."""
+    return "IF NOT EXISTS " if conn.dialect.name == "postgresql" else ""
+
+
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -97,7 +104,7 @@ def ensure_required_columns(database_url):
                         )
                         conn.execute(
                             text(
-                                f"ALTER TABLE master_users ADD COLUMN {col_name} {col_definition}"
+                                f"ALTER TABLE master_users ADD COLUMN {_if_not_exists(conn)}{col_name} {col_definition}"
                             )
                         )
                         conn.commit()
@@ -126,7 +133,7 @@ def ensure_required_columns(database_url):
                         logger.info(f"Adding missing column to tenants: {col_name}")
                         conn.execute(
                             text(
-                                f"ALTER TABLE tenants ADD COLUMN {col_name} {col_definition}"
+                                f"ALTER TABLE tenants ADD COLUMN {_if_not_exists(conn)}{col_name} {col_definition}"
                             )
                         )
                         conn.commit()
@@ -150,7 +157,7 @@ def ensure_required_columns(database_url):
                         logger.info(f"Adding missing column to global_installation_info: {col_name}")
                         conn.execute(
                             text(
-                                f"ALTER TABLE global_installation_info ADD COLUMN {col_name} {col_definition}"
+                                f"ALTER TABLE global_installation_info ADD COLUMN {_if_not_exists(conn)}{col_name} {col_definition}"
                             )
                         )
                         conn.commit()
@@ -161,7 +168,7 @@ def ensure_required_columns(database_url):
                 existing_columns = {col["name"] for col in inspector.get_columns("api_clients")}
                 if "expires_at" not in existing_columns:
                     logger.info("Adding missing column to api_clients: expires_at")
-                    conn.execute(text("ALTER TABLE api_clients ADD COLUMN expires_at TIMESTAMP WITH TIME ZONE"))
+                    conn.execute(text(f"ALTER TABLE api_clients ADD COLUMN {_if_not_exists(conn)}expires_at TIMESTAMP WITH TIME ZONE"))
                     conn.commit()
 
             # Check and add missing columns to installation_info table (per-tenant)
@@ -178,7 +185,7 @@ def ensure_required_columns(database_url):
                         logger.info(f"Adding missing column to installation_info: {col_name}")
                         conn.execute(
                             text(
-                                f"ALTER TABLE installation_info ADD COLUMN {col_name} {col_definition}"
+                                f"ALTER TABLE installation_info ADD COLUMN {_if_not_exists(conn)}{col_name} {col_definition}"
                             )
                         )
                         conn.commit()
@@ -225,7 +232,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                     conn.execute(
                         text(
                             "ALTER TABLE bank_statements "
-                            "ADD COLUMN rollup_expense_id INTEGER "
+                            f"ADD COLUMN {_if_not_exists(conn)}rollup_expense_id INTEGER "
                             "REFERENCES expenses(id) ON DELETE SET NULL"
                         )
                     )
@@ -239,7 +246,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                 if "theme" not in existing:
                     logger.info(f"[tenant {tenant_id}] Adding users.theme")
                     conn.execute(
-                        text("ALTER TABLE users ADD COLUMN theme VARCHAR DEFAULT 'system'")
+                        text(f"ALTER TABLE users ADD COLUMN {_if_not_exists(conn)}theme VARCHAR DEFAULT 'system'")
                     )
                     conn.commit()
 
@@ -249,7 +256,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                 if "based_on_default_sha" not in existing:
                     logger.info(f"[tenant {tenant_id}] Adding prompt_templates.based_on_default_sha")
                     conn.execute(
-                        text("ALTER TABLE prompt_templates ADD COLUMN based_on_default_sha VARCHAR(64)")
+                        text(f"ALTER TABLE prompt_templates ADD COLUMN {_if_not_exists(conn)}based_on_default_sha VARCHAR(64)")
                     )
                     conn.commit()
 
@@ -264,7 +271,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                     if col_name not in existing:
                         logger.info(f"[tenant {tenant_id}] Adding invoices.{col_name}")
                         conn.execute(
-                            text(f"ALTER TABLE invoices ADD COLUMN {col_name} {col_def}")
+                            text(f"ALTER TABLE invoices ADD COLUMN {_if_not_exists(conn)}{col_name} {col_def}")
                         )
                         conn.commit()
 
@@ -278,7 +285,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                     conn.execute(
                         text(
                             "ALTER TABLE anomalies "
-                            "ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'open'"
+                            f"ADD COLUMN {_if_not_exists(conn)}status VARCHAR(20) NOT NULL DEFAULT 'open'"
                         )
                     )
                     conn.execute(
@@ -291,13 +298,13 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                 if "resolution_note" not in existing:
                     logger.info(f"[tenant {tenant_id}] Adding anomalies.resolution_note")
                     conn.execute(
-                        text("ALTER TABLE anomalies ADD COLUMN resolution_note TEXT")
+                        text(f"ALTER TABLE anomalies ADD COLUMN {_if_not_exists(conn)}resolution_note TEXT")
                     )
                     conn.commit()
                 if "alerted_at" not in existing:
                     logger.info(f"[tenant {tenant_id}] Adding anomalies.alerted_at")
                     conn.execute(
-                        text("ALTER TABLE anomalies ADD COLUMN alerted_at TIMESTAMP WITH TIME ZONE")
+                        text(f"ALTER TABLE anomalies ADD COLUMN {_if_not_exists(conn)}alerted_at TIMESTAMP WITH TIME ZONE")
                     )
                     conn.commit()
 
@@ -308,7 +315,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                     if "is_sample" not in cols:
                         logger.info(f"[tenant {tenant_id}] Adding {table}.is_sample")
                         conn.execute(
-                            text(f"ALTER TABLE {table} ADD COLUMN is_sample BOOLEAN NOT NULL DEFAULT FALSE")
+                            text(f"ALTER TABLE {table} ADD COLUMN {_if_not_exists(conn)}is_sample BOOLEAN NOT NULL DEFAULT FALSE")
                         )
                         conn.commit()
 
@@ -321,7 +328,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                 if "anomaly_alert" not in existing:
                     logger.info(f"[tenant {tenant_id}] Adding email_notification_settings.anomaly_alert")
                     conn.execute(
-                        text("ALTER TABLE email_notification_settings ADD COLUMN anomaly_alert BOOLEAN DEFAULT TRUE")
+                        text(f"ALTER TABLE email_notification_settings ADD COLUMN {_if_not_exists(conn)}anomaly_alert BOOLEAN DEFAULT TRUE")
                     )
                     conn.commit()
 
@@ -332,7 +339,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                 existing = {c["name"] for c in inspector.get_columns("clients")}
                 if "email_hash" not in existing:
                     logger.info(f"[tenant {tenant_id}] Adding clients.email_hash")
-                    conn.execute(text("ALTER TABLE clients ADD COLUMN email_hash VARCHAR(64)"))
+                    conn.execute(text(f"ALTER TABLE clients ADD COLUMN {_if_not_exists(conn)}email_hash VARCHAR(64)"))
                     conn.execute(
                         text("CREATE INDEX IF NOT EXISTS ix_clients_email_hash ON clients (email_hash)")
                     )
@@ -342,7 +349,7 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                 if "owner_user_id" not in existing:
                     logger.info(f"[tenant {tenant_id}] Adding clients.owner_user_id")
                     conn.execute(
-                        text("ALTER TABLE clients ADD COLUMN owner_user_id INTEGER REFERENCES users(id)")
+                        text(f"ALTER TABLE clients ADD COLUMN {_if_not_exists(conn)}owner_user_id INTEGER REFERENCES users(id)")
                     )
                     conn.execute(
                         text("CREATE INDEX IF NOT EXISTS ix_clients_owner_user_id ON clients (owner_user_id)")
