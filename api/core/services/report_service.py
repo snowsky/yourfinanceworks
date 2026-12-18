@@ -195,10 +195,14 @@ class ReportService:
                         suggestions=error_dict["suggestions"]
                     )
                 else:
+                    self.logger.error(
+                        "Report generation failed: %s: %s",
+                        type(retry_result.exception).__name__, retry_result.exception,
+                    )
                     return ReportResult(
                         success=False,
                         error_code=ReportErrorCode.REPORT_GENERATION_FAILED.value,
-                        error_message=f"Report generation failed: {str(retry_result.exception)}",
+                        error_message="Report generation failed",
                         error_details=error_details
                     )
 

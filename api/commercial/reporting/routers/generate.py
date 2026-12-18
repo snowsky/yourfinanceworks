@@ -57,6 +57,13 @@ def _parse_filter_date(value) -> Optional[datetime]:
         return None
 
 
+def _inclusive_end(value: Optional[datetime]) -> Optional[datetime]:
+    """A bare date as the end of a range includes that whole day."""
+    if value is not None and (value.hour, value.minute, value.second, value.microsecond) == (0, 0, 0, 0):
+        return value.replace(hour=23, minute=59, second=59, microsecond=999999)
+    return value
+
+
 def _normalize_datetime(value: Optional[datetime]) -> Optional[datetime]:
     if value is None:
         return None
@@ -509,7 +516,7 @@ async def relationship_cloud(
             )
 
         date_from = _parse_filter_date(request.filters.get("date_from"))
-        date_to = _parse_filter_date(request.filters.get("date_to"))
+        date_to = _inclusive_end(_parse_filter_date(request.filters.get("date_to")))
         limit = max(1, min(request.limit or 40, 100))
 
         base_invoice_query = (

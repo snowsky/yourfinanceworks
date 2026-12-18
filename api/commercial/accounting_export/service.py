@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session, joinedload
 
 from core.models.models_per_tenant import Expense, Invoice, Payment
+from core.utils.csv_safety import escape_csv_formula
 
 logger = logging.getLogger(__name__)
 
@@ -362,16 +363,17 @@ class AccountingExportService:
 
     def _build_expense_entries(self, expense: Any) -> List[Dict[str, str]]:
         gross = _to_decimal(getattr(expense, "total_amount", None))
-        base = _to_decimal(getattr(expense, "amount", None))
+        amount = _to_decimal(getattr(expense, "amount", None))
         tax_amount = _to_decimal(getattr(expense, "tax_amount", None))
         if gross <= 0:
-            gross = base + tax_amount
+            gross = amount + tax_amount
         if gross <= 0:
             return []
-        if base <= 0:
-            base = gross - tax_amount
-        if base < 0:
-            base = Decimal("0")
+        # `amount` is pre-tax for manual expenses but the full total for scanned
+        # ones, so derive the net from the gross: debits (net + tax) then always
+        # equal the credit (gross).
+        tax_amount = min(max(tax_amount, Decimal("0")), gross)
+        base = gross - tax_amount
 
         tax_rate = _to_decimal(getattr(expense, "tax_rate", None))
         if tax_rate <= 0 and base > 0 and tax_amount > 0:
@@ -659,7 +661,7 @@ class AccountingExportService:
         writer = csv.DictWriter(output, fieldnames=headers)
         writer.writeheader()
         for row in rows:
-            writer.writerow({header: row.get(header, "") for header in headers})
+            writer.writerow({header: escape_csv_formula(row.get(header, "")) for header in headers})
         return output.getvalue()
 
     def _normalize_date_filter(self, date_value: datetime) -> datetime:

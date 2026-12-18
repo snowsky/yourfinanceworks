@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from typing import List, Dict, Any, Optional, Set, Union
 from fastapi import HTTPException, status
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from core.models.models import MasterUser
 from core.models.models_per_tenant import User, ReportTemplate, ScheduledReport
@@ -549,7 +549,7 @@ class ReportRateLimiter:
             'limit': limit,
             'current_usage': current_usage,
             'remaining': max(0, limit - current_usage),
-            'reset_time': one_hour_ago.replace(hour=one_hour_ago.hour + 1).isoformat(),
+            'reset_time': (one_hour_ago + timedelta(hours=1)).isoformat(),
             'operation_type': operation_type,
             'user_role': user.role
         }
