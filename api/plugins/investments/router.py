@@ -1295,11 +1295,10 @@ async def download_portfolio_file(
             raise_not_found_error(f"File attachment {attachment_id} not found")
 
         # Return file with appropriate headers
-        return Response(
-            content=file_content,
-            media_type=content_type,
-            headers={"Content-Disposition": f'inline; filename="{filename}"'}
-        )
+        # Keep the stored type (the preview reads it) but never render in our origin.
+        from core.utils.download_headers import content_disposition
+        headers = {"Content-Disposition": content_disposition(filename), "X-Content-Type-Options": "nosniff"}
+        return Response(content=file_content, media_type=content_type, headers=headers)
     except (FileStorageError, FileUploadError) as e:
         raise InvestmentError(str(e))
     except InvestmentError:

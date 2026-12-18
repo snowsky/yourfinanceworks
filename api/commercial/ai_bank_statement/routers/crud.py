@@ -884,12 +884,12 @@ async def download_statement_file(
     _ext = os.path.splitext(_name)[1].lower()
     media_type = "application/pdf" if _ext != ".csv" else "text/csv"
 
-    headers = None
-    if inline:
-        headers = {"Content-Disposition": f'inline; filename="{_name}"'}
-        return FileResponse(path=safe_path, media_type=media_type, headers=headers)
-    # Attachment with filename
-    return FileResponse(path=safe_path, media_type=media_type, filename=_name)
+    from core.utils.download_headers import content_disposition
+    headers = {
+        "Content-Disposition": content_disposition(_name, inline=inline),
+        "X-Content-Type-Options": "nosniff",
+    }
+    return FileResponse(path=safe_path, media_type=media_type, headers=headers)
 
 
 @router.post("/{statement_id}/restore", response_model=RecycleBinStatementResponse)

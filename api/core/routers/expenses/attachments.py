@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from core.utils.download_headers import content_disposition
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import Expense, ExpenseAttachment
@@ -449,7 +450,6 @@ async def download_expense_attachment(
 ):
     import mimetypes
     from io import BytesIO
-    from urllib.parse import quote
 
     from core.models.database import set_tenant_context
     set_tenant_context(current_user.tenant_id)
@@ -501,13 +501,9 @@ async def download_expense_attachment(
         """Return the (effective_media_type, headers) for serving the attachment,
         downgrading unsafe inline requests to a safe attachment download."""
         serve_inline = inline and media_type in _INLINE_SAFE_TYPES
-        disposition = "inline" if serve_inline else "attachment"
         effective_media_type = media_type if serve_inline else 'application/octet-stream'
-        # Strip characters that could break or inject into the header, then quote.
-        safe_name = re.sub(r'[\r\n"\\]', '_', att.filename or 'attachment')
-        quoted = quote(safe_name)
         headers = {
-            "Content-Disposition": f'{disposition}; filename="{safe_name}"; filename*=UTF-8\'\'{quoted}',
+            "Content-Disposition": content_disposition(att.filename, inline=serve_inline),
             "Content-Length": str(content_length),
             "X-Content-Type-Options": "nosniff",
         }

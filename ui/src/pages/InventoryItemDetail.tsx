@@ -50,8 +50,8 @@ const InventoryItemDetail: React.FC = () => {
 
       // Check if response is JSON (cloud URL response)
       if (contentType?.includes('application/json')) {
-        const data = await response.json();
-        if (data.type === 'cloud_url' && data.url) {
+        const data = await response.clone().json().catch(() => null);
+        if (data?.type === 'cloud_url' && data?.url) {
           // For cloud URLs, return the URL directly (it's pre-signed and doesn't need auth)
           return data.url;
         }
@@ -225,8 +225,8 @@ const InventoryItemDetail: React.FC = () => {
 
                           // Check if response is JSON (cloud URL response)
                           if (contentType?.includes('application/json')) {
-                            const data = await response.json();
-                            if (data.type === 'cloud_url' && data.url) {
+                            const data = await response.clone().json().catch(() => null);
+                            if (data?.type === 'cloud_url' && data?.url) {
                               // For cloud URLs, fetch from the URL and download
                               const urlResponse = await fetch(data.url);
                               if (!urlResponse.ok) {
@@ -283,8 +283,8 @@ const InventoryItemDetail: React.FC = () => {
 
                           // Check if response is JSON (cloud URL response)
                           if (contentType?.includes('application/json')) {
-                            const data = await response.json();
-                            if (data.type === 'cloud_url' && data.url) {
+                            const data = await response.clone().json().catch(() => null);
+                            if (data?.type === 'cloud_url' && data?.url) {
                               // For cloud URLs, open directly
                               window.open(data.url, '_blank');
                               return;

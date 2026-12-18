@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import mimetypes
+import uuid
 
 from core.models.database import get_db
 from core.models.models_per_tenant import Invoice, InvoiceAttachment
@@ -17,6 +18,7 @@ from core.routers.auth import get_current_user
 from core.utils.rbac import require_non_viewer
 from core.utils.file_deletion import delete_file_from_storage
 from core.utils.timezone import get_tenant_timezone_aware_datetime
+from core.utils.download_headers import file_response_headers
 from ._shared import get_attachment_info
 
 logger = logging.getLogger(__name__)
@@ -32,7 +34,8 @@ async def upload_invoice_attachment(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Upload an attachment for an invoice using cloud storage with local fallback"""
-    logger.info(f"🔍 UPLOAD ENDPOINT CALLED - invoice_id: {invoice_id}, filename: {file.filename}, content_type: {file.content_type}")
+    logger.info(f"Invoice attachment upload: invoice_id={invoice_id}, content_type={file.content_type}")
+    require_non_viewer(current_user, "upload attachments")
     try:
         # Verify invoice exists
         invoice = db.query(Invoice).filter(
@@ -125,7 +128,7 @@ async def upload_invoice_attachment(
                     attachments_dir = Path("attachments") / tenant_folder / "invoices"
                     name_without_ext = os.path.splitext(base_name)[0][:100]
                     ext_from_ct = allowed_types[file.content_type]
-                    filename = f"invoice_{invoice_id}_{name_without_ext}{ext_from_ct}"
+                    filename = f"invoice_{invoice_id}_{uuid.uuid4().hex[:12]}_{name_without_ext}{ext_from_ct}"
                     file_path = str(attachments_dir / filename)
                     stored_filename = filename
                     is_cloud_stored = False
@@ -145,21 +148,14 @@ async def upload_invoice_attachment(
 
             name_without_ext = os.path.splitext(base_name)[0][:100]
             ext_from_ct = allowed_types[file.content_type]
-            filename = f"invoice_{invoice_id}_{name_without_ext}{ext_from_ct}"
+            filename = f"invoice_{invoice_id}_{uuid.uuid4().hex[:12]}_{name_without_ext}{ext_from_ct}"
             file_path = attachments_dir / filename
 
             # Validate file path before any file operations
             from core.utils.file_validation import validate_file_path
             validated_path = validate_file_path(str(file_path), must_exist=False)
 
-            # Remove old attachment if exists
-            if invoice.attachment_path and os.path.exists(invoice.attachment_path):
-                try:
-                    old_validated_path = validate_file_path(invoice.attachment_path)
-                    os.remove(old_validated_path)
-                    logger.info(f"Removed old attachment: {invoice.attachment_path}")
-                except Exception as e:
-                    logger.warning(f"Failed to remove old attachment: {e}")
+            # Earlier uploads stay: their InvoiceAttachment rows still point at them.
 
             # Save file locally
             with open(validated_path, "wb") as buffer:
@@ -283,6 +279,8 @@ async def download_invoice_attachment(
 
         if attachment_id:
             new_attachment = query.filter(InvoiceAttachment.id == attachment_id).first()
+            if not new_attachment:
+                raise HTTPException(status_code=404, detail="Attachment not found")
         else:
             new_attachment = query.order_by(InvoiceAttachment.created_at.desc()).first()
 
@@ -313,17 +311,10 @@ async def download_invoice_attachment(
 
                             if storage_result.success and storage_result.file_content:
                                 # Return file content as streaming response with attachment disposition
-                                headers = {
-                                    "Content-Disposition": f"attachment; filename={new_attachment.filename or 'attachment'}",
-                                    # Add CORS headers for browser access
-                                    "Access-Control-Allow-Origin": "*",
-                                    "Access-Control-Allow-Methods": "GET, OPTIONS",
-                                    "Access-Control-Allow-Headers": "*"
-                                }
-
+                                media_type, headers = file_response_headers(new_attachment.filename, new_attachment.content_type)
                                 return StreamingResponse(
                                     io.BytesIO(storage_result.file_content),
-                                    media_type=new_attachment.content_type or 'application/octet-stream',
+                                    media_type=media_type,
                                     headers=headers
                                 )
                             else:
@@ -337,11 +328,8 @@ async def download_invoice_attachment(
             try:
                 from core.utils.file_validation import validate_file_path
                 validated_path = validate_file_path(new_attachment.file_path)
-                return FileResponse(
-                    path=validated_path,
-                    filename=new_attachment.filename,
-                    media_type=new_attachment.content_type or 'application/octet-stream'
-                )
+                media_type, headers = file_response_headers(new_attachment.filename, new_attachment.content_type)
+                return FileResponse(path=validated_path, media_type=media_type, headers=headers)
             except Exception as e:
                 logger.error(f"Failed to serve local file: {e}")
                 raise HTTPException(status_code=404, detail="Attachment file not accessible")
@@ -374,17 +362,10 @@ async def download_invoice_attachment(
 
                             if storage_result.success and storage_result.file_content:
                                 # Return file content as streaming response with attachment disposition
-                                headers = {
-                                    "Content-Disposition": f"attachment; filename={invoice.attachment_filename or 'attachment'}",
-                                    # Add CORS headers for browser access
-                                    "Access-Control-Allow-Origin": "*",
-                                    "Access-Control-Allow-Methods": "GET, OPTIONS",
-                                    "Access-Control-Allow-Headers": "*"
-                                }
-
+                                media_type, headers = file_response_headers(invoice.attachment_filename, None)
                                 return StreamingResponse(
                                     io.BytesIO(storage_result.file_content),
-                                    media_type='application/octet-stream',
+                                    media_type=media_type,
                                     headers=headers
                                 )
                             else:
@@ -398,11 +379,8 @@ async def download_invoice_attachment(
             try:
                 from core.utils.file_validation import validate_file_path
                 validated_path = validate_file_path(invoice.attachment_path)
-                return FileResponse(
-                    path=validated_path,
-                    filename=invoice.attachment_filename,
-                    media_type='application/octet-stream'
-                )
+                media_type, headers = file_response_headers(invoice.attachment_filename, None)
+                return FileResponse(path=validated_path, media_type=media_type, headers=headers)
             except Exception as e:
                 logger.error(f"Failed to serve local file: {e}")
                 raise HTTPException(status_code=404, detail="Attachment file not accessible")
@@ -477,6 +455,8 @@ async def preview_invoice_attachment(
 
         if attachment_id:
             new_attachment = query.filter(InvoiceAttachment.id == attachment_id).first()
+            if not new_attachment:
+                raise HTTPException(status_code=404, detail="Attachment not found")
         else:
             new_attachment = query.order_by(InvoiceAttachment.created_at.desc()).first()
 
@@ -504,13 +484,11 @@ async def preview_invoice_attachment(
                             )
 
                             if storage_result.success and storage_result.file_content:
-                                media_type = new_attachment.content_type or mimetypes.guess_type(new_attachment.filename)[0] or "application/octet-stream"
-                                headers = {
-                                    "Content-Disposition": f"inline; filename={new_attachment.filename}",
-                                    "Access-Control-Allow-Origin": "*",
-                                    "Access-Control-Allow-Methods": "GET, OPTIONS",
-                                    "Access-Control-Allow-Headers": "*"
-                                }
+                                media_type, headers = file_response_headers(
+                                    new_attachment.filename,
+                                    new_attachment.content_type or mimetypes.guess_type(new_attachment.filename or "")[0],
+                                    inline=True,
+                                )
                                 return StreamingResponse(io.BytesIO(storage_result.file_content), media_type=media_type, headers=headers)
                     except ImportError: pass
                 except Exception as e: logger.warning(f"Cloud preview failed: {e}")
@@ -519,8 +497,12 @@ async def preview_invoice_attachment(
             try:
                 from core.utils.file_validation import validate_file_path
                 validated_path = validate_file_path(new_attachment.file_path)
-                media_type = new_attachment.content_type or mimetypes.guess_type(new_attachment.filename)[0] or "application/octet-stream"
-                return FileResponse(path=validated_path, filename=new_attachment.filename, media_type=media_type, headers={"Content-Disposition": f"inline; filename={new_attachment.filename}"})
+                media_type, headers = file_response_headers(
+                    new_attachment.filename,
+                    new_attachment.content_type or mimetypes.guess_type(new_attachment.filename or "")[0],
+                    inline=True,
+                )
+                return FileResponse(path=validated_path, media_type=media_type, headers=headers)
             except Exception as e:
                 logger.error(f"Failed to serve local file: {e}")
                 raise HTTPException(status_code=404, detail="Attachment file not accessible")
@@ -541,17 +523,19 @@ async def preview_invoice_attachment(
                         cloud_storage_service = CloudStorageService(db, cloud_config)
                         storage_result = await cloud_storage_service.retrieve_file(file_key=invoice.attachment_path, tenant_id=str(tenant_id), user_id=current_user.id, generate_url=False, expiry_seconds=3600)
                         if storage_result.success and storage_result.file_content:
-                            media_type, _ = mimetypes.guess_type(invoice.attachment_filename or "")
-                            media_type = media_type or "application/octet-stream"
-                            return StreamingResponse(io.BytesIO(storage_result.file_content), media_type=media_type, headers={"Content-Disposition": f"inline; filename={invoice.attachment_filename or 'attachment'}", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS"})
+                            media_type, headers = file_response_headers(
+                                invoice.attachment_filename, mimetypes.guess_type(invoice.attachment_filename or "")[0], inline=True
+                            )
+                            return StreamingResponse(io.BytesIO(storage_result.file_content), media_type=media_type, headers=headers)
                 except: pass
 
             try:
                 from core.utils.file_validation import validate_file_path
                 validated_path = validate_file_path(invoice.attachment_path)
-                media_type, _ = mimetypes.guess_type(invoice.attachment_filename or "")
-                media_type = media_type or "application/octet-stream"
-                return FileResponse(path=validated_path, filename=invoice.attachment_filename, media_type=media_type, headers={"Content-Disposition": f"inline; filename={invoice.attachment_filename or 'attachment'}"})
+                media_type, headers = file_response_headers(
+                    invoice.attachment_filename, mimetypes.guess_type(invoice.attachment_filename or "")[0], inline=True
+                )
+                return FileResponse(path=validated_path, media_type=media_type, headers=headers)
             except: pass
 
         raise HTTPException(status_code=404, detail="No attachment found")

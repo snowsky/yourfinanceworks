@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 import os
 from pathlib import Path
 
+from core.utils.download_headers import content_disposition, file_response_headers
 from core.models.database import get_db
 from core.models.models_per_tenant import ItemAttachment, InventoryItem, User
 from core.models.models import MasterUser
@@ -495,20 +496,14 @@ async def get_thumbnail(
             )
 
         # For now, return the original image (thumbnail generation can be implemented later)
-        from core.utils.file_validation import validate_file_path
-        validated_path = validate_file_path(attachment.file_path)
+        file_content = await attachment_service.retrieve_file_content(attachment_id, current_user.id)
+        if file_content is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not accessible")
 
-        # Read file and return
-        with open(validated_path, 'rb') as f:
-            file_content = f.read()
-
-        # Set cache headers for thumbnails
-        response = Response(
-            content=file_content,
-            media_type=attachment.content_type or 'image/jpeg'
-        )
-        response.headers["Cache-Control"] = "public, max-age=86400"  # Cache for 24 hours
-
+        media_type, headers = file_response_headers(attachment.filename, attachment.content_type, inline=True)
+        # The URL is the same for every organization and needs a login: never shared caches.
+        headers["Cache-Control"] = "private, max-age=86400"
+        response = Response(content=file_content, media_type=media_type, headers=headers)
         return response
 
     except HTTPException:
@@ -549,77 +544,21 @@ async def download_attachment(
                 detail="Attachment not found"
             )
 
-        # Try to get a temporary URL for the file (works for both cloud and local storage)
-        file_url = await attachment_service.get_file_url(
-            attachment_id=attachment_id,
-            user_id=current_user.id,
-            expiry_seconds=3600  # 1 hour expiry
-        )
-        
-        if file_url:
-            # For cloud storage URLs, return them in response body instead of redirecting
-            # This allows frontend to fetch with proper auth headers if needed
-            if file_url.startswith('http'):
-                logger.info(f"User {current_user.id} received cloud URL for attachment {attachment_id}")
-                return {
-                    "url": file_url,
-                    "type": "cloud_url",
-                    "filename": attachment.filename
-                }
-            
-            # For local storage, serve the file directly instead of redirecting
-            elif file_url.startswith('/'):
-                try:
-                    # Validate file path before reading
-                    from core.utils.file_validation import validate_file_path
-                    validated_path = validate_file_path(file_url)
-
-                    # Read file and return
-                    with open(validated_path, 'rb') as f:
-                        file_content = f.read()
-
-                    # Return file with appropriate headers
-                    response = Response(
-                        content=file_content,
-                        media_type=attachment.content_type or 'application/octet-stream'
-                    )
-
-                    # Set download headers
-                    filename = attachment.filename or f"attachment_{attachment.id}"
-                    response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
-
-                    logger.info(f"User {current_user.id} downloaded attachment {attachment_id} directly")
-                    return response
-
-                except Exception as e:
-                    logger.error(f"Failed to serve local file from URL: {e}")
-
-        # Fallback: try to serve file directly if it's local
-        if attachment.file_path and attachment.file_path.startswith('/'):
-            try:
-                # Validate file path before reading
-                from core.utils.file_validation import validate_file_path
-                validated_path = validate_file_path(attachment.file_path)
-
-                # Read file and return
-                with open(validated_path, 'rb') as f:
-                    file_content = f.read()
-
-                # Return file with appropriate headers
-                response = Response(
-                    content=file_content,
-                    media_type=attachment.content_type or 'application/octet-stream'
-                )
-
-                # Set download headers
-                filename = attachment.filename or f"attachment_{attachment.id}"
-                response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
-
-                logger.info(f"User {current_user.id} downloaded attachment {attachment_id} directly")
-                return response
-
-            except Exception as e:
-                logger.error(f"Failed to serve local file: {e}")
+        # Serve the bytes from wherever they are stored (cloud or local disk).
+        file_content = await attachment_service.retrieve_file_content(attachment_id, current_user.id)
+        if file_content is not None:
+            # Keep the stored type (the UI reads it for previews), but always as a
+            # download and never sniffed, so nothing renders in our origin.
+            headers = {
+                "Content-Disposition": content_disposition(attachment.filename or f"attachment_{attachment.id}"),
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+            }
+            return Response(
+                content=file_content,
+                media_type=attachment.content_type or 'application/octet-stream',
+                headers=headers,
+            )
 
         # File not accessible
         raise HTTPException(
