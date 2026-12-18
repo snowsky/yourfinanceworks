@@ -532,52 +532,70 @@ class ExpenseDigestService:
 
     @staticmethod
     def _build_digest_data(expenses: List[Expense], digest_cfg: Dict[str, Any]) -> Dict[str, Any]:
-        totals_by_category: Dict[str, float] = defaultdict(float)
-        top_vendor_amounts: Dict[str, float] = defaultdict(float)
-        top_vendor_counts: Dict[str, int] = defaultdict(int)
+        # Amounts in different currencies are never added together: every total
+        # is kept per currency and shown with its code.
+        totals_by_currency: Dict[str, float] = defaultdict(float)
+        currency_counts: Dict[str, int] = defaultdict(int)
+        totals_by_category: Dict[tuple, float] = defaultdict(float)
+        top_vendor_amounts: Dict[tuple, float] = defaultdict(float)
+        top_vendor_counts: Dict[tuple, int] = defaultdict(int)
         pending_approvals: List[Dict[str, Any]] = []
         rejected_expenses: List[Dict[str, Any]] = []
 
-        total_amount = 0.0
         for exp in expenses:
             amount = float(exp.total_amount or exp.amount or 0.0)
-            total_amount += amount
+            currency = exp.currency or "USD"
+            totals_by_currency[currency] += amount
+            currency_counts[currency] += 1
 
             category = exp.category or "Uncategorized"
-            totals_by_category[category] += amount
+            totals_by_category[(category, currency)] += amount
 
             vendor = (exp.vendor or "Unknown Vendor").strip()
-            top_vendor_amounts[vendor] += amount
-            top_vendor_counts[vendor] += 1
+            top_vendor_amounts[(vendor, currency)] += amount
+            top_vendor_counts[(vendor, currency)] += 1
 
+            item = {"id": exp.id, "category": category, "amount": amount, "currency": currency,
+                    "date": exp.expense_date.isoformat()}
             status = (exp.status or "").lower()
             if status in {"pending_approval", "resubmitted"}:
-                pending_approvals.append(
-                    {"id": exp.id, "category": category, "amount": amount, "date": exp.expense_date.isoformat()}
-                )
+                pending_approvals.append(item)
             if status == "rejected":
-                rejected_expenses.append(
-                    {"id": exp.id, "category": category, "amount": amount, "date": exp.expense_date.isoformat()}
-                )
+                rejected_expenses.append(item)
+
+        currencies = sorted(totals_by_currency, key=lambda c: (-currency_counts[c], c))
+        main_currency = currencies[0] if currencies else "USD"
 
         include_sections = digest_cfg.get("include_sections", {})
         data: Dict[str, Any] = {
             "expense_count": len(expenses),
-            "total_amount": round(total_amount, 2),
-            "currency": (expenses[0].currency if expenses else "USD"),
+            # Kept for older templates/consumers: the most used currency's total.
+            "total_amount": round(totals_by_currency.get(main_currency, 0.0), 2),
+            "currency": main_currency,
+            "totals_by_currency": [
+                {"currency": c, "amount": round(totals_by_currency[c], 2)} for c in currencies
+            ] or [{"currency": main_currency, "amount": 0.0}],
         }
 
         if include_sections.get("totals_by_category", True):
             data["totals_by_category"] = [
-                {"category": k, "amount": round(v, 2)}
-                for k, v in sorted(totals_by_category.items(), key=lambda item: item[1], reverse=True)
+                {"category": category, "currency": currency, "amount": round(v, 2)}
+                for (category, currency), v in sorted(
+                    totals_by_category.items(), key=lambda item: (item[0][1] != main_currency, -item[1])
+                )
             ]
         if include_sections.get("top_vendors", True):
             vendors = []
-            for vendor, amount in sorted(top_vendor_amounts.items(), key=lambda item: item[1], reverse=True)[:5]:
-                vendors.append(
-                    {"vendor": vendor, "amount": round(amount, 2), "count": top_vendor_counts[vendor]}
-                )
+            ranked = sorted(
+                top_vendor_amounts.items(), key=lambda item: (item[0][1] != main_currency, -item[1])
+            )[:5]
+            for (vendor, currency), amount in ranked:
+                vendors.append({
+                    "vendor": vendor,
+                    "currency": currency,
+                    "amount": round(amount, 2),
+                    "count": top_vendor_counts[(vendor, currency)],
+                })
             data["top_vendors"] = vendors
         if include_sections.get("pending_approvals", True):
             data["pending_approvals"] = pending_approvals[:10]
@@ -616,13 +634,13 @@ class ExpenseDigestService:
               <p>Hello {{ recipient_name }},</p>
               <p>Period: <strong>{{ period_label }}</strong></p>
               <p>Total expenses: <strong>{{ digest.expense_count }}</strong></p>
-              <p>Total amount: <strong>{{ digest.total_amount }} {{ digest.currency }}</strong></p>
+              <p>Total amount: <strong>{% for t in digest.totals_by_currency %}{{ t.amount }} {{ t.currency }}{% if not loop.last %}, {% endif %}{% endfor %}</strong></p>
 
               {% if digest.totals_by_category %}
               <h3>Totals by Category</h3>
               <ul>
                 {% for item in digest.totals_by_category %}
-                <li>{{ item.category }}: {{ item.amount }}</li>
+                <li>{{ item.category }}: {{ item.amount }} {{ item.currency }}</li>
                 {% endfor %}
               </ul>
               {% endif %}
@@ -631,7 +649,7 @@ class ExpenseDigestService:
               <h3>Top Vendors</h3>
               <ul>
                 {% for item in digest.top_vendors %}
-                <li>{{ item.vendor }}: {{ item.amount }} ({{ item.count }} expenses)</li>
+                <li>{{ item.vendor }}: {{ item.amount }} {{ item.currency }} ({{ item.count }} expenses)</li>
                 {% endfor %}
               </ul>
               {% endif %}
@@ -641,7 +659,7 @@ class ExpenseDigestService:
               {% if digest.pending_approvals %}
               <ul>
                 {% for item in digest.pending_approvals %}
-                <li>#{{ item.id }} - {{ item.category }}: {{ item.amount }}</li>
+                <li>#{{ item.id }} - {{ item.category }}: {{ item.amount }} {{ item.currency }}</li>
                 {% endfor %}
               </ul>
               {% else %}
@@ -654,7 +672,7 @@ class ExpenseDigestService:
               {% if digest.rejected_expenses %}
               <ul>
                 {% for item in digest.rejected_expenses %}
-                <li>#{{ item.id }} - {{ item.category }}: {{ item.amount }}</li>
+                <li>#{{ item.id }} - {{ item.category }}: {{ item.amount }} {{ item.currency }}</li>
                 {% endfor %}
               </ul>
               {% else %}
@@ -674,7 +692,7 @@ class ExpenseDigestService:
             Hello {{ recipient_name }},
             Period: {{ period_label }}
             Total expenses: {{ digest.expense_count }}
-            Total amount: {{ digest.total_amount }} {{ digest.currency }}
+            Total amount: {% for t in digest.totals_by_currency %}{{ t.amount }} {{ t.currency }}{% if not loop.last %}, {% endif %}{% endfor %}
             """
         )
 

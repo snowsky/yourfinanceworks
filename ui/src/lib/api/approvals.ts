@@ -2,6 +2,40 @@ import { apiRequest } from './_base';
 import type { ExpenseApproval, ApprovalHistoryEntry, ApprovalDashboardStats, ApprovalDelegate, ApprovalDelegateCreate, ApprovalDelegateUpdate, PendingInvoiceApproval } from '@/types';
 import type { Expense } from './expenses';
 
+// One row of GET /approvals/history/{expense_id} (ApprovalHistoryItem on the API).
+interface RawApprovalHistoryItem {
+  id: number;
+  approver_id: number;
+  approver_name: string;
+  approver_email: string;
+  status: 'pending' | 'approved' | 'rejected';
+  approval_level: number;
+  submitted_at: string;
+  decided_at?: string | null;
+  rejection_reason?: string | null;
+  notes?: string | null;
+}
+
+export function toHistoryEntry(item: RawApprovalHistoryItem, expenseId: number): ApprovalHistoryEntry {
+  const approver = { id: item.approver_id, name: item.approver_name, email: item.approver_email };
+  return {
+    id: item.id,
+    expense_id: expenseId,
+    approver_id: item.approver_id,
+    action: item.status === 'pending' ? 'submitted' : item.status,
+    status: item.status,
+    notes: item.notes ?? undefined,
+    rejection_reason: item.rejection_reason ?? undefined,
+    approval_level: item.approval_level,
+    timestamp: item.decided_at || item.submitted_at,
+    submitted_at: item.submitted_at,
+    decided_at: item.decided_at ?? undefined,
+    approved_by_username: item.status === 'approved' ? item.approver_name : undefined,
+    rejected_by_username: item.status === 'rejected' ? item.approver_name : undefined,
+    approver,
+  };
+}
+
 // Approval API methods
 export const approvalApi = {
   // Get pending approvals for current user
@@ -91,9 +125,18 @@ export const approvalApi = {
       method: 'POST',
     }),
 
-  // Get approval history for an expense
-  getApprovalHistory: (expenseId: number) =>
-    apiRequest<{ history: ApprovalHistoryEntry[]; }>(`/approvals/history/${expenseId}`),
+  // Get approval history for an expense, newest decision first
+  getApprovalHistory: async (expenseId: number): Promise<{ current_status?: string; history: ApprovalHistoryEntry[]; }> => {
+    const data = await apiRequest<{ expense_id: number; current_status: string; approval_history: RawApprovalHistoryItem[]; }>(
+      `/approvals/history/${expenseId}`,
+    );
+    return {
+      current_status: data.current_status,
+      history: (data.approval_history || [])
+        .map((item) => toHistoryEntry(item, expenseId))
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
+    };
+  },
 
   // Submit expense for approval
   submitForApproval: (expenseId: number, approverId: number, notes?: string) =>
