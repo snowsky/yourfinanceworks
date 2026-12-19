@@ -22,6 +22,24 @@ MAX_FETCH = 300
 def _fetch_limit(limit: int) -> int:
     return min(limit * OVERFETCH_FACTOR, MAX_FETCH)
 
+
+def _interleave_by_type(results: list) -> list:
+    """Round-robin hits across entity types, keeping each type's own order.
+
+    The database fallback returns hits grouped by type with equal scores; trimming
+    that list would keep only the first types. OpenSearch hits are score-ordered
+    and are left alone.
+    """
+    buckets: dict = {}
+    for r in results:
+        buckets.setdefault(r.get('type'), []).append(r)
+    merged = []
+    while any(buckets.values()):
+        for hits in buckets.values():
+            if hits:
+                merged.append(hits.pop(0))
+    return merged
+
 router = APIRouter(prefix="/search", tags=["search"])
 
 @router.get("")
@@ -49,6 +67,8 @@ async def global_search(
         visible = filter_search_results_visibility(db, results['results'], current_user)
         visible = filter_search_results_to_scope(db, visible, scope_user_id)
         hidden = len(results['results']) - len(visible)
+        if results.get('fallback'):
+            visible = _interleave_by_type(visible)
         results['results'] = visible[:limit]
         if hidden:
             results['total'] = max(0, (results.get('total') or 0) - hidden)
@@ -183,6 +203,8 @@ async def search_suggestions(
         seen_titles = set()
         
         visible = filter_search_results_visibility(db, results['results'], current_user)
+        if results.get('fallback'):
+            visible = _interleave_by_type(visible)
         for result in filter_search_results_to_scope(db, visible, scope_user_id):
             entity_type = result['type']
             data = result['data']

@@ -177,3 +177,12 @@ def test_fallback_matches_plain_columns_beyond_the_scan_window(db_session, _clea
     result = _service()._database_fallback_search("quarterly", ["expenses"], 20, db_session)
 
     assert old.id in _ids(result, "expenses")
+
+
+def test_fallback_hits_are_interleaved_before_trimming():
+    from commercial.advanced_search.router import _interleave_by_type
+
+    hits = [{"type": "invoices", "id": i} for i in range(3)] + [{"type": "expenses", "id": i} for i in range(2)]
+    assert [(h["type"], h["id"]) for h in _interleave_by_type(hits)][:4] == [
+        ("invoices", 0), ("expenses", 0), ("invoices", 1), ("expenses", 1)
+    ]
