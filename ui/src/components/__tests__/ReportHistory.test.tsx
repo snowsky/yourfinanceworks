@@ -198,6 +198,32 @@ describe('ReportHistory', () => {
     });
   });
 
+  it('goes back a page after deleting the last report on it', async () => {
+    (reportApi.getHistory as any)
+      .mockResolvedValueOnce({ reports: Array.from({ length: 20 }, (_, i) => ({ ...mockReports[0], id: i + 1 })), total: 21 })
+      .mockResolvedValueOnce({ reports: [{ ...mockReports[0], id: 21 }], total: 21 })
+      .mockResolvedValue({ reports: Array.from({ length: 20 }, (_, i) => ({ ...mockReports[0], id: i + 1 })), total: 20 });
+    (reportApi.deleteReport as any).mockResolvedValue({});
+
+    render(<ReportHistory />);
+    await waitFor(() => expect(screen.getByText('Next')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Next'));
+    await waitFor(() => expect(reportApi.getHistory).toHaveBeenLastCalledWith(20, 20, undefined, undefined));
+
+    const more = screen.getAllByRole('button').find(btn =>
+      btn.querySelector('svg')?.classList.contains('lucide-more-horizontal')
+      || btn.querySelector('svg')?.classList.contains('lucide-ellipsis'));
+    expect(more).toBeDefined();
+    fireEvent.pointerDown(more!, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByText('Delete'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Report' }));
+
+    await waitFor(() => {
+      expect(reportApi.deleteReport).toHaveBeenCalledWith(21);
+      expect(reportApi.getHistory).toHaveBeenLastCalledWith(20, 0, undefined, undefined);
+    });
+  });
+
   it('opens delete confirmation dialog', async () => {
     render(<ReportHistory />);
     

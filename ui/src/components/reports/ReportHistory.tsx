@@ -162,7 +162,11 @@ export function ReportHistory({ className }: ReportHistoryProps) {
     try {
       await reportApi.deleteReport(reportToDelete.id);
       toast.success('Report deleted');
-      loadReports();
+      if (reports.length === 1 && page > 0) {
+        setPage(prev => prev - 1); // the page is now empty: the effect reloads the previous one
+      } else {
+        loadReports();
+      }
     } catch (error) {
       console.error('Delete failed:', error);
       toast.error('Failed to delete report');

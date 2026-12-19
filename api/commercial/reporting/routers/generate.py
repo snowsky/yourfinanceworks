@@ -12,7 +12,7 @@ import traceback
 import logging
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request, status
 from sqlalchemy.orm import Session
@@ -328,6 +328,7 @@ async def generate_report(
                 use_cache=True,
                 enable_progress_tracking=False
             )
+            result = _apply_column_selection(result, request.columns)
 
             if not result.success:
                 execution_time_ms = int((time.time() - start_time) * 1000)
@@ -837,6 +838,23 @@ async def regenerate_report(
         )
 
 
+def _apply_column_selection(result: ReportResult, columns: Optional[List[str]]) -> ReportResult:
+    """Keep only the chosen columns (a template's saved selection), in that order.
+
+    Unknown names are ignored; if none of the chosen columns exist in the data,
+    the report is left unchanged rather than exported empty. Works on copies:
+    the result may come from the report cache.
+    """
+    if not columns or not result.success or not result.data or not result.data.data:
+        return result
+    available = set().union(*(row.keys() for row in result.data.data))
+    keep = [c for c in columns if c in available]
+    if not keep:
+        return result
+    rows = [{c: row.get(c) for c in keep} for row in result.data.data]
+    return result.model_copy(update={"data": result.data.model_copy(update={"data": rows})})
+
+
 async def _generate_report_background(
     db: Session,
     report_history_id: int,
@@ -865,6 +883,7 @@ async def _generate_report_background(
             use_cache=True,
             enable_progress_tracking=True
         )
+        result = _apply_column_selection(result, request.columns)
 
         if result.success and result.data:
             export_service = ReportExportService()

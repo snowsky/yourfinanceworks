@@ -63,3 +63,23 @@ def test_history_status_filter_does_not_shadow_fastapi_status():
     params = inspect.signature(history.get_report_history.__wrapped__).parameters
     assert "status" not in params and "report_status" in params
     assert history.status.HTTP_500_INTERNAL_SERVER_ERROR == 500
+
+
+def test_template_columns_are_applied_without_touching_the_cached_result():
+    from datetime import datetime
+    from commercial.reporting.routers.generate import _apply_column_selection
+    from core.schemas.report import ReportData, ReportMetadata, ReportResult, ReportSummary
+
+    data = ReportData(
+        report_type="client",
+        summary=ReportSummary(total_records=1),
+        data=[{"client_name": "A", "email": "a@x", "phone": "1"}],
+        metadata=ReportMetadata(generated_at=datetime.now(), generated_by=1, export_format="csv"),
+    )
+    cached = ReportResult(success=True, data=data)
+
+    out = _apply_column_selection(cached, ["email", "client_name", "missing"])
+    assert out.data.data == [{"email": "a@x", "client_name": "A"}]
+    assert cached.data.data[0] == {"client_name": "A", "email": "a@x", "phone": "1"}
+    assert _apply_column_selection(cached, ["missing"]) is cached
+    assert _apply_column_selection(cached, None) is cached
