@@ -115,8 +115,16 @@ async def get_report_types(
                     {"name": "balance_max", "type": "float", "required": False}
                 ],
                 "columns": [
-                    "client_name", "email", "phone", "total_invoiced", "total_paid",
-                    "outstanding_balance", "last_invoice_date", "payment_terms"
+                    "name",
+                    "email",
+                    "phone",
+                    "address",
+                    "balance",
+                    "paid_amount",
+                    "total_invoices",
+                    "total_invoice_amount",
+                    "preferred_currency",
+                    "created_at"
                 ]
             },
             {
@@ -133,8 +141,16 @@ async def get_report_types(
                     {"name": "include_items", "type": "boolean", "required": False}
                 ],
                 "columns": [
-                    "invoice_number", "client_name", "date", "due_date", "amount",
-                    "status", "paid_amount", "outstanding_amount", "currency"
+                    "number",
+                    "client_name",
+                    "amount",
+                    "currency",
+                    "status",
+                    "due_date",
+                    "total_payments",
+                    "outstanding_amount",
+                    "is_recurring",
+                    "created_at"
                 ]
             },
             {
@@ -150,8 +166,14 @@ async def get_report_types(
                     {"name": "amount_max", "type": "float", "required": False}
                 ],
                 "columns": [
-                    "payment_date", "client_name", "invoice_number", "amount",
-                    "payment_method", "reference", "currency"
+                    "payment_date",
+                    "client_name",
+                    "invoice_number",
+                    "amount",
+                    "currency",
+                    "payment_method",
+                    "reference_number",
+                    "notes"
                 ]
             },
             {
@@ -166,8 +188,18 @@ async def get_report_types(
                     {"name": "vendor", "type": "str", "required": False}
                 ],
                 "columns": [
-                    "date", "description", "amount", "category", "vendor",
-                    "labels", "currency", "tax_deductible"
+                    "expense_date",
+                    "vendor",
+                    "category",
+                    "amount",
+                    "tax_amount",
+                    "total_amount",
+                    "currency",
+                    "labels",
+                    "payment_method",
+                    "status",
+                    "client_name",
+                    "notes"
                 ]
             },
             {
@@ -183,8 +215,14 @@ async def get_report_types(
                     {"name": "amount_max", "type": "float", "required": False}
                 ],
                 "columns": [
-                    "transaction_date", "description", "amount", "balance",
-                    "transaction_type", "account_name", "reference"
+                    "date",
+                    "description",
+                    "amount",
+                    "transaction_type",
+                    "balance",
+                    "category",
+                    "is_reconciled",
+                    "statement_filename"
                 ]
             },
             {

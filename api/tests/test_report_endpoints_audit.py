@@ -83,3 +83,25 @@ def test_template_columns_are_applied_without_touching_the_cached_result():
     assert cached.data.data[0] == {"client_name": "A", "email": "a@x", "phone": "1"}
     assert _apply_column_selection(cached, ["missing"]) is cached
     assert _apply_column_selection(cached, None) is cached
+
+
+def test_template_filters_with_date_strings_validate():
+    from unittest.mock import MagicMock
+    import pytest
+    from core.schemas.report import ReportType
+    from core.services.report_service import ReportService
+    from core.services.report_service import ReportValidationError
+
+    service = ReportService(MagicMock())
+    validated = service.validate_filters(ReportType.INVOICE, {"date_from": "2026-01-01", "date_to": "2026-06-30"})
+    assert validated.date_from.year == 2026
+    with pytest.raises(ReportValidationError):
+        service.validate_filters(ReportType.INVOICE, {"date_from": "2026-06-30", "date_to": "2026-01-01"})
+    with pytest.raises(ReportValidationError):
+        service.validate_filters(ReportType.INVOICE, {"date_from": "not-a-date"})
+
+
+def test_service_validation_error_is_caught_as_the_shared_type():
+    from core.exceptions.report_exceptions import ReportValidationError as Shared
+    from core.services.report_service import ReportValidationError
+    assert issubclass(ReportValidationError, Shared)
