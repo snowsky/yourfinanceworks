@@ -277,20 +277,24 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             }
             return null;
           })()}
-          {reportData.summary.date_range && (
+          {(() => {
+            // The API sends start_date / end_date; older payloads used date_from / date_to.
+            const range = reportData.summary.date_range;
+            const start = range?.start_date ?? range?.date_from;
+            const end = range?.end_date ?? range?.date_to;
+            if (!start && !end) return null;
+            const show = (value: string) => format(parseDateOnly(String(value).slice(0, 10)), 'MMM dd, yyyy');
+            return (
             <div className="bg-muted/50 p-4 rounded-lg">
               <div className="text-sm font-medium">
-                {reportData.summary.date_range.date_from &&
-                  format(parseDateOnly(String(reportData.summary.date_range.date_from).slice(0, 10)), 'MMM dd, yyyy')
-                }
-                {reportData.summary.date_range.date_from && reportData.summary.date_range.date_to && ' - '}
-                {reportData.summary.date_range.date_to &&
-                  format(parseDateOnly(String(reportData.summary.date_range.date_to).slice(0, 10)), 'MMM dd, yyyy')
-                }
+                {start ? show(start) : '…'}
+                {' – '}
+                {end ? show(end) : '…'}
               </div>
               <div className="text-sm text-muted-foreground">Date Range</div>
             </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Key Metrics */}

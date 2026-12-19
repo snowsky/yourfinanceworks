@@ -261,4 +261,13 @@ describe('ReportPreview', () => {
     render(<ReportPreview reportData={mockReportData} loading={false} error={null} onRefresh={vi.fn()} />);
     expect(screen.getAllByText(/Jan 01, 2024/).length).toBeGreaterThan(0);
   });
+
+  it('shows an open-ended date range sent as start_date only', () => {
+    const data = {
+      ...mockReportData,
+      summary: { ...mockReportData.summary, date_range: { start_date: '2026-01-01T00:00:00' } },
+    } as unknown as ReportData;
+    render(<ReportPreview reportData={data} loading={false} error={null} onRefresh={vi.fn()} />);
+    expect(screen.getByText(/Jan 01, 2026 – …/)).toBeInTheDocument();
+  });
 });

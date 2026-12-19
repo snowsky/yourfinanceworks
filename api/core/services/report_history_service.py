@@ -19,6 +19,8 @@ from core.schemas.report import (
     ReportStatus, ExportFormat
 )
 from core.utils.file_validation import validate_file_path
+from core.utils.column_encryptor import TENANT_DIALECT_ATTR
+from core.models.database import get_tenant_context
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +41,27 @@ class ReportHistoryService:
     - Automatic cleanup of expired reports
     """
     
-    def __init__(self, db: Session, storage_path: str = "reports"):
+    def __init__(self, db: Session, storage_path: Optional[str] = None):
         self.db = db
-        self.storage_path = storage_path
+        # Each organization's report files live in their own folder, so cleanup
+        # and storage stats only ever see that organization's files, and report
+        # numbers (which restart per organization) can't collide on disk.
+        self.storage_path = storage_path or self._organization_storage_path(db)
         self._ensure_storage_directory()
+
+    @staticmethod
+    def _organization_storage_path(db: Session) -> str:
+        root = os.getenv("REPORT_STORAGE_ROOT", "reports")
+        tenant_id = None
+        try:
+            tenant_id = getattr(db.get_bind().dialect, TENANT_DIALECT_ATTR, None)
+        except Exception:
+            tenant_id = None
+        if not isinstance(tenant_id, int):
+            tenant_id = get_tenant_context()
+        if not isinstance(tenant_id, int):
+            raise ReportHistoryError("Report storage needs an organization context")
+        return os.path.join(root, f"tenant_{tenant_id}")
     
     def _ensure_storage_directory(self) -> None:
         """Ensure the storage directory exists"""
