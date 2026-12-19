@@ -327,14 +327,6 @@ Migrate legacy attachment files to new storage system.
 docker compose exec api python scripts/migrate_legacy_attachments.py
 ```
 
-### index_attachments.py
-
-Index attachment files for search functionality.
-
-```bash
-docker compose exec api python scripts/index_attachments.py
-```
-
 ### validate_cloud_storage_config.py
 
 Validate cloud storage configuration.

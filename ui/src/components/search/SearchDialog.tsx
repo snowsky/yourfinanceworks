@@ -1,7 +1,7 @@
 import { Command } from 'cmdk';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, FileText, Users, CreditCard, Receipt, Building, Paperclip, Package, Bell } from 'lucide-react';
+import { Search, FileText, Users, CreditCard, Receipt, Building, Package, Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useSearch } from './SearchProvider';
@@ -32,7 +32,6 @@ const getEntityIcon = (type: string) => {
     case 'payments': return CreditCard;
     case 'expenses': return Receipt;
     case 'statements': return Building;
-    case 'attachments': return Paperclip;
     case 'inventory': return Package;
     case 'reminders': return Bell;
     default: return Search;
@@ -46,7 +45,6 @@ const getEntityColor = (type: string) => {
     case 'payments': return 'text-purple-600';
     case 'expenses': return 'text-orange-600';
     case 'statements': return 'text-indigo-600';
-    case 'attachments': return 'text-gray-600';
     case 'inventory': return 'text-teal-600';
     case 'reminders': return 'text-yellow-600';
     default: return 'text-gray-500';

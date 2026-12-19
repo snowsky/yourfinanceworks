@@ -179,7 +179,7 @@ class SearchService:
         if not tenant_id or tenant_id in self._ready_tenants:
             return
 
-        indices = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'attachments', 'inventory', 'reminders']
+        indices = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'inventory', 'reminders']
 
         for entity_type in indices:
             index_name = self._get_tenant_index(entity_type, tenant_id)
@@ -269,16 +269,6 @@ class SearchService:
                     'bank_name': {'type': 'text'},
                     'account_number': {'type': 'keyword'},
                     'statement_content': {'type': 'text'}
-                }
-            },
-            'attachments': {
-                'properties': {
-                    **base_mapping['properties'],
-                    'filename': {'type': 'text'},
-                    'entity_type': {'type': 'keyword'},
-                    'entity_id': {'type': 'keyword'},
-                    'file_content': {'type': 'text'},
-                    'file_path': {'type': 'keyword'}
                 }
             },
             'inventory': {
@@ -558,7 +548,7 @@ class SearchService:
             self._ensure_indices()
 
             if not entity_types:
-                entity_types = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'attachments', 'inventory', 'reminders']
+                entity_types = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'inventory', 'reminders']
 
             # Get tenant context with fallback
             tenant_id = get_tenant_context()
@@ -685,7 +675,7 @@ class SearchService:
             results = []
 
             if not entity_types:
-                entity_types = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'attachments', 'inventory', 'reminders']
+                entity_types = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'inventory', 'reminders']
 
             # Calculate per-type limit with a minimum to ensure each type gets a fair chance
             per_type_limit = max(5, limit // len(entity_types))
@@ -905,7 +895,7 @@ class SearchService:
 
         try:
             # Clear existing indices
-            entity_types = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'attachments', 'inventory', 'reminders']
+            entity_types = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'inventory', 'reminders']
             for entity_type in entity_types:
                 index_name = self._get_tenant_index(entity_type)
                 try:

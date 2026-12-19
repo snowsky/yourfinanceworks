@@ -57,7 +57,7 @@ router = APIRouter(prefix="/search", tags=["search"])
 @require_feature("advanced_search")
 async def global_search(
     q: str = Query(..., min_length=1, description="Search query"),
-    types: Optional[str] = Query(None, description="Comma-separated entity types to search (invoices,clients,payments,expenses,statements,attachments,inventory,reminders)"),
+    types: Optional[str] = Query(None, description="Comma-separated entity types to search (invoices,clients,payments,expenses,statements,inventory,reminders)"),
     limit: int = Query(50, ge=1, le=100, description="Maximum number of results"),
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
@@ -116,20 +116,6 @@ async def global_search(
                 url = f"/statements?id={entity_id}"
                 title = f"Bank Statement #{entity_id}"
                 subtitle = result['data'].get('original_filename', 'Unknown file')
-            elif entity_type == 'attachments':
-                # Link to the record the file belongs to
-                parent_type = str(result['data'].get('entity_type') or '').lower()
-                parent_id = result['data'].get('entity_id')
-                if parent_id and parent_type.startswith('expense'):
-                    url = f"/expenses/edit/{parent_id}"
-                elif parent_id and parent_type.startswith('invoice'):
-                    url = f"/invoices/edit/{parent_id}"
-                elif parent_id and parent_type.startswith('inventory'):
-                    url = f"/inventory/view/{parent_id}"
-                else:
-                    url = None
-                title = result['data'].get('filename', f'Attachment {entity_id}')
-                subtitle = f"{result['data'].get('entity_type', 'Unknown')} attachment"
             elif entity_type == 'inventory':
                 url = f"/inventory/view/{entity_id}"
                 title = result['data'].get('name', f'Item {entity_id}')

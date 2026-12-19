@@ -333,7 +333,7 @@ async def global_search(
 
     Args:
         query: Search query string (minimum 1 character)
-        entity_types: Optional list of entity types to search (invoices, clients, payments, expenses, statements, attachments, inventory, reminders)
+        entity_types: Optional list of entity types to search (invoices, clients, payments, expenses, statements, inventory, reminders)
         limit: Maximum number of results to return (1-100)
     """
     if server_context.tools is None:
