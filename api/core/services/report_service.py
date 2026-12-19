@@ -47,6 +47,17 @@ from sqlalchemy.orm import selectinload
 
 
 
+def _summary_date_range(filters: Any) -> Optional[Dict[str, datetime]]:
+    """The report's date range, with only the ends that were given (a report
+    filtered by a start date alone has no end date)."""
+    date_range = {}
+    if getattr(filters, "date_from", None):
+        date_range["start_date"] = filters.date_from
+    if getattr(filters, "date_to", None):
+        date_range["end_date"] = filters.date_to
+    return date_range or None
+
+
 def _summary_currency(filtered: Optional[str], breakdown: Optional[Dict[str, float]]) -> Optional[str]:
     """The one currency the total is in, or "Mixed" when amounts span several."""
     if filtered:
@@ -404,12 +415,12 @@ class ReportService:
         except Exception as e:
             # Convert unexpected exceptions to ReportGenerationException
             if task_id:
-                self.progress_service.fail_task(task_id, f"Unexpected error: {str(e)}")
+                self.progress_service.fail_task(task_id, "Report generation failed")
 
+            logger.exception("Unexpected error during report generation")
             raise ReportGenerationException(
-                message=f"Unexpected error during report generation: {str(e)}",
+                message="The report could not be generated",
                 error_code=ReportErrorCode.REPORT_GENERATION_FAILED,
-                details={"original_error": str(e)},
                 suggestions=[
                     "Please try again",
                     "Check your filters and parameters",
@@ -629,10 +640,7 @@ class ReportService:
             total_records=client_data.total_clients,
             total_amount=client_data.total_balance,
             currency=filters.currency or "USD",
-            date_range={
-                "start_date": filters.date_from,
-                "end_date": filters.date_to
-            } if filters.date_from or filters.date_to else None,
+            date_range=_summary_date_range(filters),
             key_metrics={
                 "active_clients": client_data.active_clients,
                 "total_paid_amount": client_data.total_paid_amount,
@@ -659,10 +667,7 @@ class ReportService:
             total_records=invoice_data.total_invoices,
             total_amount=_summary_total(invoice_data.total_amount, filters.currency, invoice_data.currency_breakdown),
             currency=_summary_currency(filters.currency, invoice_data.currency_breakdown),
-            date_range={
-                "start_date": filters.date_from,
-                "end_date": filters.date_to
-            } if filters.date_from or filters.date_to else None,
+            date_range=_summary_date_range(filters),
             key_metrics={
                 "total_paid": invoice_data.total_paid,
                 "total_outstanding": invoice_data.total_outstanding,
@@ -688,10 +693,7 @@ class ReportService:
             total_records=payment_data.total_payments,
             total_amount=_summary_total(payment_data.total_amount, filters.currency, payment_data.currency_breakdown),
             currency=_summary_currency(filters.currency, payment_data.currency_breakdown),
-            date_range={
-                "start_date": filters.date_from,
-                "end_date": filters.date_to
-            } if filters.date_from or filters.date_to else None,
+            date_range=_summary_date_range(filters),
             key_metrics={
                 "method_breakdown": payment_data.method_breakdown,
                 "currency_breakdown": payment_data.currency_breakdown,
@@ -715,10 +717,7 @@ class ReportService:
             total_records=expense_data.total_expenses,
             total_amount=_summary_total(expense_data.total_amount, filters.currency, expense_data.currency_breakdown),
             currency=_summary_currency(filters.currency, expense_data.currency_breakdown),
-            date_range={
-                "start_date": filters.date_from,
-                "end_date": filters.date_to
-            } if filters.date_from or filters.date_to else None,
+            date_range=_summary_date_range(filters),
             key_metrics={
                 "category_breakdown": expense_data.category_breakdown,
                 "vendor_breakdown": expense_data.vendor_breakdown,
@@ -743,10 +742,7 @@ class ReportService:
             total_records=statement_data.total_transactions,
             total_amount=statement_data.net_flow,
             currency=filters.currency or "USD",
-            date_range={
-                "start_date": filters.date_from,
-                "end_date": filters.date_to
-            } if filters.date_from or filters.date_to else None,
+            date_range=_summary_date_range(filters),
             key_metrics={
                 "total_credits": statement_data.total_credits,
                 "total_debits": statement_data.total_debits,
@@ -886,10 +882,7 @@ class ReportService:
                 total_records=len(processed_items),
                 total_amount=total_value,
                 currency="USD",  # Inventory reports use USD as default currency
-                date_range={
-                    "start_date": filters.date_from,
-                    "end_date": filters.date_to
-                } if filters.date_from or filters.date_to else None,
+                date_range=_summary_date_range(filters),
                 key_metrics={
                     "total_items": total_items,
                     "total_value": total_value,
@@ -928,10 +921,7 @@ class ReportService:
             total_records=total_records,
             total_amount=cash_flow_data.net_cash_flow,
             currency=filters.currency or "USD",
-            date_range={
-                "start_date": filters.date_from,
-                "end_date": filters.date_to
-            } if filters.date_from or filters.date_to else None,
+            date_range=_summary_date_range(filters),
             key_metrics={
                 "total_income": cash_flow_data.total_income,
                 "total_expenses": cash_flow_data.total_expenses,

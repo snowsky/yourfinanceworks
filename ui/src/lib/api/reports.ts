@@ -129,7 +129,7 @@ export interface ReportData {
     total_records: number;
     total_amount?: number;
     currency?: string;
-    date_range?: { date_from?: string; date_to?: string };
+    date_range?: { start_date?: string; end_date?: string; date_from?: string; date_to?: string };
     key_metrics: Record<string, any>;
   };
   data: Record<string, any>[];
