@@ -8,9 +8,37 @@ from core.models.models import MasterUser
 from core.routers.auth import get_current_user
 from core.routers.expenses._shared import expense_scope, filter_search_results_to_scope
 from core.services.search_service import search_service
+from core.services.search_visibility import filter_search_results_visibility
 from core.utils.feature_gate import require_feature
 
 logger = logging.getLogger(__name__)
+
+# Hits the caller can't see are dropped after the search runs, so ask for more than
+# the page needs and trim afterwards.
+OVERFETCH_FACTOR = 3
+MAX_FETCH = 300
+
+
+def _fetch_limit(limit: int) -> int:
+    return min(limit * OVERFETCH_FACTOR, MAX_FETCH)
+
+
+def _interleave_by_type(results: list) -> list:
+    """Round-robin hits across entity types, keeping each type's own order.
+
+    The database fallback returns hits grouped by type with equal scores; trimming
+    that list would keep only the first types. OpenSearch hits are score-ordered
+    and are left alone.
+    """
+    buckets: dict = {}
+    for r in results:
+        buckets.setdefault(r.get('type'), []).append(r)
+    merged = []
+    while any(buckets.values()):
+        for hits in buckets.values():
+            if hits:
+                merged.append(hits.pop(0))
+    return merged
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -33,12 +61,15 @@ async def global_search(
         results = search_service.search(
             query=q,
             entity_types=entity_types,
-            limit=limit,
+            limit=_fetch_limit(limit),
             db=db
         )
-        visible = filter_search_results_to_scope(db, results['results'], scope_user_id)
+        visible = filter_search_results_visibility(db, results['results'], current_user)
+        visible = filter_search_results_to_scope(db, visible, scope_user_id)
         hidden = len(results['results']) - len(visible)
-        results['results'] = visible
+        if results.get('fallback'):
+            visible = _interleave_by_type(visible)
+        results['results'] = visible[:limit]
         if hidden:
             results['total'] = max(0, (results.get('total') or 0) - hidden)
         
@@ -119,12 +150,9 @@ async def global_search(
             'types_searched': entity_types or ['all']
         }
         
-    except Exception as e:
-        logger.error(f"Error in global search: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Search failed: {str(e)}"
-        )
+    except Exception:
+        logger.exception("Error in global search")
+        raise HTTPException(status_code=500, detail="Search failed")
 
 @router.post("/reindex")
 @require_feature("advanced_search")
@@ -133,14 +161,12 @@ async def reindex_all_data(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Reindex all data for the current tenant (admin only)"""
+    if current_user.role != 'admin' and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Only admins can reindex data")
+    if not search_service.enabled:
+        raise HTTPException(status_code=409, detail="Search index is not available; nothing to reindex")
+
     try:
-        # Check if user is admin
-        if current_user.role not in ['admin', 'superuser']:
-            raise HTTPException(
-                status_code=403,
-                detail="Only admins can reindex data"
-            )
-        
         search_service.reindex_all(db)
         
         from core.models.database import get_tenant_context
@@ -149,12 +175,9 @@ async def reindex_all_data(
             'tenant_id': get_tenant_context()
         }
         
-    except Exception as e:
-        logger.error(f"Error reindexing data: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Reindexing failed: {str(e)}"
-        )
+    except Exception:
+        logger.exception("Error reindexing data")
+        raise HTTPException(status_code=500, detail="Reindexing failed")
 
 @router.get("/suggestions")
 @require_feature("advanced_search")
@@ -172,14 +195,17 @@ async def search_suggestions(
         results = search_service.search(
             query=q,
             entity_types=None,
-            limit=limit,
+            limit=_fetch_limit(limit),
             db=db
         )
         
         suggestions = []
         seen_titles = set()
         
-        for result in filter_search_results_to_scope(db, results['results'], scope_user_id):
+        visible = filter_search_results_visibility(db, results['results'], current_user)
+        if results.get('fallback'):
+            visible = _interleave_by_type(visible)
+        for result in filter_search_results_to_scope(db, visible, scope_user_id):
             entity_type = result['type']
             data = result['data']
             
@@ -226,10 +252,11 @@ async def search_status(
         status = {
             'opensearch_enabled': search_service.enabled,
             'opensearch_connected': search_service.client is not None,
-            'host': search_service.host,
-            'port': search_service.port,
             'fallback_available': True
         }
+        if current_user.role == 'admin' or current_user.is_superuser:
+            status['host'] = search_service.host
+            status['port'] = search_service.port
         
         if search_service.enabled and search_service.client:
             try:

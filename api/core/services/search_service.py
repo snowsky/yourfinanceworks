@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Invoice, Client, Payment, Expense, BankStatement, InventoryItem, Reminder
 from core.models.database import get_tenant_context
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_
 import re
 
@@ -45,6 +45,39 @@ def _sanitize_value(value: str, fallback: str = '') -> str:
         logger.warning(f"Detected encrypted data in search results, replacing with fallback")
         return fallback
     return value
+
+# Rows scanned in Python when a search field is encrypted at rest (SQL can't match it).
+FALLBACK_SCAN_LIMIT = 2000
+
+
+def _like_pattern(query: str) -> str:
+    """ILIKE pattern that treats % and _ in the user's query literally."""
+    escaped = query.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    return f"%{escaped}%"
+
+
+def _wildcard_term(query: str) -> str:
+    """Lower-cased wildcard pattern; the user's own * and ? are taken literally."""
+    escaped = query.lower().replace('\\', '\\\\').replace('*', '\\*').replace('?', '\\?')
+    return f"*{escaped}*"
+
+
+def _matches(query: str, *values: Any) -> bool:
+    """Case-insensitive substring match over decrypted model values."""
+    needle = query.lower()
+    return any(needle in str(v).lower() for v in values if v)
+
+
+def _merge_by_id(*groups: List[Any]) -> List[Any]:
+    """Concatenate model lists, keeping the first occurrence of each id."""
+    seen, merged = set(), []
+    for group in groups:
+        for row in group:
+            if row.id not in seen:
+                seen.add(row.id)
+                merged.append(row)
+    return merged
+
 
 class SearchService:
     def __init__(self):
@@ -356,13 +389,13 @@ class SearchService:
                 'name': item.name,
                 'sku': item.sku or '',
                 'description': item.description or '',
-                'category': item.category or '',
-                'quantity': item.quantity or 0,
+                'category': item.category.name if item.category else '',
+                'quantity': item.current_stock or 0,
                 'unit_price': float(item.unit_price or 0),
                 'currency': item.currency or 'USD',
                 'created_at': item.created_at.isoformat() if item.created_at else None,
                 'updated_at': item.updated_at.isoformat() if item.updated_at else None,
-                'searchable_text': f"{item.name} {item.sku or ''} {item.description or ''} {item.category or ''}"
+                'searchable_text': f"{item.name} {item.sku or ''} {item.description or ''} {item.category.name if item.category else ''}"
             }
 
             index_name = self._get_tenant_index('inventory')
@@ -509,8 +542,8 @@ class SearchService:
             # Get tenant context with fallback
             tenant_id = get_tenant_context()
             if not tenant_id:
-                tenant_id = 1
-                logger.warning(f"No tenant context available, using fallback tenant_id: {tenant_id}")
+                logger.warning("Search refused: no organization context")
+                return {'results': [], 'total': 0, 'error': 'No organization context'}
 
             indices = [self._get_tenant_index(et, tenant_id) for et in entity_types]
             logger.info(f"Searching indices: {indices}")
@@ -540,18 +573,22 @@ class SearchService:
             # Use different query strategy for short terms vs long terms
             if len(query) <= 4:
                 # For short queries, use wildcard search for better partial matching
+                term = _wildcard_term(query)
                 search_body['query']['bool']['should'] = [
                     {
                         'wildcard': {
-                            'original_filename': f'*{query}*'
+                            'original_filename': {'value': term, 'case_insensitive': True}
                         }
                     },
                     {
                         'wildcard': {
-                            'searchable_text': f'*{query}*'
+                            'searchable_text': {'value': term, 'case_insensitive': True}
                         }
                     }
                 ]
+                # With a filter clause present, "should" is optional unless we say otherwise:
+                # without this every document in the organization matches.
+                search_body['query']['bool']['minimum_should_match'] = 1
                 # Remove the empty 'must' array
                 search_body['query']['bool'].pop('must', None)
             else:
@@ -622,14 +659,22 @@ class SearchService:
 
             # Search invoices
             if 'invoices' in entity_types:
-                invoices = db.query(Invoice).join(Client).filter(
-                    Invoice.is_deleted == False,
-                    or_(
-                        Invoice.number.ilike(f"%{query}%"),
-                        Invoice.notes.ilike(f"%{query}%"),
-                        Client.name.ilike(f"%{query}%")
-                    )
-                ).limit(per_type_limit).all()
+                live = db.query(Invoice).options(joinedload(Invoice.client)).filter(Invoice.is_deleted == False)
+                # The number is plain text: match it in SQL across every invoice.
+                by_number = (
+                    live.filter(Invoice.number.ilike(_like_pattern(query), escape='\\'))
+                    .order_by(Invoice.id.desc())
+                    .limit(per_type_limit)
+                    .all()
+                )
+                # Notes and the client name are encrypted at rest: match them after
+                # decryption over the most recent invoices.
+                recent = live.order_by(Invoice.id.desc()).limit(FALLBACK_SCAN_LIMIT).all()
+                by_text = [
+                    inv for inv in recent
+                    if _matches(query, inv.notes, inv.client.name if inv.client else None)
+                ]
+                invoices = _merge_by_id(by_number, by_text)[:per_type_limit]
 
                 for inv in invoices:
                     results.append({
@@ -649,13 +694,11 @@ class SearchService:
 
             # Search clients
             if 'clients' in entity_types:
-                clients = db.query(Client).filter(
-                    or_(
-                        Client.name.ilike(f"%{query}%"),
-                        Client.email.ilike(f"%{query}%"),
-                        Client.company.ilike(f"%{query}%")
-                    )
-                ).limit(per_type_limit).all()
+                # name, email and company are encrypted at rest: match them after decryption
+                candidates = db.query(Client).order_by(Client.id.desc()).limit(FALLBACK_SCAN_LIMIT).all()
+                clients = [
+                    c for c in candidates if _matches(query, c.name, c.email, c.company)
+                ][:per_type_limit]
 
                 for client in clients:
                     results.append({
@@ -676,9 +719,9 @@ class SearchService:
             if 'inventory' in entity_types:
                 inventory_items = db.query(InventoryItem).filter(
                     or_(
-                        InventoryItem.name.ilike(f"%{query}%"),
-                        InventoryItem.sku.ilike(f"%{query}%"),
-                        InventoryItem.description.ilike(f"%{query}%")
+                        InventoryItem.name.ilike(_like_pattern(query), escape='\\'),
+                        InventoryItem.sku.ilike(_like_pattern(query), escape='\\'),
+                        InventoryItem.description.ilike(_like_pattern(query), escape='\\')
                     )
                 ).limit(per_type_limit).all()
 
@@ -691,7 +734,7 @@ class SearchService:
                             'id': str(item.id),
                             'name': item.name,
                             'sku': item.sku or '',
-                            'quantity': item.quantity or 0,
+                            'quantity': item.current_stock or 0,
                             'unit_price': float(item.unit_price or 0),
                             'created_at': item.created_at.isoformat() if item.created_at else None
                         },
@@ -700,14 +743,19 @@ class SearchService:
 
             # Search expenses
             if 'expenses' in entity_types:
-                expenses = db.query(Expense).filter(
-                    or_(
-                        Expense.vendor.ilike(f"%{query}%"),
-                        Expense.category.ilike(f"%{query}%"),
-                        Expense.notes.ilike(f"%{query}%"),
-                        Expense.receipt_filename.ilike(f"%{query}%")
-                    )
-                ).limit(per_type_limit).all()
+                live = db.query(Expense).filter(Expense.is_deleted == False)
+                # The category is plain text: match it in SQL across every expense.
+                by_category = (
+                    live.filter(Expense.category.ilike(_like_pattern(query), escape='\\'))
+                    .order_by(Expense.id.desc())
+                    .limit(per_type_limit)
+                    .all()
+                )
+                # Vendor, notes and receipt name are encrypted at rest: match them after
+                # decryption over the most recent expenses.
+                recent = live.order_by(Expense.id.desc()).limit(FALLBACK_SCAN_LIMIT).all()
+                by_text = [e for e in recent if _matches(query, e.vendor, e.notes, e.receipt_filename)]
+                expenses = _merge_by_id(by_category, by_text)[:per_type_limit]
 
                 for expense in expenses:
                     results.append({
@@ -728,9 +776,10 @@ class SearchService:
             # Search reminders
             if 'reminders' in entity_types:
                 reminders = db.query(Reminder).filter(
+                    Reminder.is_deleted == False,
                     or_(
-                        Reminder.title.ilike(f"%{query}%"),
-                        Reminder.description.ilike(f"%{query}%")
+                        Reminder.title.ilike(_like_pattern(query), escape='\\'),
+                        Reminder.description.ilike(_like_pattern(query), escape='\\')
                     )
                 ).limit(per_type_limit).all()
 
@@ -757,10 +806,10 @@ class SearchService:
                     statements = db.query(BankStatement).filter(
                         BankStatement.is_deleted == False,
                         or_(
-                            BankStatement.original_filename.ilike(f"%{query}%"),
-                            BankStatement.stored_filename.ilike(f"%{query}%"),
-                            BankStatement.bank_name.ilike(f"%{query}%"),
-                            BankStatement.notes.ilike(f"%{query}%")
+                            BankStatement.original_filename.ilike(_like_pattern(query), escape='\\'),
+                            BankStatement.stored_filename.ilike(_like_pattern(query), escape='\\'),
+                            BankStatement.bank_name.ilike(_like_pattern(query), escape='\\'),
+                            BankStatement.notes.ilike(_like_pattern(query), escape='\\')
                         )
                     ).limit(per_type_limit).all()
 
@@ -855,12 +904,12 @@ class SearchService:
                 self.index_inventory_item(item)
 
             # Index expenses
-            expenses = db.query(Expense).all()
+            expenses = db.query(Expense).filter(Expense.is_deleted == False).all()
             for expense in expenses:
                 self.index_expense(expense)
 
             # Index reminders
-            reminders = db.query(Reminder).all()
+            reminders = db.query(Reminder).filter(Reminder.is_deleted == False).all()
             for reminder in reminders:
                 self.index_reminder(reminder)
 
