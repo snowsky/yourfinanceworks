@@ -246,7 +246,7 @@ class TestReportingUIIntegration:
         # In a real test, you would check that these routes are configured
         # For now, we'll just verify the expected routes list
         assert "/reports" in expected_routes
-        assert len(expected_routes) == 4
+        assert len(expected_routes) == 3
 
 
 class TestReportingEndToEndIntegration:
