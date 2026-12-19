@@ -186,3 +186,34 @@ def test_fallback_hits_are_interleaved_before_trimming():
     assert [(h["type"], h["id"]) for h in _interleave_by_type(hits)][:4] == [
         ("invoices", 0), ("expenses", 0), ("invoices", 1), ("expenses", 1)
     ]
+
+
+def test_limited_member_expense_filter_is_part_of_the_query(monkeypatch):
+    client = _CapturingClient()
+    monkeypatch.setattr(search_module, "get_tenant_context", lambda: 5)
+
+    _service(client)._opensearch_search("supplies", ["invoices", "expenses"], 10, expense_owner_id=42)
+
+    owner_clause = client.bodies[0][1]["query"]["bool"]["filter"][1]["bool"]
+    assert owner_clause["minimum_should_match"] == 1
+    assert {"term": {"owner_id": 42}} in owner_clause["should"]
+    assert {"bool": {"must_not": {"term": {"_index": "tenant_5_expenses"}}}} in owner_clause["should"]
+
+
+def test_fallback_limits_expenses_to_owner(db_session, _clean):
+    me = _user(db_session, "search-me@example.com")
+    other = _user(db_session, "search-other@example.com")
+    mine = _expense(db_session, me, "Kiwi Market")
+    theirs = _expense(db_session, other, "Kiwi Market")
+
+    result = _service()._database_fallback_search("kiwi", ["expenses"], 20, db_session, expense_owner_id=me.id)
+
+    assert _ids(result, "expenses") == {mine.id}
+    assert theirs.id not in _ids(result, "expenses")
+
+
+def test_result_amounts_use_their_own_currency():
+    from commercial.advanced_search.router import _money
+
+    assert _money({"amount": 1234.5, "currency": "EUR"}) == "1,234.50 EUR"
+    assert _money({"amount": None}) == "0.00"

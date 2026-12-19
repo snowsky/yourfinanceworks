@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from core.models.models_per_tenant import Invoice, Client, Payment, Expense, BankStatement, InventoryItem, Reminder
 from core.models.database import get_tenant_context
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 import re
 
 logger = logging.getLogger(__name__)
@@ -206,7 +206,8 @@ class SearchService:
                     'currency': {'type': 'keyword'},
                     'description': {'type': 'text'},
                     'receipt_filename': {'type': 'text'},
-                    'receipt_content': {'type': 'text'}
+                    'receipt_content': {'type': 'text'},
+                    'owner_id': {'type': 'long'}
                 }
             },
             'statements': {
@@ -433,6 +434,9 @@ class SearchService:
                 'currency': expense.currency or 'USD',
                 'description': expense.notes or '',
                 'receipt_filename': expense.receipt_filename or '',
+                # Who the expense belongs to, for members limited to their own expenses
+                # (same rule as expenses._shared.mobile_scope_filter).
+                'owner_id': expense.created_by_user_id if expense.created_by_user_id is not None else expense.user_id,
                 'created_at': expense.created_at.isoformat() if expense.created_at else None,
                 'updated_at': expense.updated_at.isoformat() if expense.updated_at else None,
                 'searchable_text': f"{expense.vendor or ''} {expense.category or ''} {expense.notes or ''} {expense.receipt_filename or ''}"
@@ -518,19 +522,24 @@ class SearchService:
         except Exception as e:
             logger.error(f"Error indexing bank statement {statement.id}: {e}")
 
-    def search(self, query: str, entity_types: List[str] = None, limit: int = 50, db: Session = None) -> Dict[str, Any]:
-        """Search across all indexed documents with database fallback"""
+    def search(self, query: str, entity_types: List[str] = None, limit: int = 50, db: Session = None,
+               expense_owner_id: Optional[int] = None) -> Dict[str, Any]:
+        """Search across all indexed documents with database fallback.
+
+        ``expense_owner_id`` limits expense hits to that member's own expenses.
+        """
         logger.info(f"Search query: '{query}', entity_types: {entity_types}, limit: {limit}")
         logger.info(f"OpenSearch enabled: {self.enabled}, client available: {self.client is not None}")
 
         if self.enabled and self.client:
             logger.info("Using OpenSearch search")
-            return self._opensearch_search(query, entity_types, limit)
+            return self._opensearch_search(query, entity_types, limit, expense_owner_id)
         else:
             logger.info("Using database fallback search")
-            return self._database_fallback_search(query, entity_types, limit, db)
+            return self._database_fallback_search(query, entity_types, limit, db, expense_owner_id)
 
-    def _opensearch_search(self, query: str, entity_types: List[str] = None, limit: int = 50) -> Dict[str, Any]:
+    def _opensearch_search(self, query: str, entity_types: List[str] = None, limit: int = 50,
+                           expense_owner_id: Optional[int] = None) -> Dict[str, Any]:
         """Search using OpenSearch"""
         try:
             # Ensure indices exist for current tenant
@@ -608,6 +617,17 @@ class SearchService:
             search_body['query']['bool']['filter'] = [
                 {'term': {'tenant_id': tenant_id}}
             ]
+            if expense_owner_id is not None and 'expenses' in entity_types:
+                # Expense hits must belong to the member; other types are unaffected.
+                search_body['query']['bool']['filter'].append({
+                    'bool': {
+                        'should': [
+                            {'bool': {'must_not': {'term': {'_index': self._get_tenant_index('expenses', tenant_id)}}}},
+                            {'term': {'owner_id': expense_owner_id}},
+                        ],
+                        'minimum_should_match': 1,
+                    }
+                })
             logger.info(f"Added tenant filter for tenant_id: {tenant_id}")
 
             logger.info(f"OpenSearch query body: {search_body}")
@@ -642,7 +662,8 @@ class SearchService:
             logger.error(f"Error searching with OpenSearch: {e}")
             return {'results': [], 'total': 0, 'error': str(e)}
 
-    def _database_fallback_search(self, query: str, entity_types: List[str] = None, limit: int = 50, db: Session = None) -> Dict[str, Any]:
+    def _database_fallback_search(self, query: str, entity_types: List[str] = None, limit: int = 50, db: Session = None,
+                                  expense_owner_id: Optional[int] = None) -> Dict[str, Any]:
         """Fallback search using database queries when OpenSearch is not available"""
         if not db:
             logger.warning("Database session not provided for fallback search")
@@ -686,6 +707,7 @@ class SearchService:
                             'number': inv.number,
                             'client_name': _sanitize_value(inv.client.name, 'Unknown') if inv.client else '',
                             'amount': float(inv.amount or 0),
+                            'currency': inv.currency or 'USD',
                             'status': inv.status,
                             'created_at': inv.created_at.isoformat() if inv.created_at else None
                         },
@@ -744,6 +766,11 @@ class SearchService:
             # Search expenses
             if 'expenses' in entity_types:
                 live = db.query(Expense).filter(Expense.is_deleted == False)
+                if expense_owner_id is not None:
+                    live = live.filter(or_(
+                        Expense.created_by_user_id == expense_owner_id,
+                        and_(Expense.created_by_user_id.is_(None), Expense.user_id == expense_owner_id),
+                    ))
                 # The category is plain text: match it in SQL across every expense.
                 by_category = (
                     live.filter(Expense.category.ilike(_like_pattern(query), escape='\\'))
