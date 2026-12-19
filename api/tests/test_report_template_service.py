@@ -331,6 +331,22 @@ class TestReportTemplateService:
         
         # Assertions
         assert len(result) == 2
+
+    def test_list_templates_orders_before_pagination(self, template_service, mock_db, sample_template):
+        """Regression test: order_by() must be called before offset()/limit() for SQLAlchemy"""
+        mock_query = Mock()
+        mock_query.filter.return_value = mock_query
+        mock_query.order_by.return_value = mock_query
+        mock_query.offset.return_value = mock_query
+        mock_query.limit.return_value = mock_query
+        mock_query.all.return_value = [sample_template]
+        mock_db.query.return_value = mock_query
+
+        template_service.list_templates(sample_template.user_id, limit=50, offset=10)
+
+        call_names = [call[0] for call in mock_query.method_calls]
+        assert call_names.index("order_by") < call_names.index("offset")
+        assert call_names.index("order_by") < call_names.index("limit")
     
     def test_share_template_success(self, template_service, mock_db, sample_template):
         """Test successful template sharing"""
