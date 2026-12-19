@@ -2715,8 +2715,6 @@
     "date_from": "Date From",
     "date_to": "Date To",
     "search_placeholder": "Search reports...",
-    "delete_scheduled_report_title": "Delete scheduled report?",
-    "confirm_delete_scheduled_report": "Are you sure you want to delete this scheduled report?",
     "tabs": {
       "generate": "Generate",
       "history": "History",

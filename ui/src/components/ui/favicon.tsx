@@ -38,7 +38,6 @@ const pageLabels: Record<string, [string, string]> = {
   '/time': ['timeTracking.title', 'Time tracking'],
   '/cashflow': ['finances.cashflow', 'Cash flow'],
   '/prompts': ['prompts.title', 'Prompts'],
-  '/attachments': ['attachments.title', 'Attachments'],
   '/activity': ['activity.title', 'Activity'],
 };
 

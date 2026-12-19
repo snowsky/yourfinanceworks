@@ -42,6 +42,15 @@ Send someone a link to a generated report file.
   password, one-time links, rate limit), adding a `report` record type that
   serves the history file.
 
+### Automatic cleanup of expired report files
+- **Removed:** `report_cleanup_service.py` (domain 6 cleanup PR). It was never
+  started and used a database session that isn't tied to any organization.
+- **Today:** generated files are only removed when an admin calls
+  `POST /reports/cleanup/expired` by hand, so report storage keeps growing.
+- **Rebuild:** a periodic job (the reminder background service already loops
+  over organizations) that calls `ReportHistoryService.cleanup_expired_reports()`
+  inside each organization's own context.
+
 ### Re-run a report with the same filters
 - **Removed:** `ReportRegeneration` screen. It showed a random report number
   instead of a new report.
@@ -83,6 +92,16 @@ Send someone a link to a generated report file.
 - **Rebuild:** a per-person export and erase (or anonymize) across invoices,
   expenses, clients, audit logs and attachments. Keep what the law requires
   (for example financial records) and record what was kept and why.
+
+### Encryption integrity check
+- **Removed:** #559 (`api/core/utils/encryption_validation.py`). Its approach
+  (decrypt every encrypted value and report failures) was sound, but its
+  hard-coded table list had drifted from the models.
+- **Rebuild:** a small ops command that finds encrypted columns by inspecting
+  the SQLAlchemy models for `EncryptedColumn`/`EncryptedJSON`, decrypts each
+  value per organization, and reports counts only, never values. Run it after
+  upgrades, restores and key changes. The domain 5 review used a one-off
+  version of this check on the dev host.
 
 ### Searchable encrypted fields
 Encrypted columns can't be searched or filtered today (vendor search, email
@@ -129,4 +148,8 @@ completeness.
 - **Removed:** #538 (timeline UI component). The `GET /clients/{id}/timeline`
   endpoint is still there.
 - **Rebuild:** a timeline tab on the client page using that endpoint, with
-  paging and filters by activity type.
+  paging and filters by activity type. The removed component
+  (`git show ae0ada5f^:ui/src/components/clients/ClientTimeline.tsx`) was
+  never shown, but it used the design system and the real endpoint, so it's a
+  reasonable starting point. Check its API calls against the current response
+  shape before reusing it.

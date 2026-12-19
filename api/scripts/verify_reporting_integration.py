@@ -212,7 +212,6 @@ def verify_ui_components():
         ("ui/src/components/reports/ExportFormatSelector.tsx", "Export format selector"),
         ("ui/src/components/reports/ReportTypeSelector.tsx", "Report type selector"),
         ("ui/src/components/reports/TemplateManager.tsx", "Template manager component"),
-        ("ui/src/components/reports/ScheduledReportsManager.tsx", "Scheduled reports manager"),
     ]
     
     for file_path, description in components:
