@@ -71,7 +71,7 @@ export const SearchSettingsTab: React.FC<SearchSettingsTabProps> = ({ isAdmin })
             }
         >
             <div className="space-y-6">
-                <SearchStatus />
+                <SearchStatus canReindex={isAdmin} />
             </div>
         </FeatureGate>
         </div>

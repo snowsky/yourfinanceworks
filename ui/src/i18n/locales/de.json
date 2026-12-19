@@ -1404,6 +1404,8 @@
       "search_powered_by_opensearch": "Die Suche wird von OpenSearch mit Volltextsuchfunktionen betrieben.",
       "search_using_database_fallback": "Die Suche verwendet Datenbank-Fallback mit grundlegender Textübereinstimmung.",
       "search_unavailable": "Suchfunktionalität ist derzeit nicht verfügbar.",
+      "index_stale_admin": "Einige neuere Änderungen sind noch nicht im Suchindex, daher wird die langsamere Datenbanksuche verwendet. Indizieren Sie neu, um dies zu beheben.",
+      "index_stale": "Einige neuere Änderungen sind noch nicht im Suchindex, daher wird die langsamere Datenbanksuche verwendet, bis ein Administrator neu indiziert.",
       "refresh_status": "Status aktualisieren",
       "reindex_data": "Daten neu indizieren",
       "reindexing": "Neu indizierung...",

@@ -1370,6 +1370,8 @@
       "search_powered_by_opensearch": "La recherche est alimentée par OpenSearch avec des capacités de recherche de texte complet.",
       "search_using_database_fallback": "La recherche utilise la base de données de secours avec correspondance de texte de base.",
       "search_unavailable": "La fonctionnalité de recherche n'est actuellement pas disponible.",
+      "index_stale_admin": "Certaines modifications récentes ne sont pas encore dans l'index de recherche ; la recherche utilise donc la base de données, plus lente. Réindexez pour corriger cela.",
+      "index_stale": "Certaines modifications récentes ne sont pas encore dans l'index de recherche ; la recherche utilise donc la base de données, plus lente, jusqu'à ce qu'un administrateur réindexe.",
       "refresh_status": "Actualiser le Statut",
       "reindex_data": "Réindexer les Données",
       "reindexing": "Réindexation...",
