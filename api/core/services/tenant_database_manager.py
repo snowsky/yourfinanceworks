@@ -344,11 +344,15 @@ class TenantDatabaseManager:
 
             # Publish the session factory before the engine: readers that see
             # the engine can always find its session factory.
-            self.tenant_sessions[tenant_key] = sessionmaker(
+            factory = sessionmaker(
                 autocommit=False,
                 autoflush=False,
                 bind=engine,
             )
+            # Committed changes to searchable records update the search index.
+            from core.services.search_indexer import register_search_indexing
+            register_search_indexing(factory)
+            self.tenant_sessions[tenant_key] = factory
             self.tenant_engines[tenant_key] = engine
             logger.info(f"Created database connection for {tenant_key}")
             return engine

@@ -16,7 +16,6 @@ from ._shared import (
     get_tenant_timezone_aware_datetime,
 )
 from .base_handler import BaseMessageHandler
-from core.services.search_service import search_service
 
 
 # ============================================================================
@@ -183,12 +182,6 @@ class BankStatementMessageHandler(BaseMessageHandler):
 
                         db.commit()
 
-                        # Index for search
-                        try:
-                            search_service.index_bank_statement(statement)
-                        except Exception as index_error:
-                            self.logger.warning(f"Failed to index bank statement {statement.id} for search: {index_error}")
-
                         created_statement_id = statement.id
                         self.logger.info(f"✅ STEP: Updated bank statement record {created_statement_id}")
                     except Exception as e:
@@ -310,12 +303,6 @@ class BankStatementMessageHandler(BaseMessageHandler):
                                 except Exception as e:
                                     self.logger.warning(f"Failed to update statement metadata: {e}")
                                     db.rollback()
-
-                            # Index for search (after updates and transactions are saved)
-                            try:
-                                search_service.index_bank_statement(stmt)
-                            except Exception as index_error:
-                                self.logger.warning(f"Failed to index bank statement {statement_id} for search: {index_error}")
 
                         # Handle processing results
                         if not txns:

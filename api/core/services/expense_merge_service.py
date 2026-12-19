@@ -370,6 +370,10 @@ def merge_expenses(
             },
             synchronize_session=False,
         )
+        # A bulk update fires no flush events: drop the sources from search ourselves.
+        from core.services.search_indexer import queue_removal
+
+        queue_removal(db, "expenses", source_ids)
 
     db.commit()
     db.refresh(merged)

@@ -1,208 +1,99 @@
+"""Keep the search index in step with committed database changes.
+
+Every organization session factory gets these listeners (see
+``tenant_database_manager``), so API requests and background workers index the
+same way:
+
+- after each flush, the touched searchable records are turned into search
+  documents while the session can still read them (decrypted values, related
+  client names);
+- after commit, the documents are sent to OpenSearch;
+- after rollback, they are dropped.
+"""
 import logging
 from typing import Optional
-from sqlalchemy.orm import Session
-from sqlalchemy import event, text
 
-from core.models.models_per_tenant import Invoice, Client, Payment, Expense, BankStatement
+from sqlalchemy import event
+
 from core.services.search_service import search_service
 
 logger = logging.getLogger(__name__)
 
-class SearchIndexer:
-    """Handles automatic indexing of database changes"""
-    
-    def __init__(self):
-        self.setup_event_listeners()
-    
-    def setup_event_listeners(self):
-        """Set up SQLAlchemy event listeners for automatic indexing"""
-        
-        # Invoice events
-        event.listen(Invoice, 'after_insert', self._index_invoice_after_insert)
-        event.listen(Invoice, 'after_update', self._index_invoice_after_update)
-        event.listen(Invoice, 'after_delete', self._delete_invoice_from_index)
-        
-        # Client events
-        event.listen(Client, 'after_insert', self._index_client_after_insert)
-        event.listen(Client, 'after_update', self._index_client_after_update)
-        event.listen(Client, 'after_delete', self._delete_client_from_index)
-        
-        # Payment events
-        event.listen(Payment, 'after_insert', self._index_payment_after_insert)
-        event.listen(Payment, 'after_update', self._index_payment_after_update)
-        event.listen(Payment, 'after_delete', self._delete_payment_from_index)
-        
-        logger.info("Search indexer event listeners set up")
-    
-    def _index_invoice_after_insert(self, mapper, connection, target):
-        """Index invoice after insert"""
-        try:
-            # Get client info
-            client = connection.execute(
-                text("SELECT * FROM clients WHERE id = :client_id"),
-                {"client_id": target.client_id}
-            ).fetchone()
-            
-            if client:
-                # Convert row to client-like object
-                client_obj = type('Client', (), {
-                    'id': client.id,
-                    'name': client.name,
-                    'email': client.email,
-                    'company': client.company
-                })()
-                search_service.index_invoice(target, client_obj)
-            else:
-                search_service.index_invoice(target)
-                
-        except Exception as e:
-            logger.error(f"Error indexing invoice after insert: {e}")
-    
-    def _index_invoice_after_update(self, mapper, connection, target):
-        """Index invoice after update"""
-        try:
-            # Skip if soft deleted
-            if hasattr(target, 'is_deleted') and target.is_deleted:
-                search_service.delete_document('invoices', str(target.id))
-                return
-            
-            # Get client info
-            client = connection.execute(
-                text("SELECT * FROM clients WHERE id = :client_id"),
-                {"client_id": target.client_id}
-            ).fetchone()
-            
-            if client:
-                client_obj = type('Client', (), {
-                    'id': client.id,
-                    'name': client.name,
-                    'email': client.email,
-                    'company': client.company
-                })()
-                search_service.index_invoice(target, client_obj)
-            else:
-                search_service.index_invoice(target)
-                
-        except Exception as e:
-            logger.error(f"Error indexing invoice after update: {e}")
-    
-    def _delete_invoice_from_index(self, mapper, connection, target):
-        """Remove invoice from index after delete"""
-        try:
-            search_service.delete_document('invoices', str(target.id))
-        except Exception as e:
-            logger.error(f"Error deleting invoice from index: {e}")
-    
-    def _index_client_after_insert(self, mapper, connection, target):
-        """Index client after insert"""
-        try:
-            search_service.index_client(target)
-        except Exception as e:
-            logger.error(f"Error indexing client after insert: {e}")
-    
-    def _index_client_after_update(self, mapper, connection, target):
-        """Index client after update"""
-        try:
-            # Skip if soft deleted
-            if hasattr(target, 'is_deleted') and target.is_deleted:
-                search_service.delete_document('clients', str(target.id))
-                return
-                
-            search_service.index_client(target)
-        except Exception as e:
-            logger.error(f"Error indexing client after update: {e}")
-    
-    def _delete_client_from_index(self, mapper, connection, target):
-        """Remove client from index after delete"""
-        try:
-            search_service.delete_document('clients', str(target.id))
-        except Exception as e:
-            logger.error(f"Error deleting client from index: {e}")
-    
-    def _index_payment_after_insert(self, mapper, connection, target):
-        """Index payment after insert"""
-        try:
-            # Get invoice and client info
-            invoice = connection.execute(
-                text("SELECT * FROM invoices WHERE id = :invoice_id"),
-                {"invoice_id": target.invoice_id}
-            ).fetchone()
-            
-            client = None
-            if invoice:
-                client = connection.execute(
-                    text("SELECT * FROM clients WHERE id = :client_id"),
-                    {"client_id": invoice.client_id}
-                ).fetchone()
-            
-            invoice_obj = None
-            client_obj = None
-            
-            if invoice:
-                invoice_obj = type('Invoice', (), {
-                    'id': invoice.id,
-                    'number': invoice.number,
-                    'client_id': invoice.client_id
-                })()
-            
-            if client:
-                client_obj = type('Client', (), {
-                    'id': client.id,
-                    'name': client.name,
-                    'email': client.email,
-                    'company': client.company
-                })()
-            
-            search_service.index_payment(target, invoice_obj, client_obj)
-            
-        except Exception as e:
-            logger.error(f"Error indexing payment after insert: {e}")
-    
-    def _index_payment_after_update(self, mapper, connection, target):
-        """Index payment after update"""
-        try:
-            # Get invoice and client info
-            invoice = connection.execute(
-                text("SELECT * FROM invoices WHERE id = :invoice_id"),
-                {"invoice_id": target.invoice_id}
-            ).fetchone()
-            
-            client = None
-            if invoice:
-                client = connection.execute(
-                    text("SELECT * FROM clients WHERE id = :client_id"),
-                    {"client_id": invoice.client_id}
-                ).fetchone()
-            
-            invoice_obj = None
-            client_obj = None
-            
-            if invoice:
-                invoice_obj = type('Invoice', (), {
-                    'id': invoice.id,
-                    'number': invoice.number,
-                    'client_id': invoice.client_id
-                })()
-            
-            if client:
-                client_obj = type('Client', (), {
-                    'id': client.id,
-                    'name': client.name,
-                    'email': client.email,
-                    'company': client.company
-                })()
-            
-            search_service.index_payment(target, invoice_obj, client_obj)
-            
-        except Exception as e:
-            logger.error(f"Error indexing payment after update: {e}")
-    
-    def _delete_payment_from_index(self, mapper, connection, target):
-        """Remove payment from index after delete"""
-        try:
-            search_service.delete_document('payments', str(target.id))
-        except Exception as e:
-            logger.error(f"Error deleting payment from index: {e}")
+_TOUCHED = "search_index_touched"
+_PENDING = "search_index_pending"
 
-# Global indexer instance
-search_indexer = SearchIndexer()
+
+def _tenant_of(session) -> Optional[int]:
+    from core.models.database import get_tenant_context
+    from core.utils.column_encryptor import TENANT_DIALECT_ATTR
+
+    try:
+        tenant_id = getattr(session.get_bind().dialect, TENANT_DIALECT_ATTR, None)
+    except Exception:
+        tenant_id = None
+    if isinstance(tenant_id, int):
+        return tenant_id
+    tenant_id = get_tenant_context()
+    return tenant_id if isinstance(tenant_id, int) else None
+
+
+def _after_flush(session, flush_context) -> None:
+    touched = session.info.setdefault(_TOUCHED, [])
+    for obj in session.new:
+        if search_service.entity_type_for(obj):
+            touched.append((False, obj))
+    for obj in session.dirty:
+        if search_service.entity_type_for(obj) and session.is_modified(obj, include_collections=False):
+            touched.append((False, obj))
+    for obj in session.deleted:
+        if search_service.entity_type_for(obj):
+            touched.append((True, obj))
+
+
+def _after_flush_postexec(session, flush_context) -> None:
+    touched = session.info.pop(_TOUCHED, None)
+    if not touched or not search_service.configured:
+        return
+    tenant_id = _tenant_of(session)
+    if tenant_id is None:
+        return
+    pending = session.info.setdefault(_PENDING, {})
+    for removed, obj in touched:
+        key = (tenant_id, search_service.entity_type_for(obj), str(obj.id))
+        try:
+            pending[key] = None if removed else search_service.build_document(obj, tenant_id)
+        except Exception:
+            logger.exception(f"Could not build search document for {key}")
+
+
+def _after_commit(session) -> None:
+    pending = session.info.pop(_PENDING, None)
+    if pending:
+        search_service.apply_changes(pending)
+
+
+def _after_rollback(session) -> None:
+    session.info.pop(_PENDING, None)
+    session.info.pop(_TOUCHED, None)
+
+
+def queue_removal(session, entity_type: str, ids) -> None:
+    """Remove records from the index on commit.
+
+    For bulk ``query.update()``/``delete()`` calls, which don't fire flush events.
+    """
+    tenant_id = _tenant_of(session)
+    if tenant_id is None or not search_service.configured:
+        return
+    pending = session.info.setdefault(_PENDING, {})
+    for entity_id in ids:
+        pending[(tenant_id, entity_type, str(entity_id))] = None
+
+
+def register_search_indexing(session_factory) -> None:
+    """Attach the indexing listeners to an organization's session factory."""
+    event.listen(session_factory, "after_flush", _after_flush)
+    event.listen(session_factory, "after_flush_postexec", _after_flush_postexec)
+    event.listen(session_factory, "after_commit", _after_commit)
+    # A real database rollback (not a savepoint) discards everything queued.
+    event.listen(session_factory, "after_rollback", _after_rollback)

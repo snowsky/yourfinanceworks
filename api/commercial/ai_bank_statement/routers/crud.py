@@ -18,7 +18,6 @@ from core.utils.rbac import require_component_permission
 from core.utils.file_validation import validate_file_path
 from core.utils.file_deletion import delete_file_from_storage
 from core.models.models_per_tenant import BankStatement, BankStatementTransaction
-from core.services.search_service import search_service
 from core.schemas.bank_statement import (
     PaginatedBankStatements,
     PaginatedDeletedBankStatements,
@@ -792,11 +791,6 @@ async def update_statement_meta(
         db.commit()
         db.refresh(s)
 
-        # Index for search
-        try:
-            search_service.index_bank_statement(s)
-        except Exception as index_error:
-            logger.warning(f"Failed to index bank statement {s.id} for search: {index_error}")
 
         # Audit log the meta update (best-effort; ignore failures)
         try:
@@ -926,9 +920,6 @@ async def restore_statement(
 
     db.commit()
 
-    # Searchable again once it is out of the recycle bin
-    search_service.index_bank_statement(statement)
-
     # Audit log for restore
     log_audit_event(
         db=db,
@@ -1015,7 +1006,6 @@ async def permanently_delete_statement(
     # Permanently delete the statement
     db.delete(statement)
     db.commit()
-    search_service.delete_document('statements', str(statement_id))
 
     # Audit log for permanent delete
     log_audit_event(
@@ -1076,9 +1066,6 @@ async def delete_statement(
     s.updated_at = get_tenant_timezone_aware_datetime(db)
 
     db.commit()
-
-    # Recycle-bin statements must not show up in search
-    search_service.delete_document('statements', str(statement_id))
 
     # Audit log for soft delete
     log_audit_event(

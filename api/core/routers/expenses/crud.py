@@ -29,7 +29,6 @@ from core.schemas.expense import (
     RecycleBinExpenseResponse,
 )
 from core.services.currency_service import CurrencyService
-from core.services.search_service import search_service
 from core.utils.audit import log_audit_event
 from core.utils.anomaly_trigger import trigger_anomaly_audit
 from core.utils.rbac import require_component_permission
@@ -577,11 +576,6 @@ async def create_expense(
         )
 
         try:
-            search_service.index_expense(db_expense)
-        except Exception as e:
-            uvicorn_logger.warning(f"Failed to index expense {db_expense.id} for search: {e}")
-
-        try:
             from core.services.tenant_database_manager import tenant_db_manager
             from core.services.financial_event_processor import create_financial_event_processor
 
@@ -872,11 +866,6 @@ async def bulk_delete_expenses(
                 except Exception as e:
                     logger.warning(f"Failed to unlink raw emails from expense {expense.id}: {e}")
 
-                try:
-                    search_service.delete_document('expenses', str(expense.id))
-                except Exception as e:
-                    logger.warning(f"Failed to remove expense {expense.id} from search index: {e}")
-
                 log_audit_event(
                     db=db,
                     user_id=current_user.id,
@@ -1165,11 +1154,6 @@ async def update_expense(
             status="success",
         )
 
-        try:
-            search_service.index_expense(db_expense)
-        except Exception as e:
-            uvicorn_logger.warning(f"Failed to reindex expense {expense_id} for search: {e}")
-
         return db_expense
     except HTTPException as he:
         uvicorn_logger.error(f"HTTP error updating expense {expense_id}: {he.status_code} - {he.detail}")
@@ -1275,11 +1259,6 @@ async def delete_expense(
             raise HTTPException(status_code=500, detail=f"Expense deletion verification failed (ID: {expense_id})")
 
         uvicorn_logger.info(f"Successfully verified deletion of expense {expense_id}")
-
-        try:
-            search_service.delete_document('expenses', str(expense_id))
-        except Exception as e:
-            logger.warning(f"Failed to remove expense {expense_id} from search index: {e}")
 
         log_audit_event(
             db=db,
