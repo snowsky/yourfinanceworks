@@ -1832,6 +1832,8 @@
       "search_powered_by_opensearch": "Search is powered by OpenSearch with full-text search capabilities.",
       "search_using_database_fallback": "Search is using database fallback with basic text matching.",
       "search_unavailable": "Search functionality is currently unavailable.",
+      "index_stale_admin": "Some recent changes haven't reached the search index yet, so search is using the slower database search. Reindex to fix this.",
+      "index_stale": "Some recent changes haven't reached the search index yet, so search is using the slower database search until an admin reindexes.",
       "refresh_status": "Refresh Status",
       "reindex_data": "Reindex Data",
       "reindexing": "Reindexing...",

@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, FileText, Users, CreditCard, Receipt, Building, Paperclip, Package, Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next';
 import { useSearch } from './SearchProvider';
 import { apiClient } from '@/lib/api';
 import { FeatureGate } from '@/components/FeatureGate';
-import { Button } from '@/components/ui/button';
 
 interface SearchResult {
   id: string;
@@ -62,12 +61,14 @@ export function SearchDialog() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  // Only the response to the latest query may update the results.
+  const requestSeq = useRef(0);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setIsOpen(!isOpen);
+        setIsOpen((open) => !open);
       }
     };
 
@@ -76,29 +77,33 @@ export function SearchDialog() {
   }, [setIsOpen]);
 
   useEffect(() => {
-    if (query.trim().length > 0) {
-      const searchTimeout = setTimeout(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-          const response = await apiClient.get<SearchResponse>(`/search?q=${encodeURIComponent(query)}&limit=20`);
-          console.log('Search response:', response);
-          console.log('Search results:', response.results);
-          setResults(response.results);
-        } catch (err) {
-          console.error('Search error:', err);
-          setError(t('search.search_failed'));
-          setResults([]);
-        } finally {
-          setLoading(false);
-        }
-      }, 300); // Debounce search
-
-      return () => clearTimeout(searchTimeout);
-    } else {
+    const seq = ++requestSeq.current;
+    const term = query.trim();
+    if (term.length === 0) {
       setResults([]);
       setError(null);
+      setLoading(false);
+      return;
     }
+    // Show the spinner during the debounce too, so "no results" never
+    // flashes for a query that hasn't been sent yet.
+    setLoading(true);
+    const searchTimeout = setTimeout(async () => {
+      setError(null);
+      try {
+        const response = await apiClient.get<SearchResponse>(`/search?q=${encodeURIComponent(term)}&limit=20`);
+        if (seq !== requestSeq.current) return;
+        setResults(response.results);
+      } catch {
+        if (seq !== requestSeq.current) return;
+        setError(t('search.search_failed'));
+        setResults([]);
+      } finally {
+        if (seq === requestSeq.current) setLoading(false);
+      }
+    }, 300); // Debounce search
+
+    return () => clearTimeout(searchTimeout);
   }, [query, t]);
 
   const handleSelect = (result: SearchResult) => {
@@ -123,6 +128,7 @@ export function SearchDialog() {
     <Command.Dialog
       open={isOpen}
       onOpenChange={handleOpenChange}
+      shouldFilter={false}
       className="fixed inset-0 z-50"
     >
       <div className="fixed inset-0 bg-black/50" onClick={() => handleOpenChange(false)} />
@@ -132,7 +138,9 @@ export function SearchDialog() {
           showUpgradePrompt={true}
           upgradeMessage={t('settings.license.advanced_search_required')}
         >
-          <Command className="rounded-lg">
+          {/* Results are already matched by the server (including notes and
+              descriptions), so cmdk must not filter them again by title. */}
+          <Command className="rounded-lg" shouldFilter={false}>
             <div className="flex items-center border-b px-3">
               <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
               <Command.Input
@@ -175,7 +183,7 @@ export function SearchDialog() {
                 return (
                   <Command.Item
                     key={`${result.type}-${result.id}`}
-                    value={`${result.title} ${result.subtitle || ''}`}
+                    value={`${result.type}-${result.id}`}
                     onSelect={() => handleSelect(result)}
                     onClick={() => handleSelect(result)}
                     className="flex items-center gap-3 rounded-md px-3 py-2 text-sm cursor-pointer hover:bg-muted aria-selected:bg-muted"

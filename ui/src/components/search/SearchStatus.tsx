@@ -21,13 +21,20 @@ interface SearchStatusData {
   opensearch_health?: string;
   opensearch_nodes?: number;
   opensearch_error?: string;
-  host: string;
-  port: number;
+  // Only sent to admins
+  host?: string;
+  port?: number;
   fallback_available: boolean;
+  // True when this organization's index missed changes and needs a reindex
+  index_stale?: boolean;
   error?: string;
 }
 
-export function SearchStatus() {
+interface SearchStatusProps {
+  canReindex?: boolean;
+}
+
+export function SearchStatus({ canReindex = false }: SearchStatusProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -150,10 +157,12 @@ export function SearchStatus() {
                     {status.opensearch_connected ? t('settings.search_settings.connected') : t('settings.search_settings.disconnected')}
                   </span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">{t('settings.search_settings.host')}</span>
-                  <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">{status.host}:{status.port}</code>
-                </div>
+                {status.host && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">{t('settings.search_settings.host')}</span>
+                    <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">{status.host}:{status.port}</code>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -193,6 +202,17 @@ export function SearchStatus() {
               </div>
             </div>
           </div>
+
+          {status.index_stale && (
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                {canReindex
+                  ? t('settings.search_settings.index_stale_admin')
+                  : t('settings.search_settings.index_stale')}
+              </AlertDescription>
+            </Alert>
+          )}
 
           {status.opensearch_error && (
             <Alert variant="destructive">
@@ -242,17 +262,20 @@ export function SearchStatus() {
                 {t('settings.search_settings.refresh_status')}
               </ProfessionalButton>
 
-              <ProfessionalButton
-                onClick={handleReindex}
-                variant="gradient"
-                size="sm"
-                disabled={reindexMutation.isPending || isLoading || (!status.opensearch_enabled && !status.fallback_available)}
-                loading={reindexMutation.isPending}
-                className="w-full md:w-auto"
-              >
-                {!reindexMutation.isPending && <Database className="h-3.5 w-3.5 mr-2" />}
-                {reindexMutation.isPending ? t('settings.search_settings.reindexing') : t('settings.search_settings.reindex_data')}
-              </ProfessionalButton>
+              {canReindex && (
+                <ProfessionalButton
+                  onClick={handleReindex}
+                  variant="gradient"
+                  size="sm"
+                  // Reindexing only means something while the search index is reachable
+                  disabled={reindexMutation.isPending || isLoading || !status.opensearch_enabled}
+                  loading={reindexMutation.isPending}
+                  className="w-full md:w-auto"
+                >
+                  {!reindexMutation.isPending && <Database className="h-3.5 w-3.5 mr-2" />}
+                  {reindexMutation.isPending ? t('settings.search_settings.reindexing') : t('settings.search_settings.reindex_data')}
+                </ProfessionalButton>
+              )}
             </div>
           </div>
         </ProfessionalCardContent>

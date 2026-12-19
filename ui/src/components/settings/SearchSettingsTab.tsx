@@ -1,14 +1,12 @@
 import { useNavigate } from 'react-router-dom';
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Search, Shield, Database } from "lucide-react";
+import { Search, Shield } from "lucide-react";
 import { SearchStatus } from "@/components/search/SearchStatus";
 import { FeatureGate } from "@/components/FeatureGate";
 import {
   ProfessionalCard,
-  ProfessionalCardContent,
-  ProfessionalCardHeader,
-  ProfessionalCardTitle
+  ProfessionalCardContent
 } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
 
@@ -71,7 +69,7 @@ export const SearchSettingsTab: React.FC<SearchSettingsTabProps> = ({ isAdmin })
             }
         >
             <div className="space-y-6">
-                <SearchStatus />
+                <SearchStatus canReindex={isAdmin} />
             </div>
         </FeatureGate>
         </div>

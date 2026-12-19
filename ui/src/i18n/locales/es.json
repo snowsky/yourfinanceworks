@@ -1431,6 +1431,8 @@
       "search_powered_by_opensearch": "La búsqueda está impulsada por OpenSearch con capacidades de búsqueda de texto completo.",
       "search_using_database_fallback": "La búsqueda está usando respaldo de base de datos con coincidencia de texto básica.",
       "search_unavailable": "La funcionalidad de búsqueda no está disponible actualmente.",
+      "index_stale_admin": "Algunos cambios recientes aún no están en el índice de búsqueda, por lo que se usa la búsqueda en base de datos, más lenta. Reindexe para solucionarlo.",
+      "index_stale": "Algunos cambios recientes aún no están en el índice de búsqueda, por lo que se usa la búsqueda en base de datos, más lenta, hasta que un administrador reindexe.",
       "refresh_status": "Actualizar Estado",
       "reindex_data": "Reindexar Datos",
       "reindexing": "Reindexando...",

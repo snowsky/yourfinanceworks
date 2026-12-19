@@ -271,7 +271,8 @@ async def search_status(
         tenant_id = get_tenant_context()
         # True when this organization's index missed changes and needs a reindex
         status['index_stale'] = bool(tenant_id and search_service.configured and search_service.is_stale(tenant_id))
-        if current_user.role == 'admin' or current_user.is_superuser:
+        is_admin = current_user.role == 'admin' or current_user.is_superuser
+        if is_admin:
             status['host'] = search_service.host
             status['port'] = search_service.port
         
@@ -282,18 +283,17 @@ async def search_status(
                 status['opensearch_nodes'] = health['number_of_nodes']
             except Exception as e:
                 logger.warning(f"OpenSearch health check failed: {str(e)}")
-                status['opensearch_error'] = str(e)
+                # Raw client errors carry internal addresses; admins only
+                status['opensearch_error'] = str(e) if is_admin else 'Health check failed'
         
         logger.info(f"Search status: {status}")
         return status
         
-    except Exception as e:
-        logger.error(f"Error getting search status: {str(e)}")
-        import traceback
-        logger.error(f"Traceback: {traceback.format_exc()}")
+    except Exception:
+        logger.exception("Error getting search status")
         return {
             'opensearch_enabled': False,
             'opensearch_connected': False,
             'fallback_available': True,
-            'error': str(e)
+            'error': 'Could not read search status'
         }
