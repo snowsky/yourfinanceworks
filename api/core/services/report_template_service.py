@@ -21,6 +21,7 @@ from core.services.report_validation_service import ReportValidationService
 from core.services.report_retry_service import ReportRetryService, retry_on_failure
 from core.exceptions.report_exceptions import (
     ReportTemplateException, ReportValidationException, ReportErrorCode,
+    TemplateValidationError, TemplateAccessError, ReportValidationError,
     template_not_found_error, validation_error
 )
 
@@ -347,11 +348,11 @@ class ReportTemplateService:
         if report_type:
             query = query.filter(ReportTemplate.report_type == report_type.value)
         
+        # Order by name before applying pagination
+        query = query.order_by(ReportTemplate.name)
+
         # Apply pagination
         query = query.offset(offset).limit(limit)
-        
-        # Order by name
-        query = query.order_by(ReportTemplate.name)
         
         templates = query.all()
         return [ReportTemplateSchema.model_validate(template) for template in templates]
@@ -481,7 +482,7 @@ class ReportTemplateService:
             raise TemplateValidationError(
                 f"Filter validation failed: {e.message}",
                 field=e.field,
-                code=e.code
+                code=getattr(e, "code", None) or e.details.get("code")
             )
     
     def _validate_template_data(self, template_data: ReportTemplateCreate) -> None:
