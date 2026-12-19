@@ -5,7 +5,7 @@ import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from opensearchpy import OpenSearch, RequestsHttpConnection
-from opensearchpy.exceptions import NotFoundError, RequestError
+from opensearchpy.exceptions import ConnectionError as OSConnectionError, ConnectionTimeout, NotFoundError, RequestError
 from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Invoice, Client, Payment, Expense, BankStatement, InventoryItem, Reminder
@@ -92,6 +92,7 @@ class SearchService:
         self.client = None
         self._last_attempt = 0.0
         self._ready_tenants = set()
+        self._failed_batches = 0
         if self.configured:
             self._connect()
 
@@ -119,6 +120,39 @@ class SearchService:
         logger.info(f"OpenSearch connected at {self.host}:{self.port}")
         self.enabled, self.client = True, client
         return True
+
+    # ── stale organizations ──────────────────────────────────────────────────
+    # An organization whose committed changes could not be sent has an index that
+    # is behind the database. Its searches use the database until it is reindexed.
+    # Shared between processes through Redis when configured.
+    _STALE_NS = "search_index_stale"
+    _STALE_TTL = 90 * 24 * 3600
+
+    def mark_stale(self, tenant_id: int) -> None:
+        from core.utils import shared_state
+        try:
+            shared_state.put(self._STALE_NS, str(tenant_id), {"since": time.time()}, ttl_seconds=self._STALE_TTL)
+        except Exception as e:
+            logger.error(f"Could not record stale search index for organization {tenant_id}: {e}")
+
+    def is_stale(self, tenant_id: int) -> bool:
+        from core.utils import shared_state
+        try:
+            return shared_state.get(self._STALE_NS, str(tenant_id)) is not None
+        except Exception:
+            return True  # unknown → don't trust the index
+
+    def clear_stale(self, tenant_id: int) -> None:
+        from core.utils import shared_state
+        try:
+            shared_state.delete(self._STALE_NS, str(tenant_id))
+        except Exception as e:
+            logger.error(f"Could not clear stale search index flag for organization {tenant_id}: {e}")
+
+    def _drop_connection(self) -> None:
+        """Stop using OpenSearch until the next reconnection attempt."""
+        self.enabled, self.client = False, None
+        self._last_attempt = time.monotonic()
 
     def available(self) -> bool:
         """True when OpenSearch can be used; retries a lost connection now and then."""
@@ -425,12 +459,21 @@ class SearchService:
     def apply_changes(self, changes: Dict[tuple, Optional[Dict[str, Any]]]) -> None:
         """Send committed changes: ``{(tenant_id, entity_type, id): doc or None}``.
 
-        None removes the document. Failures are logged and never raised: the database
-        change is already committed, and a reindex repairs the index.
+        None removes the document. Nothing is raised: the database change is already
+        committed. Organizations whose changes could not be sent are marked stale
+        (searched from the database until reindexed). A connection failure stops the
+        batch so later writes wait for the reconnection interval instead of timing out
+        one by one.
         """
-        if not changes or not self.available():
+        if not changes or not self.configured:
             return
-        for (tenant_id, entity_type, entity_id), doc in changes.items():
+        if not self.available():
+            for tenant_id in {key[0] for key in changes}:
+                self.mark_stale(tenant_id)
+            return
+        failed = set()
+        items = list(changes.items())
+        for n, ((tenant_id, entity_type, entity_id), doc) in enumerate(items):
             index_name = self._get_tenant_index(entity_type, tenant_id)
             try:
                 if doc is None:
@@ -438,8 +481,17 @@ class SearchService:
                 else:
                     self._ensure_indices(tenant_id)
                     self.client.index(index=index_name, id=str(entity_id), body=doc)
+            except (OSConnectionError, ConnectionTimeout) as e:
+                logger.error(f"OpenSearch unreachable while updating {index_name}: {e}")
+                self._drop_connection()
+                failed.update(key[0] for key, _ in items[n:])
+                break
             except Exception as e:
                 logger.error(f"Search index update failed for {index_name}/{entity_id}: {e}")
+                failed.add(tenant_id)
+        for tenant_id in failed:
+            self.mark_stale(tenant_id)
+        self._failed_batches += 1 if failed else 0
 
     def _index_now(self, obj) -> None:
         """Index one object immediately (reindex and explicit callers)."""
@@ -479,6 +531,10 @@ class SearchService:
         logger.info(f"Search query: '{query}', entity_types: {entity_types}, limit: {limit}")
         logger.info(f"OpenSearch enabled: {self.enabled}, client available: {self.client is not None}")
 
+        tenant_id = get_tenant_context()
+        if tenant_id and db is not None and self.configured and self.is_stale(tenant_id):
+            logger.info(f"Search index for organization {tenant_id} is behind; using database search")
+            return self._database_fallback_search(query, entity_types, limit, db, expense_owner_id)
         if self.available():
             result = self._opensearch_search(query, entity_types, limit, expense_owner_id)
             if 'error' not in result or not get_tenant_context() or db is None:
@@ -854,6 +910,9 @@ class SearchService:
 
             # Recreate indices
             tenant_id = get_tenant_context()
+            # Searches use the database while the index is rebuilt.
+            self.mark_stale(tenant_id)
+            failures_before = self._failed_batches
             self._ready_tenants.discard(tenant_id)
             self._ensure_indices(tenant_id)
 
@@ -898,7 +957,11 @@ class SearchService:
             for statement in statements:
                 self.index_bank_statement(statement)
 
-            logger.info(f"Reindexed all documents for tenant {tenant_id}")
+            if self._failed_batches == failures_before and self.enabled:
+                self.clear_stale(tenant_id)
+                logger.info(f"Reindexed all documents for tenant {tenant_id}")
+            else:
+                logger.error(f"Reindex for tenant {tenant_id} was incomplete; index stays marked stale")
 
         except Exception as e:
             logger.error(f"Error reindexing: {e}")

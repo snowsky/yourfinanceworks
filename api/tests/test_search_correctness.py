@@ -18,6 +18,7 @@ def _service(client=None) -> SearchService:
     svc.client = client
     svc._last_attempt = 0.0
     svc._ready_tenants = {5}
+    svc._failed_batches = 0
     return svc
 
 
@@ -295,3 +296,35 @@ def test_committed_changes_reach_the_index_and_rollbacks_do_not(db_session, _cle
         assert sent[-1][key] is None  # recycle bin → removed from the index
     finally:
         s.close()
+
+
+def test_connection_failure_stops_the_batch_and_marks_organizations_stale(monkeypatch):
+    from opensearchpy.exceptions import ConnectionError as OSConnectionError
+
+    class _DownClient:
+        calls = 0
+
+        def index(self, **kw):
+            _DownClient.calls += 1
+            raise OSConnectionError("N/A", "down", None)
+
+    svc = _service(_DownClient())
+    svc._ready_tenants = {7, 8}
+    stale = []
+    monkeypatch.setattr(svc, "mark_stale", stale.append)
+
+    svc.apply_changes({(7, "expenses", "1"): {"id": "1"}, (8, "expenses", "2"): {"id": "2"}})
+
+    assert _DownClient.calls == 1          # batch stopped at the first failure
+    assert sorted(stale) == [7, 8]         # both organizations missed changes
+    assert not svc.enabled and svc.client is None
+
+
+def test_stale_organization_is_searched_from_the_database(monkeypatch):
+    svc = _service(_CapturingClient())
+    monkeypatch.setattr(search_module, "get_tenant_context", lambda: 5)
+    monkeypatch.setattr(svc, "is_stale", lambda tenant_id: tenant_id == 5)
+    monkeypatch.setattr(svc, "_database_fallback_search", lambda *a, **k: {"results": [], "total": 0, "fallback": True})
+
+    assert svc.search("acme", db=object())["fallback"] is True
+    assert svc.client.bodies == []

@@ -267,6 +267,10 @@ async def search_status(
             'opensearch_connected': search_service.client is not None,
             'fallback_available': True
         }
+        from core.models.database import get_tenant_context
+        tenant_id = get_tenant_context()
+        # True when this organization's index missed changes and needs a reindex
+        status['index_stale'] = bool(tenant_id and search_service.configured and search_service.is_stale(tenant_id))
         if current_user.role == 'admin' or current_user.is_superuser:
             status['host'] = search_service.host
             status['port'] = search_service.port
