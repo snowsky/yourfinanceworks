@@ -156,6 +156,7 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({
                   selectedType={reportType}
                   onTypeSelect={setReportType}
                   loading={reportTypesLoading}
+                  selectOnly
                 />
               </div>
 

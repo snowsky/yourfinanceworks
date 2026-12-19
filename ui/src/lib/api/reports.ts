@@ -257,10 +257,27 @@ export const showReportError = (error: ReportApiError) => {
 };
 
 // Report API methods
+/**
+ * /reports/types answers with `filters` (objects) and `columns`; screens use
+ * available_filters / available_columns / default_columns. Fill both shapes.
+ */
+export function normalizeReportType(raw: any): ReportType {
+  const columns: string[] = raw.available_columns ?? raw.columns ?? [];
+  const filters: string[] = raw.available_filters
+    ?? (raw.filters ?? []).map((f: any) => (typeof f === 'string' ? f : f?.name)).filter(Boolean);
+  return {
+    ...raw,
+    available_columns: columns,
+    default_columns: raw.default_columns ?? columns,
+    available_filters: filters,
+  };
+}
+
 export const reportApi = {
   getReportTypes: async () => {
     try {
-      return await apiRequest<{ report_types: ReportType[] }>("/reports/types");
+      const response = await apiRequest<{ report_types: any[] }>("/reports/types");
+      return { report_types: (response.report_types || []).map(normalizeReportType) };
     } catch (error) {
       const reportError = handleReportError(error);
       showReportError(reportError);
