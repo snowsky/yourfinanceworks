@@ -12,7 +12,7 @@ import traceback
 import logging
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request, status
 from sqlalchemy.orm import Session
@@ -115,8 +115,16 @@ async def get_report_types(
                     {"name": "balance_max", "type": "float", "required": False}
                 ],
                 "columns": [
-                    "client_name", "email", "phone", "total_invoiced", "total_paid",
-                    "outstanding_balance", "last_invoice_date", "payment_terms"
+                    "name",
+                    "email",
+                    "phone",
+                    "address",
+                    "balance",
+                    "paid_amount",
+                    "total_invoices",
+                    "total_invoice_amount",
+                    "preferred_currency",
+                    "created_at"
                 ]
             },
             {
@@ -133,8 +141,16 @@ async def get_report_types(
                     {"name": "include_items", "type": "boolean", "required": False}
                 ],
                 "columns": [
-                    "invoice_number", "client_name", "date", "due_date", "amount",
-                    "status", "paid_amount", "outstanding_amount", "currency"
+                    "number",
+                    "client_name",
+                    "amount",
+                    "currency",
+                    "status",
+                    "due_date",
+                    "total_payments",
+                    "outstanding_amount",
+                    "is_recurring",
+                    "created_at"
                 ]
             },
             {
@@ -150,8 +166,14 @@ async def get_report_types(
                     {"name": "amount_max", "type": "float", "required": False}
                 ],
                 "columns": [
-                    "payment_date", "client_name", "invoice_number", "amount",
-                    "payment_method", "reference", "currency"
+                    "payment_date",
+                    "client_name",
+                    "invoice_number",
+                    "amount",
+                    "currency",
+                    "payment_method",
+                    "reference_number",
+                    "notes"
                 ]
             },
             {
@@ -166,8 +188,18 @@ async def get_report_types(
                     {"name": "vendor", "type": "str", "required": False}
                 ],
                 "columns": [
-                    "date", "description", "amount", "category", "vendor",
-                    "labels", "currency", "tax_deductible"
+                    "expense_date",
+                    "vendor",
+                    "category",
+                    "amount",
+                    "tax_amount",
+                    "total_amount",
+                    "currency",
+                    "labels",
+                    "payment_method",
+                    "status",
+                    "client_name",
+                    "notes"
                 ]
             },
             {
@@ -183,8 +215,14 @@ async def get_report_types(
                     {"name": "amount_max", "type": "float", "required": False}
                 ],
                 "columns": [
-                    "transaction_date", "description", "amount", "balance",
-                    "transaction_type", "account_name", "reference"
+                    "date",
+                    "description",
+                    "amount",
+                    "transaction_type",
+                    "balance",
+                    "category",
+                    "is_reconciled",
+                    "statement_filename"
                 ]
             },
             {
@@ -328,6 +366,7 @@ async def generate_report(
                 use_cache=True,
                 enable_progress_tracking=False
             )
+            result = _apply_column_selection(result, request.columns)
 
             if not result.success:
                 execution_time_ms = int((time.time() - start_time) * 1000)
@@ -837,6 +876,23 @@ async def regenerate_report(
         )
 
 
+def _apply_column_selection(result: ReportResult, columns: Optional[List[str]]) -> ReportResult:
+    """Keep only the chosen columns (a template's saved selection), in that order.
+
+    Unknown names are ignored; if none of the chosen columns exist in the data,
+    the report is left unchanged rather than exported empty. Works on copies:
+    the result may come from the report cache.
+    """
+    if not columns or not result.success or not result.data or not result.data.data:
+        return result
+    available = set().union(*(row.keys() for row in result.data.data))
+    keep = [c for c in columns if c in available]
+    if not keep:
+        return result
+    rows = [{c: row.get(c) for c in keep} for row in result.data.data]
+    return result.model_copy(update={"data": result.data.model_copy(update={"data": rows})})
+
+
 async def _generate_report_background(
     db: Session,
     report_history_id: int,
@@ -865,6 +921,7 @@ async def _generate_report_background(
             use_cache=True,
             enable_progress_tracking=True
         )
+        result = _apply_column_selection(result, request.columns)
 
         if result.success and result.data:
             export_service = ReportExportService()

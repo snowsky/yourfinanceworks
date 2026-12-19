@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
@@ -28,17 +28,19 @@ import {
   MoreVertical, 
   Edit, 
   Trash2, 
-  Share2, 
   Copy, 
   FileText,
-  Users,
-  Lock
+  Users
 } from 'lucide-react';
 import { reportApi, ReportTemplate } from '@/lib/api';
 import { TemplateForm } from './TemplateForm';
+import { useAuth } from '@/hooks/useAuth';
 import { TemplateGenerateDialog } from './TemplateGenerateDialog';
 
 export const TemplateManager: React.FC = () => {
+  const { user } = useAuth();
+  // Only a template's owner can edit or delete it (shared templates are read-only).
+  const isOwner = (template: ReportTemplate) => user?.id !== undefined && Number(user.id) === template.user_id;
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<ReportTemplate | null>(null);
   const [deletingTemplate, setDeletingTemplate] = useState<ReportTemplate | null>(null);
@@ -247,22 +249,28 @@ export const TemplateManager: React.FC = () => {
                         Generate Report
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => handleEdit(template)}>
-                        <Edit className="mr-2 h-4 w-4" />
-                        Edit
-                      </DropdownMenuItem>
+                      {isOwner(template) && (
+                        <DropdownMenuItem onClick={() => handleEdit(template)}>
+                          <Edit className="mr-2 h-4 w-4" />
+                          Edit
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem onClick={() => handleDuplicate(template)}>
                         <Copy className="mr-2 h-4 w-4" />
                         Duplicate
                       </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem 
-                        onClick={() => handleDelete(template)}
-                        className="text-destructive"
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
-                      </DropdownMenuItem>
+                      {isOwner(template) && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => handleDelete(template)}
+                            className="text-destructive"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -316,13 +324,16 @@ export const TemplateManager: React.FC = () => {
                   >
                     Generate
                   </Button>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    onClick={() => handleEdit(template)}
-                  >
-                    <Edit className="h-4 w-4" />
-                  </Button>
+                  {isOwner(template) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleEdit(template)}
+                      aria-label="Edit template"
+                    >
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

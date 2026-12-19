@@ -10,6 +10,8 @@ interface ReportTypeSelectorProps {
   selectedType: string | null;
   onTypeSelect: (type: string) => void;
   loading?: boolean;
+  /** Selection only: don't open the report page (used inside the template form). */
+  selectOnly?: boolean;
 }
 
 const getReportIcon = (type: string) => {
@@ -38,6 +40,7 @@ export const ReportTypeSelector: React.FC<ReportTypeSelectorProps> = ({
   selectedType,
   onTypeSelect,
   loading = false,
+  selectOnly = false,
 }) => {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -76,7 +79,7 @@ export const ReportTypeSelector: React.FC<ReportTypeSelectorProps> = ({
           `}
           onClick={() => {
             onTypeSelect(reportType.type);
-            navigate(`/reports/${reportType.type}`);
+            if (!selectOnly) navigate(`/reports/${reportType.type}`);
           }}
         >
           <div className={`
@@ -122,6 +125,7 @@ export const ReportTypeSelector: React.FC<ReportTypeSelectorProps> = ({
         </Button>
       ))}
 
+      {!selectOnly && (
       <Button
         key="accounting-tax-export"
         variant={selectedType === 'accounting-tax-export' ? "default" : "outline"}
@@ -181,6 +185,7 @@ export const ReportTypeSelector: React.FC<ReportTypeSelectorProps> = ({
           <ArrowRight className="h-3.5 w-3.5" />
         </div>
       </Button>
+      )}
     </div>
   );
 };

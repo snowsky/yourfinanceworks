@@ -7,7 +7,7 @@ Enhanced with performance optimizations, caching, and progress tracking.
 """
 
 from typing import List, Dict, Any, Optional, Union
-from datetime import datetime
+from datetime import date, datetime
 from sqlalchemy.orm import Session
 import logging
 
@@ -28,9 +28,11 @@ from .report_query_optimizer import (
 from .report_progress_service import (
     ReportProgressService, ProgressStage, get_progress_service, create_progress_callback
 )
+from pydantic import ValidationError
 from core.exceptions.report_exceptions import (
     BaseReportException, ReportValidationException, ReportGenerationException,
-    ReportErrorCode, validation_error
+    ReportErrorCode, validation_error,
+    ReportValidationError as _SharedReportValidationError,
 )
 from core.schemas.report import (
     ReportType, ReportFilters, ReportData, ReportSummary, ReportMetadata,
@@ -60,6 +62,18 @@ def _summary_total(total: Optional[float], filtered: Optional[str], breakdown: O
     (per-currency totals are in key_metrics.currency_breakdown)."""
     return None if _summary_currency(filtered, breakdown) == "Mixed" else total
 
+
+
+class ReportValidationError(_SharedReportValidationError):
+    """Filter validation failure raised by this service (message, field, code)."""
+
+    def __init__(self, message: str, field: Optional[str] = None, code: Optional[str] = None):
+        super().__init__(
+            message,
+            ReportErrorCode.VALIDATION_FILTER_INVALID,
+            field=field,
+            details={"code": code} if code else None,
+        )
 
 class ReportService:
     """
@@ -484,10 +498,29 @@ class ReportService:
                 code="VALIDATION_ERROR"
             )
 
+    @staticmethod
+    def _as_datetime(value: Any, field: str) -> Optional[datetime]:
+        """Filters arrive as YYYY-MM-DD or ISO strings from the UI: compare datetimes."""
+        if value is None or value == "":
+            return None
+        if isinstance(value, datetime):
+            parsed = value
+        elif isinstance(value, date):
+            parsed = datetime(value.year, value.month, value.day)
+        else:
+            try:
+                parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            except ValueError:
+                raise ReportValidationError(
+                    f"Invalid date: {value}", field=field, code="INVALID_DATE"
+                )
+        # Compare naive local-clock values (datetime.now() below is naive).
+        return parsed.replace(tzinfo=None)
+
     def _validate_date_range(self, filters: Dict[str, Any]) -> None:
         """Validate date range filters"""
-        date_from = filters.get('date_from')
-        date_to = filters.get('date_to')
+        date_from = self._as_datetime(filters.get('date_from'), 'date_from')
+        date_to = self._as_datetime(filters.get('date_to'), 'date_to')
 
         if date_from and date_to:
             if date_from > date_to:

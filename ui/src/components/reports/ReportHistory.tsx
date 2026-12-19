@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { 
   Select, 
   SelectContent, 
@@ -40,11 +39,8 @@ import {
   Download, 
   RefreshCw, 
   Search, 
-  Filter, 
   MoreHorizontal,
-  Share2,
   Trash2,
-  Eye,
   Calendar,
   FileText,
   AlertCircle,
@@ -52,11 +48,9 @@ import {
   Clock,
   XCircle
 } from 'lucide-react';
-import { reportApi, ReportHistory as ReportHistoryType } from '@/lib/api';
+import { reportApi, downloadReportWhenReady, ReportHistory as ReportHistoryType } from '@/lib/api';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { ReportSharing } from './ReportSharing';
-import { ReportRegeneration } from './ReportRegeneration';
 
 interface ReportHistoryProps {
   className?: string;
@@ -107,13 +101,8 @@ export function ReportHistory({ className }: ReportHistoryProps) {
   const [page, setPage] = useState(0);
   const [limit] = useState(20);
   const [downloadingReports, setDownloadingReports] = useState<Set<number>>(new Set());
-  const [regeneratingReports, setRegeneratingReports] = useState<Set<number>>(new Set());
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [reportToDelete, setReportToDelete] = useState<ReportHistoryType | null>(null);
-  const [sharingDialogOpen, setSharingDialogOpen] = useState(false);
-  const [reportToShare, setReportToShare] = useState<ReportHistoryType | null>(null);
-  const [regenerationDialogOpen, setRegenerationDialogOpen] = useState(false);
-  const [reportToRegenerate, setReportToRegenerate] = useState<ReportHistoryType | null>(null);
   
   const [filters, setFilters] = useState<ReportHistoryFilters>({
     search: '',
@@ -126,14 +115,9 @@ export function ReportHistory({ className }: ReportHistoryProps) {
   const loadReports = async () => {
     try {
       setLoading(true);
-      const params = new URLSearchParams();
-      
-      if (filters.reportType && filters.reportType !== 'all') params.set('report_type', filters.reportType);
-      if (filters.status && filters.status !== 'all') params.set('status', filters.status);
-      if (limit) params.set('limit', limit.toString());
-      if (page * limit) params.set('skip', (page * limit).toString());
-      
-      const response = await reportApi.getHistory(limit, page * limit);
+      const reportType = filters.reportType && filters.reportType !== 'all' ? filters.reportType : undefined;
+      const status = filters.status && filters.status !== 'all' ? filters.status : undefined;
+      const response = await reportApi.getHistory(limit, page * limit, reportType, status);
       setReports(response.reports);
       setTotal(response.total);
     } catch (error) {
@@ -156,33 +140,13 @@ export function ReportHistory({ className }: ReportHistoryProps) {
 
     try {
       setDownloadingReports(prev => new Set(prev).add(report.id));
-      
-      const response = await reportApi.downloadReport(report.id);
-      
-      if (!response.ok) {
-        throw new Error('Download failed');
-      }
-
-      // Create blob and download
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      
-      // Generate filename based on report type and date
-      const timestamp = format(new Date(report.generated_at), 'yyyyMMdd_HHmmss');
-      const extension = getFileExtension(report.parameters.export_format);
-      a.download = `${report.report_type}_report_${timestamp}.${extension}`;
-      
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      
-      toast.success('Report downloaded successfully');
-    } catch (error) {
+      await downloadReportWhenReady(report.id, report.parameters?.export_format);
+      toast.success('Report downloaded');
+    } catch (error: any) {
       console.error('Download failed:', error);
-      toast.error('Failed to download report');
+      toast.error(error?.status === 404
+        ? 'This report file is no longer available. Generate it again.'
+        : error?.message || 'Failed to download report');
     } finally {
       setDownloadingReports(prev => {
         const newSet = new Set(prev);
@@ -192,19 +156,17 @@ export function ReportHistory({ className }: ReportHistoryProps) {
     }
   };
 
-  const handleRegenerate = (report: ReportHistoryType) => {
-    setReportToRegenerate(report);
-    setRegenerationDialogOpen(true);
-  };
-
   const handleDelete = async () => {
     if (!reportToDelete) return;
     
     try {
-      // Note: This would need to be implemented in the API
-      // await reportApi.deleteReport(reportToDelete.id);
-      toast.success('Report deleted successfully');
-      loadReports();
+      await reportApi.deleteReport(reportToDelete.id);
+      toast.success('Report deleted');
+      if (reports.length === 1 && page > 0) {
+        setPage(prev => prev - 1); // the page is now empty: the effect reloads the previous one
+      } else {
+        loadReports();
+      }
     } catch (error) {
       console.error('Delete failed:', error);
       toast.error('Failed to delete report');
@@ -212,21 +174,6 @@ export function ReportHistory({ className }: ReportHistoryProps) {
       setDeleteDialogOpen(false);
       setReportToDelete(null);
     }
-  };
-
-  const handleShare = (report: ReportHistoryType) => {
-    setReportToShare(report);
-    setSharingDialogOpen(true);
-  };
-
-  const getFileExtension = (format: string): string => {
-    const extensions: Record<string, string> = {
-      pdf: 'pdf',
-      csv: 'csv',
-      excel: 'xlsx',
-      json: 'json'
-    };
-    return extensions[format] || 'bin';
   };
 
   const getStatusIcon = (status: string) => {
@@ -279,7 +226,7 @@ export function ReportHistory({ className }: ReportHistoryProps) {
             
             <Select
               value={filters.reportType || undefined}
-              onValueChange={(value) => setFilters(prev => ({ ...prev, reportType: value || '' }))}
+              onValueChange={(value) => { setPage(0); setFilters(prev => ({ ...prev, reportType: value || '' })); }}
             >
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Report Type" />
@@ -294,7 +241,7 @@ export function ReportHistory({ className }: ReportHistoryProps) {
             
             <Select
               value={filters.status || undefined}
-              onValueChange={(value) => setFilters(prev => ({ ...prev, status: value || '' }))}
+              onValueChange={(value) => { setPage(0); setFilters(prev => ({ ...prev, status: value || '' })); }}
             >
               <SelectTrigger className="w-[150px]">
                 <SelectValue placeholder="Status" />
@@ -401,20 +348,6 @@ export function ReportHistory({ className }: ReportHistoryProps) {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem
-                                onClick={() => handleRegenerate(report)}
-                              >
-                                <RefreshCw className="h-4 w-4 mr-2" />
-                                Regenerate with Current Data
-                              </DropdownMenuItem>
-                              
-                              {report.status === 'completed' && (
-                                <DropdownMenuItem onClick={() => handleShare(report)}>
-                                  <Share2 className="h-4 w-4 mr-2" />
-                                  Share Report
-                                </DropdownMenuItem>
-                              )}
-                              
-                              <DropdownMenuItem
                                 onClick={() => {
                                   setReportToDelete(report);
                                   setDeleteDialogOpen(true);
@@ -489,33 +422,6 @@ export function ReportHistory({ className }: ReportHistoryProps) {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Report Sharing Dialog */}
-      {reportToShare && (
-        <ReportSharing
-          report={reportToShare}
-          open={sharingDialogOpen}
-          onOpenChange={(open) => {
-            setSharingDialogOpen(open);
-            if (!open) setReportToShare(null);
-          }}
-        />
-      )}
-
-      {/* Report Regeneration Dialog */}
-      {reportToRegenerate && (
-        <ReportRegeneration
-          report={reportToRegenerate}
-          open={regenerationDialogOpen}
-          onOpenChange={(open) => {
-            setRegenerationDialogOpen(open);
-            if (!open) setReportToRegenerate(null);
-          }}
-          onRegenerated={(newReport) => {
-            loadReports(); // Refresh the list
-            toast.success('Report regenerated successfully');
-          }}
-        />
-      )}
     </div>
   );
 }

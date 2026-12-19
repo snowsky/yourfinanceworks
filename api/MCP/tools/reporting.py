@@ -92,22 +92,6 @@ class ReportingToolsMixin:
         except Exception as e:
             return {"success": False, "error": f"Failed to create report template: {e}"}
 
-    async def get_scheduled_reports(self, skip: int = 0, limit: int = 100, active_only: bool = False) -> Dict[str, Any]:
-        """Get scheduled reports"""
-        if limit < 1 or limit > 1000:
-            return {"success": False, "error": "Limit must be between 1 and 1000"}
-
-        try:
-            result = await self.api_client.get_scheduled_reports(skip=skip, limit=limit, active_only=active_only)
-            return {
-                "success": True,
-                "data": result,
-                "count": len(result.get("scheduled_reports", [])),
-                "pagination": {"skip": skip, "limit": limit, "active_only": active_only}
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to get scheduled reports: {e}"}
-
     async def download_report(self, report_id: int) -> Dict[str, Any]:
         """Download a generated report file"""
         if not report_id or report_id <= 0:

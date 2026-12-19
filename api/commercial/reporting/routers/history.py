@@ -13,6 +13,7 @@ import os
 import mimetypes
 import traceback
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
@@ -44,18 +45,19 @@ async def get_report_history(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     report_type: ReportType = Query(None),
-    status: str = Query(None),
+    report_status: Optional[ReportStatus] = Query(None, alias="status"),
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_report_reader_user)
 ):
     """Get user's report generation history."""
+    # (The query parameter is named `status` but must not shadow fastapi.status.)
     try:
         history_service = ReportHistoryService(db)
 
         reports = history_service.list_user_reports(
             user_id=current_user.id,
             report_type=report_type,
-            status=ReportStatus(status) if status else None,
+            status=report_status,
             limit=limit,
             offset=skip
         )
@@ -63,7 +65,7 @@ async def get_report_history(
         total = history_service.count_user_reports(
             user_id=current_user.id,
             report_type=report_type,
-            status=ReportStatus(status) if status else None
+            status=report_status
         )
 
         return ReportHistoryListResponse(
@@ -234,7 +236,7 @@ async def delete_report_file(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
-    """Delete a report file and clear its file path from history."""
+    """Delete a generated report: its history entry and its file."""
     require_component_permission(db, current_user, "reports", "user", "delete report file")
     try:
         history_service = ReportHistoryService(db)

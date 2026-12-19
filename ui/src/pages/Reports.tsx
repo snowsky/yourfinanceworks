@@ -1,13 +1,28 @@
 import React from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ReportGenerator } from '@/components/reports/ReportGenerator';
+import { ReportHistory } from '@/components/reports/ReportHistory';
+import { TemplateManager } from '@/components/reports/TemplateManager';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FeatureGate } from '@/components/FeatureGate';
 import { ProfessionalCard } from '@/components/ui/professional-card';
 import { Badge } from '@/components/ui/badge';
 import { BarChart3, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+const TABS = ['generate', 'history', 'templates'] as const;
+type ReportsTab = typeof TABS[number];
+
 const Reports: React.FC = () => {
   const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get('tab');
+  const tab: ReportsTab = (TABS as readonly string[]).includes(requested ?? '') ? (requested as ReportsTab) : 'generate';
+  const setTab = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === 'generate') next.delete('tab'); else next.set('tab', value);
+    setSearchParams(next, { replace: true });
+  };
 
   return (
     <>
@@ -39,7 +54,22 @@ const Reports: React.FC = () => {
             showUpgradePrompt={true}
             upgradeMessage={t('reports.upgrade_message')}
           >
-            <ReportGenerator />
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList className="mb-4">
+                <TabsTrigger value="generate">{t('reports.tabs.generate')}</TabsTrigger>
+                <TabsTrigger value="history">{t('reports.tabs.history')}</TabsTrigger>
+                <TabsTrigger value="templates">{t('reports.tabs.templates')}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="generate">
+                <ReportGenerator />
+              </TabsContent>
+              <TabsContent value="history">
+                <ReportHistory />
+              </TabsContent>
+              <TabsContent value="templates">
+                <TemplateManager />
+              </TabsContent>
+            </Tabs>
           </FeatureGate>
         </ProfessionalCard>
       </div>

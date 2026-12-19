@@ -26,12 +26,6 @@ Authorization: Bearer <your-jwt-token>
 - `PUT /templates/{template_id}` - Update an existing template
 - `DELETE /templates/{template_id}` - Delete a template
 
-### Scheduled Reports
-- `GET /scheduled` - List user's scheduled reports
-- `POST /scheduled` - Create a new scheduled report
-- `PUT /scheduled/{schedule_id}` - Update a scheduled report
-- `DELETE /scheduled/{schedule_id}` - Delete a scheduled report
-
 ### Report History & Downloads
 - `GET /history` - Get user's report generation history
 - `GET /download/{report_id}` - Download a generated report file
@@ -59,8 +53,8 @@ Get available report types and their configuration options.
         {"name": "balance_max", "type": "float", "required": false}
       ],
       "columns": [
-        "client_name", "email", "phone", "total_invoiced", 
-        "total_paid", "outstanding_balance", "last_invoice_date", "payment_terms"
+        "name", "email", "phone", "address", "balance", "paid_amount",
+        "total_invoices", "total_invoice_amount", "preferred_currency", "created_at"
       ]
     }
   ]
@@ -79,7 +73,7 @@ Generate a report with specified parameters.
     "date_to": "2024-01-31T23:59:59",
     "include_inactive": false
   },
-  "columns": ["client_name", "total_invoiced", "total_paid"],
+  "columns": ["name", "total_invoice_amount", "paid_amount"],
   "export_format": "json",
   "template_id": 123
 }
@@ -99,9 +93,9 @@ Generate a report with specified parameters.
     },
     "data": [
       {
-        "client_name": "Acme Corp",
-        "total_invoiced": 50000.00,
-        "total_paid": 45000.00
+        "name": "Acme Corp",
+        "total_invoice_amount": 50000.00,
+        "paid_amount": 45000.00
       }
     ],
     "metadata": {
@@ -148,31 +142,12 @@ Create a new report template.
   "filters": {
     "include_inactive": false
   },
-  "columns": ["client_name", "total_invoiced", "outstanding_balance"],
+  "columns": ["name", "total_invoice_amount", "balance"],
   "formatting": {
     "currency": "USD",
     "date_format": "YYYY-MM-DD"
   },
   "is_shared": false
-}
-```
-
-### POST /scheduled
-Create a scheduled report.
-
-**Request Body:**
-```json
-{
-  "template_id": 123,
-  "schedule_config": {
-    "schedule_type": "monthly",
-    "time_of_day": "09:00",
-    "day_of_month": 1,
-    "timezone": "UTC"
-  },
-  "recipients": ["admin@company.com", "manager@company.com"],
-  "export_format": "pdf",
-  "is_active": true
 }
 ```
 
@@ -237,14 +212,6 @@ Create a scheduled report.
 - **CSV:** Comma-separated values for spreadsheet import
 - **EXCEL:** Excel workbook format
 
-## Schedule Types
-
-- **DAILY:** Run every day at specified time
-- **WEEKLY:** Run weekly on specified day and time
-- **MONTHLY:** Run monthly on specified day and time
-- **YEARLY:** Run yearly on specified date and time
-- **CRON:** Custom cron expression for complex schedules
-
 ## Error Responses
 
 All endpoints return standard HTTP status codes:
@@ -305,23 +272,6 @@ curl -X POST "/api/v1/reports/templates" \
     "filters": {
       "status": ["paid"]
     },
-    "columns": ["invoice_number", "client_name", "amount", "date"]
-  }'
-```
-
-### Schedule a Monthly Report
-```bash
-curl -X POST "/api/v1/reports/scheduled" \
-  -H "Authorization: Bearer your-token" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "template_id": 123,
-    "schedule_config": {
-      "schedule_type": "monthly",
-      "day_of_month": 1,
-      "time_of_day": "09:00"
-    },
-    "recipients": ["admin@company.com"],
-    "export_format": "pdf"
+    "columns": ["number", "client_name", "amount", "due_date"]
   }'
 ```

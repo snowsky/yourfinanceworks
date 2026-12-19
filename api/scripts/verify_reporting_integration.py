@@ -188,7 +188,6 @@ def verify_service_files():
         ("routers/reports.py", "Reports router"),
         ("services/report_service.py", "Report service"),
         ("services/report_template_service.py", "Report template service"),
-        ("services/scheduled_report_service.py", "Scheduled report service"),
         ("services/report_history_service.py", "Report history service"),
         ("services/report_data_aggregator.py", "Report data aggregator"),
         ("services/report_exporter.py", "Report exporter"),
@@ -213,7 +212,6 @@ def verify_ui_components():
         ("ui/src/components/reports/ExportFormatSelector.tsx", "Export format selector"),
         ("ui/src/components/reports/ReportTypeSelector.tsx", "Report type selector"),
         ("ui/src/components/reports/TemplateManager.tsx", "Template manager component"),
-        ("ui/src/components/reports/ScheduledReportsManager.tsx", "Scheduled reports manager"),
     ]
     
     for file_path, description in components:

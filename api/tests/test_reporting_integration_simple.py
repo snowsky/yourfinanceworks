@@ -67,7 +67,6 @@ class TestReportingFileIntegration:
         services = [
             "core.services/report_service.py",
             "core.services/report_template_service.py", 
-            "core.services/scheduled_report_service.py",
             "core.services/report_history_service.py",
             "core.services/report_data_aggregator.py",
             "core.services/report_exporter.py"

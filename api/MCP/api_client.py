@@ -685,13 +685,6 @@ class InvoiceAPIClient(BaseAPIClient):
             "POST", "/reports/templates", json=template_data
         )
 
-    async def get_scheduled_reports(
-        self, skip: int = 0, limit: int = 100, active_only: bool = False
-    ) -> Dict[str, Any]:
-        """Get scheduled reports"""
-        params = {"skip": skip, "limit": limit, "active_only": active_only}
-        return await self._make_request("GET", "/reports/scheduled", params=params)
-
     async def download_report(self, report_id: int) -> Dict[str, Any]:
         """Download a generated report file"""
         return await self._make_request(

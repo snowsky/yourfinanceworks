@@ -164,78 +164,6 @@ class TestEndToEndReportGeneration:
                         assert report_data["template_id"] == 1
                         assert report_data["file_path"] == "/tmp/template_report_e2e.pdf"
     
-    def test_scheduled_report_full_lifecycle_e2e(self, client, authenticated_user):
-        """Test complete scheduled report lifecycle"""
-        with patch('routers.reports.get_current_user', return_value=authenticated_user):
-            with patch('routers.reports.get_db') as mock_get_db:
-                mock_db = Mock()
-                mock_get_db.return_value = mock_db
-                
-                # Step 1: Create template for scheduling
-                template = TestDataFactory.create_report_template(
-                    1, authenticated_user.id, "payment", "Weekly Payment Report"
-                )
-                
-                # Step 2: Create scheduled report
-                with patch('routers.reports.ScheduledReportService') as mock_scheduled_service_class:
-                    mock_scheduled_service = Mock()
-                    mock_scheduled_service_class.return_value = mock_scheduled_service
-                    
-                    scheduled_report = TestDataFactory.create_scheduled_report(1, template.id, authenticated_user.id)
-                    mock_scheduled_service.create_scheduled_report.return_value = scheduled_report
-                    
-                    schedule_response = client.post("/api/v1/reports/scheduled", json={
-                        "template_id": template.id,
-                        "schedule_type": "weekly",
-                        "schedule_config": {
-                            "day_of_week": 1,  # Monday
-                            "hour": 9,
-                            "minute": 0
-                        },
-                        "recipients": ["user@example.com", "manager@example.com"],
-                        "export_format": "pdf"
-                    })
-                    
-                    assert schedule_response.status_code == 201
-                    schedule_data = schedule_response.json()
-                    assert schedule_data["id"] == 1
-                    assert schedule_data["template_id"] == template.id
-                
-                # Step 3: Execute scheduled report (simulate scheduler)
-                with patch('services.report_scheduler.ReportService') as mock_report_service_class:
-                    with patch('services.report_scheduler.EmailService') as mock_email_service_class:
-                        mock_report_service = Mock()
-                        mock_email_service = Mock()
-                        mock_report_service_class.return_value = mock_report_service
-                        mock_email_service_class.return_value = mock_email_service
-                        
-                        # Mock report generation
-                        mock_report_service.generate_report.return_value = Mock(
-                            success=True,
-                            file_path="/tmp/scheduled_payment_report.pdf",
-                            report_id="scheduled_789"
-                        )
-                        
-                        # Mock email delivery
-                        mock_email_service.send_report_email.return_value = True
-                        
-                        # Simulate scheduler execution
-                        from core.services.report_scheduler import ReportScheduler
-                        scheduler = ReportScheduler(mock_db)
-                        
-                        with patch.object(mock_db, 'query') as mock_query:
-                            mock_query.return_value.filter.return_value.all.return_value = [scheduled_report]
-                            
-                            results = scheduler.execute_due_reports()
-                            
-                            # Verify execution
-                            assert len(results) == 1
-                            assert results[0]['success'] is True
-                            assert results[0]['report_id'] == "scheduled_789"
-                            
-                            # Verify email was sent to all recipients
-                            assert mock_email_service.send_report_email.call_count == 2
-    
     def test_report_download_e2e(self, client, authenticated_user):
         """Test complete report download workflow"""
         with patch('routers.reports.get_current_user', return_value=authenticated_user):
@@ -410,8 +338,6 @@ class TestReportingAPIIntegration:
             ("/api/v1/reports/generate", "POST"),
             ("/api/v1/reports/templates", "GET"),
             ("/api/v1/reports/templates", "POST"),
-            ("/api/v1/reports/scheduled", "GET"),
-            ("/api/v1/reports/scheduled", "POST"),
             ("/api/v1/reports/history", "GET"),
         ]
         
@@ -432,8 +358,6 @@ class TestReportingAPIIntegration:
             ("/api/v1/reports/generate", "POST", {}),
             ("/api/v1/reports/templates", "GET", None),
             ("/api/v1/reports/templates", "POST", {}),
-            ("/api/v1/reports/scheduled", "GET", None),
-            ("/api/v1/reports/scheduled", "POST", {}),
         ]
         
         for endpoint, method, data in protected_endpoints:

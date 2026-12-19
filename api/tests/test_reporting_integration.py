@@ -240,8 +240,7 @@ class TestReportingUIIntegration:
         expected_routes = [
             "/reports",
             "/reports/templates", 
-            "/reports/history",
-            "/reports/scheduled"
+            "/reports/history"
         ]
         
         # In a real test, you would check that these routes are configured

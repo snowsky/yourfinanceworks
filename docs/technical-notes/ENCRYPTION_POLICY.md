@@ -9,10 +9,9 @@ This document outlines the encryption policy for the {APP_NAME}, detailing which
 The system uses tenant-specific encryption with AES-256-GCM encryption through SQLAlchemy's `EncryptedColumn` and `EncryptedJSON` types. Each tenant has their own encryption key, ensuring data isolation.
 
 ### Key Components
-- **Encryption Service**: `api/services/encryption_service.py`
-- **Column Types**: `api/utils/column_encryptor.py`
-- **Validation**: `api/utils/encryption_validation.py`
-- **Migration Support**: `api/utils/data_migration_encryption.py`
+- **Encryption Service**: `api/core/services/encryption_service.py`
+- **Column Types**: `api/core/utils/column_encryptor.py`
+- **Operations** (master key, backups, common errors): `docs/technical-notes/encryption_operations.md`
 
 ## Encryption Policy by Table
 

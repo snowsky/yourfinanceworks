@@ -15,7 +15,7 @@ import logging
 from datetime import datetime, timedelta
 
 from core.models.models import MasterUser
-from core.models.models_per_tenant import User, ReportTemplate, ScheduledReport
+from core.models.models_per_tenant import User, ReportTemplate
 from core.utils.rbac import (
     require_roles, can_user_perform_action, is_admin, is_viewer,
     require_report_access, require_report_management
@@ -216,60 +216,6 @@ class ReportSecurityService:
             details={
                 "template_id": template_id,
                 "template_owner": template.user_id,
-                "user_id": user.id,
-                "action": action
-            }
-        )
-    
-    def validate_schedule_access(
-        self,
-        user: Union[User, MasterUser],
-        schedule_id: int,
-        action: str
-    ) -> ScheduledReport:
-        """
-        Validate access to a specific scheduled report.
-        
-        Args:
-            user: Current user
-            schedule_id: ID of schedule to access
-            action: Action being attempted
-            
-        Returns:
-            Scheduled report if access is granted
-            
-        Raises:
-            ReportAccessDeniedException: If access is denied
-        """
-        # First validate general permission
-        self.validate_report_access(user, action, "schedule")
-        
-        # Get the scheduled report and its template
-        schedule = self.db.query(ScheduledReport).join(ReportTemplate).filter(
-            ScheduledReport.id == schedule_id
-        ).first()
-        
-        if not schedule:
-            raise ReportAccessDeniedException(
-                "Scheduled report not found",
-                ReportErrorCode.SCHEDULE_NOT_FOUND
-            )
-        
-        # Check if user owns the template
-        if schedule.template.user_id == user.id:
-            return schedule
-        
-        if is_admin(user):
-            # Admins can access all schedules
-            return schedule
-        
-        # Access denied
-        raise ReportAccessDeniedException(
-            "Access denied to scheduled report",
-            ReportErrorCode.SCHEDULE_ACCESS_DENIED,
-            details={
-                "schedule_id": schedule_id,
-                "template_owner": schedule.template.user_id,
                 "user_id": user.id,
                 "action": action
             }

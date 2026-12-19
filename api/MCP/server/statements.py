@@ -417,26 +417,6 @@ async def create_report_template(template_data: dict) -> dict:
 
 
 @mcp.tool()
-async def get_scheduled_reports(
-    skip: int = 0, limit: int = 100, active_only: bool = False
-) -> dict:
-    """
-    Get scheduled reports for automated generation.
-
-    Args:
-        skip: Number of reports to skip for pagination
-        limit: Maximum number of reports to return (1-1000)
-        active_only: Filter to only show active scheduled reports
-    """
-    if server_context.tools is None:
-        return {"success": False, "error": "Server not properly initialized"}
-
-    return await server_context.tools.get_scheduled_reports(
-        skip=skip, limit=limit, active_only=active_only
-    )
-
-
-@mcp.tool()
 async def download_report(report_id: int) -> dict:
     """
     Download a generated report file.

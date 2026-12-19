@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import { API_BASE_URL, apiRequest, getTenantId } from './_base';
+import { API_BASE_URL, apiRequest, getTenantId, saveBlob } from './_base';
 
 // Report error handling types
 export interface ReportError {
@@ -176,44 +176,6 @@ export interface ReportHistory {
   expires_at?: string;
 }
 
-export interface ScheduleConfig {
-  schedule_type: 'daily' | 'weekly' | 'monthly' | 'yearly';
-  day_of_week?: number; // 0-6 for weekly
-  day_of_month?: number; // 1-31 for monthly
-  month?: number; // 1-12 for yearly
-  hour?: number; // 0-23
-  minute?: number; // 0-59
-  timezone?: string;
-}
-
-export interface ScheduledReport {
-  id: number;
-  template_id: number;
-  schedule_config: ScheduleConfig;
-  recipients: string[];
-  is_active: boolean;
-  is_balanced: boolean;
-  summary: string;
-  last_run?: string;
-  next_run?: string;
-  created_at: string;
-  updated_at: string;
-  template?: ReportTemplate;
-}
-
-export interface ScheduledReportCreate {
-  template_id: number;
-  schedule_config: ScheduleConfig;
-  recipients: string[];
-  is_active?: boolean;
-}
-
-export interface ScheduledReportUpdate {
-  schedule_config?: ScheduleConfig;
-  recipients?: string[];
-  is_active?: boolean;
-}
-
 export interface ReportType {
   type: string;
   name: string;
@@ -295,10 +257,27 @@ export const showReportError = (error: ReportApiError) => {
 };
 
 // Report API methods
+/**
+ * /reports/types answers with `filters` (objects) and `columns`; screens use
+ * available_filters / available_columns / default_columns. Fill both shapes.
+ */
+export function normalizeReportType(raw: any): ReportType {
+  const columns: string[] = raw.available_columns ?? raw.columns ?? [];
+  const filters: string[] = raw.available_filters
+    ?? (raw.filters ?? []).map((f: any) => (typeof f === 'string' ? f : f?.name)).filter(Boolean);
+  return {
+    ...raw,
+    available_columns: columns,
+    default_columns: raw.default_columns ?? columns,
+    available_filters: filters,
+  };
+}
+
 export const reportApi = {
   getReportTypes: async () => {
     try {
-      return await apiRequest<{ report_types: ReportType[] }>("/reports/types");
+      const response = await apiRequest<{ report_types: any[] }>("/reports/types");
+      return { report_types: (response.report_types || []).map(normalizeReportType) };
     } catch (error) {
       const reportError = handleReportError(error);
       showReportError(reportError);
@@ -371,27 +350,15 @@ export const reportApi = {
   getHistory: (limit?: number, offset?: number, reportType?: string, status?: string) => {
     const params = new URLSearchParams();
     if (limit !== undefined) params.set('limit', limit.toString());
-    if (offset !== undefined) params.set('offset', offset.toString());
+    if (offset !== undefined) params.set('skip', offset.toString());
     if (reportType) params.set('report_type', reportType);
     if (status) params.set('status', status);
     return apiRequest<{ reports: ReportHistory[]; total: number }>(`/reports/history${params.toString() ? `?${params.toString()}` : ''}`);
   },
 
-  regenerateReport: (reportId: number, newParameters?: any) =>
-    apiRequest<ReportResult>(`/reports/regenerate/${reportId}`, {
-      method: 'POST',
-      body: JSON.stringify(newParameters || {}),
-    }),
-
   deleteReport: (reportId: number) =>
     apiRequest(`/reports/history/${reportId}`, {
       method: 'DELETE',
-    }),
-
-  shareReport: (reportId: number, shareSettings: any) =>
-    apiRequest<{ shareUrl: string; shareId: string }>(`/reports/share/${reportId}`, {
-      method: 'POST',
-      body: JSON.stringify(shareSettings),
     }),
 
   downloadReport: async (reportId: number) => {
@@ -424,27 +391,45 @@ export const reportApi = {
     }
   },
 
-  // Scheduled reports
-  getScheduledReports: (activeOnly?: boolean) => {
-    const params = new URLSearchParams();
-    if (activeOnly) params.set('active_only', 'true');
-    return apiRequest<{ scheduled_reports: ScheduledReport[]; total: number }>(`/reports/scheduled${params.toString() ? `?${params.toString()}` : ''}`);
-  },
-
-  createScheduledReport: (scheduledReport: ScheduledReportCreate) =>
-    apiRequest<ScheduledReport>("/reports/scheduled", {
-      method: 'POST',
-      body: JSON.stringify(scheduledReport),
-    }),
-
-  updateScheduledReport: (id: number, scheduledReport: ScheduledReportUpdate) =>
-    apiRequest<ScheduledReport>(`/reports/scheduled/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(scheduledReport),
-    }),
-
-  deleteScheduledReport: (id: number) =>
-    apiRequest(`/reports/scheduled/${id}`, {
-      method: 'DELETE',
-    }),
 };
+
+const REPORT_EXTENSIONS: Record<string, string> = { pdf: 'pdf', csv: 'csv', excel: 'xlsx', json: 'json' };
+
+/** The server's file name from Content-Disposition, else report-<id>.<ext>. */
+export function reportFilename(response: Response, reportId: number, format?: string): string {
+  const disposition = response.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+  if (match) {
+    const name = decodeURIComponent((match[1] || match[2] || '').trim());
+    if (name) return name;
+  }
+  const ext = format ? REPORT_EXTENSIONS[format] ?? format : 'bin';
+  return `report-${reportId}.${ext}`;
+}
+
+/**
+ * Save a generated report. CSV/PDF/Excel files are built in the background and
+ * the download answers 409 until the file is ready, so retry for a short while.
+ */
+export async function downloadReportWhenReady(
+  reportId: number,
+  format?: string,
+  options: { attempts?: number; delayMs?: number } = {},
+): Promise<void> {
+  const attempts = options.attempts ?? 30;
+  const delayMs = options.delayMs ?? 1000;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const response = await reportApi.downloadReport(reportId);
+      const blob = await response.blob();
+      saveBlob(blob, reportFilename(response, reportId, format));
+      return;
+    } catch (error: any) {
+      if (error?.status !== 409) throw error;
+      if (i === attempts - 1) {
+        throw new Error('The report is taking longer than expected. Try again in a moment.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}

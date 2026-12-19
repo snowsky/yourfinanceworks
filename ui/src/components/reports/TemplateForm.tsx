@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,13 +14,14 @@ import {
   reportApi, 
   ReportTemplate, 
   ReportTemplateCreate, 
-  ReportFilters,
-  ReportType
+  ReportFilters
 } from '@/lib/api';
 import { ReportTypeSelector } from './ReportTypeSelector';
 import { ReportFilters as ReportFiltersComponent } from './ReportFilters';
 import { Save, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
+const TEMPLATE_REPORT_TYPES = ['client', 'invoice', 'payment', 'expense', 'statement'];
 
 interface TemplateFormProps {
   template?: ReportTemplate;
@@ -48,7 +48,10 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({
     queryFn: reportApi.getReportTypes,
   });
 
-  const reportTypes = reportTypesData?.report_types || [];
+  // Templates support these report types (see ReportTemplateService.valid_filters).
+  const reportTypes = (reportTypesData?.report_types || []).filter((type) =>
+    TEMPLATE_REPORT_TYPES.includes(type.type));
+  const isEditing = Boolean(template);
   const selectedTypeConfig = reportTypes.find(type => type.type === reportType);
 
   // Create/Update mutation
@@ -153,12 +156,20 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({
 
               <div className="space-y-2">
                 <Label>Report Type</Label>
-                <ReportTypeSelector
-                  reportTypes={reportTypes}
-                  selectedType={reportType}
-                  onTypeSelect={setReportType}
-                  loading={reportTypesLoading}
-                />
+                {isEditing ? (
+                  // The report type of a saved template can't be changed; make a new template instead.
+                  <p className="text-sm text-muted-foreground">
+                    {reportTypes.find((type) => type.type === reportType)?.name ?? reportType}
+                  </p>
+                ) : (
+                  <ReportTypeSelector
+                    reportTypes={reportTypes}
+                    selectedType={reportType}
+                    onTypeSelect={setReportType}
+                    loading={reportTypesLoading}
+                    selectOnly
+                  />
+                )}
               </div>
 
               <div className="flex items-center space-x-2">
