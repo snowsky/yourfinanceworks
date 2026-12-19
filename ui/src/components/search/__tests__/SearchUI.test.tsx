@@ -9,9 +9,11 @@ const post = vi.fn();
 vi.mock('@/lib/api', () => ({
   apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key) }),
-}));
+// A stable t, as i18next gives: a new function per render would re-run the search effect forever.
+vi.mock('react-i18next', () => {
+  const t = (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key);
+  return { useTranslation: () => ({ t }) };
+});
 vi.mock('@/components/FeatureGate', () => ({
   FeatureGate: ({ children }: { children: React.ReactNode }) => children,
 }));
