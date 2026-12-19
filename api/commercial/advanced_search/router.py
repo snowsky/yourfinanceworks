@@ -13,6 +13,15 @@ from core.utils.feature_gate import require_feature
 
 logger = logging.getLogger(__name__)
 
+# Hits the caller can't see are dropped after the search runs, so ask for more than
+# the page needs and trim afterwards.
+OVERFETCH_FACTOR = 3
+MAX_FETCH = 300
+
+
+def _fetch_limit(limit: int) -> int:
+    return min(limit * OVERFETCH_FACTOR, MAX_FETCH)
+
 router = APIRouter(prefix="/search", tags=["search"])
 
 @router.get("")
@@ -34,13 +43,13 @@ async def global_search(
         results = search_service.search(
             query=q,
             entity_types=entity_types,
-            limit=limit,
+            limit=_fetch_limit(limit),
             db=db
         )
         visible = filter_search_results_visibility(db, results['results'], current_user)
         visible = filter_search_results_to_scope(db, visible, scope_user_id)
         hidden = len(results['results']) - len(visible)
-        results['results'] = visible
+        results['results'] = visible[:limit]
         if hidden:
             results['total'] = max(0, (results.get('total') or 0) - hidden)
         
@@ -166,7 +175,7 @@ async def search_suggestions(
         results = search_service.search(
             query=q,
             entity_types=None,
-            limit=limit,
+            limit=_fetch_limit(limit),
             db=db
         )
         
