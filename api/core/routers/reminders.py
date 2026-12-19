@@ -102,6 +102,29 @@ def calculate_next_due_date(due_date: datetime, pattern: RecurrencePattern, inte
 
     return None
 
+
+def apply_reminder_visibility(query, current_user):
+    """Limit a Reminder query to what ``current_user`` may see.
+
+    Admins of the active organization (``current_user.role`` is the per-organization
+    membership role) and superusers see every reminder. Everyone else sees only reminders
+    they created or are assigned to, and never admin-tagged or join-request reminders.
+    """
+    if current_user.role == "admin" or bool(current_user.is_superuser):
+        return query
+    return query.filter(
+        or_(
+            Reminder.created_by_id == current_user.id,
+            Reminder.assigned_to_id == current_user.id
+        ),
+        and_(
+            text("(tags IS NULL OR NOT (tags::jsonb @> '[\"admin\"]'))"),
+            text("(extra_metadata IS NULL OR NOT (extra_metadata::jsonb ? 'join_request_id'))"),
+            ~Reminder.title.startswith(JOIN_REQUEST_REMINDER_TITLE_PREFIX)
+        )
+    )
+
+
 @router.get("/", response_model=ReminderList)
 def get_reminders(
     page: int = Query(1, ge=1, description="Page number"),
@@ -128,27 +151,7 @@ def get_reminders(
             joinedload(Reminder.completed_by)
         ).filter(Reminder.is_deleted == False)
 
-        # Apply permission filters - users can only see reminders they created or are assigned to.
-        # Admins of the *active* tenant see all reminders (current_user.role is the
-        # per-tenant membership role resolved by get_current_user).
-        is_admin = current_user.role == "admin" or bool(current_user.is_superuser)
-
-        if not is_admin:
-            # Non-admin users can only see reminders they created or are assigned to
-            query = query.filter(
-                or_(
-                    Reminder.created_by_id == current_user.id,
-                    Reminder.assigned_to_id == current_user.id
-                )
-            )
-
-            query = query.filter(
-                and_(
-                    text("(tags IS NULL OR NOT (tags::jsonb @> '[\"admin\"]'))"),
-                    text("(extra_metadata IS NULL OR NOT (extra_metadata::jsonb ? 'join_request_id'))"),
-                    ~Reminder.title.startswith(JOIN_REQUEST_REMINDER_TITLE_PREFIX)
-                )
-            )
+        query = apply_reminder_visibility(query, current_user)
 
         # Apply filters
         if status:
