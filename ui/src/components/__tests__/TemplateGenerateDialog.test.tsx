@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { TemplateGenerateDialog } from '../reports/TemplateGenerateDialog';
 import { reportApi, downloadReportWhenReady } from '@/lib/api';
+import { saveBlob } from '@/lib/api/_base';
 
 // Mock the API
 vi.mock('@/lib/api', () => ({
@@ -14,6 +15,8 @@ vi.mock('@/lib/api', () => ({
   },
   downloadReportWhenReady: vi.fn(),
 }));
+
+vi.mock('@/lib/api/_base', () => ({ saveBlob: vi.fn() }));
 
 // Mock toast
 vi.mock('sonner', () => ({
@@ -197,6 +200,17 @@ describe('TemplateGenerateDialog', () => {
     fireEvent.change(formatSelector!, { target: { value: 'csv' } });
     
     expect(formatSelector).toHaveValue('csv');
+  });
+
+  it('saves inline JSON results instead of claiming a download', async () => {
+    vi.mocked(reportApi.generateReport).mockResolvedValue({ success: true, data: { rows: [] } } as any);
+    renderComponent();
+    fireEvent.click(screen.getByText('Export'));
+    await waitFor(() => {
+      expect(saveBlob).toHaveBeenCalledTimes(1);
+      expect(downloadReportWhenReady).not.toHaveBeenCalled();
+      expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+    });
   });
 
   it('downloads the generated file once it is ready', async () => {

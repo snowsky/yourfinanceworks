@@ -14,6 +14,7 @@ import {
 } from '@/lib/api';
 import { ExportFormatSelector } from './ExportFormatSelector';
 import { ReportPreview } from './ReportPreview';
+import { saveBlob } from '@/lib/api/_base';
 import { 
   FileText, 
   Calendar, 
@@ -72,6 +73,12 @@ export const TemplateGenerateDialog: React.FC<TemplateGenerateDialogProps> = ({
       }
       if (result.report_id) {
         await downloadReportWhenReady(result.report_id, exportFormat);
+      } else if (result.data) {
+        // JSON exports come back inline instead of as a file.
+        const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: 'application/json' });
+        saveBlob(blob, `${template.name || 'report'}-${Date.now()}.json`);
+      } else {
+        throw new Error('The report was generated but no file was returned');
       }
       return result;
     },
