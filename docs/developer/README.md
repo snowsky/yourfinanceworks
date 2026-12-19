@@ -18,4 +18,3 @@ Use this index to find developer-facing setup and integration documentation.
 - **[Invoice API Guide](../instructions/invoice-api-guide.md)**: Invoice lifecycle API usage.
 - **[Receipt PDF Upload API Guide](../instructions/receipt-pdf-upload-api.md)**: Expense upload API patterns.
 - **[Invoice Attachment Migration Guide](../instructions/invoice-attachment-migration-guide.md)**: Migration from legacy attachment endpoints.
-- **[Cross-Storage Attachment Sync](../instructions/cross_storage_sync.md)**: Attachment synchronization across storage backends.

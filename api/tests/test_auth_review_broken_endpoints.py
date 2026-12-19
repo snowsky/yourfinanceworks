@@ -14,7 +14,6 @@ import pytest
 from fastapi import HTTPException
 
 tenant_router = pytest.importorskip("core.routers.tenant")
-auth_utils = pytest.importorskip("core.utils.auth_utils")
 sa_tenants = pytest.importorskip("core.routers.super_admin.tenants")
 
 from core.schemas.tenant import TenantUpdate  # noqa: E402
@@ -120,52 +119,6 @@ def test_update_tenant_rejects_duplicate_name():
         _run(tenant_router.update_tenant(1, TenantUpdate(name="Taken"), db, _user()))
     assert exc.value.status_code == 400
     db.commit.assert_not_called()
-
-
-# ---------------------------------------------------------------- B1: /sync auth
-
-def test_sync_auth_passes_request_to_get_current_user():
-    request = SimpleNamespace(client=None, cookies={})
-    credentials = SimpleNamespace(credentials="jwt.token.value")
-    db = MagicMock()
-    seen = {}
-
-    def fake_get_current_user(request, credentials, db):
-        seen.update(request=request, credentials=credentials, db=db)
-        return _user(tenant_id=3)
-
-    with patch.object(auth_utils, "get_current_user", fake_get_current_user), \
-         patch.object(auth_utils, "set_tenant_context") as set_ctx:
-        user = _run(auth_utils.get_current_sync_auth(request, credentials, db))
-
-    assert user.tenant_id == 3
-    assert seen == {"request": request, "credentials": credentials, "db": db}
-    set_ctx.assert_called_once_with(3)
-
-
-def test_sync_auth_api_key_scopes_to_key_tenant():
-    request = SimpleNamespace(client=SimpleNamespace(host="1.2.3.4"), cookies={})
-    credentials = SimpleNamespace(credentials="ak_secret")
-    # Tenant-scoped owner as built by ExternalAPIAuthService._selected_tenant_user:
-    # tenant_id is the key's tenant and role is the membership role there.
-    scoped_owner = SimpleNamespace(id=9, is_active=True, tenant_id=4, role="viewer")
-    db = MagicMock()
-
-    def jwt_fails(request, credentials, db):
-        raise HTTPException(status_code=401)
-
-    async def fake_auth_key(db, key, ip):
-        return SimpleNamespace(is_authenticated=True, user_id="9", tenant_id=4, user=scoped_owner)
-
-    with patch.object(auth_utils, "get_current_user", jwt_fails), \
-         patch.object(auth_utils.external_auth_service, "authenticate_api_key", fake_auth_key), \
-         patch.object(auth_utils, "set_tenant_context") as set_ctx:
-        user = _run(auth_utils.get_current_sync_auth(request, credentials, db))
-
-    # Role checks downstream must see the key-tenant role, not the primary-tenant role
-    assert user is scoped_owner and user.role == "viewer"
-    set_ctx.assert_called_once_with(4)
-    db.query.assert_not_called()
 
 
 # ---------------------------------------------------------------- B2: super-admin licence endpoints

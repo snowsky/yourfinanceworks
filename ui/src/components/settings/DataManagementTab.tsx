@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-    Database, Download, Upload, Loader2, RefreshCw, Cloud, ShieldCheck, CheckCircle2, AlertCircle, Share2
+    Database, Download, Upload, Loader2
 } from "lucide-react";
 import { toast } from "sonner";
-import { settingsApi, syncApi, getErrorMessage, SyncStatus } from "@/lib/api";
+import { settingsApi, getErrorMessage } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,11 +23,6 @@ interface DataManagementTabProps {
 export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin }) => {
     const { t } = useTranslation();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
-    const [remoteUrl, setRemoteUrl] = useState<string>(localStorage.getItem('sync_remote_url') || '');
-    const [remoteApiKey, setRemoteApiKey] = useState<string>(localStorage.getItem('sync_api_key') || '');
-    const [includeAttachments, setIncludeAttachments] = useState<boolean>(true);
-    const [status, setStatus] = useState<SyncStatus | null>(null);
-    const [isCheckingStatus, setIsCheckingStatus] = useState(false);
 
     const exportMutation = useMutation({
         mutationFn: () => settingsApi.exportData(),
@@ -38,37 +33,6 @@ export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin })
             toast.error(getErrorMessage(error, t));
         }
     });
-
-    const checkStatusMutation = useMutation({
-        mutationFn: () => syncApi.getStatus(remoteUrl, remoteApiKey),
-        onSuccess: (data) => {
-            setStatus(data);
-            if (data.suggest_skip_attachments) {
-                setIncludeAttachments(false);
-            }
-        },
-        onError: (error) => {
-            toast.error(getErrorMessage(error, t));
-        }
-    });
-
-    const pushMutation = useMutation({
-        mutationFn: () => syncApi.push(remoteUrl, remoteApiKey, includeAttachments),
-        onSuccess: (result) => {
-            toast.success(t('settings.data_management.data_pushed_successfully'));
-            checkStatusMutation.mutate();
-        },
-        onError: (error) => {
-            toast.error(getErrorMessage(error, t));
-        }
-    });
-
-    const handleCheckStatus = () => {
-        if (!remoteUrl || !remoteApiKey) return;
-        localStorage.setItem('sync_remote_url', remoteUrl);
-        localStorage.setItem('sync_api_key', remoteApiKey);
-        checkStatusMutation.mutate();
-    };
 
     const importMutation = useMutation({
         mutationFn: (file: File) => settingsApi.importData(file),
@@ -138,135 +102,6 @@ export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin })
                             <h3 className="font-medium text-foreground mt-2">{t('settings.data_management.data_control')}</h3>
                             <p className="text-sm text-muted-foreground mt-1">{t('settings.data_management.data_control_description')}</p>
                         </div>
-                    </div>
-                </ProfessionalCardContent>
-            </ProfessionalCard>
-
-            {/* Synchronization Section */}
-            <ProfessionalCard>
-                <ProfessionalCardHeader>
-                    <ProfessionalCardTitle className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <RefreshCw className={`h-5 w-5 ${checkStatusMutation.isPending ? 'animate-spin' : ''}`} />
-                            {t('settings.data_management.cloud_synchronization')}
-                        </div>
-                        {status && (
-                            <div className="flex items-center gap-2 text-sm font-normal">
-                                <span className={`flex items-center gap-1 ${status.is_in_sync ? 'text-success' : 'text-warning'}`}>
-                                    {status.is_in_sync ? (
-                                        <CheckCircle2 className="h-4 w-4" />
-                                    ) : (
-                                        <AlertCircle className="h-4 w-4" />
-                                    )}
-                                    {status.is_in_sync ? t('settings.data_management.synced') : t('settings.data_management.out_of_sync')}
-                                </span>
-                                <div className={`w-3 h-3 rounded-full ${status.is_in_sync ? 'bg-success shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-warning shadow-[0_0_8px_rgba(245,158,11,0.6)]'} animate-pulse`}></div>
-                            </div>
-                        )}
-                    </ProfessionalCardTitle>
-                    <p className="text-sm text-muted-foreground">
-                        {t('settings.data_management.sync_description')}
-                    </p>
-                </ProfessionalCardHeader>
-                <ProfessionalCardContent className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="remote-url">{t('settings.data_management.remote_instance_url')}</Label>
-                            <Input
-                                id="remote-url"
-                                placeholder="https://app.yourcloud.com"
-                                value={remoteUrl}
-                                onChange={(e) => setRemoteUrl(e.target.value)}
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="remote-api-key">{t('settings.data_management.remote_api_key')}</Label>
-                            <Input
-                                id="remote-api-key"
-                                type="password"
-                                placeholder="sk-..."
-                                value={remoteApiKey}
-                                onChange={(e) => setRemoteApiKey(e.target.value)}
-                            />
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                        <Button 
-                            variant="secondary" 
-                            size="sm"
-                            onClick={handleCheckStatus}
-                            disabled={checkStatusMutation.isPending || !remoteUrl || !remoteApiKey}
-                        >
-                            {checkStatusMutation.isPending ? t('settings.data_management.checking') : t('settings.data_management.test_connection_and_check_sync')}
-                        </Button>
-
-                        {status?.suggest_skip_attachments && (
-                            <div className="flex items-center gap-2 text-xs text-primary bg-primary/10 px-3 py-1.5 rounded-full border border-primary/30">
-                                <Cloud className="h-3 w-3" />
-                                {t('settings.data_management.shared_cloud_storage_detected')}
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="space-y-6 pt-2">
-                        <div className="flex items-center gap-2 font-medium">
-                            <Label className="flex items-center gap-2 cursor-pointer">
-                                <input 
-                                    type="checkbox" 
-                                    checked={includeAttachments} 
-                                    onChange={(e) => setIncludeAttachments(e.target.checked)}
-                                    className="rounded border-input text-primary focus:ring-primary"
-                                />
-                                {t('settings.data_management.sync_attachment_files')}
-                            </Label>
-                            {status?.suggest_skip_attachments && (
-                                <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                                    {t('settings.data_management.recommended_off')}
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="flex flex-col gap-2">
-                            <Button
-                                onClick={() => pushMutation.mutate()}
-                                disabled={pushMutation.isPending || !status}
-                                className="w-full"
-                            >
-                                {pushMutation.isPending ? (
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                    <Upload className="mr-2 h-4 w-4" />
-                                )}
-                                {t('settings.data_management.push_to_remote')}
-                            </Button>
-                            <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground px-1">
-                                <span className="font-semibold">{t('settings.data_management.source')}:</span>
-                                <span>{t('settings.data_management.local_instance')}</span>
-                                <span className="mx-1">→</span>
-                                <span className="font-semibold">{t('settings.data_management.destination')}:</span>
-                                <span>{t('settings.data_management.remote_instance')}</span>
-                            </div>
-                        </div>
-
-                        {status && (
-                            <div className="p-3 bg-muted rounded-lg border border-border text-xs space-y-1">
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">{t('settings.data_management.local_fingerprint')}:</span>
-                                    <code className="bg-muted px-1 rounded">{status.local_fingerprint.substring(0, 12)}...</code>
-                                </div>
-                                {status.remote_fingerprint && (
-                                    <div className="flex justify-between">
-                                        <span className="text-muted-foreground">{t('settings.data_management.remote_fingerprint')}:</span>
-                                        <code className="bg-muted px-1 rounded">{status.remote_fingerprint.substring(0, 12)}...</code>
-                                    </div>
-                                )}
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">{t('settings.data_management.last_check')}:</span>
-                                    <span>{new Date(status.timestamp).toLocaleString()}</span>
-                                </div>
-                            </div>
-                        )}
                     </div>
                 </ProfessionalCardContent>
             </ProfessionalCard>

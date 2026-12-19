@@ -283,9 +283,6 @@ async def tenant_context_middleware(request: Request, call_next):
         "/api/v1/mobile/expenses/config",
         "/api/v1/mobile/expenses/auth/login",
         "/api/v1/mobile/expenses/auth/signup",
-        # Sync endpoints handle their own authentication (JWT or API key)
-        "/api/v1/sync/status",
-        "/api/v1/sync/import"
     ]
 
     # Skip tenant context for external API endpoints (they use API key auth)
