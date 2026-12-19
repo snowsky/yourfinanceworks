@@ -283,7 +283,8 @@ def test_committed_changes_reach_the_index_and_rollbacks_do_not(db_session, _cle
         s.add(e)
         s.commit()
         key = (7, "expenses", str(e.id))
-        assert sent[-1][key]["vendor"] == "Rail Co" and sent[-1][key]["owner_id"] == owner.id
+        version, doc = sent[-1][key]
+        assert doc["vendor"] == "Rail Co" and doc["owner_id"] == owner.id
 
         e.vendor = "Changed"
         s.flush()
@@ -293,7 +294,8 @@ def test_committed_changes_reach_the_index_and_rollbacks_do_not(db_session, _cle
         e = s.get(Expense, e.id)
         e.is_deleted = True
         s.commit()
-        assert sent[-1][key] is None  # recycle bin → removed from the index
+        later, doc = sent[-1][key]
+        assert doc is None and later > version  # recycle bin → removed, newer version
     finally:
         s.close()
 
@@ -313,7 +315,7 @@ def test_connection_failure_stops_the_batch_and_marks_organizations_stale(monkey
     stale = []
     monkeypatch.setattr(svc, "mark_stale", stale.append)
 
-    svc.apply_changes({(7, "expenses", "1"): {"id": "1"}, (8, "expenses", "2"): {"id": "2"}})
+    svc.apply_changes({(7, "expenses", "1"): (1, {"id": "1"}), (8, "expenses", "2"): (2, {"id": "2"})})
 
     assert _DownClient.calls == 1          # batch stopped at the first failure
     assert sorted(stale) == [7, 8]         # both organizations missed changes
@@ -328,3 +330,25 @@ def test_stale_organization_is_searched_from_the_database(monkeypatch):
 
     assert svc.search("acme", db=object())["fallback"] is True
     assert svc.client.bodies == []
+
+
+def test_index_requests_carry_external_versions_and_ignore_conflicts():
+    from opensearchpy.exceptions import ConflictError
+
+    calls = []
+
+    class _Client:
+        def index(self, **kw):
+            calls.append(kw)
+            if kw["id"] == "old":
+                raise ConflictError(409, "version_conflict_engine_exception", {})
+
+    svc = _service(_Client())
+    svc._ready_tenants = {7}
+    stale = []
+    svc.mark_stale = stale.append
+
+    svc.apply_changes({(7, "expenses", "old"): (5, {"id": "old"}), (7, "expenses", "new"): (9, {"id": "new"})})
+
+    assert [(c["id"], c["version"], c["version_type"]) for c in calls] == [("old", 5, "external"), ("new", 9, "external")]
+    assert stale == []  # a conflict means a newer version is already there, not a failure

@@ -5,7 +5,7 @@ import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from opensearchpy import OpenSearch, RequestsHttpConnection
-from opensearchpy.exceptions import ConnectionError as OSConnectionError, ConnectionTimeout, NotFoundError, RequestError
+from opensearchpy.exceptions import ConflictError, ConnectionError as OSConnectionError, ConnectionTimeout, NotFoundError, RequestError
 from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Invoice, Client, Payment, Expense, BankStatement, InventoryItem, Reminder
@@ -456,10 +456,12 @@ class SearchService:
 
     # ── sending ──────────────────────────────────────────────────────────────
 
-    def apply_changes(self, changes: Dict[tuple, Optional[Dict[str, Any]]]) -> None:
-        """Send committed changes: ``{(tenant_id, entity_type, id): doc or None}``.
+    def apply_changes(self, changes: Dict[tuple, tuple]) -> None:
+        """Send committed changes: ``{(tenant_id, entity_type, id): (version, doc or None)}``.
 
-        None removes the document. Nothing is raised: the database change is already
+        None removes the document. ``version`` (nanoseconds, taken when the change was
+        flushed, i.e. while the row was locked) is an OpenSearch external version, so a
+        late request carrying an older change can't overwrite a newer one. Nothing is raised: the database change is already
         committed. Organizations whose changes could not be sent are marked stale
         (searched from the database until reindexed). A connection failure stops the
         batch so later writes wait for the reconnection interval instead of timing out
@@ -473,14 +475,17 @@ class SearchService:
             return
         failed = set()
         items = list(changes.items())
-        for n, ((tenant_id, entity_type, entity_id), doc) in enumerate(items):
+        for n, ((tenant_id, entity_type, entity_id), (version, doc)) in enumerate(items):
             index_name = self._get_tenant_index(entity_type, tenant_id)
+            versioning = {'version': version, 'version_type': 'external'}
             try:
                 if doc is None:
-                    self.client.delete(index=index_name, id=str(entity_id), ignore=[404])
+                    self.client.delete(index=index_name, id=str(entity_id), ignore=[404], **versioning)
                 else:
                     self._ensure_indices(tenant_id)
-                    self.client.index(index=index_name, id=str(entity_id), body=doc)
+                    self.client.index(index=index_name, id=str(entity_id), body=doc, **versioning)
+            except ConflictError:
+                continue  # a newer version of this record is already indexed
             except (OSConnectionError, ConnectionTimeout) as e:
                 logger.error(f"OpenSearch unreachable while updating {index_name}: {e}")
                 self._drop_connection()
@@ -499,7 +504,7 @@ class SearchService:
         entity_type = self.entity_type_for(obj)
         if not tenant_id or entity_type is None:
             return
-        self.apply_changes({(tenant_id, entity_type, str(obj.id)): self.build_document(obj, tenant_id)})
+        self.apply_changes({(tenant_id, entity_type, str(obj.id)): (time.time_ns(), self.build_document(obj, tenant_id))})
 
     def index_invoice(self, invoice: Invoice, client: Client = None):
         self._index_now(invoice)

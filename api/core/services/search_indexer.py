@@ -11,6 +11,7 @@ same way:
 - after rollback, they are dropped.
 """
 import logging
+import time
 from typing import Optional
 
 from sqlalchemy import event
@@ -61,7 +62,9 @@ def _after_flush_postexec(session, flush_context) -> None:
     for removed, obj in touched:
         key = (tenant_id, search_service.entity_type_for(obj), str(obj.id))
         try:
-            pending[key] = None if removed else search_service.build_document(obj, tenant_id)
+            # Versioned at flush time, while this transaction holds the row lock, so a
+            # later transaction on the same record always gets a higher version.
+            pending[key] = (time.time_ns(), None if removed else search_service.build_document(obj, tenant_id))
         except Exception:
             logger.exception(f"Could not build search document for {key}")
 
@@ -86,8 +89,9 @@ def queue_removal(session, entity_type: str, ids) -> None:
     if tenant_id is None or not search_service.configured:
         return
     pending = session.info.setdefault(_PENDING, {})
+    version = time.time_ns()
     for entity_id in ids:
-        pending[(tenant_id, entity_type, str(entity_id))] = None
+        pending[(tenant_id, entity_type, str(entity_id))] = (version, None)
 
 
 def register_search_indexing(session_factory) -> None:
