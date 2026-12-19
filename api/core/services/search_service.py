@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Invoice, Client, Payment, Expense, BankStatement, InventoryItem, Reminder
 from core.models.database import get_tenant_context
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_
 import re
 
@@ -66,6 +66,17 @@ def _matches(query: str, *values: Any) -> bool:
     """Case-insensitive substring match over decrypted model values."""
     needle = query.lower()
     return any(needle in str(v).lower() for v in values if v)
+
+
+def _merge_by_id(*groups: List[Any]) -> List[Any]:
+    """Concatenate model lists, keeping the first occurrence of each id."""
+    seen, merged = set(), []
+    for group in groups:
+        for row in group:
+            if row.id not in seen:
+                seen.add(row.id)
+                merged.append(row)
+    return merged
 
 
 class SearchService:
@@ -648,18 +659,22 @@ class SearchService:
 
             # Search invoices
             if 'invoices' in entity_types:
-                # notes and the client name are encrypted at rest: match them after decryption
-                candidates = (
-                    db.query(Invoice)
-                    .filter(Invoice.is_deleted == False)
+                live = db.query(Invoice).options(joinedload(Invoice.client)).filter(Invoice.is_deleted == False)
+                # The number is plain text: match it in SQL across every invoice.
+                by_number = (
+                    live.filter(Invoice.number.ilike(_like_pattern(query), escape='\\'))
                     .order_by(Invoice.id.desc())
-                    .limit(FALLBACK_SCAN_LIMIT)
+                    .limit(per_type_limit)
                     .all()
                 )
-                invoices = [
-                    inv for inv in candidates
-                    if _matches(query, inv.number, inv.notes, inv.client.name if inv.client else None)
-                ][:per_type_limit]
+                # Notes and the client name are encrypted at rest: match them after
+                # decryption over the most recent invoices.
+                recent = live.order_by(Invoice.id.desc()).limit(FALLBACK_SCAN_LIMIT).all()
+                by_text = [
+                    inv for inv in recent
+                    if _matches(query, inv.notes, inv.client.name if inv.client else None)
+                ]
+                invoices = _merge_by_id(by_number, by_text)[:per_type_limit]
 
                 for inv in invoices:
                     results.append({
@@ -728,18 +743,19 @@ class SearchService:
 
             # Search expenses
             if 'expenses' in entity_types:
-                # vendor, notes and receipt name are encrypted at rest: match them after decryption
-                candidates = (
-                    db.query(Expense)
-                    .filter(Expense.is_deleted == False)
+                live = db.query(Expense).filter(Expense.is_deleted == False)
+                # The category is plain text: match it in SQL across every expense.
+                by_category = (
+                    live.filter(Expense.category.ilike(_like_pattern(query), escape='\\'))
                     .order_by(Expense.id.desc())
-                    .limit(FALLBACK_SCAN_LIMIT)
+                    .limit(per_type_limit)
                     .all()
                 )
-                expenses = [
-                    e for e in candidates
-                    if _matches(query, e.vendor, e.category, e.notes, e.receipt_filename)
-                ][:per_type_limit]
+                # Vendor, notes and receipt name are encrypted at rest: match them after
+                # decryption over the most recent expenses.
+                recent = live.order_by(Expense.id.desc()).limit(FALLBACK_SCAN_LIMIT).all()
+                by_text = [e for e in recent if _matches(query, e.vendor, e.notes, e.receipt_filename)]
+                expenses = _merge_by_id(by_category, by_text)[:per_type_limit]
 
                 for expense in expenses:
                     results.append({

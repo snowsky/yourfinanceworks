@@ -162,3 +162,18 @@ def test_visibility_filter_hides_deleted_and_other_peoples_reminders(db_session,
     as_admin = SimpleNamespace(id=admin.id, role="admin", is_superuser=False)
     kept = filter_search_results_visibility(db_session, hits, as_admin)
     assert {int(h["id"]) for h in kept if h["type"] == "reminders"} == {mine.id, theirs.id, admin_only.id}
+
+
+def test_fallback_matches_plain_columns_beyond_the_scan_window(db_session, _clean, monkeypatch):
+    owner = _user(db_session, "search-window@example.com")
+    old = _expense(db_session, owner, "Someone")
+    old.category = "Quarterly Rent"
+    db_session.commit()
+    for _ in range(3):
+        _expense(db_session, owner, "Newer vendor")
+    # Only the newest rows are decrypted and scanned; plain columns are still matched in SQL.
+    monkeypatch.setattr(search_module, "FALLBACK_SCAN_LIMIT", 2)
+
+    result = _service()._database_fallback_search("quarterly", ["expenses"], 20, db_session)
+
+    assert old.id in _ids(result, "expenses")
