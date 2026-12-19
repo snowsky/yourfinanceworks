@@ -6,7 +6,7 @@ import logging
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.routers.auth import get_current_user
-from core.routers.expenses._shared import expense_scope, filter_search_results_to_scope
+from core.routers.expenses._shared import expense_scope, filter_search_results_to_scope, resolved_scope
 from core.services.search_service import search_service
 from core.services.search_visibility import filter_search_results_visibility
 from core.utils.feature_gate import require_feature
@@ -21,6 +21,17 @@ MAX_FETCH = 300
 
 def _fetch_limit(limit: int) -> int:
     return min(limit * OVERFETCH_FACTOR, MAX_FETCH)
+
+
+def _money(data: dict) -> str:
+    """Amount with its own currency code (hits come in many currencies)."""
+    amount = data.get('amount') or 0
+    currency = data.get('currency')
+    try:
+        text = f"{float(amount):,.2f}"
+    except (TypeError, ValueError):
+        text = str(amount)
+    return f"{text} {currency}" if currency else text
 
 
 def _interleave_by_type(results: list) -> list:
@@ -62,7 +73,8 @@ async def global_search(
             query=q,
             entity_types=entity_types,
             limit=_fetch_limit(limit),
-            db=db
+            db=db,
+            expense_owner_id=resolved_scope(scope_user_id),
         )
         visible = filter_search_results_visibility(db, results['results'], current_user)
         visible = filter_search_results_to_scope(db, visible, scope_user_id)
@@ -85,23 +97,23 @@ async def global_search(
             subtitle = None
             
             if entity_type == 'invoices':
-                url = f"/invoices/edit/{entity_id}"
+                url = f"/invoices/view/{entity_id}"
                 title = f"Invoice {result['data'].get('number', entity_id)}"
-                subtitle = f"Client: {result['data'].get('client_name', 'Unknown')} • ${result['data'].get('amount', 0)}"
+                subtitle = f"Client: {result['data'].get('client_name', 'Unknown')} • {_money(result['data'])}"
             elif entity_type == 'clients':
-                url = f"/clients/edit/{entity_id}"
+                url = f"/clients/{entity_id}"
                 title = result['data'].get('name', f'Client {entity_id}')
                 subtitle = result['data'].get('email', result['data'].get('company', ''))
             elif entity_type == 'payments':
                 url = f"/payments"
                 title = f"Payment for Invoice {result['data'].get('invoice_number', entity_id)}"
-                subtitle = f"${result['data'].get('amount', 0)} • {result['data'].get('payment_method', 'Unknown method')}"
+                subtitle = f"{_money(result['data'])} • {result['data'].get('payment_method', 'Unknown method')}"
             elif entity_type == 'expenses':
-                url = f"/expenses/edit/{entity_id}"
+                url = f"/expenses/view/{entity_id}"
                 title = f"Expense #{entity_id}"
-                subtitle = f"{result['data'].get('vendor', 'Unknown vendor')} • ${result['data'].get('amount', 0)}"
+                subtitle = f"{result['data'].get('vendor', 'Unknown vendor')} • {_money(result['data'])}"
             elif entity_type == 'statements':
-                url = f"/statements"
+                url = f"/statements?id={entity_id}"
                 title = f"Bank Statement #{entity_id}"
                 subtitle = result['data'].get('original_filename', 'Unknown file')
             elif entity_type == 'attachments':
@@ -119,7 +131,7 @@ async def global_search(
                 title = result['data'].get('filename', f'Attachment {entity_id}')
                 subtitle = f"{result['data'].get('entity_type', 'Unknown')} attachment"
             elif entity_type == 'inventory':
-                url = f"/inventory"
+                url = f"/inventory/view/{entity_id}"
                 title = result['data'].get('name', f'Item {entity_id}')
                 sku = result['data'].get('sku', '')
                 qty = result['data'].get('quantity', 0)
@@ -196,7 +208,8 @@ async def search_suggestions(
             query=q,
             entity_types=None,
             limit=_fetch_limit(limit),
-            db=db
+            db=db,
+            expense_owner_id=resolved_scope(scope_user_id),
         )
         
         suggestions = []
