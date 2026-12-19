@@ -357,12 +357,56 @@ class ReportAccessDeniedException(BaseReportException):
 
 class TemplateValidationError(ReportTemplateException):
     """Legacy exception for template validation errors"""
-    pass
+
+    def __init__(
+        self,
+        message: str,
+        field: Optional[str] = None,
+        code: Optional[str] = None,
+        error_code: ReportErrorCode = ReportErrorCode.TEMPLATE_INVALID_FORMAT,
+        details: Optional[Dict[str, Any]] = None,
+        suggestions: Optional[List[str]] = None
+    ):
+        merged_details = dict(details or {})
+        if code is not None:
+            merged_details.setdefault("code", code)
+        super().__init__(
+            message=message,
+            error_code=error_code,
+            details=merged_details,
+            suggestions=suggestions,
+            retryable=False
+        )
+        self.field = field
+        self.code = code
 
 
 class TemplateAccessError(ReportTemplateException):
     """Legacy exception for template access errors"""
-    pass
+
+    def __init__(
+        self,
+        message: str,
+        template_id: Optional[int] = None,
+        user_id: Optional[int] = None,
+        error_code: ReportErrorCode = ReportErrorCode.TEMPLATE_ACCESS_DENIED,
+        details: Optional[Dict[str, Any]] = None,
+        suggestions: Optional[List[str]] = None
+    ):
+        merged_details = dict(details or {})
+        if template_id is not None:
+            merged_details.setdefault("template_id", template_id)
+        if user_id is not None:
+            merged_details.setdefault("user_id", user_id)
+        super().__init__(
+            message=message,
+            error_code=error_code,
+            details=merged_details,
+            suggestions=suggestions,
+            retryable=False
+        )
+        self.template_id = template_id
+        self.user_id = user_id
 
 
 class ReportValidationError(ReportValidationException):
