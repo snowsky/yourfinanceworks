@@ -56,7 +56,6 @@ Technical documentation for contributors and system integrators:
 - **[Invoice API Guide](instructions/invoice-api-guide.md)**: Invoice lifecycle endpoints and usage.
 - **[Receipt PDF Upload API Guide](instructions/receipt-pdf-upload-api.md)**: Upload receipts via API.
 - **[Invoice Attachment Migration Guide](instructions/invoice-attachment-migration-guide.md)**: Move from legacy attachment endpoints.
-- **[Cross-Storage Attachment Sync](instructions/cross_storage_sync.md)**: Sync attachments across storage providers.
 - **[Workflows TODO](todos/WORKFLOWS_TODO.md)**: Current implementation backlog for the workflow system.
 - **[Client Activity & Tasks TODO](todos/CLIENT_ACTIVITY_TASK_RECORD_TODO.md)**: Next implementation backlog for the client record, activity feed, and follow-up tasks.
 

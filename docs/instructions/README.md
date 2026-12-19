@@ -10,4 +10,3 @@ Use this index for focused API and migration instructions used during integratio
 ## Attachment and Storage Workflows
 
 - **[Invoice Attachment Migration Guide](invoice-attachment-migration-guide.md)**: Migrate from legacy attachment endpoints.
-- **[Cross-Storage Attachment Sync](cross_storage_sync.md)**: Synchronize attachments across storage backends.
