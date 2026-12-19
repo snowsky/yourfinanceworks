@@ -14,7 +14,11 @@ def _service(client=None) -> SearchService:
     svc = SearchService.__new__(SearchService)
     svc.host, svc.port = "opensearch", 9200
     svc.enabled = client is not None
+    svc.configured = client is not None
     svc.client = client
+    svc._last_attempt = 0.0
+    svc._ready_tenants = {5}
+    svc._failed_batches = 0
     return svc
 
 
@@ -217,3 +221,134 @@ def test_result_amounts_use_their_own_currency():
 
     assert _money({"amount": 1234.5, "currency": "EUR"}) == "1,234.50 EUR"
     assert _money({"amount": None}) == "0.00"
+
+
+# ── index freshness ──────────────────────────────────────────────────────────
+
+
+def test_search_reconnects_after_interval(monkeypatch):
+    svc = _service()
+    svc.configured, svc._last_attempt = True, 0.0
+    attempts = []
+
+    def fake_connect():
+        attempts.append(1)
+        svc.enabled, svc.client = True, _CapturingClient()
+        return True
+
+    monkeypatch.setattr(svc, "_connect", fake_connect)
+    monkeypatch.setattr(search_module.time, "monotonic", lambda: 10.0)
+    assert not svc.available() and attempts == []  # too soon after the last attempt
+    monkeypatch.setattr(search_module.time, "monotonic", lambda: 10.0 + svc.RECONNECT_INTERVAL)
+    assert svc.available() and attempts == [1]
+
+
+def test_search_falls_back_to_database_when_opensearch_fails(monkeypatch):
+    svc = _service(_CapturingClient())
+    svc.configured = True
+    monkeypatch.setattr(search_module, "get_tenant_context", lambda: 5)
+    monkeypatch.setattr(svc, "_opensearch_search", lambda *a, **k: {"results": [], "total": 0, "error": "down"})
+    monkeypatch.setattr(svc, "_database_fallback_search", lambda *a, **k: {"results": [1], "total": 1, "fallback": True})
+
+    assert svc.search("acme", db=object())["fallback"] is True
+
+
+@pytest.fixture
+def _indexed_factory(db_session, monkeypatch):
+    """A session factory with the indexing listeners, recording what would be sent."""
+    from sqlalchemy.orm import sessionmaker
+
+    from core.services import search_indexer
+
+    sent = []
+    monkeypatch.setattr(search_module.search_service, "configured", True)
+    monkeypatch.setattr(search_module.search_service, "apply_changes", lambda changes: sent.append(dict(changes)))
+    monkeypatch.setattr(search_indexer, "_tenant_of", lambda session: 7)
+    factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+    search_indexer.register_search_indexing(factory)
+    return factory, sent
+
+
+def test_committed_changes_reach_the_index_and_rollbacks_do_not(db_session, _clean, _indexed_factory):
+    factory, sent = _indexed_factory
+    owner = _user(db_session, "search-index@example.com")
+    s = factory()
+    try:
+        from core.models.models_per_tenant import Expense
+
+        now = datetime.now(timezone.utc)
+        e = Expense(amount=5.0, currency="EUR", expense_date=now, category="Travel", vendor="Rail Co",
+                    status="recorded", user_id=owner.id, created_by_user_id=owner.id,
+                    created_at=now, updated_at=now)
+        s.add(e)
+        s.commit()
+        key = (7, "expenses", str(e.id))
+        version, doc = sent[-1][key]
+        assert doc["vendor"] == "Rail Co" and doc["owner_id"] == owner.id
+
+        e.vendor = "Changed"
+        s.flush()
+        s.rollback()
+        assert len(sent) == 1  # nothing sent for the rolled-back change
+
+        e = s.get(Expense, e.id)
+        e.is_deleted = True
+        s.commit()
+        later, doc = sent[-1][key]
+        assert doc is None and later > version  # recycle bin → removed, newer version
+    finally:
+        s.close()
+
+
+def test_connection_failure_stops_the_batch_and_marks_organizations_stale(monkeypatch):
+    from opensearchpy.exceptions import ConnectionError as OSConnectionError
+
+    class _DownClient:
+        calls = 0
+
+        def index(self, **kw):
+            _DownClient.calls += 1
+            raise OSConnectionError("N/A", "down", None)
+
+    svc = _service(_DownClient())
+    svc._ready_tenants = {7, 8}
+    stale = []
+    monkeypatch.setattr(svc, "mark_stale", stale.append)
+
+    svc.apply_changes({(7, "expenses", "1"): (1, {"id": "1"}), (8, "expenses", "2"): (2, {"id": "2"})})
+
+    assert _DownClient.calls == 1          # batch stopped at the first failure
+    assert sorted(stale) == [7, 8]         # both organizations missed changes
+    assert not svc.enabled and svc.client is None
+
+
+def test_stale_organization_is_searched_from_the_database(monkeypatch):
+    svc = _service(_CapturingClient())
+    monkeypatch.setattr(search_module, "get_tenant_context", lambda: 5)
+    monkeypatch.setattr(svc, "is_stale", lambda tenant_id: tenant_id == 5)
+    monkeypatch.setattr(svc, "_database_fallback_search", lambda *a, **k: {"results": [], "total": 0, "fallback": True})
+
+    assert svc.search("acme", db=object())["fallback"] is True
+    assert svc.client.bodies == []
+
+
+def test_index_requests_carry_external_versions_and_ignore_conflicts():
+    from opensearchpy.exceptions import ConflictError
+
+    calls = []
+
+    class _Client:
+        def index(self, **kw):
+            calls.append(kw)
+            if kw["id"] == "old":
+                raise ConflictError(409, "version_conflict_engine_exception", {})
+
+    svc = _service(_Client())
+    svc._ready_tenants = {7}
+    stale = []
+    svc.mark_stale = stale.append
+
+    svc.apply_changes({(7, "expenses", "old"): (5, {"id": "old"}), (7, "expenses", "new"): (9, {"id": "new"})})
+
+    assert [(c["id"], c["version"], c["version_type"]) for c in calls] == [("old", 5, "external"), ("new", 9, "external")]
+    assert stale == []  # a conflict means a newer version is already there, not a failure

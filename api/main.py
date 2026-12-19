@@ -153,7 +153,6 @@ from core.models.database import engine
 from core.models import models
 
 from db_init import init_db
-from core.services.search_indexer import search_indexer
 
 # Auto-discover plugins and import their models BEFORE init_db()
 # so create_all() includes plugin tables for new tenant databases.

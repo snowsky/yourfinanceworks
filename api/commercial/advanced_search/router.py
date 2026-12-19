@@ -175,7 +175,7 @@ async def reindex_all_data(
     """Reindex all data for the current tenant (admin only)"""
     if current_user.role != 'admin' and not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Only admins can reindex data")
-    if not search_service.enabled:
+    if not search_service.available():
         raise HTTPException(status_code=409, detail="Search index is not available; nothing to reindex")
 
     try:
@@ -263,10 +263,14 @@ async def search_status(
         logger.info(f"Getting search status for user {current_user.id}")
         
         status = {
-            'opensearch_enabled': search_service.enabled,
+            'opensearch_enabled': search_service.available(),
             'opensearch_connected': search_service.client is not None,
             'fallback_available': True
         }
+        from core.models.database import get_tenant_context
+        tenant_id = get_tenant_context()
+        # True when this organization's index missed changes and needs a reindex
+        status['index_stale'] = bool(tenant_id and search_service.configured and search_service.is_stale(tenant_id))
         if current_user.role == 'admin' or current_user.is_superuser:
             status['host'] = search_service.host
             status['port'] = search_service.port

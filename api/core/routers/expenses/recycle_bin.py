@@ -260,13 +260,6 @@ async def restore_expense(
                 detail="Can't restore this expense: its stock change can't be re-applied"
                 + (f" ({stock_error})" if isinstance(stock_error, ValueError) else ""),
             )
-        try:
-            from core.services.search_service import search_service
-
-            search_service.index_expense(db_expense)
-        except Exception as e:
-            logger.warning(f"Failed to re-index restored expense {expense_id}: {e}")
-
         log_audit_event(
             db=db,
             user_id=current_user.id,

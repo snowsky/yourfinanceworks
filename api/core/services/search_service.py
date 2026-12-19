@@ -1,10 +1,11 @@
 import os
+import time
 import json
 import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from opensearchpy import OpenSearch, RequestsHttpConnection
-from opensearchpy.exceptions import NotFoundError, RequestError
+from opensearchpy.exceptions import ConflictError, ConnectionError as OSConnectionError, ConnectionTimeout, NotFoundError, RequestError
 from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Invoice, Client, Payment, Expense, BankStatement, InventoryItem, Reminder
@@ -80,33 +81,86 @@ def _merge_by_id(*groups: List[Any]) -> List[Any]:
 
 
 class SearchService:
+    # Seconds between reconnection attempts while OpenSearch is unreachable.
+    RECONNECT_INTERVAL = 60
+
     def __init__(self):
         self.host = os.getenv('OPENSEARCH_HOST', 'localhost')
         self.port = int(os.getenv('OPENSEARCH_PORT', '9200'))
-        self.enabled = os.getenv('OPENSEARCH_ENABLED', 'true').lower() == 'true'
+        self.configured = os.getenv('OPENSEARCH_ENABLED', 'true').lower() == 'true'
+        self.enabled = False
         self.client = None
+        self._last_attempt = 0.0
+        self._ready_tenants = set()
+        self._failed_batches = 0
+        if self.configured:
+            self._connect()
 
-        if self.enabled:
-            try:
-                self.client = OpenSearch(
-                    hosts=[{'host': self.host, 'port': self.port}],
-                    http_compress=True,
-                    connection_class=RequestsHttpConnection,
-                    use_ssl=False,
-                    verify_certs=False,
-                    ssl_assert_hostname=False,
-                    ssl_show_warn=False,
-                    timeout=5,
-                    max_retries=1,
-                    retry_on_timeout=True
-                )
-                # Test connection
-                self.client.cluster.health()
-                logger.info(f"OpenSearch connected successfully at {self.host}:{self.port}")
-            except Exception as e:
-                logger.warning(f"OpenSearch connection failed: {e}. Search functionality will be disabled.")
-                self.enabled = False
-                self.client = None
+    def _connect(self) -> bool:
+        """Try to reach OpenSearch; sets ``enabled`` and ``client``."""
+        self._last_attempt = time.monotonic()
+        try:
+            client = OpenSearch(
+                hosts=[{'host': self.host, 'port': self.port}],
+                http_compress=True,
+                connection_class=RequestsHttpConnection,
+                use_ssl=False,
+                verify_certs=False,
+                ssl_assert_hostname=False,
+                ssl_show_warn=False,
+                timeout=5,
+                max_retries=1,
+                retry_on_timeout=True
+            )
+            client.cluster.health()
+        except Exception as e:
+            logger.warning(f"OpenSearch unavailable at {self.host}:{self.port}: {e}. Using database search.")
+            self.enabled, self.client = False, None
+            return False
+        logger.info(f"OpenSearch connected at {self.host}:{self.port}")
+        self.enabled, self.client = True, client
+        return True
+
+    # ── stale organizations ──────────────────────────────────────────────────
+    # An organization whose committed changes could not be sent has an index that
+    # is behind the database. Its searches use the database until it is reindexed.
+    # Shared between processes through Redis when configured.
+    _STALE_NS = "search_index_stale"
+    _STALE_TTL = 90 * 24 * 3600
+
+    def mark_stale(self, tenant_id: int) -> None:
+        from core.utils import shared_state
+        try:
+            shared_state.put(self._STALE_NS, str(tenant_id), {"since": time.time()}, ttl_seconds=self._STALE_TTL)
+        except Exception as e:
+            logger.error(f"Could not record stale search index for organization {tenant_id}: {e}")
+
+    def is_stale(self, tenant_id: int) -> bool:
+        from core.utils import shared_state
+        try:
+            return shared_state.get(self._STALE_NS, str(tenant_id)) is not None
+        except Exception:
+            return True  # unknown → don't trust the index
+
+    def clear_stale(self, tenant_id: int) -> None:
+        from core.utils import shared_state
+        try:
+            shared_state.delete(self._STALE_NS, str(tenant_id))
+        except Exception as e:
+            logger.error(f"Could not clear stale search index flag for organization {tenant_id}: {e}")
+
+    def _drop_connection(self) -> None:
+        """Stop using OpenSearch until the next reconnection attempt."""
+        self.enabled, self.client = False, None
+        self._last_attempt = time.monotonic()
+
+    def available(self) -> bool:
+        """True when OpenSearch can be used; retries a lost connection now and then."""
+        if self.enabled and self.client:
+            return True
+        if self.configured and time.monotonic() - self._last_attempt >= self.RECONNECT_INTERVAL:
+            return self._connect()
+        return False
 
     def _get_tenant_index(self, entity_type: str, tenant_id: int = None) -> str:
         """Get tenant-specific index name"""
@@ -116,23 +170,19 @@ class SearchService:
             raise ValueError("Tenant context is required for search operations")
         return f"tenant_{tenant_id}_{entity_type}"
 
-    def _ensure_indices(self):
-        """Create indices if they don't exist"""
+    def _ensure_indices(self, tenant_id: Optional[int] = None):
+        """Create an organization's indices if they don't exist (once per process)."""
         if not self.enabled or not self.client:
             return
-
-        # Skip if no tenant context (during initialization)
-        try:
+        if tenant_id is None:
             tenant_id = get_tenant_context()
-            if tenant_id is None:
-                return
-        except Exception:
+        if not tenant_id or tenant_id in self._ready_tenants:
             return
 
         indices = ['invoices', 'clients', 'payments', 'expenses', 'statements', 'attachments', 'inventory', 'reminders']
 
         for entity_type in indices:
-            index_name = self._get_tenant_index(entity_type)
+            index_name = self._get_tenant_index(entity_type, tenant_id)
             try:
                 if not self.client.indices.exists(index=index_name):
                     mapping = self._get_mapping(entity_type)
@@ -143,6 +193,8 @@ class SearchService:
                     logger.info(f"Created index: {index_name}")
             except Exception as e:
                 logger.warning(f"Error creating index {index_name}: {e}")
+                return
+        self._ready_tenants.add(tenant_id)
                 # Don't disable search entirely, just log the error
 
     def _get_mapping(self, entity_type: str) -> Dict[str, Any]:
@@ -256,271 +308,224 @@ class SearchService:
 
         return entity_mappings.get(entity_type, base_mapping)
 
+    # ── documents ────────────────────────────────────────────────────────────
+    # Builders read decrypted values from ORM objects; they never send anything.
+
+    @staticmethod
+    def _ts(value) -> Optional[str]:
+        return value.isoformat() if value else None
+
+    def _invoice_doc(self, invoice: Invoice, tenant_id: int) -> Dict[str, Any]:
+        client_name = _sanitize_value(invoice.client.name, '') if invoice.client else ''
+        return {
+            'id': str(invoice.id),
+            'tenant_id': tenant_id,
+            'number': invoice.number,
+            'client_id': str(invoice.client_id),
+            'client_name': client_name,
+            'status': invoice.status,
+            'amount': float(invoice.amount or 0),
+            'currency': invoice.currency or 'USD',
+            'description': invoice.notes or '',
+            'attachment_filename': invoice.attachment_filename or '',
+            'created_at': self._ts(invoice.created_at),
+            'updated_at': self._ts(invoice.updated_at),
+            'searchable_text': f"{invoice.number} {client_name} {invoice.notes or ''} {invoice.attachment_filename or ''}",
+        }
+
+    def _client_doc(self, client: Client, tenant_id: int) -> Dict[str, Any]:
+        return {
+            'id': str(client.id),
+            'tenant_id': tenant_id,
+            'name': client.name,
+            'email': client.email or '',
+            'phone': client.phone or '',
+            'address': client.address or '',
+            'company': client.company or '',
+            'created_at': self._ts(client.created_at),
+            'updated_at': self._ts(client.updated_at),
+            'searchable_text': f"{client.name} {client.email or ''} {client.company or ''} {client.address or ''}",
+        }
+
+    def _payment_doc(self, payment: Payment, tenant_id: int) -> Dict[str, Any]:
+        invoice = payment.invoice
+        number = invoice.number if invoice else ''
+        client_name = _sanitize_value(invoice.client.name, '') if invoice and invoice.client else ''
+        return {
+            'id': str(payment.id),
+            'tenant_id': tenant_id,
+            'invoice_id': str(payment.invoice_id),
+            'invoice_number': number,
+            'client_name': client_name,
+            'amount': float(payment.amount or 0),
+            'currency': payment.currency or 'USD',
+            'payment_method': payment.payment_method or '',
+            'notes': payment.notes or '',
+            'created_at': self._ts(payment.created_at),
+            'updated_at': self._ts(payment.updated_at),
+            'searchable_text': f"{number} {client_name} {payment.payment_method or ''} {payment.notes or ''}",
+        }
+
+    def _inventory_doc(self, item: InventoryItem, tenant_id: int) -> Dict[str, Any]:
+        category = item.category.name if item.category else ''
+        return {
+            'id': str(item.id),
+            'tenant_id': tenant_id,
+            'name': item.name,
+            'sku': item.sku or '',
+            'description': item.description or '',
+            'category': category,
+            'quantity': item.current_stock or 0,
+            'unit_price': float(item.unit_price or 0),
+            'currency': item.currency or 'USD',
+            'created_at': self._ts(item.created_at),
+            'updated_at': self._ts(item.updated_at),
+            'searchable_text': f"{item.name} {item.sku or ''} {item.description or ''} {category}",
+        }
+
+    def _expense_doc(self, expense: Expense, tenant_id: int) -> Dict[str, Any]:
+        return {
+            'id': str(expense.id),
+            'tenant_id': tenant_id,
+            'vendor': expense.vendor or '',
+            'category': expense.category or '',
+            'amount': float(expense.amount or 0),
+            'currency': expense.currency or 'USD',
+            'description': expense.notes or '',
+            'receipt_filename': expense.receipt_filename or '',
+            # Who the expense belongs to, for members limited to their own expenses
+            # (same rule as expenses._shared.mobile_scope_filter).
+            'owner_id': expense.created_by_user_id if expense.created_by_user_id is not None else expense.user_id,
+            'created_at': self._ts(expense.created_at),
+            'updated_at': self._ts(expense.updated_at),
+            'searchable_text': f"{expense.vendor or ''} {expense.category or ''} {expense.notes or ''} {expense.receipt_filename or ''}",
+        }
+
+    def _reminder_doc(self, reminder: Reminder, tenant_id: int) -> Dict[str, Any]:
+        return {
+            'id': str(reminder.id),
+            'tenant_id': tenant_id,
+            'title': reminder.title,
+            'description': reminder.description or '',
+            'status': reminder.status,
+            'priority': reminder.priority,
+            'due_date': self._ts(reminder.due_date),
+            'assigned_to_name': '',
+            'created_at': self._ts(reminder.created_at),
+            'updated_at': self._ts(reminder.updated_at),
+            'searchable_text': f"{reminder.title} {reminder.description or ''}",
+        }
+
+    def _statement_doc(self, statement: BankStatement, tenant_id: int) -> Dict[str, Any]:
+        return {
+            'id': str(statement.id),
+            'tenant_id': tenant_id,
+            'original_filename': statement.original_filename,
+            'bank_name': statement.bank_name or '',
+            'account_number': '',
+            'statement_content': statement.notes or '',
+            'status': statement.status,
+            'extracted_count': statement.extracted_count or 0,
+            'created_at': self._ts(statement.created_at),
+            'updated_at': self._ts(statement.updated_at),
+            'searchable_text': f"{statement.original_filename} {statement.stored_filename or ''} {statement.bank_name or ''} {statement.notes or ''}",
+        }
+
+    _BUILDERS = {
+        Invoice: ('invoices', '_invoice_doc'),
+        Client: ('clients', '_client_doc'),
+        Payment: ('payments', '_payment_doc'),
+        InventoryItem: ('inventory', '_inventory_doc'),
+        Expense: ('expenses', '_expense_doc'),
+        Reminder: ('reminders', '_reminder_doc'),
+        BankStatement: ('statements', '_statement_doc'),
+    }
+
+    @classmethod
+    def entity_type_for(cls, obj) -> Optional[str]:
+        """Index type for a tracked model instance, else None."""
+        entry = cls._BUILDERS.get(type(obj))
+        return entry[0] if entry else None
+
+    def build_document(self, obj, tenant_id: int) -> Optional[Dict[str, Any]]:
+        """Search document for ``obj``, or None when it must not be searchable."""
+        entry = self._BUILDERS.get(type(obj))
+        if entry is None or getattr(obj, 'is_deleted', False):
+            return None
+        return getattr(self, entry[1])(obj, tenant_id)
+
+    # ── sending ──────────────────────────────────────────────────────────────
+
+    def apply_changes(self, changes: Dict[tuple, tuple]) -> None:
+        """Send committed changes: ``{(tenant_id, entity_type, id): (version, doc or None)}``.
+
+        None removes the document. ``version`` (nanoseconds, taken when the change was
+        flushed, i.e. while the row was locked) is an OpenSearch external version, so a
+        late request carrying an older change can't overwrite a newer one. Nothing is raised: the database change is already
+        committed. Organizations whose changes could not be sent are marked stale
+        (searched from the database until reindexed). A connection failure stops the
+        batch so later writes wait for the reconnection interval instead of timing out
+        one by one.
+        """
+        if not changes or not self.configured:
+            return
+        if not self.available():
+            for tenant_id in {key[0] for key in changes}:
+                self.mark_stale(tenant_id)
+            return
+        failed = set()
+        items = list(changes.items())
+        for n, ((tenant_id, entity_type, entity_id), (version, doc)) in enumerate(items):
+            index_name = self._get_tenant_index(entity_type, tenant_id)
+            versioning = {'version': version, 'version_type': 'external'}
+            try:
+                if doc is None:
+                    self.client.delete(index=index_name, id=str(entity_id), ignore=[404], **versioning)
+                else:
+                    self._ensure_indices(tenant_id)
+                    self.client.index(index=index_name, id=str(entity_id), body=doc, **versioning)
+            except ConflictError:
+                continue  # a newer version of this record is already indexed
+            except (OSConnectionError, ConnectionTimeout) as e:
+                logger.error(f"OpenSearch unreachable while updating {index_name}: {e}")
+                self._drop_connection()
+                failed.update(key[0] for key, _ in items[n:])
+                break
+            except Exception as e:
+                logger.error(f"Search index update failed for {index_name}/{entity_id}: {e}")
+                failed.add(tenant_id)
+        for tenant_id in failed:
+            self.mark_stale(tenant_id)
+        self._failed_batches += 1 if failed else 0
+
+    def _index_now(self, obj) -> None:
+        """Index one object immediately (reindex and explicit callers)."""
+        tenant_id = get_tenant_context()
+        entity_type = self.entity_type_for(obj)
+        if not tenant_id or entity_type is None:
+            return
+        self.apply_changes({(tenant_id, entity_type, str(obj.id)): (time.time_ns(), self.build_document(obj, tenant_id))})
+
     def index_invoice(self, invoice: Invoice, client: Client = None):
-        """Index an invoice document"""
-        if not self.enabled:
-            return
-
-        # Skip indexing if no tenant context
-        try:
-            tenant_id = get_tenant_context()
-            if tenant_id is None:
-                logger.debug("Skipping search indexing: no tenant context")
-                return
-        except Exception:
-            logger.debug("Skipping search indexing: failed to get tenant context")
-            return
-
-        try:
-            doc = {
-                'id': str(invoice.id),
-                'tenant_id': get_tenant_context(),
-                'number': invoice.number,
-                'client_id': str(invoice.client_id),
-                'client_name': _sanitize_value(client.name, 'Unknown') if client else '',
-                'status': invoice.status,
-                'amount': float(invoice.amount or 0),
-                'currency': invoice.currency or 'USD',
-                'description': invoice.notes or '',
-                'attachment_filename': invoice.attachment_filename or '',
-                'created_at': invoice.created_at.isoformat() if invoice.created_at else None,
-                'updated_at': invoice.updated_at.isoformat() if invoice.updated_at else None,
-                'searchable_text': f"{invoice.number} {_sanitize_value(client.name, 'Unknown') if client else ''} {invoice.notes or ''} {invoice.attachment_filename or ''}"
-            }
-
-            index_name = self._get_tenant_index('invoices')
-            self.client.index(
-                index=index_name,
-                id=str(invoice.id),
-                body=doc
-            )
-            logger.debug(f"Indexed invoice {invoice.id}")
-        except Exception as e:
-            logger.error(f"Error indexing invoice {invoice.id}: {e}")
+        self._index_now(invoice)
 
     def index_client(self, client: Client):
-        """Index a client document"""
-        if not self.enabled:
-            return
-
-        # Skip indexing if no tenant context
-        try:
-            tenant_id = get_tenant_context()
-            if tenant_id is None:
-                logger.debug("Skipping search indexing: no tenant context")
-                return
-        except Exception:
-            logger.debug("Skipping search indexing: failed to get tenant context")
-            return
-
-        try:
-            doc = {
-                'id': str(client.id),
-                'tenant_id': get_tenant_context(),
-                'name': client.name,
-                'email': client.email or '',
-                'phone': client.phone or '',
-                'address': client.address or '',
-                'company': client.company or '',
-                'created_at': client.created_at.isoformat() if client.created_at else None,
-                'updated_at': client.updated_at.isoformat() if client.updated_at else None,
-                'searchable_text': f"{client.name} {client.email or ''} {client.company or ''} {client.address or ''}"
-            }
-
-            index_name = self._get_tenant_index('clients')
-            self.client.index(
-                index=index_name,
-                id=str(client.id),
-                body=doc
-            )
-            logger.debug(f"Indexed client {client.id}")
-        except Exception as e:
-            logger.error(f"Error indexing client {client.id}: {e}")
+        self._index_now(client)
 
     def index_payment(self, payment: Payment, invoice: Invoice = None, client: Client = None):
-        """Index a payment document"""
-        if not self.enabled:
-            return
-
-        # Skip indexing if no tenant context
-        try:
-            tenant_id = get_tenant_context()
-            if tenant_id is None:
-                logger.debug("Skipping search indexing: no tenant context")
-                return
-        except Exception:
-            logger.debug("Skipping search indexing: failed to get tenant context")
-            return
-
-        try:
-            doc = {
-                'id': str(payment.id),
-                'tenant_id': get_tenant_context(),
-                'invoice_id': str(payment.invoice_id),
-                'invoice_number': invoice.number if invoice else '',
-                'client_name': _sanitize_value(client.name, 'Unknown') if client else '',
-                'amount': float(payment.amount or 0),
-                'currency': payment.currency or 'USD',
-                'payment_method': payment.payment_method or '',
-                'notes': payment.notes or '',
-                'created_at': payment.created_at.isoformat() if payment.created_at else None,
-                'updated_at': payment.updated_at.isoformat() if payment.updated_at else None,
-                'searchable_text': f"{invoice.number if invoice else ''} {_sanitize_value(client.name, 'Unknown') if client else ''} {payment.payment_method or ''} {payment.notes or ''}"
-            }
-
-            index_name = self._get_tenant_index('payments')
-            self.client.index(
-                index=index_name,
-                id=str(payment.id),
-                body=doc
-            )
-            logger.debug(f"Indexed payment {payment.id}")
-        except Exception as e:
-            logger.error(f"Error indexing payment {payment.id}: {e}")
+        self._index_now(payment)
 
     def index_inventory_item(self, item: InventoryItem):
-        """Index an inventory item document"""
-        if not self.enabled:
-            return
-
-        try:
-            doc = {
-                'id': str(item.id),
-                'tenant_id': get_tenant_context(),
-                'name': item.name,
-                'sku': item.sku or '',
-                'description': item.description or '',
-                'category': item.category.name if item.category else '',
-                'quantity': item.current_stock or 0,
-                'unit_price': float(item.unit_price or 0),
-                'currency': item.currency or 'USD',
-                'created_at': item.created_at.isoformat() if item.created_at else None,
-                'updated_at': item.updated_at.isoformat() if item.updated_at else None,
-                'searchable_text': f"{item.name} {item.sku or ''} {item.description or ''} {item.category.name if item.category else ''}"
-            }
-
-            index_name = self._get_tenant_index('inventory')
-            self.client.index(
-                index=index_name,
-                id=str(item.id),
-                body=doc
-            )
-            logger.debug(f"Indexed inventory item {item.id}")
-        except Exception as e:
-            logger.error(f"Error indexing inventory item {item.id}: {e}")
+        self._index_now(item)
 
     def index_expense(self, expense: Expense):
-        """Index an expense document"""
-        if not self.enabled:
-            return
-
-        # Skip indexing if no tenant context
-        try:
-            tenant_id = get_tenant_context()
-            if tenant_id is None:
-                logger.debug("Skipping search indexing: no tenant context")
-                return
-        except Exception:
-            logger.debug("Skipping search indexing: failed to get tenant context")
-            return
-
-        try:
-            doc = {
-                'id': str(expense.id),
-                'tenant_id': get_tenant_context(),
-                'vendor': expense.vendor or '',
-                'category': expense.category or '',
-                'amount': float(expense.amount or 0),
-                'currency': expense.currency or 'USD',
-                'description': expense.notes or '',
-                'receipt_filename': expense.receipt_filename or '',
-                # Who the expense belongs to, for members limited to their own expenses
-                # (same rule as expenses._shared.mobile_scope_filter).
-                'owner_id': expense.created_by_user_id if expense.created_by_user_id is not None else expense.user_id,
-                'created_at': expense.created_at.isoformat() if expense.created_at else None,
-                'updated_at': expense.updated_at.isoformat() if expense.updated_at else None,
-                'searchable_text': f"{expense.vendor or ''} {expense.category or ''} {expense.notes or ''} {expense.receipt_filename or ''}"
-            }
-
-            index_name = self._get_tenant_index('expenses')
-            self.client.index(
-                index=index_name,
-                id=str(expense.id),
-                body=doc
-            )
-            logger.debug(f"Indexed expense {expense.id}")
-        except Exception as e:
-            logger.error(f"Error indexing expense {expense.id}: {e}")
+        self._index_now(expense)
 
     def index_reminder(self, reminder: Reminder):
-        """Index a reminder document"""
-        if not self.enabled:
-            return
-
-        try:
-            doc = {
-                'id': str(reminder.id),
-                'tenant_id': get_tenant_context(),
-                'title': reminder.title,
-                'description': reminder.description or '',
-                'status': reminder.status,
-                'priority': reminder.priority,
-                'due_date': reminder.due_date.isoformat() if reminder.due_date else None,
-                'assigned_to_name': '',  # Can be enhanced with user lookup
-                'created_at': reminder.created_at.isoformat() if reminder.created_at else None,
-                'updated_at': reminder.updated_at.isoformat() if reminder.updated_at else None,
-                'searchable_text': f"{reminder.title} {reminder.description or ''}"
-            }
-
-            index_name = self._get_tenant_index('reminders')
-            self.client.index(
-                index=index_name,
-                id=str(reminder.id),
-                body=doc
-            )
-            logger.debug(f"Indexed reminder {reminder.id}")
-        except Exception as e:
-            logger.error(f"Error indexing reminder {reminder.id}: {e}")
+        self._index_now(reminder)
 
     def index_bank_statement(self, statement: BankStatement):
-        """Index a bank statement document"""
-        if not self.enabled:
-            return
-
-        # Skip indexing if no tenant context
-        try:
-            tenant_id = get_tenant_context()
-            if tenant_id is None:
-                logger.debug("Skipping search indexing: no tenant context")
-                return
-        except Exception:
-            logger.debug("Skipping search indexing: failed to get tenant context")
-            return
-
-        try:
-            doc = {
-                'id': str(statement.id),
-                'tenant_id': get_tenant_context(),
-                'original_filename': statement.original_filename,
-                'bank_name': statement.bank_name or '',
-                'account_number': '',  # Can be extracted from filename or enhanced with parsing
-                'statement_content': statement.notes or '',
-                'status': statement.status,
-                'extracted_count': statement.extracted_count or 0,
-                'created_at': statement.created_at.isoformat() if statement.created_at else None,
-                'updated_at': statement.updated_at.isoformat() if statement.updated_at else None,
-                'searchable_text': f"{statement.original_filename} {statement.stored_filename or ''} {statement.bank_name or ''} {statement.notes or ''}"
-            }
-
-            index_name = self._get_tenant_index('statements')
-            self.client.index(
-                index=index_name,
-                id=str(statement.id),
-                body=doc
-            )
-            logger.debug(f"Indexed bank statement {statement.id}")
-        except Exception as e:
-            logger.error(f"Error indexing bank statement {statement.id}: {e}")
+        self._index_now(statement)
 
     def search(self, query: str, entity_types: List[str] = None, limit: int = 50, db: Session = None,
                expense_owner_id: Optional[int] = None) -> Dict[str, Any]:
@@ -531,9 +536,16 @@ class SearchService:
         logger.info(f"Search query: '{query}', entity_types: {entity_types}, limit: {limit}")
         logger.info(f"OpenSearch enabled: {self.enabled}, client available: {self.client is not None}")
 
-        if self.enabled and self.client:
-            logger.info("Using OpenSearch search")
-            return self._opensearch_search(query, entity_types, limit, expense_owner_id)
+        tenant_id = get_tenant_context()
+        if tenant_id and db is not None and self.configured and self.is_stale(tenant_id):
+            logger.info(f"Search index for organization {tenant_id} is behind; using database search")
+            return self._database_fallback_search(query, entity_types, limit, db, expense_owner_id)
+        if self.available():
+            result = self._opensearch_search(query, entity_types, limit, expense_owner_id)
+            if 'error' not in result or not get_tenant_context() or db is None:
+                return result
+            logger.warning("OpenSearch search failed; using database search")
+            return self._database_fallback_search(query, entity_types, limit, db, expense_owner_id)
         else:
             logger.info("Using database fallback search")
             return self._database_fallback_search(query, entity_types, limit, db, expense_owner_id)
@@ -872,7 +884,7 @@ class SearchService:
 
     def delete_document(self, entity_type: str, entity_id: str):
         """Delete a document from the index"""
-        if not self.enabled:
+        if not self.available():
             return
 
         try:
@@ -888,7 +900,7 @@ class SearchService:
 
     def reindex_all(self, db: Session):
         """Reindex all documents for the current tenant"""
-        if not self.enabled:
+        if not self.available():
             return
 
         try:
@@ -902,7 +914,12 @@ class SearchService:
                     pass
 
             # Recreate indices
-            self._ensure_indices()
+            tenant_id = get_tenant_context()
+            # Searches use the database while the index is rebuilt.
+            self.mark_stale(tenant_id)
+            failures_before = self._failed_batches
+            self._ready_tenants.discard(tenant_id)
+            self._ensure_indices(tenant_id)
 
             # Reindex all data
             tenant_id = get_tenant_context()
@@ -945,7 +962,11 @@ class SearchService:
             for statement in statements:
                 self.index_bank_statement(statement)
 
-            logger.info(f"Reindexed all documents for tenant {tenant_id}")
+            if self._failed_batches == failures_before and self.enabled:
+                self.clear_stale(tenant_id)
+                logger.info(f"Reindexed all documents for tenant {tenant_id}")
+            else:
+                logger.error(f"Reindex for tenant {tenant_id} was incomplete; index stays marked stale")
 
         except Exception as e:
             logger.error(f"Error reindexing: {e}")
