@@ -39,6 +39,26 @@ def _is_public(address: str) -> bool:
     return ip.is_global and not ip.is_multicast
 
 
+def _ascii_host(host: str) -> str:
+    """ASCII (IDNA 2008) form of a host name, the same encoding httpx uses.
+
+    ``bücher.de`` -> ``xn--bcher-kva.de``, ``faß.de`` -> ``xn--fa-hia.de``.
+    Names that cannot be encoded strictly are refused, which also rejects look-alike
+    spellings of IP addresses (fullwidth digits such as ``１２７.０.０.１``) that
+    other parsers would turn into ``127.0.0.1``.
+    DNS, the Host header, the TLS server name and every check below must all see this
+    one form.
+    """
+    if host.isascii():
+        return host.lower()
+    import idna  # installed with httpx
+
+    try:
+        return idna.encode(host).decode("ascii")
+    except (idna.IDNAError, UnicodeError):
+        raise ValueError("Webhook URL is not valid")
+
+
 def check_webhook_url_syntax(url: Optional[str]) -> Optional[str]:
     """Reject URLs that can never be a valid public webhook. Returns the trimmed URL.
 
@@ -59,6 +79,12 @@ def check_webhook_url_syntax(url: Optional[str]) -> Optional[str]:
         raise ValueError("Webhook URL must include a host name")
     if parts.username or parts.password:
         raise ValueError("Webhook URL must not contain a user name or password")
+    ascii_host = _ascii_host(host)
+    if ascii_host != host:
+        # hand the clients the ASCII form so they cannot normalise it differently
+        port = f":{parts.port}" if parts.port else ""
+        url = parts._replace(netloc=f"{ascii_host}{port}").geturl()
+        host = ascii_host
     if _allow_private():
         return url
 
@@ -163,17 +189,6 @@ class WebhookTarget:
         return self.httpx_requests()[0]
 
 
-def _ascii_host(host: str) -> str:
-    """IDNA/punycode form of a host name (``bücher.de`` -> ``xn--bcher-kva.de``).
-
-    DNS, the Host header and the TLS server name must all use the same ASCII form.
-    """
-    try:
-        return host.encode("idna").decode("ascii")
-    except UnicodeError:
-        raise ValueError("Webhook URL is not valid")
-
-
 async def resolve_public_webhook_target(url: str) -> WebhookTarget:
     """Full check used right before sending: syntax plus every resolved address."""
     checked = check_webhook_url_syntax(url)
@@ -185,10 +200,13 @@ async def resolve_public_webhook_target(url: str) -> WebhookTarget:
     if _allow_private():
         return WebhookTarget(checked, host, port)
     try:
-        ipaddress.ip_address(host.split("%", 1)[0])
-        return WebhookTarget(checked, host, port)  # literal address, already checked
+        literal = ipaddress.ip_address(host.split("%", 1)[0])
     except ValueError:
-        pass
+        literal = None
+    if literal is not None:
+        if not _is_public(str(literal)):
+            raise ValueError("Webhook URL must point to a public address")
+        return WebhookTarget(checked, host, port)
     try:
         addresses = await asyncio.wait_for(
             asyncio.to_thread(_resolve_public, host, port), RESOLVE_TIMEOUT_SECONDS

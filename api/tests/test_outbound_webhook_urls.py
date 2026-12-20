@@ -304,9 +304,52 @@ def test_internationalized_host_names_use_one_ascii_form_everywhere(monkeypatch)
     monkeypatch.setattr(ou.socket, "getaddrinfo", fake)
     target = run(resolve_public_webhook_target("https://bücher.de/hook"))
     assert seen["host"] == "xn--bcher-kva.de"
+    assert target.url == "https://xn--bcher-kva.de/hook"  # clients get the ASCII form
     url, headers, extensions = target.httpx_request()
     assert url == "https://93.184.216.34/hook"
     assert headers == {"Host": "xn--bcher-kva.de"} and extensions == {"sni_hostname": "xn--bcher-kva.de"}
     # and the Host header really can be put on an httpx request
     import httpx
     httpx.Request("POST", url, headers=headers, extensions=extensions)
+
+
+LOOKALIKES = [
+    "http://１２７.０.０.１:8000/hook",        # fullwidth digits -> 127.0.0.1 in some parsers
+    "http://１６９.２５４.１６９.２５４/",
+    "http://ｌｏｃａｌｈｏｓｔ/hook",           # fullwidth "localhost"
+    "http://127。0。0。1/",                     # ideographic full stops
+]
+
+
+@pytest.mark.parametrize("url", LOOKALIKES)
+def test_look_alike_spellings_of_internal_hosts_are_refused(url):
+    with pytest.raises(ValueError):
+        check_webhook_url_syntax(url)
+    with pytest.raises(ValueError):
+        run(resolve_public_webhook_target(url))
+
+
+def test_sharp_s_uses_idna_2008_like_the_http_clients(monkeypatch):
+    seen = {}
+
+    def fake(host, port, type=0, **k):
+        seen["host"] = host
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", fake)
+    target = run(resolve_public_webhook_target("https://faß.de/hook"))
+    assert seen["host"] == "xn--fa-hia.de"  # not "fass.de"
+    assert target.url == "https://xn--fa-hia.de/hook"
+    assert target.httpx_request()[1] == {"Host": "xn--fa-hia.de"}
+
+
+def test_non_ascii_host_keeps_its_port_in_the_rewritten_url(monkeypatch):
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34"]))
+    assert check_webhook_url_syntax("https://bücher.de:8443/a?b=1") == "https://xn--bcher-kva.de:8443/a?b=1"
+
+
+def test_a_literal_address_is_rechecked_at_resolve_time(monkeypatch):
+    # even if the syntax check were skipped or bypassed, the resolve step refuses it
+    monkeypatch.setattr(ou, "check_webhook_url_syntax", lambda u: u)
+    with pytest.raises(ValueError):
+        run(resolve_public_webhook_target("http://127.0.0.1:8000/x"))
