@@ -300,6 +300,15 @@ async def get_approval_notification_preferences(
             detail="Failed to get approval notification preferences"
         )
 
+# Approval emails are the only delivery that exists today: nothing sends a daily digest
+# (the digest is only produced by the manual /send-digest endpoint) and nothing delivers
+# an in-app approval notification. Saving either as the only way to be told about an
+# approval would silence the user completely, so they are refused until delivery exists.
+# When a digest scheduler / in-app channel is built, relax these two constants.
+SUPPORTED_APPROVAL_FREQUENCIES = ["immediate"]
+REQUIRED_APPROVAL_CHANNEL = "email"
+
+
 @router.put("/approval-preferences")
 async def update_approval_notification_preferences(
     preferences: dict,
@@ -332,6 +341,11 @@ async def update_approval_notification_preferences(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Invalid approval_notification_frequency. Must be 'immediate' or 'daily_digest'"
                 )
+            if frequency not in SUPPORTED_APPROVAL_FREQUENCIES:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Daily digest delivery is not available yet; approval notifications are sent immediately"
+                )
             settings.approval_notification_frequency = frequency
         
         if "approval_reminder_frequency" in preferences:
@@ -358,6 +372,11 @@ async def update_approval_notification_preferences(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail=f"Invalid channel: {channel}. Must be one of {valid_channels}"
                     )
+            if REQUIRED_APPROVAL_CHANNEL not in channels:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Email must stay enabled: in-app delivery of approval notifications is not available yet"
+                )
             settings.approval_notification_channels = channels
         
         # Update approval event preferences
