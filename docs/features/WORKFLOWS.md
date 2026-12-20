@@ -1,6 +1,6 @@
 # Workflows
 
-Workflows are user-configurable automation rules that react to events in YourFinanceWORKS (an invoice was created, a payment came in, a client was added, etc.) and run one or more actions (notify a teammate, create an internal task, append a note to the client, email the client, post to Slack, etc.).
+Workflows are user-configurable automation rules that react to events in YourFinanceWORKS (an invoice was created, a payment came in, a client was added, etc.) and run one or more actions (notify a teammate, create an internal task, append a note to the client, assign it to a specific teammate).
 
 This guide covers what admins see in the **Workflows** page, the supported triggers and actions, how to configure them, and how to debug a workflow that isn't firing the way you expect.
 
@@ -30,7 +30,7 @@ The workflow runner is invoked by the background scheduler once per tenant per t
 
 ## Trigger × action grid
 
-Triggers are the **events** that fire the workflow. Actions are the **side effects** it produces. Every action is available on every trigger; the per-trigger templates (notification subjects, task titles, client note bodies, client email subject/body, Slack message text) are defined per-(trigger, action) pair and have sensible server-side defaults.
+Triggers are the **events** that fire the workflow. Actions are the **side effects** it produces. Every action is available on every trigger; the per-trigger templates (notification subjects, task titles, client note bodies) are defined per-(trigger, action) pair and have sensible server-side defaults.
 
 ### Triggers
 
@@ -53,39 +53,6 @@ All triggers use the same retroactive guard: only entities with `created_at >= w
 | `create_internal_task` | Inserts a `Reminder` row tagged `workflow-task`, assigned to the resolved owner. Title and description are rendered from per-trigger templates. | Same — when no owner can be resolved. |
 | `add_client_note` | Appends a `ClientNote` row prefixed `[Workflow {key}] ...`. The note automatically surfaces in the client activity timeline via the existing aggregator. | When the trigger has no client context (e.g. an expense without a `client_id`). |
 | `assign_to_specific_user` | Overrides the auto-resolved owner with a specific user picked at workflow-edit time. | When the override user is missing or inactive at execution time — falls back to the default resolver with a WARN log. |
-| `send_client_email` | Renders per-trigger subject and body templates and sends via the tenant's configured `EmailService`. | When the trigger has no client context, the client has no email address, or the tenant has not configured an email provider. |
-| `send_slack_notification` | POSTs `{"text": message}` to the tenant's Slack incoming webhook with a 10s timeout. | When the tenant has no `slack_webhook_config` Settings row, no `webhook_url`, or the request errors out or returns non-2xx. |
-
-## Configuring the prerequisites
-
-Two actions read configuration from the per-tenant `Settings` table. Both are silently no-ops (with a WARN log) until configured.
-
-### Email — `email_provider_config`
-
-Already used by the rest of the platform (invoice emails, password reset, etc.), so if you've sent any other emails from your tenant, this is already set. The `send_client_email` action picks it up via the same Settings row:
-
-```json
-{
-  "provider": "aws_ses",
-  "from_email": "noreply@your-tenant.example",
-  "from_name": "Your Tenant",
-  "aws_access_key_id": "AKIA...",
-  "aws_secret_access_key": "...",
-  "aws_region": "us-east-1"
-}
-```
-
-Other providers (`azure_email`, `mailgun`) follow the same shape with their own credentials — see `api/core/services/email_service.py`.
-
-### Slack — `slack_webhook_config`
-
-```json
-{
-  "webhook_url": "https://hooks.slack.com/services/T.../B.../..."
-}
-```
-
-The webhook URL controls which channel the message lands in (Slack's per-webhook setting). No OAuth, no Slack app required — the integration is plain Incoming Webhooks.
 
 ## Walkthrough: configure your first workflow
 
@@ -134,7 +101,7 @@ Every per-event run writes a row to `WorkflowExecutionLog` with a deterministic 
 
 Before processing, the runner checks for an existing row with the same `(workflow_id, event_key)`. If one exists, the event is silently skipped. This means:
 
-- Rerunning a workflow doesn't fire duplicate notifications/tasks/notes/emails/Slack messages for already-successful events.
+- Rerunning a workflow doesn't fire duplicate notifications/tasks/notes for already-successful events.
 - A failed execution writes a `status="failed"` row with the same event key — so the next run *does* retry it, because the runner only skips when a `status="success"` row is present.
 
 ## Audit log
@@ -158,14 +125,13 @@ The audit rows show up in the existing Admin → Audit Logs view.
 |---|---|---|
 | Workflow is enabled but nothing fires. | The trigger entity was created **before** the workflow itself (`entity.created_at < workflow.created_at`). | Look at execution log: there will be no log rows at all. Workflows don't backfill historical data — this is intentional. |
 | Workflow fires once but not again for the same entity. | The first run wrote a `status="success"` execution log row. Subsequent ticks see it and skip. | This is the idempotency guard, not a bug. To rerun, delete the matching log row (rare — usually you want to leave it in place). |
-| `send_client_email` does nothing. | No `email_provider_config` Settings row, missing client email, or no client linked to the trigger entity. | Check the execution log row's `client_email_sent` field. Skips also produce a WARN log on the server with the reason. |
-| `send_slack_notification` does nothing. | No `slack_webhook_config` Settings row, or the webhook URL returned non-2xx. | Same — check `slack_notification_sent` on the execution log. Server WARN log includes the response code on non-2xx. |
+| A run failed and the workflow did not fire again. | A failed event is retried by the background runner up to 3 times, at least an hour apart. | The execution log row stays `failed` with an `attempts` count. **Run now** on the workflow retries failed events immediately (it runs only that workflow, and never reruns events that succeeded). |
 | `assign_to_specific_user` task lands on someone unexpected. | The configured target user is inactive at execution time, so the default resolver chain ran. | Server WARN log explains the fallback. Re-pick the user via Edit and ensure they're active. |
 | A workflow you cloned silently dropped its actions on save. | Pre-March 2026 bug — fixed in #305. Make sure the UI is up to date; if you see this on the current build, file an issue. | Reopen Edit; the checkboxes should reflect all active flags. |
 
 ## Architecture note
 
-- **Service** — `api/core/services/workflow_service.py`. Owns the trigger registry, action registry, per-trigger processors, dispatch table, and helpers (`_create_internal_task`, `_add_client_note`, `_send_client_email`, `_send_slack_notification`, `_apply_assignment_override`, `_resolve_assigned_user` / `_resolve_user_for_client` / `_resolve_user_for_expense` / `_resolve_user_for_expense_approval` / `_fallback_admin_user`).
+- **Service** — `api/core/services/workflow_service.py`. Owns the trigger registry, action registry, per-trigger processors, dispatch table, and helpers (`_create_internal_task`, `_add_client_note`, `_apply_assignment_override`, `_resolve_assigned_user` / `_resolve_user_for_client` / `_resolve_user_for_expense` / `_resolve_user_for_expense_approval` / `_fallback_admin_user`).
 - **Router** — `api/core/routers/workflows.py`. CRUD + run-now + duplicate + execution-log endpoints, all gated on the `workflow_automation` feature and `require_admin`.
 - **Scheduler** — Background runner per tenant calls `WorkflowService.process_all_workflows()`, which dispatches through `_trigger_processors`.
 - **UI** — `ui/src/pages/Workflows.tsx`. Active workflows tab (cards) + History tab (executions). Both tabs share the catalog query (`workflowsApi.catalog()`) and the workflows list query.

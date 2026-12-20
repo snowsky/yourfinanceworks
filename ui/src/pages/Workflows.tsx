@@ -28,8 +28,6 @@ const ALL_ACTION_FLAGS = [
   'create_internal_task',
   'add_client_note',
   'assign_to_specific_user',
-  'send_client_email',
-  'send_slack_notification',
 ] as const;
 
 const extractActionIds = (actions: Record<string, unknown> | null | undefined): string[] => {

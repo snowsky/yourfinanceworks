@@ -153,3 +153,22 @@ completeness.
   never shown, but it used the design system and the real endpoint, so it's a
   reasonable starting point. Check its API calls against the current response
   shape before reusing it.
+
+---
+
+## Workflows
+
+### Email the client / Slack message as workflow actions
+- **Removed:** the `send_client_email` and `send_slack_notification` workflow
+  actions. They read the settings keys `email_provider_config` and
+  `slack_webhook_config`, which nothing in the app ever wrote, so they logged a
+  warning and reported success without sending anything. The Slack one also
+  posted to whatever URL was stored, with redirects followed.
+- **Rebuild (email):** send through the same email service as invoice emails
+  (the organization's saved email settings), only for events created after the
+  workflow existed, and with a per-workflow cap so turning one on can't mail
+  every old overdue invoice at once. Dunning already covers overdue reminders,
+  so start with "new client" or "invoice sent" emails.
+- **Rebuild (Slack):** a validated incoming-webhook URL saved from the
+  workflow screen (public https address only, using
+  `core/utils/outbound_url.py`), no redirects, short timeout.
