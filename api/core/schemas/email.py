@@ -86,19 +86,12 @@ class SendInvoiceEmailRequest(BaseModel):
 class EmailTestRequest(BaseModel):
     """Request to test email configuration"""
     test_email: EmailStr = Field(..., description="Email address to send test email to")
-    config: Optional[EmailConfig] = Field(None, description="Optional email configuration to test (if not provided, uses saved configuration)")
 
 class EmailResponse(BaseModel):
     """Email sending response"""
     success: bool = Field(..., description="Whether email was sent successfully")
     message: str = Field(..., description="Response message")
     message_id: Optional[str] = Field(None, description="Email provider message ID")
-
-class EmailConfigValidationResponse(BaseModel):
-    """Email configuration validation response"""
-    valid: bool = Field(..., description="Whether configuration is valid")
-    message: str = Field(..., description="Validation message")
-    provider: EmailProvider = Field(..., description="Email provider")
 
 class EmailDeliveryStatus(BaseModel):
     """Email delivery status"""

@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 
+_SERVER_MANAGED_SETTINGS_FIELDS = {"expense_digest_next_run_at", "expense_digest_last_sent_at"}
+
+
 class ExpenseDigestPreferencePayload(BaseModel):
     enabled: bool
     frequency: str = "weekly"
@@ -148,6 +151,9 @@ async def update_notification_settings(
 ):
     """Update current user's notification settings"""
     try:
+        # The digest schedule is managed by the server (expense-digest endpoints
+        # and the scheduler); a client must not set or reset it from here.
+        update_data = settings_update.model_dump(exclude=_SERVER_MANAGED_SETTINGS_FIELDS)
         settings = db.query(EmailNotificationSettings).filter(
             EmailNotificationSettings.user_id == current_user.id
         ).first()
@@ -156,12 +162,12 @@ async def update_notification_settings(
             # Create new settings
             settings = EmailNotificationSettings(
                 user_id=current_user.id,
-                **settings_update.model_dump()
+                **update_data
             )
             db.add(settings)
         else:
             # Update existing settings
-            for field, value in settings_update.model_dump().items():
+            for field, value in update_data.items():
                 setattr(settings, field, value)
         
         db.commit()
@@ -176,11 +182,14 @@ async def update_notification_settings(
             resource_type="notification_settings",
             resource_id=str(settings.id),
             resource_name="Email Notification Settings",
-            details=settings_update.model_dump(),
+            details=update_data,
             status="success"
         )
         
         return settings
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as e:
         db.rollback()
         logger.error(f"Error updating notification settings: {str(e)}")
@@ -194,42 +203,16 @@ async def test_notification(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
-    """Send a test notification to verify settings"""
+    """Send a test email to the admin's notification address (admin only)."""
+    require_admin_or_superuser(current_user, "send a test notification")
     try:
-        from core.services.notification_service import NotificationService
-        from core.services.email_service import EmailService, EmailProviderConfig, EmailProvider
-        from core.models.models_per_tenant import Settings
-        
-        # Get email configuration
-        email_settings = db.query(Settings).filter(
-            Settings.key == "email_config"
-        ).first()
-        
-        if not email_settings or not email_settings.value:
+        email_service = _build_email_service(db)
+        if email_service is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email service not configured"
+                detail="Email service not configured or not enabled"
             )
-        
-        # Create email service
-        email_config_data = email_settings.value
-        config = EmailProviderConfig(
-            provider=EmailProvider(email_config_data['provider']),
-            from_email=email_config_data.get('from_email'),
-            from_name=email_config_data.get('from_name'),
-            aws_access_key_id=email_config_data.get('aws_access_key_id'),
-            aws_secret_access_key=email_config_data.get('aws_secret_access_key'),
-            aws_region=email_config_data.get('aws_region'),
-            azure_connection_string=email_config_data.get('azure_connection_string'),
-            mailgun_api_key=email_config_data.get('mailgun_api_key'),
-            mailgun_domain=email_config_data.get('mailgun_domain')
-        )
-        email_service = EmailService(config)
 
-        # Create notification service
-        notification_service = NotificationService(db, email_service)
-
-        # Look for existing tenant user by ID
         tenant_user = db.query(User).filter(User.id == current_user.id).first()
         if not tenant_user:
             raise HTTPException(
@@ -237,26 +220,27 @@ async def test_notification(
                 detail="User not found in tenant database"
             )
 
-        # Send test notification
-        success = notification_service.send_operation_notification(
-            event_type="settings_updated",
-            user_id=tenant_user.id,
-            resource_type="notification",
-            resource_id="test",
-            resource_name="Test Notification",
-            details={
-                "message": "This is a test notification to verify your email notification settings.",
-                "test_time": "now"
-            }
+        user_settings = db.query(EmailNotificationSettings).filter(
+            EmailNotificationSettings.user_id == tenant_user.id
+        ).first()
+        recipient = (
+            (user_settings.notification_email if user_settings else None)
+            or tenant_user.email
         )
-
-        if success:
-            return {"message": "Test notification sent successfully"}
-        else:
+        if not recipient:
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No notification email address is set"
+            )
+
+        # Send directly: this must not be skipped by per-event toggles, otherwise
+        # the button reports success while nothing is sent.
+        if not email_service.test_email_connection(recipient):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Failed to send test notification"
             )
+        return {"message": "Test notification sent successfully"}
 
     except HTTPException:
         raise
@@ -421,7 +405,8 @@ async def send_approval_digest(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
-    """Send approval digest notification (for testing purposes)"""
+    """Send approval digest notification (for testing purposes; admin only)"""
+    require_admin_or_superuser(current_user, "send a test digest")
     try:
         from core.services.notification_service import NotificationService
         from core.services.email_service import EmailService, EmailProviderConfig, EmailProvider

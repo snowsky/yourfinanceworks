@@ -1,6 +1,8 @@
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator, EmailStr, TypeAdapter
 from typing import Optional, List
 from datetime import datetime
+
+_EMAIL_ADAPTER = TypeAdapter(EmailStr)
 
 class EmailNotificationSettingsBase(BaseModel):
     # User operation notifications
@@ -162,7 +164,16 @@ class EmailNotificationSettingsCreate(EmailNotificationSettingsBase):
     pass
 
 class EmailNotificationSettingsUpdate(EmailNotificationSettingsBase):
-    pass
+    @field_validator('notification_email')
+    @classmethod
+    def validate_notification_email(cls, v):
+        # Only validated on write so rows saved before this check still load.
+        if v is None or not v.strip():
+            return None
+        try:
+            return str(_EMAIL_ADAPTER.validate_python(v.strip()))
+        except ValueError:
+            raise ValueError('notification_email must be a valid email address')
 
 class EmailNotificationSettings(EmailNotificationSettingsBase):
     id: int
