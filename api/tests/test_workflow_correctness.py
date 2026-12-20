@@ -240,8 +240,8 @@ def test_only_one_runner_can_claim_a_failed_event(db_session, admin, monkeypatch
     svc.process_due_invoice_workflows()
     row = _log(db_session, wf, inv)[0]
     # both runners read the row as it is now (what a second replica would have loaded)
-    seen_by_a = SimpleNamespace(id=row.id, created_at=row.created_at)
-    seen_by_b = SimpleNamespace(id=row.id, created_at=row.created_at)
+    seen_by_a = SimpleNamespace(id=row.id, status=row.status, created_at=row.created_at)
+    seen_by_b = SimpleNamespace(id=row.id, status=row.status, created_at=row.created_at)
 
     assert WorkflowService(db_session)._claim_failed_log(seen_by_a) is True
     assert WorkflowService(db_session)._claim_failed_log(seen_by_b) is False  # lost the race
@@ -261,3 +261,36 @@ def test_a_claimed_event_is_not_retried_again_inside_the_backoff(db_session, adm
     assert claimer._has_execution_log(wf.id, f"invoice:{inv.id}:overdue") is False
     # runner B, a moment later, sees a fresh attempt time and leaves it alone
     assert WorkflowService(db_session)._has_execution_log(wf.id, f"invoice:{inv.id}:overdue") is True
+
+
+def test_a_manual_run_cannot_take_an_event_another_runner_is_working_on(db_session, admin, monkeypatch):
+    wf, inv = _overdue_setup(db_session, admin)
+    svc = WorkflowService(db_session)
+    monkeypatch.setattr(svc, "_resolve_assigned_user", lambda invoice: None)
+    svc.process_due_invoice_workflows()
+    row = _log(db_session, wf, inv)[0]
+    row.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    db_session.commit()
+    key = f"invoice:{inv.id}:overdue"
+
+    assert WorkflowService(db_session)._has_execution_log(wf.id, key) is False  # runner A claims
+    assert _log(db_session, wf, inv)[0].status == "retrying"
+
+    manual = WorkflowService(db_session)
+    manual._manual_run = True  # "Run now" ignores backoff and attempt cap, not a live claim
+    assert manual._has_execution_log(wf.id, key) is True
+
+
+def test_an_abandoned_claim_can_be_taken_over_after_the_lease(db_session, admin, monkeypatch):
+    wf, inv = _overdue_setup(db_session, admin)
+    svc = WorkflowService(db_session)
+    monkeypatch.setattr(svc, "_resolve_assigned_user", lambda invoice: None)
+    svc.process_due_invoice_workflows()
+    row = _log(db_session, wf, inv)[0]
+    row.status = "retrying"  # the runner that claimed it crashed
+    row.created_at = datetime.now(timezone.utc) - WorkflowService.CLAIM_LEASE - timedelta(minutes=1)
+    db_session.commit()
+
+    manual = WorkflowService(db_session)
+    manual._manual_run = True
+    assert manual._has_execution_log(wf.id, f"invoice:{inv.id}:overdue") is False

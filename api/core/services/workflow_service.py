@@ -239,6 +239,10 @@ class WorkflowService:
     # "Run now" retries failed events regardless.
     MAX_FAILED_ATTEMPTS = 3
     FAILED_RETRY_BACKOFF = timedelta(hours=1)
+    # A retry in progress holds its row as "retrying". Nobody (a manual run included)
+    # takes it while the claim is fresh; a claim abandoned by a crash is recoverable
+    # once the lease has passed.
+    CLAIM_LEASE = timedelta(minutes=10)
 
     def __init__(self, db: Session):
         self.db = db
@@ -1676,35 +1680,40 @@ class WorkflowService:
         if log is None:
             return False
         self._seen_logs[(workflow_id, event_key)] = log
-        if log.status != "failed":
+        if log.status not in ("failed", "retrying"):
             return True
+        now = datetime.now(timezone.utc)
+        last = log.created_at
+        if last is not None and last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        if log.status == "retrying" and last is not None and now - last < self.CLAIM_LEASE:
+            return True  # another runner is working on it right now
         if not self._manual_run:
             attempts = int((log.details or {}).get("attempts", 1))
             if attempts >= self.MAX_FAILED_ATTEMPTS:
                 return True
-            last = log.created_at
-            if last is not None:
-                if last.tzinfo is None:
-                    last = last.replace(tzinfo=timezone.utc)
-                if datetime.now(timezone.utc) - last < self.FAILED_RETRY_BACKOFF:
-                    return True
+            if last is not None and now - last < self.FAILED_RETRY_BACKOFF:
+                return True
         # due for a retry: only one runner (replica, or a manual run) may take it
         return not self._claim_failed_log(log)
 
     def _claim_failed_log(self, log) -> bool:
-        """Atomically take a failed event for retry.
+        """Atomically take a failed (or abandoned) event for retry.
 
-        Compare-and-swap on the last-attempt time, committed before any action runs:
-        a second runner that read the same failed row matches no row and skips it, and
-        the fresh timestamp keeps everyone else inside the backoff window. (Updating the
-        failed row in place no longer lets the unique workflow+event constraint reject
-        a competing retry, so the claim has to do it.)
+        Compare-and-swap on the row's status and last-attempt time, committed before any
+        action runs: a second runner that read the same row matches nothing and skips it,
+        and while the row reads ``retrying`` with a fresh timestamp no one else, manual
+        runs included, takes it. (Updating the failed row in place no longer lets the
+        unique workflow+event constraint reject a competing retry, so the claim has to.)
         """
         claimed = self.db.query(WorkflowExecutionLog).filter(
             WorkflowExecutionLog.id == log.id,
-            WorkflowExecutionLog.status == "failed",
+            WorkflowExecutionLog.status == log.status,
             WorkflowExecutionLog.created_at == log.created_at,
-        ).update({"created_at": datetime.now(timezone.utc)}, synchronize_session=False)
+        ).update(
+            {"status": "retrying", "created_at": datetime.now(timezone.utc)},
+            synchronize_session=False,
+        )
         self.db.commit()
         return bool(claimed)
 
@@ -1714,7 +1723,7 @@ class WorkflowService:
         existing = self._seen_logs.pop((log.workflow_id, log.event_key), None)
         details = dict(log.details or {})
         if isinstance(existing, WorkflowExecutionLog):
-            prior = int((existing.details or {}).get("attempts", 1)) if existing.status == "failed" else 0
+            prior = int((existing.details or {}).get("attempts", 1)) if existing.status in ("failed", "retrying") else 0
             if log.status == "failed":
                 details["attempts"] = prior + 1
             existing.status = log.status
