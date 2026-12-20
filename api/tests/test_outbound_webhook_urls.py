@@ -292,3 +292,21 @@ def test_a_stalled_dns_lookup_is_cut_off(monkeypatch):
     # measured inside the coroutine: asyncio.run itself waits for the stuck worker
     # thread when it shuts down
     assert run(scenario()) < 0.9  # gave up at the deadline, not after the lookup
+
+
+def test_internationalized_host_names_use_one_ascii_form_everywhere(monkeypatch):
+    seen = {}
+
+    def fake(host, port, type=0, **k):
+        seen["host"] = host
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", fake)
+    target = run(resolve_public_webhook_target("https://bücher.de/hook"))
+    assert seen["host"] == "xn--bcher-kva.de"
+    url, headers, extensions = target.httpx_request()
+    assert url == "https://93.184.216.34/hook"
+    assert headers == {"Host": "xn--bcher-kva.de"} and extensions == {"sni_hostname": "xn--bcher-kva.de"}
+    # and the Host header really can be put on an httpx request
+    import httpx
+    httpx.Request("POST", url, headers=headers, extensions=extensions)

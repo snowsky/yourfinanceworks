@@ -163,6 +163,17 @@ class WebhookTarget:
         return self.httpx_requests()[0]
 
 
+def _ascii_host(host: str) -> str:
+    """IDNA/punycode form of a host name (``bücher.de`` -> ``xn--bcher-kva.de``).
+
+    DNS, the Host header and the TLS server name must all use the same ASCII form.
+    """
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise ValueError("Webhook URL is not valid")
+
+
 async def resolve_public_webhook_target(url: str) -> WebhookTarget:
     """Full check used right before sending: syntax plus every resolved address."""
     checked = check_webhook_url_syntax(url)
@@ -170,7 +181,7 @@ async def resolve_public_webhook_target(url: str) -> WebhookTarget:
         raise ValueError("Webhook URL is empty")
     parts = urlsplit(checked)
     port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
-    host = parts.hostname
+    host = _ascii_host(parts.hostname)
     if _allow_private():
         return WebhookTarget(checked, host, port)
     try:
