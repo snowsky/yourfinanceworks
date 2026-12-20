@@ -250,6 +250,22 @@ def test_mask_and_keep_helpers():
     replaced = merge_secret_fields("email_config", {"mailgun_api_key": "new-key"}, CONFIG)
     assert replaced["mailgun_api_key"] == "new-key"
 
+    # saving the mask back while pointing at a different destination must NOT
+    # carry the stored secret along
+    moved = merge_secret_fields(
+        "email_config", {**masked, "mailgun_domain": "evil.example.net"}, CONFIG
+    )
+    assert "mailgun_api_key" not in moved
+    switched = merge_secret_fields("email_config", {**masked, "provider": "aws_ses"}, CONFIG)
+    assert "mailgun_api_key" not in switched
+
+    imap = {"imap_host": "imap.example.com", "imap_port": 993, "username": "u", "password": "pw"}
+    blank = {"imap_host": "imap.example.com", "imap_port": 993, "username": "u", "password": ""}
+    assert merge_secret_fields("email_integration_config", blank, imap)["password"] == "pw"
+    for changed in ({"imap_host": "imap.evil.test"}, {"imap_port": 143}, {"username": "other"}):
+        out = merge_secret_fields("email_integration_config", {**blank, **changed}, imap)
+        assert not out.get("password")
+
     # other keys are untouched
     assert mask_setting_value("invoice_settings", {"a": 1}) == {"a": 1}
     assert merge_secret_fields("invoice_settings", {"a": 2}, {"a": 1}) == {"a": 2}

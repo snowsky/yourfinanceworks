@@ -7,6 +7,7 @@ import time
 import logging
 
 from core.models.database import get_db
+from core.utils.secret_settings import merge_secret_fields
 from core.models.models_per_tenant import Settings
 from core.models.models import MasterUser
 from core.routers.auth import get_current_user
@@ -99,10 +100,12 @@ async def update_config(
     # Get existing config to preserve password if not provided
     setting = db.query(Settings).filter(Settings.key == "email_integration_config").first()
     if setting and not config_dict.get("password"):
-        # Preserve existing password if new password is empty
-        existing_password = setting.value.get("password")
-        if existing_password:
-            config_dict["password"] = existing_password
+        # Keep the stored password only while the server/account is unchanged,
+        # so it can't be replayed to a different host.
+        config_dict = merge_secret_fields(
+            "email_integration_config", config_dict, setting.value
+        )
+        config_dict.setdefault("password", "")
     
     loop = asyncio.get_event_loop()
     is_valid, error = await loop.run_in_executor(None, service.validate_config, config_dict)
