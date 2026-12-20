@@ -21,6 +21,12 @@ from core.models.models_per_tenant import (
 class TestWorkflowService:
     """Test suite for WorkflowService"""
 
+    @pytest.fixture(autouse=True)
+    def _licensed(self):
+        """The licence check now guards process_all_workflows and run_workflow_now too."""
+        with patch("core.services.workflow_service.FeatureConfigService.is_enabled", return_value=True):
+            yield
+
     @pytest.fixture
     def mock_db(self):
         """Mock database session"""
