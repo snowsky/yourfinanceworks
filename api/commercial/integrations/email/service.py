@@ -759,7 +759,7 @@ Respond with ONLY valid JSON:
             expense_id=expense.id,
             filename=filename,
             content_type=content_type,
-            size_bytes=len(content),
+            file_size=len(content),
             file_path=cloud_file_path or local_file_path,  # Use cloud path if available
             uploaded_by=self.user_id
         )

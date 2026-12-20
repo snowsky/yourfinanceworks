@@ -109,6 +109,7 @@ def test_hostile_filename_is_written_inside_the_expense_folder(tmp_path, monkeyp
     folder = os.path.join(str(tmp_path), "tenants", "7", "expenses", "42")
     assert os.path.dirname(os.path.realpath(stored)) == os.path.realpath(folder)
     assert saved[0].filename == "pwned.pdf"
+    assert saved[0].file_size == len(b"%PDF-1.4 x")  # the record must actually be creatable
     assert not os.path.exists("/tmp/pwned.pdf")
 
 
