@@ -33,12 +33,14 @@ def _allow_private() -> bool:
     return os.getenv("OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", "").strip().lower() in ("1", "true", "yes")
 
 
-# IPv6 ranges that embed or translate to an IPv4 address (so "public" IPv6 can
-# still land on 127.0.0.1 or 169.254.169.254 through a NAT64 gateway or tunnel).
-# Nobody legitimately hosts a webhook there, so they are refused outright.
+# IPv6 is accepted only inside global unicast space (2000::/3), and not inside the
+# prefixes that embed or translate to an IPv4 address (6to4, Teredo, ...), which
+# could land on 127.0.0.1 or 169.254.169.254 through a gateway or tunnel. Everything
+# outside 2000::/3 (NAT64 64:ff9b::/96, IPv4-compatible ::/96, SIIT, ...) is refused.
+# Nobody legitimately hosts a webhook in those ranges.
+_GLOBAL_UNICAST_V6 = ipaddress.ip_network("2000::/3")
 _TRANSLATION_NETWORKS = tuple(
-    ipaddress.ip_network(n)
-    for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32", "::/96")
+    ipaddress.ip_network(n) for n in ("2002::/16", "2001::/32")
 )
 
 
@@ -47,7 +49,7 @@ def _is_public(address: str) -> bool:
     if ip.version == 6:
         if ip.ipv4_mapped is not None:
             ip = ip.ipv4_mapped
-        elif any(ip in net for net in _TRANSLATION_NETWORKS):
+        elif ip not in _GLOBAL_UNICAST_V6 or any(ip in net for net in _TRANSLATION_NETWORKS):
             return False
     return ip.is_global and not ip.is_multicast
 
@@ -127,11 +129,19 @@ def check_webhook_url_syntax(url: Optional[str]) -> Optional[str]:
     return url
 
 
+class WebhookUnresolvable(ValueError):
+    """The host name could not be resolved right now (possibly temporary).
+
+    A ValueError so callers that only care about "not usable" keep working, but
+    separate so delivery code can retry it instead of treating it as a refusal.
+    """
+
+
 def _resolve_public(host: str, port: int) -> Tuple[str, ...]:
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror:
-        raise ValueError("Webhook host could not be resolved")
+        raise WebhookUnresolvable("Webhook host could not be resolved")
     addresses = []
     for info in infos:
         address = info[4][0]
@@ -234,7 +244,7 @@ async def resolve_public_webhook_target(url: str) -> WebhookTarget:
             asyncio.to_thread(_resolve_public, host, port), RESOLVE_TIMEOUT_SECONDS
         )
     except asyncio.TimeoutError:
-        raise ValueError("Webhook host could not be resolved in time")
+        raise WebhookUnresolvable("Webhook host could not be resolved in time")
     return WebhookTarget(checked, host, port, addresses)
 
 

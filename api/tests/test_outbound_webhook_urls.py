@@ -372,6 +372,9 @@ NAT64_AND_TUNNELS = [
     "http://[64:ff9b:1::a00:1]/",                      # local-use NAT64 -> 10.0.0.1
     "http://[2002:7f00:1::]/",                         # 6to4 -> 127.0.0.1
     "http://[::127.0.0.1]/",                           # IPv4-compatible
+    "http://[::ffff:0:7f00:1]/",                       # SIIT-translated 127.0.0.1
+    "http://[100::1]/",                                # discard-only
+    "http://[fc00::1]/",                               # unique local
     "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",  # Teredo
 ]
 
@@ -425,3 +428,17 @@ def test_a_refused_url_is_not_retried(monkeypatch):
     result = run(svc.send_job_completion_notification(job))
     assert result["status"] == "failed" and result["attempts"] == 1
     assert slept == []  # no retry delay for a target that can never be allowed
+
+
+def test_dns_failure_is_retryable_but_a_refusal_is_not(monkeypatch):
+    from core.services import webhook_notification_service as wns
+
+    def failing(host, port, type=0, **k):
+        raise socket.gaierror(socket.EAI_AGAIN, "temporary failure")
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", failing)
+    assert issubclass(ou.WebhookUnresolvable, ValueError)  # schemas/callers still see ValueError
+    with pytest.raises(Exception) as exc:
+        run(wns.WebhookNotificationService()._send_webhook_request("https://hooks.example.com/x", {}, 1))
+    assert not isinstance(exc.value, wns.WebhookURLRejected)  # the retry loop may try again
+    assert "lookup failed" in str(exc.value)

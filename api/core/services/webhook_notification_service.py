@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 import aiohttp
 
-from core.utils.outbound_url import resolve_public_webhook_target
+from core.utils.outbound_url import WebhookUnresolvable, resolve_public_webhook_target
 from core.models.models_per_tenant import BatchProcessingJob
 
 logger = logging.getLogger(__name__)
@@ -234,6 +234,9 @@ class WebhookNotificationService:
                     # Non-2xx (including redirects) is a failure
                     raise Exception(f"Webhook returned status {status_code}")
         
+        except WebhookUnresolvable as e:
+            # DNS trouble is often temporary: let the caller's retry loop try again
+            raise Exception(f"Webhook host lookup failed: {e}")
         except ValueError as e:
             # refused target: retrying cannot change the answer
             raise WebhookURLRejected(f"Webhook URL rejected: {e}")
