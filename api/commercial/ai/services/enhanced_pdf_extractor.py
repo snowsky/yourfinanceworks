@@ -217,16 +217,6 @@ class EnhancedPDFTextExtractor:
 
         logger.info(f"PDF extraction yielded insufficient text, falling back to OCR for {pdf_path}")
 
-        # Notify user about OCR fallback
-        try:
-            from core.utils.ocr_notifications import notify_ocr_fallback_triggered
-            notify_ocr_fallback_triggered(
-                pdf_path, 
-                "PDF text extraction yielded insufficient text for processing"
-            )
-        except ImportError:
-            pass
-
         # Try OCR extraction
         start_time = time.time()
         try:

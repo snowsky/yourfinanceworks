@@ -26,7 +26,6 @@ def test_ocr_integration():
         from commercial.ai_bank_statement.services.bank_statement_ocr_processor import BankStatementOCRProcessor
         from core.utils.text_sufficiency_validator import TextSufficiencyValidator
         from commercial.ai.exceptions.bank_ocr_exceptions import OCRTimeoutError, OCRProcessingError
-        from core.utils.ocr_notifications import notify_ocr_processing_started
         from commercial.ai.settings.ocr_config import get_ocr_config
         print("   ✅ All OCR modules imported successfully")
     except Exception as e:
@@ -69,17 +68,6 @@ def test_ocr_integration():
         
     except Exception as e:
         print(f"   ❌ Text validator error: {e}")
-        return False
-    
-    # Test 4: Test notification system
-    print("\n4. Testing notification system...")
-    try:
-        notify_ocr_processing_started("/test/file.pdf", user_id=123)
-        from core.utils.ocr_notifications import ocr_notification_manager
-        notifications = ocr_notification_manager.get_notifications(user_id=123)
-        print(f"   ✅ Notification system working: {len(notifications)} notifications")
-    except Exception as e:
-        print(f"   ❌ Notification error: {e}")
         return False
     
     # Test 5: Test enhanced PDF extractor initialization
