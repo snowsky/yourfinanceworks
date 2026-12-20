@@ -233,6 +233,7 @@ def busy_tenant(worker, db_session, monkeypatch):
     worker.requeued = []
     monkeypatch.setattr(worker, "_requeue_event", lambda event: worker.requeued.append(event) or True)
     worker.event = {"tenant_id": 1, "entity_type": "invoice", "entity_id": inv_id}
+    worker.db = db_session
     worker.engine = engine
     yield worker
     db_session.rollback()
@@ -299,3 +300,30 @@ def test_a_tenant_whose_database_is_down_does_not_stop_the_others(worker, monkey
 
     assert asyncio.run(worker.process_all_tenants()) is True
     assert [c.args[0].id for c in process.await_args_list] == [2]
+
+
+def test_an_entity_reviewed_while_the_event_waited_is_not_reviewed_twice(busy_tenant, monkeypatch):
+    from contextlib import contextmanager
+
+    attempts = {"n": 0}
+
+    @contextmanager
+    def lock(engine, namespace, key):
+        attempts["n"] += 1
+        if attempts["n"] == 1:  # the poller holds the tenant and finishes this very invoice
+            busy_tenant.db.query(Invoice).filter(Invoice.id == busy_tenant.event["entity_id"]).update(
+                {"review_status": "reviewed"}
+            )
+            busy_tenant.db.commit()
+            yield False
+        else:
+            yield True
+
+    monkeypatch.setattr(rp, "advisory_lock", lock)
+    busy_tenant.event_lock_wait = 30
+
+    asyncio.run(busy_tenant._process_review_event(busy_tenant.event))
+
+    assert attempts["n"] == 2
+    busy_tenant.single.assert_not_called()  # no second paid review, no overwritten result
+    assert busy_tenant.requeued == []

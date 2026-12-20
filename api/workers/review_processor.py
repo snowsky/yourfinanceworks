@@ -340,6 +340,12 @@ class ReviewProcessorWorker:
             while True:
                 with advisory_lock(engine, TENANT_REVIEW_NAMESPACE, tenant_id) as acquired:
                     if acquired:
+                        # Whoever held the lock may just have reviewed this very entity; a second
+                        # review would repeat paid OCR/LLM calls and overwrite the finished result.
+                        status = self._review_status(tenant_id, entity_type, entity_id)
+                        if status is None or status == "reviewed":
+                            logger.info(f"Entity {entity_type} {entity_id} was reviewed or removed while waiting for tenant {tenant_id}; skipping event.")
+                            return
                         await self._review_entity(tenant_id, entity_type, entity_id, model_override, prompt_override)
                         break
                 if time.monotonic() >= deadline or not self.running:
@@ -356,6 +362,14 @@ class ReviewProcessorWorker:
             logger.error(f"Error processing review event: {e}", exc_info=True)
         finally:
             clear_tenant_context()
+
+    def _review_status(self, tenant_id: int, entity_type: str, entity_id: int) -> Optional[str]:
+        """The entity's current review_status, or None if it no longer exists / is not reviewable."""
+        model = {"invoice": Invoice, "expense": Expense, "bank_statement": BankStatement, "statement": BankStatement}.get(entity_type)
+        if model is None:
+            return None
+        with tenant_db_manager.get_tenant_session(tenant_id)() as session:
+            return session.query(model.review_status).filter(model.id == entity_id).scalar()
 
     async def _review_entity(self, tenant_id: int, entity_type: str, entity_id: int, model_override, prompt_override):
         if entity_type == "invoice":
