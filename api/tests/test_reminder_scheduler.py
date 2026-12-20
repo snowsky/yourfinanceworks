@@ -15,10 +15,23 @@ from core.models.models_per_tenant import (
     ReminderPriority,
     ReminderStatus,
 )
+from core.models.database import set_tenant_context
 from core.routers import reminders as reminders_router
 from core.schemas.reminders import ReminderStatusUpdate
 from core.services.reminder_scheduler import ReminderScheduler
 from core.utils.recurrence import calculate_next_due_date
+
+
+@pytest.fixture(autouse=True)
+def _tenant_context():
+    # User.email is an encrypted column and needs a tenant context
+    set_tenant_context(1)
+    yield
+
+
+@pytest.fixture
+def test_user(create_test_user):
+    return create_test_user(email="scheduler-user@example.com")
 
 
 def dt(y, m, d, h=9):
