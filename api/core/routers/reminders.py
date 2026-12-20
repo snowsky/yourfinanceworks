@@ -15,7 +15,7 @@ from core.schemas.reminders import (
     BulkReminderResponse, ReminderNotificationResponse, ReorderReminders
 )
 from core.routers.auth import get_current_user
-from core.utils.rbac import require_admin
+from core.utils.rbac import require_admin, require_non_viewer
 from core.utils.recurrence import calculate_next_due_date
 from core.constants.reminders import JOIN_REQUEST_REMINDER_TITLE_PREFIX
 from core.utils.audit import log_audit_event
@@ -306,6 +306,7 @@ def create_reminder(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Create a new reminder"""
+    require_non_viewer(current_user, "modify reminders")
 
     # The assignee must be an active member of this organization.
     try:
@@ -399,6 +400,7 @@ def update_reminder(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Update an existing reminder"""
+    require_non_viewer(current_user, "modify reminders")
     # Fetch reminder with relationships
     reminder = db.query(Reminder).filter(
         Reminder.id == reminder_id,
@@ -424,6 +426,12 @@ def update_reminder(
     # Update fields
     update_data = reminder_data.model_dump(exclude_unset=True)
     changes = {}
+
+    if "assigned_to_id" in update_data and update_data["assigned_to_id"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A reminder must stay assigned to someone"
+        )
 
     for field, value in update_data.items():
         if field == "assigned_to_id" and value:
@@ -489,6 +497,7 @@ def update_reminder_status(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Update reminder status (complete, snooze, etc.)"""
+    require_non_viewer(current_user, "modify reminders")
     logger.info(f"Updating status for reminder {reminder_id} by user {current_user.id}")
     reminder = db.query(Reminder).filter(
         Reminder.id == reminder_id,
@@ -577,6 +586,7 @@ def unsnooze_reminder(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Unsnooze a reminder (set status back to pending)"""
+    require_non_viewer(current_user, "modify reminders")
 
     reminder = db.query(Reminder).filter(
         Reminder.id == reminder_id,
@@ -650,6 +660,7 @@ def bulk_delete_reminders(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Bulk delete multiple reminders"""
+    require_non_viewer(current_user, "modify reminders")
     logger.info(f"bulk_delete_reminders: received request for {len(bulk_data)} reminders")
 
     reminders = db.query(Reminder).filter(
@@ -722,6 +733,7 @@ def delete_reminder(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Soft delete a reminder"""
+    require_non_viewer(current_user, "modify reminders")
 
     reminder = db.query(Reminder).filter(
         Reminder.id == reminder_id,
@@ -775,6 +787,7 @@ def bulk_update_reminders(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Bulk update multiple reminders"""
+    require_non_viewer(current_user, "modify reminders")
     logger.info(f"bulk_update_reminders: received request for {len(bulk_data.reminder_ids)} reminders")
 
     reminders = db.query(Reminder).filter(
@@ -788,6 +801,27 @@ def bulk_update_reminders(
             detail="No reminders found"
         )
 
+    update_data = bulk_data.model_dump(exclude_unset=True, exclude={"reminder_ids"})
+
+    # Validate the request as a whole before touching any reminder, so a bad
+    # assignee can't leave rows both "updated" and "failed".
+    if update_data.get("assigned_to_id") is not None:
+        try:
+            ensure_tenant_member_user(db, update_data["assigned_to_id"])
+        except NotATenantMember:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Assigned user not found"
+            )
+    elif "assigned_to_id" in update_data:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A reminder must stay assigned to someone"
+        )
+
+    is_org_admin = current_user.role == "admin" or bool(current_user.is_superuser)
+    edits_fields = any(f != "status" for f in update_data)
+
     updated_count = 0
     failed_count = 0
     errors = []
@@ -796,22 +830,19 @@ def bulk_update_reminders(
         try:
             # Check permissions
             check_reminder_permissions(reminder, current_user, "update")
+            # Like the single PUT: only the creator or an admin may change
+            # fields; an assignee may still change the status.
+            if edits_fields and not is_org_admin and reminder.created_by_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the creator can edit this reminder"
+                )
 
-            # Apply updates
-            update_data = bulk_data.model_dump(exclude_unset=True, exclude={"reminder_ids"})
             changes = {}
 
             # Apply the status last: completing a recurring reminder copies its
             # fields into the next instance, which must see the other changes.
             for field, value in sorted(update_data.items(), key=lambda kv: kv[0] == "status"):
-                if field == "assigned_to_id" and value is not None:
-                    try:
-                        ensure_tenant_member_user(db, value)
-                    except NotATenantMember:
-                        failed_count += 1
-                        errors.append(f"Assigned user not found for reminder {reminder.id}")
-                        continue
-
                 old_value = getattr(reminder, field)
                 if field == "status" and value == ReminderStatus.COMPLETED:
                     # same side effects as the single endpoint, incl. the next
@@ -874,9 +905,17 @@ def get_reminder_notifications(
             detail="Reminder not found"
         )
 
-    notifications = db.query(ReminderNotification).filter(
+    # Same visibility as the reminder itself (admin-only / join-request
+    # reminders stay hidden from members) ...
+    check_reminder_permissions(reminder, current_user, "view")
+
+    query = db.query(ReminderNotification).filter(
         ReminderNotification.reminder_id == reminder_id
-    ).order_by(desc(ReminderNotification.scheduled_for)).all()
+    )
+    # ... and members only see the notifications sent to them
+    if not (current_user.role == "admin" or bool(current_user.is_superuser)):
+        query = query.filter(ReminderNotification.user_id == current_user.id)
+    notifications = query.order_by(desc(ReminderNotification.scheduled_for)).all()
 
     return [ReminderNotificationResponse.model_validate(notif) for notif in notifications]
 
@@ -937,6 +976,7 @@ def reorder_reminders(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Reorder reminders for the current user"""
+    require_non_viewer(current_user, "modify reminders")
     reminder_ids = reorder_data.reminder_ids
 
     # Verify all reminders belong to the user or admin
@@ -1008,6 +1048,7 @@ def toggle_reminder_pin(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Toggle the pinned status of a reminder"""
+    require_non_viewer(current_user, "modify reminders")
     reminder = db.query(Reminder).filter(
         Reminder.id == reminder_id,
         Reminder.is_deleted == False
