@@ -370,3 +370,30 @@ def test_stored_retired_flags_do_nothing_when_the_workflow_runs(db_session, admi
     assert "client_email_count" not in stats and "slack_notification_count" not in stats
     log = db_session.query(WorkflowExecutionLog).one()
     assert log.status == "success" and not ({"client_email_sent", "slack_notification_sent"} & set(log.details))
+
+
+# ── licence gate on every entry point ────────────────────────────────────────
+
+
+def test_process_all_workflows_runs_nothing_when_the_feature_is_off(db_session, monkeypatch):
+    monkeypatch.setattr(ws.FeatureConfigService, "is_enabled", lambda *a, **k: False)
+    svc = WorkflowService(db_session)
+    # any processor running would be a licence bypass
+    boom = lambda *a, **k: (_ for _ in ()).throw(AssertionError("processor ran without the licence"))
+    for attr in (
+        "process_due_invoice_workflows", "process_invoice_created_workflows", "process_payment_received_workflows",
+        "process_client_created_workflows", "process_expense_created_workflows",
+        "process_expense_submitted_for_approval_workflows",
+    ):
+        monkeypatch.setattr(svc, attr, boom)
+
+    stats = svc.process_all_workflows()
+
+    assert stats["processed_count"] == 0 and stats["errors"] == []
+
+
+def test_run_now_is_refused_when_the_feature_is_off(db_session, admin, monkeypatch):
+    wf = _workflow(db_session, "client_created", "gated")
+    monkeypatch.setattr(ws.FeatureConfigService, "is_enabled", lambda *a, **k: False)
+    with pytest.raises(ValueError, match="not enabled"):
+        WorkflowService(db_session).run_workflow_now(wf.id)

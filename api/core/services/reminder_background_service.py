@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 from core.services.reminder_scheduler import ReminderScheduler
 from core.models.database import get_db
+from core.utils.advisory_lock import TENANT_TICK_NAMESPACE, advisory_lock
 from config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ class ReminderBackgroundService:
         try:
             # Get all existing tenant IDs
             from core.services.tenant_database_manager import tenant_db_manager
-            tenant_ids = tenant_db_manager.get_existing_tenant_ids()
+            tenant_ids = await asyncio.to_thread(tenant_db_manager.get_existing_tenant_ids)
 
             logger.info(f"Processing reminders for {len(tenant_ids)} tenants")
 
@@ -97,9 +98,17 @@ class ReminderBackgroundService:
 
         except Exception as e:
             logger.error(f"Error processing tenant reminders: {str(e)}")
-    
+
     async def _process_tenant_reminders(self, tenant_id: int) -> Dict[str, Any]:
-        """Process reminders for a single tenant."""
+        """Process one tenant on a worker thread.
+
+        All of the work is synchronous database and network calls; run directly in this
+        coroutine it would stall every API request on the event loop for the whole tick.
+        """
+        return await asyncio.to_thread(self._process_tenant_reminders_sync, tenant_id)
+
+    def _process_tenant_reminders_sync(self, tenant_id: int) -> Dict[str, Any]:
+        """Process reminders for a single tenant (blocking; runs on a worker thread)."""
         try:
             # Set tenant context for this background operation
             from core.models.database import set_tenant_context
@@ -111,55 +120,16 @@ class ReminderBackgroundService:
             db = SessionLocalTenant()
 
             try:
-                scheduler = ReminderScheduler(db)
-                from core.services.workflow_service import WorkflowService
-                workflow_service = WorkflowService(db)
-
-                # Process due reminders
-                due_stats = scheduler.process_due_reminders()
-                logger.info(f"Processed due reminders for tenant {tenant_id}: {due_stats}")
-
-                # Send upcoming reminder notifications (24 hours in advance)
-                upcoming_stats = scheduler.send_upcoming_reminders(advance_days=1)
-                logger.info(f"Processed upcoming reminders for tenant {tenant_id}: {upcoming_stats}")
-
-                workflow_stats = workflow_service.process_all_workflows()
-                logger.info(f"Processed workflows for tenant {tenant_id}: {workflow_stats}")
-
-                # Send client payment reminders (dunning) on the configured cadence.
-                try:
-                    from core.services.invoice_dunning import InvoiceDunningService
-                    dunning_stats = InvoiceDunningService(db).process()
-                    if dunning_stats.get("status") == "ok" and dunning_stats.get("sent"):
-                        logger.info(f"Sent payment reminders for tenant {tenant_id}: {dunning_stats}")
-                except Exception as e:
-                    logger.warning(f"Payment reminder pass failed for tenant {tenant_id}: {e}")
-
-                # Process expense digest schedule
-                expense_digest_stats = self._process_expense_digest(db, tenant_id)
-                if expense_digest_stats.get("status") not in {"skipped", "failed"}:
-                    logger.info(f"Processed expense digest for tenant {tenant_id}: {expense_digest_stats}")
-
-                # Process anomaly digest schedule (Slice 2)
-                anomaly_digest_stats = self._process_anomaly_digest(db, tenant_id)
-                if anomaly_digest_stats.get("status") not in {"skipped", "failed"}:
-                    logger.info(f"Processed anomaly digest for tenant {tenant_id}: {anomaly_digest_stats}")
-
-                # Cleanup old notifications once per day (roughly)
-                if self._should_cleanup():
-                    cleanup_count = scheduler.cleanup_old_notifications()
-                    logger.info(f"Cleaned up {cleanup_count} old notifications for tenant {tenant_id}")
-
-                return {
-                    "tenant_id": tenant_id,
-                    "due_reminders": due_stats,
-                    "upcoming_reminders": upcoming_stats,
-                    "workflow_runs": workflow_stats,
-                    "expense_digest": expense_digest_stats,
-                    "anomaly_digest": anomaly_digest_stats,
-                    "timestamp": datetime.now(timezone.utc).isoformat()
-                }
-
+                with advisory_lock(db.get_bind(), TENANT_TICK_NAMESPACE, tenant_id) as acquired:
+                    if not acquired:
+                        # another replica is already working on this tenant
+                        logger.info(f"Tenant {tenant_id} is being processed by another worker; skipping this tick")
+                        return {
+                            "tenant_id": tenant_id,
+                            "skipped": "locked_elsewhere",
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        }
+                    return self._run_tenant_tick(db, tenant_id)
             finally:
                 db.close()
 
@@ -170,6 +140,57 @@ class ReminderBackgroundService:
                 "error": str(e),
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
+
+    def _run_tenant_tick(self, db, tenant_id: int) -> Dict[str, Any]:
+        """The per-tenant work. The caller holds the tenant lock."""
+        scheduler = ReminderScheduler(db)
+        from core.services.workflow_service import WorkflowService
+        workflow_service = WorkflowService(db)
+
+        # Process due reminders
+        due_stats = scheduler.process_due_reminders()
+        logger.info(f"Processed due reminders for tenant {tenant_id}: {due_stats}")
+
+        # Send upcoming reminder notifications (24 hours in advance)
+        upcoming_stats = scheduler.send_upcoming_reminders(advance_days=1)
+        logger.info(f"Processed upcoming reminders for tenant {tenant_id}: {upcoming_stats}")
+
+        workflow_stats = workflow_service.process_all_workflows()
+        logger.info(f"Processed workflows for tenant {tenant_id}: {workflow_stats}")
+
+        # Send client payment reminders (dunning) on the configured cadence.
+        try:
+            from core.services.invoice_dunning import InvoiceDunningService
+            dunning_stats = InvoiceDunningService(db).process()
+            if dunning_stats.get("status") == "ok" and dunning_stats.get("sent"):
+                logger.info(f"Sent payment reminders for tenant {tenant_id}: {dunning_stats}")
+        except Exception as e:
+            logger.warning(f"Payment reminder pass failed for tenant {tenant_id}: {e}")
+
+        # Process expense digest schedule
+        expense_digest_stats = self._process_expense_digest(db, tenant_id)
+        if expense_digest_stats.get("status") not in {"skipped", "failed"}:
+            logger.info(f"Processed expense digest for tenant {tenant_id}: {expense_digest_stats}")
+
+        # Process anomaly digest schedule (Slice 2)
+        anomaly_digest_stats = self._process_anomaly_digest(db, tenant_id)
+        if anomaly_digest_stats.get("status") not in {"skipped", "failed"}:
+            logger.info(f"Processed anomaly digest for tenant {tenant_id}: {anomaly_digest_stats}")
+
+        # Cleanup old notifications once per day (roughly)
+        if self._should_cleanup():
+            cleanup_count = scheduler.cleanup_old_notifications()
+            logger.info(f"Cleaned up {cleanup_count} old notifications for tenant {tenant_id}")
+
+        return {
+            "tenant_id": tenant_id,
+            "due_reminders": due_stats,
+            "upcoming_reminders": upcoming_stats,
+            "workflow_runs": workflow_stats,
+            "expense_digest": expense_digest_stats,
+            "anomaly_digest": anomaly_digest_stats,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
 
     def _process_expense_digest(self, db, tenant_id: int) -> Dict[str, Any]:
         """Process due expense digest for a tenant if configured."""
@@ -267,7 +288,7 @@ class ReminderBackgroundService:
 
         # Get all existing tenant IDs
         from core.services.tenant_database_manager import tenant_db_manager
-        tenant_ids = tenant_db_manager.get_existing_tenant_ids()
+        tenant_ids = await asyncio.to_thread(tenant_db_manager.get_existing_tenant_ids)
 
         logger.info(f"Manually processing reminders for {len(tenant_ids)} tenants")
 
