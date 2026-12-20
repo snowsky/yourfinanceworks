@@ -1720,7 +1720,9 @@ class WorkflowService:
     def _save_log(self, log: WorkflowExecutionLog) -> None:
         """Record an outcome. A retried event updates its failed row (the table is
         unique on workflow+event) and counts the attempt."""
-        existing = self._seen_logs.pop((log.workflow_id, log.event_key), None)
+        # keep the reference: if the outcome commit fails, the failure is recorded on
+        # the same (claimed) row instead of inserting a duplicate
+        existing = self._seen_logs.get((log.workflow_id, log.event_key))
         details = dict(log.details or {})
         if isinstance(existing, WorkflowExecutionLog):
             prior = int((existing.details or {}).get("attempts", 1)) if existing.status in ("failed", "retrying") else 0
