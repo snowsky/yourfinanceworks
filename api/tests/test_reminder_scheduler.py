@@ -17,7 +17,7 @@ from core.models.models_per_tenant import (
 )
 from core.models.database import set_tenant_context
 from core.routers import reminders as reminders_router
-from core.schemas.reminders import ReminderStatusUpdate
+from core.schemas.reminders import BulkReminderUpdate, ReminderStatusUpdate
 from core.services.reminder_scheduler import ReminderScheduler
 from core.utils.recurrence import calculate_next_due_date
 
@@ -209,3 +209,28 @@ def test_completing_a_recurring_reminder_twice_creates_one_next_instance(
     assert db_session.query(Reminder).count() == 2  # original + exactly one next
     db_session.refresh(r)
     assert r.completion_notes == "first"  # not overwritten by the repeats
+
+
+def test_bulk_completion_of_a_recurring_reminder_creates_its_next_instance(
+    db_session, test_user, monkeypatch
+):
+    monkeypatch.setattr(reminders_router, "log_audit_event", lambda **k: None)
+    now = datetime.now(timezone.utc)
+    r = _reminder(
+        db_session, test_user,
+        recurrence_pattern=RecurrencePattern.WEEKLY,
+        recurrence_interval=1,
+        due_date=now,
+        next_due_date=now + timedelta(days=7),
+    )
+    user = SimpleNamespace(id=test_user.id, email="u@example.com", role="user", is_superuser=False)
+    payload = BulkReminderUpdate(reminder_ids=[r.id], status=ReminderStatus.COMPLETED)
+
+    for _ in range(2):  # a repeat must not add a second successor
+        reminders_router.bulk_update_reminders(payload, db=db_session, current_user=user)
+
+    rows = db_session.query(Reminder).order_by(Reminder.id).all()
+    assert len(rows) == 2
+    assert rows[0].status == ReminderStatus.COMPLETED and rows[0].completed_by_id == test_user.id
+    assert rows[1].status == ReminderStatus.PENDING
+    assert rows[1].due_date == now + timedelta(days=7)

@@ -85,6 +85,57 @@ def check_reminder_permissions(reminder: Reminder, current_user: MasterUser, act
             detail=f"Not authorized to {action} this reminder"
         )
 
+def complete_reminder(db: Session, reminder: Reminder, completed_by_id: int,
+                      completion_notes: Optional[str] = None) -> Optional[Reminder]:
+    """Mark ``reminder`` completed and create the next instance of a recurring one.
+
+    Used by both the single and the bulk status endpoints. Completing an already
+    completed reminder is a no-op (returns None), so a retry or double click does
+    not spawn another next instance or overwrite who/when/notes. Returns the new
+    next-instance reminder when one was created.
+    """
+    if reminder.status == ReminderStatus.COMPLETED:
+        return None
+
+    reminder.status = ReminderStatus.COMPLETED
+    reminder.completed_at = datetime.now(timezone.utc)
+    reminder.completed_by_id = completed_by_id
+    reminder.completion_notes = completion_notes
+    reminder.snoozed_until = None
+
+    # Mark associated notifications as read
+    db.query(ReminderNotification).filter(
+        ReminderNotification.reminder_id == reminder.id,
+        ReminderNotification.is_read == False
+    ).update({"is_read": True})
+
+    if (reminder.recurrence_pattern != RecurrencePattern.NONE and
+            reminder.next_due_date and
+            (not reminder.recurrence_end_date or
+             reminder.next_due_date <= reminder.recurrence_end_date)):
+        next_reminder = Reminder(
+            title=reminder.title,
+            description=reminder.description,
+            due_date=reminder.next_due_date,
+            next_due_date=calculate_next_due_date(
+                reminder.next_due_date,
+                reminder.recurrence_pattern,
+                reminder.recurrence_interval
+            ),
+            recurrence_pattern=reminder.recurrence_pattern,
+            recurrence_interval=reminder.recurrence_interval,
+            recurrence_end_date=reminder.recurrence_end_date,
+            priority=reminder.priority,
+            created_by_id=reminder.created_by_id,
+            assigned_to_id=reminder.assigned_to_id,
+            tags=reminder.tags,
+            extra_metadata=reminder.extra_metadata
+        )
+        db.add(next_reminder)
+        return next_reminder
+    return None
+
+
 def apply_reminder_visibility(query, current_user):
     """Limit a Reminder query to what ``current_user`` may see.
 
@@ -463,52 +514,9 @@ def update_reminder_status(
 
     # Update status
     previous_status = getattr(reminder.status, "value", reminder.status)
-    # Completing twice (double click, retry, two tabs) must not spawn another
-    # next instance or overwrite who/when/notes of the first completion.
-    already_completed = (
-        status_data.status == ReminderStatus.COMPLETED
-        and previous_status == ReminderStatus.COMPLETED.value
-    )
-    reminder.status = status_data.status
-
-    if already_completed:
-        pass
-    elif status_data.status == ReminderStatus.COMPLETED:
-        reminder.completed_at = datetime.now(timezone.utc)
-        reminder.completed_by_id = current_user.id
-        reminder.completion_notes = status_data.completion_notes
-        reminder.snoozed_until = None
-
-        # Mark associated notifications as read
-        db.query(ReminderNotification).filter(
-            ReminderNotification.reminder_id == reminder.id,
-            ReminderNotification.is_read == False
-        ).update({"is_read": True})
-
-        # Create next recurring instance if applicable
-        if (reminder.recurrence_pattern != RecurrencePattern.NONE and 
-            reminder.next_due_date and
-            (not reminder.recurrence_end_date or reminder.next_due_date <= reminder.recurrence_end_date)):
-            
-            next_reminder = Reminder(
-                title=reminder.title,
-                description=reminder.description,
-                due_date=reminder.next_due_date,
-                next_due_date=calculate_next_due_date(
-                    reminder.next_due_date,
-                    reminder.recurrence_pattern,
-                    reminder.recurrence_interval
-                ),
-                recurrence_pattern=reminder.recurrence_pattern,
-                recurrence_interval=reminder.recurrence_interval,
-                recurrence_end_date=reminder.recurrence_end_date,
-                priority=reminder.priority,
-                created_by_id=reminder.created_by_id,
-                assigned_to_id=reminder.assigned_to_id,
-                tags=reminder.tags,
-                extra_metadata=reminder.extra_metadata
-            )
-            db.add(next_reminder)
+    if status_data.status == ReminderStatus.COMPLETED:
+        # No-op when already completed (see complete_reminder)
+        complete_reminder(db, reminder, current_user.id, status_data.completion_notes)
 
     elif status_data.status == ReminderStatus.SNOOZED:
         if not status_data.snoozed_until:
@@ -516,6 +524,7 @@ def update_reminder_status(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Snoozed_until is required when snoozing a reminder"
             )
+        reminder.status = status_data.status
         reminder.snoozed_until = status_data.snoozed_until
         reminder.snooze_count += 1
         reminder.completed_at = None
@@ -523,6 +532,7 @@ def update_reminder_status(
 
     else:
         # Reset completion fields for other statuses
+        reminder.status = status_data.status
         reminder.completed_at = None
         reminder.completed_by_id = None
         reminder.completion_notes = None
@@ -801,7 +811,12 @@ def bulk_update_reminders(
                         continue
 
                 old_value = getattr(reminder, field)
-                setattr(reminder, field, value)
+                if field == "status" and value == ReminderStatus.COMPLETED:
+                    # same side effects as the single endpoint, incl. the next
+                    # instance of a recurring reminder
+                    complete_reminder(db, reminder, current_user.id)
+                else:
+                    setattr(reminder, field, value)
                 if _normalize_audit_value(old_value) != _normalize_audit_value(value):
                     changes[field] = {
                         "old_value": _normalize_audit_value(old_value),
