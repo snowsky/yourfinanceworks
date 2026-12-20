@@ -234,3 +234,28 @@ def test_bulk_completion_of_a_recurring_reminder_creates_its_next_instance(
     assert rows[0].status == ReminderStatus.COMPLETED and rows[0].completed_by_id == test_user.id
     assert rows[1].status == ReminderStatus.PENDING
     assert rows[1].due_date == now + timedelta(days=7)
+
+
+def test_bulk_completion_with_other_changes_gives_the_successor_the_new_values(
+    db_session, test_user, monkeypatch
+):
+    monkeypatch.setattr(reminders_router, "log_audit_event", lambda **k: None)
+    now = datetime.now(timezone.utc)
+    r = _reminder(
+        db_session, test_user,
+        priority=ReminderPriority.LOW,
+        recurrence_pattern=RecurrencePattern.WEEKLY,
+        recurrence_interval=1,
+        due_date=now,
+        next_due_date=now + timedelta(days=7),
+    )
+    user = SimpleNamespace(id=test_user.id, email="u@example.com", role="user", is_superuser=False)
+    reminders_router.bulk_update_reminders(
+        BulkReminderUpdate(
+            reminder_ids=[r.id], status=ReminderStatus.COMPLETED, priority=ReminderPriority.HIGH
+        ),
+        db=db_session,
+        current_user=user,
+    )
+    rows = db_session.query(Reminder).order_by(Reminder.id).all()
+    assert [x.priority for x in rows] == [ReminderPriority.HIGH, ReminderPriority.HIGH]

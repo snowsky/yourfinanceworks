@@ -801,7 +801,9 @@ def bulk_update_reminders(
             update_data = bulk_data.model_dump(exclude_unset=True, exclude={"reminder_ids"})
             changes = {}
 
-            for field, value in update_data.items():
+            # Apply the status last: completing a recurring reminder copies its
+            # fields into the next instance, which must see the other changes.
+            for field, value in sorted(update_data.items(), key=lambda kv: kv[0] == "status"):
                 if field == "assigned_to_id" and value is not None:
                     try:
                         ensure_tenant_member_user(db, value)
