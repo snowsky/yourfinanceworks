@@ -23,6 +23,9 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 _ALLOWED_SCHEMES = ("https", "http")
+# Name resolution gets its own short deadline so a stalled DNS server cannot
+# hold a request (or the batch monitor loop) open.
+RESOLVE_TIMEOUT_SECONDS = 5.0
 
 
 def _allow_private() -> bool:
@@ -132,20 +135,32 @@ class WebhookTarget:
 
         return aiohttp.TCPConnector(resolver=_PinnedResolver())
 
-    def httpx_request(self) -> Tuple[str, Dict[str, str], Dict[str, str]]:
-        """(url, extra headers, extensions) that make httpx connect to a validated
-        address while still sending the right Host header and verifying TLS
-        against the original host name."""
+    def httpx_requests(self) -> List[Tuple[str, Dict[str, str], Dict[str, str]]]:
+        """One (url, extra headers, extensions) per validated address, in order.
+
+        Each makes httpx connect to that address while still sending the right
+        Host header and verifying TLS against the original host name. The caller
+        tries them in turn so an unreachable first address still falls back.
+        """
         if not self.addresses:
-            return self.url, {}, {}
+            return [(self.url, {}, {})]
         parts = urlsplit(self.url)
-        address = self.addresses[0]
-        ip_host = f"[{address}]" if ":" in address else address
         default_port = 443 if parts.scheme.lower() == "https" else 80
-        netloc = ip_host if self.port == default_port else f"{ip_host}:{self.port}"
-        url = parts._replace(netloc=netloc).geturl()
         host_header = self.host if self.port == default_port else f"{self.host}:{self.port}"
-        return url, {"Host": host_header}, {"sni_hostname": self.host}
+        requests = []
+        for address in self.addresses:
+            ip_host = f"[{address}]" if ":" in address else address
+            netloc = ip_host if self.port == default_port else f"{ip_host}:{self.port}"
+            requests.append((
+                parts._replace(netloc=netloc).geturl(),
+                {"Host": host_header},
+                {"sni_hostname": self.host},
+            ))
+        return requests
+
+    def httpx_request(self) -> Tuple[str, Dict[str, str], Dict[str, str]]:
+        """The first of :meth:`httpx_requests`."""
+        return self.httpx_requests()[0]
 
 
 async def resolve_public_webhook_target(url: str) -> WebhookTarget:
@@ -163,7 +178,12 @@ async def resolve_public_webhook_target(url: str) -> WebhookTarget:
         return WebhookTarget(checked, host, port)  # literal address, already checked
     except ValueError:
         pass
-    addresses = await asyncio.to_thread(_resolve_public, host, port)
+    try:
+        addresses = await asyncio.wait_for(
+            asyncio.to_thread(_resolve_public, host, port), RESOLVE_TIMEOUT_SECONDS
+        )
+    except asyncio.TimeoutError:
+        raise ValueError("Webhook host could not be resolved in time")
     return WebhookTarget(checked, host, port, addresses)
 
 

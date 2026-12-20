@@ -241,3 +241,54 @@ def test_literal_public_ip_and_private_opt_in_need_no_pinning(monkeypatch):
     monkeypatch.setenv("OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", "true")
     target = run(resolve_public_webhook_target("http://api:8000/x"))
     assert target.addresses == () and target.httpx_request() == ("http://api:8000/x", {}, {})
+
+
+def test_httpx_sender_falls_back_to_the_next_validated_address(monkeypatch):
+    import httpx
+    from core.services import external_api_auth_service as eas
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34", "93.184.216.35"]))
+    tried = []
+
+    class _Client:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, **kwargs):
+            tried.append((url, kwargs["headers"]["Host"], kwargs["extensions"]["sni_hostname"]))
+            if "93.184.216.34" in url:
+                raise httpx.ConnectError("unreachable")
+            return SimpleNamespace(status_code=204)
+
+    monkeypatch.setattr(eas.httpx, "AsyncClient", _Client)
+    svc = eas.ExternalAPIAuthService.__new__(eas.ExternalAPIAuthService)
+    assert run(svc.send_webhook_notification("https://hooks.example.com/x", None, "evt", {})) is True
+    assert [t[0] for t in tried] == ["https://93.184.216.34/x", "https://93.184.216.35/x"]
+    assert all(t[1:] == ("hooks.example.com", "hooks.example.com") for t in tried)
+
+
+def test_a_stalled_dns_lookup_is_cut_off(monkeypatch):
+    import time
+
+    monkeypatch.setattr(ou, "RESOLVE_TIMEOUT_SECONDS", 0.2)
+
+    def slow(host, port, type=0, **k):
+        time.sleep(1.0)
+        return []
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", slow)
+    async def scenario():
+        started = time.monotonic()
+        with pytest.raises(ValueError):
+            await resolve_public_webhook_target("https://slow.example.com/x")
+        return time.monotonic() - started
+
+    # measured inside the coroutine: asyncio.run itself waits for the stuck worker
+    # thread when it shuts down
+    assert run(scenario()) < 0.9  # gave up at the deadline, not after the lookup
