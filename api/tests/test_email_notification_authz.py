@@ -170,13 +170,18 @@ def test_notification_test_really_sends_and_reports_failure(monkeypatch):
 
     svc.test_email_connection = fake_send
     monkeypatch.setattr(notif_router, "_build_email_service", lambda db: svc)
-    tenant_user = SimpleNamespace(id=7, email="admin@example.com")
-    db = _DB(tenant_user)
+    # the fake DB returns one row for every query: it plays user and settings
+    row = SimpleNamespace(id=7, email="admin@example.com", notification_email=None)
+    db = _DB(row)
 
     svc.ok = True
     res = run(notif_router.test_notification(db=db, current_user=_user("admin")))
     assert res["message"].startswith("Test notification sent")
-    assert sent == ["admin@example.com"] or len(sent) == 1
+    assert sent == ["admin@example.com"]  # falls back to the account email
+
+    row.notification_email = "alerts@example.com"
+    run(notif_router.test_notification(db=db, current_user=_user("admin")))
+    assert sent[-1] == "alerts@example.com"  # preferred address wins
 
     svc.ok = False
     with pytest.raises(HTTPException) as exc:
