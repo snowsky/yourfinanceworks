@@ -1,0 +1,228 @@
+"""Workflow runner correctness: templates per trigger, bounded retries, run-selected-only,
+drafts, and not acting on invoices that were already overdue before a workflow existed."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from core.models.database import set_tenant_context
+from core.models.models_per_tenant import (
+    Client,
+    Invoice,
+    Reminder,
+    WorkflowDefinition,
+    WorkflowExecutionLog,
+)
+from core.services import workflow_service as ws
+from core.services.workflow_service import SUPPORTED_TRIGGERS, WorkflowService
+
+
+@pytest.fixture(autouse=True)
+def _plain_columns(monkeypatch):
+    # encrypted columns need a per-tenant key the test database does not have
+    monkeypatch.setenv("ENCRYPTION_ENABLED", "false")
+    monkeypatch.setattr(ws.FeatureConfigService, "is_enabled", lambda *a, **k: True)
+    set_tenant_context(1)
+
+
+@pytest.fixture(autouse=True)
+def _clean(db_session):
+    # conftest deletes users before db_session tears down; our rows reference them
+    yield
+    db_session.rollback()
+    for model in (WorkflowExecutionLog, Reminder, Invoice, Client, WorkflowDefinition):
+        db_session.query(model).delete()
+    db_session.commit()
+
+
+@pytest.fixture
+def admin(create_test_user):
+    return create_test_user(email="wf-admin@example.com", role="admin")
+
+
+def _client(db, name="Acme Co"):
+    client = Client(name=name)
+    db.add(client)
+    db.commit()
+    return client
+
+
+def _invoice(db, client, admin, number, *, due, status="sent"):
+    inv = Invoice(
+        number=number, amount=100, subtotal=100, currency="USD", due_date=due,
+        status=status, client_id=client.id, created_by_user_id=admin.id,
+    )
+    db.add(inv)
+    db.commit()
+    return inv
+
+
+def _workflow(db, trigger, key, *, created_at=None, actions=None):
+    wf = WorkflowDefinition(
+        name=key, key=key, trigger_type=trigger, conditions={},
+        actions=actions or {"send_internal_notification": False, "create_internal_task": True},
+        is_enabled=True, is_system=False, is_default=False,
+        created_at=created_at or datetime.now(timezone.utc) - timedelta(hours=1),
+    )
+    db.add(wf)
+    db.commit()
+    return wf
+
+
+def _tasks(db):
+    return db.query(Reminder).order_by(Reminder.id).all()
+
+
+# ── W1: task title template per trigger ──────────────────────────────────────
+
+
+@pytest.mark.parametrize("trigger", sorted(SUPPORTED_TRIGGERS))
+def test_new_workflows_get_their_own_triggers_default_title(db_session, trigger):
+    wf = WorkflowService(db_session).create_workflow(
+        name=f"wf {trigger}", description=None, trigger_type=trigger,
+        action_ids=["create_internal_task"],
+    )
+    assert wf.actions["task_title_template"] == SUPPORTED_TRIGGERS[trigger]["default_task_title_template"]
+
+
+def test_client_workflow_with_an_overdue_invoice_title_template_still_creates_its_task(db_session, admin):
+    # existing rows were saved with the overdue-invoice title for every trigger
+    _workflow(
+        db_session, "client_created", "legacy-client",
+        actions={
+            "send_internal_notification": False, "create_internal_task": True,
+            "task_title_template": "Follow up on overdue invoice #{invoice_number}",
+        },
+    )
+    _client(db_session, "Globex")
+
+    stats = WorkflowService(db_session).process_client_created_workflows()
+
+    assert stats["errors"] == []
+    titles = [t.title for t in _tasks(db_session)]
+    assert titles == ["Onboard new client Globex"]
+
+
+def test_render_template_only_fills_plain_placeholders():
+    render = WorkflowService._render_template
+    assert render("Hi {name}", {"name": "Ann"}) == "Hi Ann"
+    assert render("Hi {nope}", {"name": "Ann"}, fallback="Default {name}") == "Default Ann"
+    assert render("Hi {nope}", {"name": "Ann"}) == "Hi {nope}"  # no fallback: left as written, no crash
+    # attribute access / format specs are not interpreted
+    assert render("{name.__class__}", {"name": "Ann"}) == "{name.__class__}"
+    assert render("{name:>20}", {"name": "Ann"}) == "{name:>20}"
+
+
+# ── W2: bounded retries of failed events ─────────────────────────────────────
+
+
+def _overdue_setup(db, admin):
+    client = _client(db)
+    wf = _workflow(db, "invoice_became_overdue", "retry-wf", created_at=datetime.now(timezone.utc) - timedelta(days=10))
+    inv = _invoice(db, client, admin, "RETRY-1", due=datetime.now(timezone.utc) - timedelta(days=2))
+    return wf, inv
+
+
+def _log(db, wf, inv):
+    return db.query(WorkflowExecutionLog).filter_by(workflow_id=wf.id, event_key=f"invoice:{inv.id}:overdue").all()
+
+
+def test_failed_event_is_retried_after_the_backoff_and_then_succeeds(db_session, admin, monkeypatch):
+    wf, inv = _overdue_setup(db_session, admin)
+    svc = WorkflowService(db_session)
+    monkeypatch.setattr(svc, "_resolve_assigned_user", lambda invoice: None)
+
+    first = svc.process_due_invoice_workflows()
+    rows = _log(db_session, wf, inv)
+    assert len(first["errors"]) == 1 and [r.status for r in rows] == ["failed"]
+    assert rows[0].details["attempts"] == 1
+
+    # right away: still inside the backoff window, so not retried
+    again = WorkflowService(db_session).process_due_invoice_workflows()
+    assert again["errors"] == [] and _log(db_session, wf, inv)[0].details["attempts"] == 1
+
+    # after the backoff the runner tries again; the owner can be resolved now
+    rows[0].created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    db_session.commit()
+    WorkflowService(db_session).process_due_invoice_workflows()
+    rows = _log(db_session, wf, inv)
+    assert len(rows) == 1 and rows[0].status == "success"  # same row, updated
+    assert [t.extra_metadata["invoice_id"] for t in _tasks(db_session)] == [inv.id]
+
+
+def test_failed_event_stops_after_the_attempt_cap_but_a_manual_run_still_retries(db_session, admin, monkeypatch):
+    wf, inv = _overdue_setup(db_session, admin)
+    svc = WorkflowService(db_session)
+    monkeypatch.setattr(svc, "_resolve_assigned_user", lambda invoice: None)
+    svc.process_due_invoice_workflows()
+    row = _log(db_session, wf, inv)[0]
+    row.details = {**row.details, "attempts": WorkflowService.MAX_FAILED_ATTEMPTS}
+    row.created_at = datetime.now(timezone.utc) - timedelta(days=1)
+    db_session.commit()
+
+    capped = WorkflowService(db_session).process_due_invoice_workflows()
+    assert capped["errors"] == [] and capped["skipped_count"] >= 1
+    assert _tasks(db_session) == []
+
+    manual = WorkflowService(db_session).run_workflow_now(wf.id)  # "Run now" / Rerun in the UI
+    assert manual["errors"] == []
+    assert _log(db_session, wf, inv)[0].status == "success"
+    assert len(_tasks(db_session)) == 1
+
+
+def test_a_succeeded_event_is_never_rerun(db_session, admin):
+    wf, inv = _overdue_setup(db_session, admin)
+    WorkflowService(db_session).process_due_invoice_workflows()
+    assert len(_tasks(db_session)) == 1
+    WorkflowService(db_session).run_workflow_now(wf.id)
+    assert len(_tasks(db_session)) == 1
+
+
+# ── run only the selected workflow ───────────────────────────────────────────
+
+
+def test_run_now_runs_only_the_selected_workflow(db_session, admin):
+    a = _workflow(db_session, "invoice_created", "wf-a")
+    b = _workflow(db_session, "invoice_created", "wf-b")
+    client = _client(db_session)
+    inv = _invoice(db_session, client, admin, "RUN-1", due=datetime.now(timezone.utc) + timedelta(days=5))
+
+    WorkflowService(db_session).run_workflow_now(a.id)
+
+    logged = {l.workflow_id for l in db_session.query(WorkflowExecutionLog).filter_by(entity_id=str(inv.id))}
+    assert logged == {a.id}
+    assert b.id not in logged
+
+
+# ── drafts ───────────────────────────────────────────────────────────────────
+
+
+def test_invoice_created_workflow_ignores_drafts_until_they_are_sent(db_session, admin):
+    wf = _workflow(db_session, "invoice_created", "wf-drafts")
+    client = _client(db_session)
+    inv = _invoice(db_session, client, admin, "DRAFT-1", due=datetime.now(timezone.utc) + timedelta(days=5), status="draft")
+
+    stats = WorkflowService(db_session).process_invoice_created_workflows()
+    assert stats["processed_count"] == 0 and _tasks(db_session) == []
+
+    inv.status = "sent"
+    db_session.commit()
+    stats = WorkflowService(db_session).process_invoice_created_workflows()
+    assert stats["created_task_count"] == 1
+
+
+# ── W4: only invoices that fell due after the workflow existed ───────────────
+
+
+def test_overdue_workflow_ignores_invoices_that_were_already_overdue(db_session, admin):
+    client = _client(db_session)
+    wf = _workflow(db_session, "invoice_became_overdue", "wf-guard", created_at=datetime.now(timezone.utc) - timedelta(days=10))
+    old = _invoice(db_session, client, admin, "OLD-1", due=datetime.now(timezone.utc) - timedelta(days=60))
+    fresh = _invoice(db_session, client, admin, "NEW-1", due=datetime.now(timezone.utc) - timedelta(days=3))
+
+    WorkflowService(db_session).run_workflow_now(wf.id)
+
+    handled = {int(l.entity_id) for l in db_session.query(WorkflowExecutionLog).filter_by(workflow_id=wf.id)}
+    assert handled == {fresh.id}
+    assert old.id not in handled
