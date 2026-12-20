@@ -1,5 +1,6 @@
 
 import asyncio
+import time
 from typing import Optional, Union, List, Dict, Any
 import logging
 import os
@@ -40,6 +41,10 @@ class ReviewProcessorWorker:
         self.review_topic = os.getenv("KAFKA_REVIEW_TOPIC", "review_trigger")
         self.bootstrap_servers = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
         self._kafka_consumer = None
+        self._producer = None
+        # An event whose tenant is busy waits this long for it, then is put back on the topic
+        self.event_lock_wait = float(os.getenv("REVIEW_EVENT_LOCK_WAIT", "120"))
+        self.event_lock_retry = float(os.getenv("REVIEW_EVENT_LOCK_RETRY", "2"))
         self._setup_signal_handlers()
 
     async def _get_statement_service(
@@ -326,22 +331,24 @@ class ReviewProcessorWorker:
                     logger.info(f"Entity {entity_type} {entity_id} already reviewed, skipping event.")
                     return
 
-            # The poller reviews whole tenants under the same per-tenant lock. If it holds it,
-            # skip this event: the entity is still unreviewed, so the poller will pick it up.
+            # The poller reviews whole tenants under the same per-tenant lock. A requested
+            # review is "pending", which the poller only retries after 30 minutes, so a busy
+            # tenant must not just drop the event: wait for the lock, and if it stays busy
+            # put the event back on the topic.
             engine = self._tenant_engine(tenant_id)
-            with advisory_lock(engine, TENANT_REVIEW_NAMESPACE, tenant_id) as acquired:
-                if not acquired:
-                    logger.info(f"Tenant {tenant_id} is being reviewed by the poller, skipping event for {entity_type} {entity_id}")
+            deadline = time.monotonic() + self.event_lock_wait
+            while True:
+                with advisory_lock(engine, TENANT_REVIEW_NAMESPACE, tenant_id) as acquired:
+                    if acquired:
+                        await self._review_entity(tenant_id, entity_type, entity_id, model_override, prompt_override)
+                        break
+                if time.monotonic() >= deadline or not self.running:
+                    if await asyncio.to_thread(self._requeue_event, event):
+                        logger.info(f"Tenant {tenant_id} is still busy; put the review event for {entity_type} {entity_id} back on the topic")
+                    else:
+                        logger.error(f"Tenant {tenant_id} is busy and the event for {entity_type} {entity_id} could not be requeued; the poller will retry it when it goes stale")
                     return
-
-                if entity_type == "invoice":
-                    await self.process_single_invoice(tenant_id, entity_id, model_override, prompt_override)
-                elif entity_type == "expense":
-                    await self.process_single_expense(tenant_id, entity_id, model_override, prompt_override)
-                elif entity_type in ["bank_statement", "statement"]:
-                    await self.process_single_bank_statement(tenant_id, entity_id, model_override, prompt_override)
-                else:
-                    logger.warning(f"Unsupported entity_type for event-driven review: {entity_type}")
+                await asyncio.sleep(self.event_lock_retry)
 
             logger.info(f"Completed event-driven review processing for {entity_type} {entity_id} for tenant {tenant_id}")
 
@@ -349,6 +356,36 @@ class ReviewProcessorWorker:
             logger.error(f"Error processing review event: {e}", exc_info=True)
         finally:
             clear_tenant_context()
+
+    async def _review_entity(self, tenant_id: int, entity_type: str, entity_id: int, model_override, prompt_override):
+        if entity_type == "invoice":
+            await self.process_single_invoice(tenant_id, entity_id, model_override, prompt_override)
+        elif entity_type == "expense":
+            await self.process_single_expense(tenant_id, entity_id, model_override, prompt_override)
+        elif entity_type in ["bank_statement", "statement"]:
+            await self.process_single_bank_statement(tenant_id, entity_id, model_override, prompt_override)
+        else:
+            logger.warning(f"Unsupported entity_type for event-driven review: {entity_type}")
+
+    def _requeue_event(self, event: dict) -> bool:
+        """Put an event back on the review topic. True only when Kafka confirmed it."""
+        try:
+            if self._producer is None:
+                from confluent_kafka import Producer
+
+                self._producer = Producer({"bootstrap.servers": self.bootstrap_servers})
+            outcome = {"error": None}
+
+            def delivered(err, _msg):
+                outcome["error"] = err
+
+            self._producer.produce(
+                self.review_topic, value=json.dumps(event).encode("utf-8"), on_delivery=delivered
+            )
+            return self._producer.flush(10) == 0 and outcome["error"] is None
+        except Exception as e:
+            logger.error(f"Could not requeue review event: {e}")
+            return False
 
     async def process_all_tenants(self):
         """Iterate through all active tenants and process their reviews.
@@ -367,18 +404,19 @@ class ReviewProcessorWorker:
                 # One reviewer per tenant at a time (other replicas, and the event path).
                 # Advisory locks belong to one database, so the lock lives in the tenant's own
                 # database, the same one the event path locks.
+                # Everything for one tenant sits inside one error boundary, so an unreachable
+                # tenant database (including taking its lock) never skips the tenants after it.
                 try:
                     engine = self._tenant_engine(tenant.id)
+                    with advisory_lock(engine, TENANT_REVIEW_NAMESPACE, tenant.id) as acquired:
+                        if not acquired:
+                            logger.debug(f"Tenant {tenant.id} is being processed by another worker, skipping...")
+                            continue
+                        if await self.process_tenant(tenant):
+                            any_enabled = True
                 except Exception as e:
-                    logger.error(f"Failed to connect to tenant {tenant.id} DB: {e}")
+                    logger.error(f"Failed to review tenant {tenant.id}: {e}", exc_info=True)
                     continue
-
-                with advisory_lock(engine, TENANT_REVIEW_NAMESPACE, tenant.id) as acquired:
-                    if not acquired:
-                        logger.debug(f"Tenant {tenant.id} is being processed by another worker, skipping...")
-                        continue
-                    if await self.process_tenant(tenant):
-                        any_enabled = True
         finally:
             master_db.close()
 

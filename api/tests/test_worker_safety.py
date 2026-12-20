@@ -38,6 +38,10 @@ class FakeMessage:
     def key(self): return None
 
 
+class NullValueMessage(FakeMessage):
+    def value(self): return None
+
+
 GOOD = b'{"tenant_id": 1, "entity_type": "expense", "entity_id": 9}'
 
 
@@ -86,6 +90,17 @@ def test_a_message_that_keeps_failing_is_dead_lettered_then_committed(consumer, 
     assert consumer.seeks == [5, 5]  # retried twice before giving up
 
 
+def test_a_record_with_no_value_is_dead_lettered_instead_of_crashing_the_worker(consumer, monkeypatch):
+    handler = AsyncMock()
+    monkeypatch.setattr(consumer, "_handle_payload", handler)
+
+    asyncio.run(consumer._process_message(NullValueMessage(b"")))
+
+    handler.assert_not_called()
+    assert consumer.dlq == ["record has no value"]
+    consumer.consumer.commit.assert_called_once()
+
+
 @pytest.mark.parametrize("payload", [b"\xff\xfenot json", b"[1, 2]", b'{"tenant_id": 1}'])
 def test_a_message_that_can_never_be_processed_goes_straight_to_the_dead_letter_topic(consumer, payload, monkeypatch):
     handler = AsyncMock()
@@ -132,6 +147,9 @@ def worker():
     w.running = True
     w._kafka_consumer = None
     w.batch_size = 10
+    w.review_topic = "review_trigger"
+    w.event_lock_wait = 0
+    w.event_lock_retry = 0
     return w
 
 
@@ -199,29 +217,85 @@ def _unreviewed_invoice(db):
     return inv.id, client.id
 
 
-def test_an_event_is_skipped_while_the_poller_holds_the_tenant_and_processed_otherwise(worker, db_session, monkeypatch):
+@pytest.fixture
+def busy_tenant(worker, db_session, monkeypatch):
+    """An unreviewed invoice, the worker wired to the test database, and recorders."""
     from sqlalchemy.orm import sessionmaker
     from core.services.tenant_database_manager import tenant_db_manager
 
     engine = db_session.get_bind()
     inv_id, client_id = _unreviewed_invoice(db_session)
-    try:
-        monkeypatch.setattr(tenant_db_manager, "get_tenant_session", lambda tenant_id: sessionmaker(bind=engine))
-        monkeypatch.setattr(rp.AIConfigService, "is_review_worker_enabled", staticmethod(lambda session: True))
-        monkeypatch.setattr(worker, "_tenant_engine", lambda tenant_id: engine)
-        single = AsyncMock()
-        monkeypatch.setattr(worker, "process_single_invoice", single)
-        event = {"tenant_id": 1, "entity_type": "invoice", "entity_id": inv_id}
+    monkeypatch.setattr(tenant_db_manager, "get_tenant_session", lambda tenant_id: sessionmaker(bind=engine))
+    monkeypatch.setattr(rp.AIConfigService, "is_review_worker_enabled", staticmethod(lambda session: True))
+    monkeypatch.setattr(worker, "_tenant_engine", lambda tenant_id: engine)
+    worker.single = AsyncMock()
+    monkeypatch.setattr(worker, "process_single_invoice", worker.single)
+    worker.requeued = []
+    monkeypatch.setattr(worker, "_requeue_event", lambda event: worker.requeued.append(event) or True)
+    worker.event = {"tenant_id": 1, "entity_type": "invoice", "entity_id": inv_id}
+    worker.engine = engine
+    yield worker
+    db_session.rollback()
+    db_session.query(Invoice).filter(Invoice.id == inv_id).delete()
+    db_session.query(Client).filter(Client.id == client_id).delete()
+    db_session.commit()
 
-        with advisory_lock(engine, TENANT_REVIEW_NAMESPACE, 1):  # the poller is mid-tenant
-            asyncio.run(worker._process_review_event(event))
-        single.assert_not_called()
 
-        asyncio.run(worker._process_review_event(event))
-        single.assert_awaited_once()
-        assert single.await_args.args[:2] == (1, inv_id)
-    finally:
-        db_session.rollback()
-        db_session.query(Invoice).filter(Invoice.id == inv_id).delete()
-        db_session.query(Client).filter(Client.id == client_id).delete()
-        db_session.commit()
+def test_an_event_for_a_free_tenant_is_reviewed(busy_tenant):
+    asyncio.run(busy_tenant._process_review_event(busy_tenant.event))
+
+    busy_tenant.single.assert_awaited_once()
+    assert busy_tenant.single.await_args.args[:2] == (1, busy_tenant.event["entity_id"])
+    assert busy_tenant.requeued == []
+
+
+def test_an_event_for_a_busy_tenant_is_put_back_instead_of_dropped(busy_tenant):
+    with advisory_lock(busy_tenant.engine, TENANT_REVIEW_NAMESPACE, 1):  # the poller is mid-tenant
+        asyncio.run(busy_tenant._process_review_event(busy_tenant.event))
+
+    busy_tenant.single.assert_not_called()
+    assert busy_tenant.requeued == [busy_tenant.event]  # a requested review is not lost
+
+
+def test_an_event_waits_for_a_tenant_that_frees_up_in_time(busy_tenant, monkeypatch):
+    from contextlib import contextmanager
+
+    attempts = {"n": 0}
+
+    @contextmanager
+    def flaky_lock(engine, namespace, key):
+        attempts["n"] += 1
+        yield attempts["n"] >= 3  # busy twice, then free
+
+    monkeypatch.setattr(rp, "advisory_lock", flaky_lock)
+    busy_tenant.event_lock_wait = 30
+
+    asyncio.run(busy_tenant._process_review_event(busy_tenant.event))
+
+    assert attempts["n"] == 3
+    busy_tenant.single.assert_awaited_once()
+    assert busy_tenant.requeued == []
+
+
+def test_a_tenant_whose_database_is_down_does_not_stop_the_others(worker, monkeypatch):
+    from contextlib import contextmanager
+
+    master = Mock()
+    master.query.return_value.filter.return_value.all.return_value = [
+        SimpleNamespace(id=1, name="down"), SimpleNamespace(id=2, name="up"),
+    ]
+    monkeypatch.setattr(rp, "get_master_db", lambda: iter([master]))
+    monkeypatch.setattr(worker, "_tenant_engine", lambda tenant_id: object())
+
+    @contextmanager
+    def lock(engine, namespace, key):
+        if key == 1:
+            raise ConnectionError("tenant database unreachable")  # taking the lock needs a connection
+        yield True
+
+    monkeypatch.setattr(rp, "advisory_lock", lock)
+    process = AsyncMock(return_value=True)
+    monkeypatch.setattr(worker, "process_tenant", process)
+
+    assert asyncio.run(worker.process_all_tenants()) is True
+    assert [c.args[0].id for c in process.await_args_list] == [2]

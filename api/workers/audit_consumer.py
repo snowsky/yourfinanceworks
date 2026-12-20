@@ -133,8 +133,13 @@ class AuditConsumer:
         """
         key = (message.topic(), message.partition(), message.offset())
 
+        raw = message.value()
+        if raw is None:  # a tombstone / empty record: nothing to audit, and nothing to crash on
+            await self._dead_letter(message, "record has no value")
+            return
+
         try:
-            payload = json.loads(message.value().decode("utf-8"))
+            payload = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as e:
             await self._dead_letter(message, f"undecodable payload: {e}")
             return
