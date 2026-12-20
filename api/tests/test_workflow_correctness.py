@@ -320,3 +320,53 @@ def test_a_failure_after_a_failed_outcome_commit_is_recorded_on_the_claimed_row(
     rows = _log(db_session, wf, inv)
     assert len(rows) == 1 and rows[0].status == "failed"
     assert rows[0].details["attempts"] == 2 and rows[0].details["error"] == "boom"
+
+
+# ── retired actions (send_client_email / send_slack_notification) ────────────
+
+RETIRED = {"send_client_email", "send_slack_notification"}
+
+
+def test_catalog_no_longer_offers_the_retired_actions(db_session):
+    ids = {a["id"] for a in WorkflowService(db_session).get_catalog()["actions"]}
+    assert ids == {"send_internal_notification", "create_internal_task", "add_client_note", "assign_to_specific_user"}
+    assert not (RETIRED & set(ws.SUPPORTED_ACTIONS))
+
+
+def test_saving_a_workflow_that_still_lists_a_retired_action_ignores_it(db_session):
+    svc = WorkflowService(db_session)
+    wf = svc.create_workflow(
+        name="old style", description=None, trigger_type="client_created",
+        action_ids=["create_internal_task", "send_client_email", "send_slack_notification"],
+    )
+    assert wf.actions["create_internal_task"] is True
+    assert not (RETIRED & set(wf.actions))
+
+    updated = svc.update_workflow(
+        wf.id, name="old style 2", description=None,
+        action_ids=["add_client_note", "send_client_email"],
+    )
+    assert updated.actions["add_client_note"] is True and not (RETIRED & set(updated.actions))
+
+    # a workflow with only retired actions is the same as one with none selected
+    with pytest.raises(ValueError, match="Select at least one"):
+        svc.create_workflow(name="only retired", description=None, trigger_type="client_created",
+                            action_ids=["send_slack_notification"])
+
+
+def test_stored_retired_flags_do_nothing_when_the_workflow_runs(db_session, admin):
+    _workflow(
+        db_session, "client_created", "legacy-flags",
+        actions={
+            "send_internal_notification": False, "create_internal_task": True,
+            "send_client_email": True, "send_slack_notification": True,
+        },
+    )
+    _client(db_session, "Initech")
+
+    stats = WorkflowService(db_session).process_client_created_workflows()
+
+    assert stats["errors"] == [] and stats["created_task_count"] == 1
+    assert "client_email_count" not in stats and "slack_notification_count" not in stats
+    log = db_session.query(WorkflowExecutionLog).one()
+    assert log.status == "success" and not ({"client_email_sent", "slack_notification_sent"} & set(log.details))

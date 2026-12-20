@@ -48,18 +48,6 @@ SUPPORTED_TRIGGERS = {
         "client_note_template": (
             "[Workflow {workflow_key}] Invoice #{invoice_number} is now overdue."
         ),
-        "client_email_subject_template": (
-            "Reminder: invoice #{invoice_number} is overdue"
-        ),
-        "client_email_body_template": (
-            "Hi {client_name},\n\nOur records show invoice #{invoice_number} is "
-            "past its due date. Please get in touch if you need help arranging "
-            "payment.\n\nThanks."
-        ),
-        "slack_message_template": (
-            ":warning: Invoice #{invoice_number} for {client_name} is overdue "
-            "(workflow {workflow_key})."
-        ),
     },
     "invoice_created": {
         "label": "Invoice is created",
@@ -72,16 +60,6 @@ SUPPORTED_TRIGGERS = {
         "event_key_suffix": "created",
         "client_note_template": (
             "[Workflow {workflow_key}] Invoice #{invoice_number} was created."
-        ),
-        "client_email_subject_template": "Your new invoice #{invoice_number}",
-        "client_email_body_template": (
-            "Hi {client_name},\n\nInvoice #{invoice_number} has just been "
-            "created on your account. The full details are available in your "
-            "client portal.\n\nThanks."
-        ),
-        "slack_message_template": (
-            ":memo: Invoice #{invoice_number} created for {client_name} "
-            "(workflow {workflow_key})."
         ),
     },
     "payment_received": {
@@ -97,19 +75,6 @@ SUPPORTED_TRIGGERS = {
             "[Workflow {workflow_key}] Payment of {payment_amount} {payment_currency} "
             "received on invoice #{invoice_number}."
         ),
-        "client_email_subject_template": (
-            "Payment received for invoice #{invoice_number}"
-        ),
-        "client_email_body_template": (
-            "Hi {client_name},\n\nWe've received your payment of "
-            "{payment_amount} {payment_currency} on invoice "
-            "#{invoice_number}. Thank you."
-        ),
-        "slack_message_template": (
-            ":moneybag: Payment of {payment_amount} {payment_currency} received "
-            "on invoice #{invoice_number} from {client_name} "
-            "(workflow {workflow_key})."
-        ),
     },
     "client_created": {
         "label": "Client is created",
@@ -122,15 +87,6 @@ SUPPORTED_TRIGGERS = {
         "event_key_suffix": "client_created",
         "client_note_template": (
             "[Workflow {workflow_key}] Client record opened — onboarding workflow fired."
-        ),
-        "client_email_subject_template": "Welcome, {client_name}",
-        "client_email_body_template": (
-            "Hi {client_name},\n\nYour account has been set up. Please reach "
-            "out if you have any questions getting started."
-        ),
-        "slack_message_template": (
-            ":wave: New client {client_name} was added "
-            "(workflow {workflow_key})."
         ),
     },
     "expense_created": {
@@ -146,17 +102,6 @@ SUPPORTED_TRIGGERS = {
             "[Workflow {workflow_key}] Expense from {vendor} ({amount} {currency}) "
             "was recorded."
         ),
-        "client_email_subject_template": (
-            "Expense recorded: {vendor}"
-        ),
-        "client_email_body_template": (
-            "Hi {client_name},\n\nAn expense of {amount} {currency} from "
-            "{vendor} has been recorded against your account."
-        ),
-        "slack_message_template": (
-            ":receipt: Expense {amount} {currency} from {vendor} was recorded "
-            "(workflow {workflow_key})."
-        ),
     },
     "expense_submitted_for_approval": {
         "label": "Expense is submitted for approval",
@@ -171,20 +116,12 @@ SUPPORTED_TRIGGERS = {
             "[Workflow {workflow_key}] Expense from {vendor} ({amount} {currency}) "
             "submitted for approval (level {approval_level})."
         ),
-        "client_email_subject_template": (
-            "Expense from {vendor} submitted for approval"
-        ),
-        "client_email_body_template": (
-            "Hi {client_name},\n\nAn expense of {amount} {currency} from "
-            "{vendor} has been submitted for approval (level "
-            "{approval_level})."
-        ),
-        "slack_message_template": (
-            ":eyes: Expense {amount} {currency} from {vendor} is awaiting "
-            "approval (level {approval_level}, workflow {workflow_key})."
-        ),
     },
 }
+
+# Actions that were offered earlier but never worked (they read settings nothing
+# wrote). Existing workflows may still list them; they are ignored, not an error.
+RETIRED_ACTIONS = frozenset({"send_client_email", "send_slack_notification"})
 
 SUPPORTED_ACTIONS = {
     "send_internal_notification": {
@@ -209,25 +146,6 @@ SUPPORTED_ACTIONS = {
             "must declare the target via ``assigned_user_id`` in its actions dict; "
             "if the target user is missing or inactive at execution time, the "
             "default resolver (creator → admin → any active user) is used instead."
-        ),
-    },
-    "send_client_email": {
-        "label": "Send an email to the client",
-        "description": (
-            "Send a per-trigger email to the affected client via the tenant's "
-            "configured email provider. Silently skipped when the trigger has no "
-            "client context (e.g. expenses without a linked client), when the "
-            "client has no email address, or when the tenant has not configured "
-            "an email provider."
-        ),
-    },
-    "send_slack_notification": {
-        "label": "Send a Slack notification",
-        "description": (
-            "POST a per-trigger message to the tenant's Slack incoming webhook. "
-            "Silently skipped when the tenant has not configured a "
-            "``slack_webhook_config`` Settings row. Plain-text payload only "
-            "(no Block Kit); the message template can be customized per trigger."
         ),
     },
 }
@@ -319,6 +237,8 @@ class WorkflowService:
 
         normalized_actions = []
         for action_id in action_ids:
+            if action_id in RETIRED_ACTIONS:
+                continue  # saved workflows may still carry these; they are ignored
             if action_id not in SUPPORTED_ACTIONS:
                 raise ValueError(f"Unsupported workflow action: {action_id}")
             if action_id not in normalized_actions:
@@ -337,8 +257,6 @@ class WorkflowService:
             "create_internal_task": "create_internal_task" in normalized_actions,
             "add_client_note": "add_client_note" in normalized_actions,
             "assign_to_specific_user": "assign_to_specific_user" in normalized_actions,
-            "send_client_email": "send_client_email" in normalized_actions,
-            "send_slack_notification": "send_slack_notification" in normalized_actions,
             "assigned_user_id": assigned_user_id,
             "task_type": "reminder",
             "task_title_template": SUPPORTED_TRIGGERS[trigger_type]["default_task_title_template"],
@@ -367,8 +285,6 @@ class WorkflowService:
             "created_task_count": 0,
             "notification_count": 0,
             "client_note_count": 0,
-            "client_email_count": 0,
-            "slack_notification_count": 0,
             "skipped_count": 0,
             "errors": [],
         }
@@ -473,37 +389,6 @@ class WorkflowService:
                             client_note_id = note.id
                             stats["client_note_count"] += 1
 
-                    client_email_sent = False
-                    if workflow.actions and workflow.actions.get("send_client_email", False):
-                        client_email_sent = self._send_client_email(
-                            client=client,
-                            workflow=workflow,
-                            subject_template=SUPPORTED_TRIGGERS["invoice_became_overdue"][
-                                "client_email_subject_template"
-                            ],
-                            body_template=SUPPORTED_TRIGGERS["invoice_became_overdue"][
-                                "client_email_body_template"
-                            ],
-                            template_vars={"invoice_number": invoice.number},
-                        )
-                        if client_email_sent:
-                            stats["client_email_count"] += 1
-
-                    slack_notification_sent = False
-                    if workflow.actions and workflow.actions.get("send_slack_notification", False):
-                        slack_notification_sent = self._send_slack_notification(
-                            workflow=workflow,
-                            message_template=SUPPORTED_TRIGGERS["invoice_became_overdue"][
-                                "slack_message_template"
-                            ],
-                            template_vars={
-                                "invoice_number": invoice.number,
-                                "client_name": (client.name if client else "Unknown client"),
-                            },
-                        )
-                        if slack_notification_sent:
-                            stats["slack_notification_count"] += 1
-
                     execution_log = WorkflowExecutionLog(
                         workflow_id=workflow.id,
                         event_key=event_key,
@@ -514,8 +399,6 @@ class WorkflowService:
                             **details,
                             "task_id": task_id,
                             "client_note_id": client_note_id,
-                            "client_email_sent": client_email_sent,
-                            "slack_notification_sent": slack_notification_sent,
                             "assigned_user_id": assigned_user.id,
                         },
                     )
@@ -563,8 +446,6 @@ class WorkflowService:
             "created_task_count": 0,
             "notification_count": 0,
             "client_note_count": 0,
-            "client_email_count": 0,
-            "slack_notification_count": 0,
             "skipped_count": 0,
             "errors": [],
         }
@@ -658,31 +539,6 @@ class WorkflowService:
                             client_note_id = note.id
                             stats["client_note_count"] += 1
 
-                    client_email_sent = False
-                    if workflow.actions and workflow.actions.get("send_client_email", False):
-                        client_email_sent = self._send_client_email(
-                            client=client,
-                            workflow=workflow,
-                            subject_template=trigger_meta["client_email_subject_template"],
-                            body_template=trigger_meta["client_email_body_template"],
-                            template_vars={"invoice_number": invoice.number},
-                        )
-                        if client_email_sent:
-                            stats["client_email_count"] += 1
-
-                    slack_notification_sent = False
-                    if workflow.actions and workflow.actions.get("send_slack_notification", False):
-                        slack_notification_sent = self._send_slack_notification(
-                            workflow=workflow,
-                            message_template=trigger_meta["slack_message_template"],
-                            template_vars={
-                                "invoice_number": invoice.number,
-                                "client_name": (client.name if client else "Unknown client"),
-                            },
-                        )
-                        if slack_notification_sent:
-                            stats["slack_notification_count"] += 1
-
                     execution_log = WorkflowExecutionLog(
                         workflow_id=workflow.id,
                         event_key=event_key,
@@ -693,8 +549,6 @@ class WorkflowService:
                             **details,
                             "task_id": task_id,
                             "client_note_id": client_note_id,
-                            "client_email_sent": client_email_sent,
-                            "slack_notification_sent": slack_notification_sent,
                             "assigned_user_id": assigned_user.id,
                         },
                     )
@@ -746,8 +600,6 @@ class WorkflowService:
             "created_task_count": 0,
             "notification_count": 0,
             "client_note_count": 0,
-            "client_email_count": 0,
-            "slack_notification_count": 0,
             "skipped_count": 0,
             "errors": [],
         }
@@ -862,37 +714,6 @@ class WorkflowService:
                             client_note_id = note.id
                             stats["client_note_count"] += 1
 
-                    client_email_sent = False
-                    if workflow.actions and workflow.actions.get("send_client_email", False):
-                        client_email_sent = self._send_client_email(
-                            client=client,
-                            workflow=workflow,
-                            subject_template=trigger_meta["client_email_subject_template"],
-                            body_template=trigger_meta["client_email_body_template"],
-                            template_vars={
-                                "invoice_number": invoice.number,
-                                "payment_amount": payment.amount,
-                                "payment_currency": payment.currency,
-                            },
-                        )
-                        if client_email_sent:
-                            stats["client_email_count"] += 1
-
-                    slack_notification_sent = False
-                    if workflow.actions and workflow.actions.get("send_slack_notification", False):
-                        slack_notification_sent = self._send_slack_notification(
-                            workflow=workflow,
-                            message_template=trigger_meta["slack_message_template"],
-                            template_vars={
-                                "invoice_number": invoice.number,
-                                "payment_amount": payment.amount,
-                                "payment_currency": payment.currency,
-                                "client_name": (client.name if client else "Unknown client"),
-                            },
-                        )
-                        if slack_notification_sent:
-                            stats["slack_notification_count"] += 1
-
                     execution_log = WorkflowExecutionLog(
                         workflow_id=workflow.id,
                         event_key=event_key,
@@ -903,8 +724,6 @@ class WorkflowService:
                             **details,
                             "task_id": task_id,
                             "client_note_id": client_note_id,
-                            "client_email_sent": client_email_sent,
-                            "slack_notification_sent": slack_notification_sent,
                             "assigned_user_id": assigned_user.id,
                         },
                     )
@@ -953,8 +772,6 @@ class WorkflowService:
             "created_task_count": 0,
             "notification_count": 0,
             "client_note_count": 0,
-            "client_email_count": 0,
-            "slack_notification_count": 0,
             "skipped_count": 0,
             "errors": [],
         }
@@ -1045,28 +862,6 @@ class WorkflowService:
                             client_note_id = note.id
                             stats["client_note_count"] += 1
 
-                    client_email_sent = False
-                    if workflow.actions and workflow.actions.get("send_client_email", False):
-                        client_email_sent = self._send_client_email(
-                            client=client,
-                            workflow=workflow,
-                            subject_template=trigger_meta["client_email_subject_template"],
-                            body_template=trigger_meta["client_email_body_template"],
-                            template_vars={},
-                        )
-                        if client_email_sent:
-                            stats["client_email_count"] += 1
-
-                    slack_notification_sent = False
-                    if workflow.actions and workflow.actions.get("send_slack_notification", False):
-                        slack_notification_sent = self._send_slack_notification(
-                            workflow=workflow,
-                            message_template=trigger_meta["slack_message_template"],
-                            template_vars={"client_name": client.name or ""},
-                        )
-                        if slack_notification_sent:
-                            stats["slack_notification_count"] += 1
-
                     execution_log = WorkflowExecutionLog(
                         workflow_id=workflow.id,
                         event_key=event_key,
@@ -1077,8 +872,6 @@ class WorkflowService:
                             **details,
                             "task_id": task_id,
                             "client_note_id": client_note_id,
-                            "client_email_sent": client_email_sent,
-                            "slack_notification_sent": slack_notification_sent,
                             "assigned_user_id": assigned_user.id,
                         },
                     )
@@ -1126,8 +919,6 @@ class WorkflowService:
             "created_task_count": 0,
             "notification_count": 0,
             "client_note_count": 0,
-            "client_email_count": 0,
-            "slack_notification_count": 0,
             "skipped_count": 0,
             "errors": [],
         }
@@ -1242,40 +1033,6 @@ class WorkflowService:
                             client_note_id = note.id
                             stats["client_note_count"] += 1
 
-                    client_email_sent = False
-                    if (
-                        workflow.actions
-                        and workflow.actions.get("send_client_email", False)
-                        and expense_client is not None
-                    ):
-                        client_email_sent = self._send_client_email(
-                            client=expense_client,
-                            workflow=workflow,
-                            subject_template=trigger_meta["client_email_subject_template"],
-                            body_template=trigger_meta["client_email_body_template"],
-                            template_vars={
-                                "vendor": vendor,
-                                "amount": expense.amount if expense.amount is not None else 0,
-                                "currency": expense.currency or "USD",
-                            },
-                        )
-                        if client_email_sent:
-                            stats["client_email_count"] += 1
-
-                    slack_notification_sent = False
-                    if workflow.actions and workflow.actions.get("send_slack_notification", False):
-                        slack_notification_sent = self._send_slack_notification(
-                            workflow=workflow,
-                            message_template=trigger_meta["slack_message_template"],
-                            template_vars={
-                                "vendor": vendor,
-                                "amount": expense.amount if expense.amount is not None else 0,
-                                "currency": expense.currency or "USD",
-                            },
-                        )
-                        if slack_notification_sent:
-                            stats["slack_notification_count"] += 1
-
                     execution_log = WorkflowExecutionLog(
                         workflow_id=workflow.id,
                         event_key=event_key,
@@ -1286,8 +1043,6 @@ class WorkflowService:
                             **details,
                             "task_id": task_id,
                             "client_note_id": client_note_id,
-                            "client_email_sent": client_email_sent,
-                            "slack_notification_sent": slack_notification_sent,
                             "assigned_user_id": assigned_user.id,
                         },
                     )
@@ -1345,8 +1100,6 @@ class WorkflowService:
             "created_task_count": 0,
             "notification_count": 0,
             "client_note_count": 0,
-            "client_email_count": 0,
-            "slack_notification_count": 0,
             "skipped_count": 0,
             "errors": [],
         }
@@ -1480,42 +1233,6 @@ class WorkflowService:
                             client_note_id = note.id
                             stats["client_note_count"] += 1
 
-                    client_email_sent = False
-                    if (
-                        workflow.actions
-                        and workflow.actions.get("send_client_email", False)
-                        and expense_client is not None
-                    ):
-                        client_email_sent = self._send_client_email(
-                            client=expense_client,
-                            workflow=workflow,
-                            subject_template=trigger_meta["client_email_subject_template"],
-                            body_template=trigger_meta["client_email_body_template"],
-                            template_vars={
-                                "vendor": vendor,
-                                "amount": expense.amount if expense.amount is not None else 0,
-                                "currency": expense.currency or "USD",
-                                "approval_level": approval.approval_level,
-                            },
-                        )
-                        if client_email_sent:
-                            stats["client_email_count"] += 1
-
-                    slack_notification_sent = False
-                    if workflow.actions and workflow.actions.get("send_slack_notification", False):
-                        slack_notification_sent = self._send_slack_notification(
-                            workflow=workflow,
-                            message_template=trigger_meta["slack_message_template"],
-                            template_vars={
-                                "vendor": vendor,
-                                "amount": expense.amount if expense.amount is not None else 0,
-                                "currency": expense.currency or "USD",
-                                "approval_level": approval.approval_level,
-                            },
-                        )
-                        if slack_notification_sent:
-                            stats["slack_notification_count"] += 1
-
                     execution_log = WorkflowExecutionLog(
                         workflow_id=workflow.id,
                         event_key=event_key,
@@ -1526,8 +1243,6 @@ class WorkflowService:
                             **details,
                             "task_id": task_id,
                             "client_note_id": client_note_id,
-                            "client_email_sent": client_email_sent,
-                            "slack_notification_sent": slack_notification_sent,
                             "assigned_user_id": assigned_user.id,
                         },
                     )
@@ -1590,8 +1305,6 @@ class WorkflowService:
             "created_task_count": 0,
             "notification_count": 0,
             "client_note_count": 0,
-            "client_email_count": 0,
-            "slack_notification_count": 0,
             "skipped_count": 0,
             "errors": [],
         }
@@ -1607,8 +1320,6 @@ class WorkflowService:
                 "created_task_count",
                 "notification_count",
                 "client_note_count",
-                "client_email_count",
-                "slack_notification_count",
                 "skipped_count",
             ):
                 combined[key] += stats.get(key, 0)
@@ -1951,196 +1662,6 @@ class WorkflowService:
         self.db.flush()
         return note
 
-    def _send_client_email(
-        self,
-        client: Optional[Client],
-        workflow: WorkflowDefinition,
-        subject_template: str,
-        body_template: str,
-        template_vars: Dict[str, Any],
-    ) -> bool:
-        """Send a per-trigger client email via the configured EmailService.
-
-        Returns ``True`` if the provider accepted the message, ``False`` when
-        the action is silently skipped (missing client, missing recipient
-        address, missing tenant email-provider config, or malformed config).
-        Any exception raised by the provider client itself bubbles up so the
-        per-event execution log captures the failure.
-
-        Imports for ``EmailService`` are deferred to call-time so the heavy
-        provider SDKs (boto3, azure-communication-email, jinja2) aren't
-        pulled in for tenants that never enable this action.
-        """
-        if client is None:
-            return False
-        recipient = getattr(client, "email", None)
-        if not recipient:
-            logger.warning(
-                "Workflow %s send_client_email skipped: client %s has no email address",
-                workflow.key,
-                client.id,
-            )
-            return False
-
-        from core.models.models_per_tenant import Settings as _Settings
-
-        settings_row = (
-            self.db.query(_Settings).filter(_Settings.key == "email_provider_config").first()
-        )
-        if not settings_row or not settings_row.value:
-            logger.warning(
-                "Workflow %s send_client_email skipped: email_provider_config not set",
-                workflow.key,
-            )
-            return False
-
-        cfg = settings_row.value
-        try:
-            from core.services.email_service import (
-                EmailMessage,
-                EmailProvider,
-                EmailProviderConfig,
-                EmailService,
-            )
-        except ImportError as exc:
-            logger.warning(
-                "Workflow %s send_client_email skipped: EmailService unavailable (%s)",
-                workflow.key,
-                exc,
-            )
-            return False
-
-        try:
-            provider_config = EmailProviderConfig(
-                provider=EmailProvider(cfg["provider"]),
-                from_email=cfg.get("from_email"),
-                from_name=cfg.get("from_name"),
-                aws_access_key_id=cfg.get("aws_access_key_id"),
-                aws_secret_access_key=cfg.get("aws_secret_access_key"),
-                aws_region=cfg.get("aws_region"),
-                azure_connection_string=cfg.get("azure_connection_string"),
-                mailgun_api_key=cfg.get("mailgun_api_key"),
-                mailgun_domain=cfg.get("mailgun_domain"),
-            )
-        except (KeyError, ValueError) as exc:
-            logger.warning(
-                "Workflow %s send_client_email skipped: invalid email_provider_config (%s)",
-                workflow.key,
-                exc,
-            )
-            return False
-
-        format_vars: Dict[str, Any] = {
-            "workflow_key": workflow.key,
-            "client_name": client.name or "",
-        }
-        format_vars.update(template_vars)
-
-        try:
-            subject = subject_template.format(**format_vars)
-            body = body_template.format(**format_vars)
-        except KeyError as exc:
-            logger.warning(
-                "Workflow %s send_client_email template missing variable %s; skipped",
-                workflow.key,
-                exc,
-            )
-            return False
-
-        message = EmailMessage(
-            to_email=recipient,
-            to_name=client.name or "",
-            subject=subject,
-            html_body=body,
-            text_body=body,
-            from_email=cfg.get("from_email") or "noreply@invoiceapp.com",
-            from_name=cfg.get("from_name") or workflow.key,
-        )
-        return EmailService(provider_config).send_email(message)
-
-    def _send_slack_notification(
-        self,
-        workflow: WorkflowDefinition,
-        message_template: str,
-        template_vars: Dict[str, Any],
-    ) -> bool:
-        """POST a per-trigger plain-text message to the tenant's Slack webhook.
-
-        Returns ``True`` on a 2xx response, ``False`` when the action is
-        silently skipped (missing ``slack_webhook_config`` Settings row,
-        missing ``webhook_url``, missing template variable, or any network
-        error). The non-2xx case is treated as a failure and logged but does
-        not raise — the per-event execution log records the boolean so an
-        operator can surface failures in the existing executions UI.
-
-        Imports for ``requests`` and the tenant ``Settings`` model are
-        deferred to call-time to avoid widening top-level imports for an
-        action that not every tenant enables.
-        """
-        from core.models.models_per_tenant import Settings as _Settings
-
-        settings_row = (
-            self.db.query(_Settings).filter(_Settings.key == "slack_webhook_config").first()
-        )
-        if not settings_row or not settings_row.value:
-            logger.warning(
-                "Workflow %s send_slack_notification skipped: slack_webhook_config not set",
-                workflow.key,
-            )
-            return False
-
-        cfg = settings_row.value
-        webhook_url = cfg.get("webhook_url") or cfg.get("default_webhook_url")
-        if not webhook_url:
-            logger.warning(
-                "Workflow %s send_slack_notification skipped: webhook_url missing in slack_webhook_config",
-                workflow.key,
-            )
-            return False
-
-        format_vars: Dict[str, Any] = {"workflow_key": workflow.key}
-        format_vars.update(template_vars)
-
-        try:
-            text = message_template.format(**format_vars)
-        except KeyError as exc:
-            logger.warning(
-                "Workflow %s send_slack_notification template missing variable %s; skipped",
-                workflow.key,
-                exc,
-            )
-            return False
-
-        try:
-            import requests as _requests
-        except ImportError as exc:
-            logger.warning(
-                "Workflow %s send_slack_notification skipped: requests unavailable (%s)",
-                workflow.key,
-                exc,
-            )
-            return False
-
-        try:
-            response = _requests.post(webhook_url, json={"text": text}, timeout=10)
-        except Exception as exc:
-            logger.warning(
-                "Workflow %s send_slack_notification network error: %s",
-                workflow.key,
-                exc,
-            )
-            return False
-
-        if 200 <= response.status_code < 300:
-            return True
-
-        logger.warning(
-            "Workflow %s send_slack_notification got non-2xx response %s",
-            workflow.key,
-            response.status_code,
-        )
-        return False
-
     def _build_workflow_key(self, name: str) -> str:
         base = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
         if not base:
@@ -2244,6 +1765,8 @@ class WorkflowService:
 
         normalized_actions = []
         for action_id in action_ids:
+            if action_id in RETIRED_ACTIONS:
+                continue  # saved workflows may still carry these; they are ignored
             if action_id not in SUPPORTED_ACTIONS:
                 raise ValueError(f"Unsupported workflow action: {action_id}")
             if action_id not in normalized_actions:
@@ -2262,8 +1785,6 @@ class WorkflowService:
             "create_internal_task": "create_internal_task" in normalized_actions,
             "add_client_note": "add_client_note" in normalized_actions,
             "assign_to_specific_user": "assign_to_specific_user" in normalized_actions,
-            "send_client_email": "send_client_email" in normalized_actions,
-            "send_slack_notification": "send_slack_notification" in normalized_actions,
             "assigned_user_id": assigned_user_id,
             "task_type": "reminder",
             "task_title_template": "Follow up on overdue invoice #{invoice_number}",
