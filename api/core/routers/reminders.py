@@ -16,6 +16,7 @@ from core.schemas.reminders import (
 )
 from core.routers.auth import get_current_user
 from core.utils.rbac import require_admin
+from core.utils.recurrence import calculate_next_due_date
 from core.constants.reminders import JOIN_REQUEST_REMINDER_TITLE_PREFIX
 from core.utils.audit import log_audit_event
 from core.utils.tenant_members import NotATenantMember, ensure_tenant_member_user
@@ -83,25 +84,6 @@ def check_reminder_permissions(reminder: Reminder, current_user: MasterUser, act
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Not authorized to {action} this reminder"
         )
-
-def calculate_next_due_date(due_date: datetime, pattern: RecurrencePattern, interval: int) -> Optional[datetime]:
-    """Calculate the next due date for a recurring reminder"""
-    if pattern == RecurrencePattern.NONE:
-        return None
-
-    if pattern == RecurrencePattern.DAILY:
-        return due_date + timedelta(days=interval)
-    elif pattern == RecurrencePattern.WEEKLY:
-        return due_date + timedelta(weeks=interval)
-    elif pattern == RecurrencePattern.MONTHLY:
-        # Add months (approximate with 30 days for simplicity)
-        return due_date + timedelta(days=30 * interval)
-    elif pattern == RecurrencePattern.YEARLY:
-        # Add years (approximate with 365 days)
-        return due_date + timedelta(days=365 * interval)
-
-    return None
-
 
 def apply_reminder_visibility(query, current_user):
     """Limit a Reminder query to what ``current_user`` may see.
@@ -481,9 +463,17 @@ def update_reminder_status(
 
     # Update status
     previous_status = getattr(reminder.status, "value", reminder.status)
+    # Completing twice (double click, retry, two tabs) must not spawn another
+    # next instance or overwrite who/when/notes of the first completion.
+    already_completed = (
+        status_data.status == ReminderStatus.COMPLETED
+        and previous_status == ReminderStatus.COMPLETED.value
+    )
     reminder.status = status_data.status
 
-    if status_data.status == ReminderStatus.COMPLETED:
+    if already_completed:
+        pass
+    elif status_data.status == ReminderStatus.COMPLETED:
         reminder.completed_at = datetime.now(timezone.utc)
         reminder.completed_by_id = current_user.id
         reminder.completion_notes = status_data.completion_notes

@@ -17,9 +17,12 @@ from core.models.models_per_tenant import (
 )
 from core.services.notification_service import NotificationService
 from core.utils.notifications import get_notification_service
+from core.utils.recurrence import calculate_next_due_date
 from config import APP_NAME
 
 logger = logging.getLogger(__name__)
+
+FAILED_SEND_BACKOFF_HOURS = 1
 
 
 class ReminderSchedulerError(Exception):
@@ -43,38 +46,13 @@ class ReminderScheduler:
         self.notification_service = get_notification_service(db)
 
     def calculate_next_due_date(
-        self, 
-        due_date: datetime, 
-        pattern: RecurrencePattern, 
+        self,
+        due_date: datetime,
+        pattern: RecurrencePattern,
         interval: int
     ) -> Optional[datetime]:
         """Calculate the next due date for a recurring reminder"""
-        if pattern == RecurrencePattern.NONE:
-            return None
-
-        if pattern == RecurrencePattern.DAILY:
-            return due_date + timedelta(days=interval)
-        elif pattern == RecurrencePattern.WEEKLY:
-            return due_date + timedelta(weeks=interval)
-        elif pattern == RecurrencePattern.MONTHLY:
-            # Handle monthly recurrence more accurately
-            try:
-                if due_date.month == 12:
-                    next_month = due_date.replace(year=due_date.year + 1, month=1)
-                else:
-                    next_month = due_date.replace(month=due_date.month + interval)
-                return next_month
-            except ValueError:
-                # Handle edge cases like Feb 29 -> Feb 28
-                return due_date + timedelta(days=30 * interval)
-        elif pattern == RecurrencePattern.YEARLY:
-            try:
-                return due_date.replace(year=due_date.year + interval)
-            except ValueError:
-                # Handle leap year edge case
-                return due_date + timedelta(days=365 * interval)
-
-        return None
+        return calculate_next_due_date(due_date, pattern, interval)
 
     def process_due_reminders(self, company_name: str = APP_NAME) -> Dict[str, Any]:
         """
@@ -109,11 +87,14 @@ class ReminderScheduler:
 
             for reminder in due_reminders:
                 try:
-                    # Send notification if not already sent today
-                    if self._should_send_notification(reminder, now):
+                    # Send at most one notification of each kind per day
+                    notification_type = (
+                        "due" if reminder.due_date.date() == now.date() else "overdue"
+                    )
+                    if self._should_send_notification(reminder, now, notification_type):
                         self._send_reminder_notification(
-                            reminder, 
-                            "due" if reminder.due_date.date() == now.date() else "overdue",
+                            reminder,
+                            notification_type,
                             company_name
                         )
                         stats["notifications_sent"] += 1
@@ -127,28 +108,6 @@ class ReminderScheduler:
 
                 except Exception as e:
                     error_msg = f"Error processing reminder {reminder.id}: {str(e)}"
-                    logger.error(error_msg)
-                    stats["errors"].append(error_msg)
-
-            # Process completed recurring reminders
-            completed_recurring = self.db.query(Reminder).filter(
-                Reminder.status == ReminderStatus.COMPLETED,
-                Reminder.recurrence_pattern != RecurrencePattern.NONE,
-                Reminder.next_due_date.isnot(None),
-                or_(
-                    Reminder.recurrence_end_date.is_(None),
-                    Reminder.next_due_date <= Reminder.recurrence_end_date
-                ),
-                Reminder.is_deleted == False
-            ).all()
-
-            for reminder in completed_recurring:
-                try:
-                    # Create next recurring instance
-                    self._create_recurring_instance(reminder)
-                    stats["recurring_created"] += 1
-                except Exception as e:
-                    error_msg = f"Error creating recurring instance for reminder {reminder.id}: {str(e)}"
                     logger.error(error_msg)
                     stats["errors"].append(error_msg)
 
@@ -216,10 +175,12 @@ class ReminderScheduler:
             logger.error(f"Error in send_upcoming_reminders: {str(e)}")
             raise ReminderSchedulerError(f"Failed to send upcoming reminders: {str(e)}")
 
-    def _should_send_notification(self, reminder: Reminder, now: datetime) -> bool:
+    def _should_send_notification(
+        self, reminder: Reminder, now: datetime, notification_type: str = "due"
+    ) -> bool:
         """Check if we should send a notification for this reminder"""
-        # Don't send more than once per day for the same reminder
-        return not self._has_recent_notification(reminder, "due", hours=24)
+        # Don't send more than once per day for the same reminder and kind
+        return not self._has_recent_notification(reminder, notification_type, hours=24)
 
     def _has_recent_notification(
         self, 
@@ -228,14 +189,26 @@ class ReminderScheduler:
         hours: int = 24
     ) -> bool:
         """Check if a notification was sent recently"""
-        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours)
+        now = datetime.now(timezone.utc)
+        cutoff_time = now - timedelta(hours=hours)
+        # A failed attempt also counts for a while, otherwise every tick retries
+        # (and records) the same failing send.
+        retry_after = now - timedelta(hours=FAILED_SEND_BACKOFF_HOURS)
 
         recent_notification = self.db.query(ReminderNotification).filter(
             ReminderNotification.reminder_id == reminder.id,
             ReminderNotification.user_id == reminder.assigned_to_id,
             ReminderNotification.notification_type == notification_type,
-            ReminderNotification.sent_at > cutoff_time,
-            ReminderNotification.is_sent == True
+            or_(
+                and_(
+                    ReminderNotification.is_sent == True,
+                    ReminderNotification.sent_at > cutoff_time,
+                ),
+                and_(
+                    ReminderNotification.is_sent == False,
+                    ReminderNotification.last_attempt_at > retry_after,
+                ),
+            )
         ).first()
 
         return recent_notification is not None
@@ -277,6 +250,7 @@ class ReminderScheduler:
                 notification_type=notification_type,
                 channel="email",  # TODO: Make this configurable
                 scheduled_for=now,
+                last_attempt_at=now,
                 subject=subject,
                 message=message
             )
@@ -322,52 +296,6 @@ class ReminderScheduler:
         except Exception as e:
             logger.error(f"Failed to send reminder notification: {str(e)}")
             return False
-
-    def _create_recurring_instance(self, completed_reminder: Reminder) -> Optional[Reminder]:
-        """Create the next instance of a recurring reminder"""
-        try:
-            if (not completed_reminder.next_due_date or 
-                completed_reminder.recurrence_pattern == RecurrencePattern.NONE):
-                return None
-
-            # Check if we should stop recurring (end date reached)
-            if (completed_reminder.recurrence_end_date and 
-                completed_reminder.next_due_date > completed_reminder.recurrence_end_date):
-                return None
-
-            # Calculate the next due date after this instance
-            next_next_due = self.calculate_next_due_date(
-                completed_reminder.next_due_date,
-                completed_reminder.recurrence_pattern,
-                completed_reminder.recurrence_interval
-            )
-
-            # Create new reminder instance
-            new_reminder = Reminder(
-                title=completed_reminder.title,
-                description=completed_reminder.description,
-                due_date=completed_reminder.next_due_date,
-                next_due_date=next_next_due,
-                recurrence_pattern=completed_reminder.recurrence_pattern,
-                recurrence_interval=completed_reminder.recurrence_interval,
-                recurrence_end_date=completed_reminder.recurrence_end_date,
-                priority=completed_reminder.priority,
-                status=ReminderStatus.PENDING,
-                created_by_id=completed_reminder.created_by_id,
-                assigned_to_id=completed_reminder.assigned_to_id,
-                tags=completed_reminder.tags,
-                extra_metadata=completed_reminder.extra_metadata
-            )
-
-            self.db.add(new_reminder)
-            self.db.flush()
-
-            logger.info(f"Created recurring instance {new_reminder.id} from reminder {completed_reminder.id}")
-            return new_reminder
-
-        except Exception as e:
-            logger.error(f"Failed to create recurring instance: {str(e)}")
-            return None
 
     def cleanup_old_notifications(self, days_old: int = 30) -> int:
         """Clean up old notification records"""
