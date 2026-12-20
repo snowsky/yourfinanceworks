@@ -1512,7 +1512,7 @@ class TestWorkflowService:
             is_enabled=True,
             is_system=False,
             is_default=False,
-            created_at=datetime.now(timezone.utc) - timedelta(days=1),
+            created_at=datetime.now(timezone.utc) - timedelta(days=10),
         )
 
         with patch("core.services.workflow_service.FeatureConfigService.is_enabled", return_value=True), \
@@ -1724,7 +1724,7 @@ class TestWorkflowService:
             is_enabled=True,
             is_system=False,
             is_default=False,
-            created_at=datetime.now(timezone.utc) - timedelta(days=1),
+            created_at=datetime.now(timezone.utc) - timedelta(days=10),
         )
 
         # Query side_effect: WorkflowDefinition/Invoice/Client are the model-keyed
@@ -1890,7 +1890,7 @@ class TestWorkflowService:
             is_enabled=True,
             is_system=False,
             is_default=False,
-            created_at=datetime.now(timezone.utc) - timedelta(days=1),
+            created_at=datetime.now(timezone.utc) - timedelta(days=10),
         )
 
         settings_row = Settings(
@@ -2138,7 +2138,7 @@ class TestWorkflowService:
             is_enabled=True,
             is_system=False,
             is_default=False,
-            created_at=datetime.now(timezone.utc) - timedelta(days=1),
+            created_at=datetime.now(timezone.utc) - timedelta(days=10),
         )
         settings_row = Settings(
             key="slack_webhook_config",

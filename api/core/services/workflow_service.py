@@ -3,6 +3,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import (
@@ -233,8 +234,21 @@ SUPPORTED_ACTIONS = {
 
 
 class WorkflowService:
+    # A failed event is retried by the background runner, not forever: at most
+    # MAX_FAILED_ATTEMPTS tries, at least FAILED_RETRY_BACKOFF apart. A manual
+    # "Run now" retries failed events regardless.
+    MAX_FAILED_ATTEMPTS = 3
+    FAILED_RETRY_BACKOFF = timedelta(hours=1)
+    # A retry in progress holds its row as "retrying". Nobody (a manual run included)
+    # takes it while the claim is fresh; a claim abandoned by a crash is recoverable
+    # once the lease has passed.
+    CLAIM_LEASE = timedelta(minutes=10)
+
     def __init__(self, db: Session):
         self.db = db
+        self._manual_run = False
+        # log rows found by _has_execution_log, reused by _save_log (no second query)
+        self._seen_logs: Dict[tuple, WorkflowExecutionLog] = {}
 
     def ensure_default_workflows(self) -> None:
         if not FeatureConfigService.is_enabled("workflow_automation", db=self.db):
@@ -327,7 +341,7 @@ class WorkflowService:
             "send_slack_notification": "send_slack_notification" in normalized_actions,
             "assigned_user_id": assigned_user_id,
             "task_type": "reminder",
-            "task_title_template": "Follow up on overdue invoice #{invoice_number}",
+            "task_title_template": SUPPORTED_TRIGGERS[trigger_type]["default_task_title_template"],
             "task_due_in_days": 1,
         }
 
@@ -347,7 +361,7 @@ class WorkflowService:
         self.db.refresh(workflow)
         return workflow
 
-    def process_due_invoice_workflows(self) -> Dict[str, Any]:
+    def process_due_invoice_workflows(self, only_workflow_id: Optional[int] = None) -> Dict[str, Any]:
         stats = {
             "processed_count": 0,
             "created_task_count": 0,
@@ -368,6 +382,7 @@ class WorkflowService:
             WorkflowDefinition.trigger_type == "invoice_became_overdue",
             WorkflowDefinition.is_enabled == True,
         ).all()
+        workflows = self._only_selected(workflows, only_workflow_id)
 
         if not workflows:
             return stats
@@ -381,7 +396,13 @@ class WorkflowService:
         ).all()
 
         for workflow in workflows:
-            for invoice in overdue_invoices:
+            # Only invoices that fell due after the workflow existed: creating a
+            # workflow must not act on years of already-overdue invoices at once.
+            eligible_invoices = [
+                inv for inv in overdue_invoices
+                if self._became_due_after(inv.due_date, workflow.created_at)
+            ]
+            for invoice in eligible_invoices:
                 stats["processed_count"] += 1
                 event_key = f"invoice:{invoice.id}:overdue"
 
@@ -498,7 +519,7 @@ class WorkflowService:
                             "assigned_user_id": assigned_user.id,
                         },
                     )
-                    self.db.add(execution_log)
+                    self._save_log(execution_log)
                     workflow.last_run_at = now
                     self.db.commit()
                 except Exception as exc:
@@ -521,7 +542,7 @@ class WorkflowService:
                                 "workflow_key": workflow.key,
                             },
                         )
-                        self.db.add(failed_log)
+                        self._save_log(failed_log)
                         self.db.commit()
                     except Exception as log_exc:
                         self.db.rollback()
@@ -529,7 +550,7 @@ class WorkflowService:
 
         return stats
 
-    def process_invoice_created_workflows(self) -> Dict[str, Any]:
+    def process_invoice_created_workflows(self, only_workflow_id: Optional[int] = None) -> Dict[str, Any]:
         """Fire `invoice_created` workflows for invoices not yet processed.
 
         Considers only invoices created on/after the workflow's own
@@ -552,6 +573,7 @@ class WorkflowService:
             WorkflowDefinition.trigger_type == "invoice_created",
             WorkflowDefinition.is_enabled == True,
         ).all()
+        workflows = self._only_selected(workflows, only_workflow_id)
 
         if not workflows:
             return stats
@@ -564,6 +586,8 @@ class WorkflowService:
                 Invoice.is_deleted == False,
                 Invoice.created_at.isnot(None),
                 Invoice.created_at >= workflow.created_at,
+                # a draft is not "created" for the customer yet; it qualifies once sent
+                or_(Invoice.status.is_(None), Invoice.status != "draft"),
             ).all()
 
             for invoice in invoices:
@@ -674,7 +698,7 @@ class WorkflowService:
                             "assigned_user_id": assigned_user.id,
                         },
                     )
-                    self.db.add(execution_log)
+                    self._save_log(execution_log)
                     workflow.last_run_at = now
                     self.db.commit()
                 except Exception as exc:
@@ -697,7 +721,7 @@ class WorkflowService:
                                 "workflow_key": workflow.key,
                             },
                         )
-                        self.db.add(failed_log)
+                        self._save_log(failed_log)
                         self.db.commit()
                     except Exception as log_exc:
                         self.db.rollback()
@@ -705,7 +729,7 @@ class WorkflowService:
 
         return stats
 
-    def process_payment_received_workflows(self) -> Dict[str, Any]:
+    def process_payment_received_workflows(self, only_workflow_id: Optional[int] = None) -> Dict[str, Any]:
         """Fire `payment_received` workflows for payments not yet processed.
 
         Considers only payments created on/after the workflow's own
@@ -732,6 +756,7 @@ class WorkflowService:
             WorkflowDefinition.trigger_type == "payment_received",
             WorkflowDefinition.is_enabled == True,
         ).all()
+        workflows = self._only_selected(workflows, only_workflow_id)
 
         if not workflows:
             return stats
@@ -883,7 +908,7 @@ class WorkflowService:
                             "assigned_user_id": assigned_user.id,
                         },
                     )
-                    self.db.add(execution_log)
+                    self._save_log(execution_log)
                     workflow.last_run_at = now
                     self.db.commit()
                 except Exception as exc:
@@ -906,7 +931,7 @@ class WorkflowService:
                                 "workflow_key": workflow.key,
                             },
                         )
-                        self.db.add(failed_log)
+                        self._save_log(failed_log)
                         self.db.commit()
                     except Exception as log_exc:
                         self.db.rollback()
@@ -914,7 +939,7 @@ class WorkflowService:
 
         return stats
 
-    def process_client_created_workflows(self) -> Dict[str, Any]:
+    def process_client_created_workflows(self, only_workflow_id: Optional[int] = None) -> Dict[str, Any]:
         """Fire `client_created` workflows for clients not yet processed.
 
         Same retroactive guard as the invoice/payment triggers: only
@@ -938,6 +963,7 @@ class WorkflowService:
             WorkflowDefinition.trigger_type == "client_created",
             WorkflowDefinition.is_enabled == True,
         ).all()
+        workflows = self._only_selected(workflows, only_workflow_id)
 
         if not workflows:
             return stats
@@ -1056,7 +1082,7 @@ class WorkflowService:
                             "assigned_user_id": assigned_user.id,
                         },
                     )
-                    self.db.add(execution_log)
+                    self._save_log(execution_log)
                     workflow.last_run_at = now
                     self.db.commit()
                 except Exception as exc:
@@ -1078,7 +1104,7 @@ class WorkflowService:
                                 "workflow_key": workflow.key,
                             },
                         )
-                        self.db.add(failed_log)
+                        self._save_log(failed_log)
                         self.db.commit()
                     except Exception as log_exc:
                         self.db.rollback()
@@ -1086,7 +1112,7 @@ class WorkflowService:
 
         return stats
 
-    def process_expense_created_workflows(self) -> Dict[str, Any]:
+    def process_expense_created_workflows(self, only_workflow_id: Optional[int] = None) -> Dict[str, Any]:
         """Fire `expense_created` workflows for expenses not yet processed.
 
         Same retroactive guard as the other entity-scan triggers: only
@@ -1110,6 +1136,7 @@ class WorkflowService:
             WorkflowDefinition.trigger_type == "expense_created",
             WorkflowDefinition.is_enabled == True,
         ).all()
+        workflows = self._only_selected(workflows, only_workflow_id)
 
         if not workflows:
             return stats
@@ -1264,7 +1291,7 @@ class WorkflowService:
                             "assigned_user_id": assigned_user.id,
                         },
                     )
-                    self.db.add(execution_log)
+                    self._save_log(execution_log)
                     workflow.last_run_at = now
                     self.db.commit()
                 except Exception as exc:
@@ -1286,7 +1313,7 @@ class WorkflowService:
                                 "workflow_key": workflow.key,
                             },
                         )
-                        self.db.add(failed_log)
+                        self._save_log(failed_log)
                         self.db.commit()
                     except Exception as log_exc:
                         self.db.rollback()
@@ -1294,7 +1321,7 @@ class WorkflowService:
 
         return stats
 
-    def process_expense_submitted_for_approval_workflows(self) -> Dict[str, Any]:
+    def process_expense_submitted_for_approval_workflows(self, only_workflow_id: Optional[int] = None) -> Dict[str, Any]:
         """Fire `expense_submitted_for_approval` workflows for new approval rows.
 
         Status-change semantics, scan-poll implementation: the trigger fires
@@ -1328,6 +1355,7 @@ class WorkflowService:
             WorkflowDefinition.trigger_type == "expense_submitted_for_approval",
             WorkflowDefinition.is_enabled == True,
         ).all()
+        workflows = self._only_selected(workflows, only_workflow_id)
 
         if not workflows:
             return stats
@@ -1503,7 +1531,7 @@ class WorkflowService:
                             "assigned_user_id": assigned_user.id,
                         },
                     )
-                    self.db.add(execution_log)
+                    self._save_log(execution_log)
                     workflow.last_run_at = now
                     self.db.commit()
                 except Exception as exc:
@@ -1529,7 +1557,7 @@ class WorkflowService:
                                 "workflow_key": workflow.key,
                             },
                         )
-                        self.db.add(failed_log)
+                        self._save_log(failed_log)
                         self.db.commit()
                     except Exception as log_exc:
                         self.db.rollback()
@@ -1596,13 +1624,118 @@ class WorkflowService:
         if processor is None:
             raise ValueError(f"Manual runs are not supported for trigger {workflow.trigger_type!r}")
 
-        return processor()
+        self._manual_run = True
+        try:
+            return processor(only_workflow_id=workflow.id)
+        finally:
+            self._manual_run = False
+
+    @staticmethod
+    def _only_selected(workflows: list, only_workflow_id: Optional[int]) -> list:
+        """Restrict a processor to one workflow (manual run); all when None."""
+        if only_workflow_id is None:
+            return workflows
+        return [w for w in workflows if w.id == only_workflow_id]
+
+    @staticmethod
+    def _utc_naive(value: Optional[datetime]) -> Optional[datetime]:
+        if value is None:
+            return None
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
+    def _became_due_after(self, due_date: Optional[datetime], workflow_created_at: Optional[datetime]) -> bool:
+        due, created = self._utc_naive(due_date), self._utc_naive(workflow_created_at)
+        if due is None:
+            return False
+        return created is None or due >= created
+
+    @staticmethod
+    def _render_template(template: str, values: Dict[str, Any], fallback: Optional[str] = None) -> str:
+        """Fill ``{name}`` placeholders from ``values``.
+
+        A stored template that names a placeholder this trigger does not provide
+        (for example ``{invoice_number}`` on a client workflow) must not make the
+        workflow fail on every run: the trigger's default template is used instead.
+        Only plain ``{name}`` placeholders are substituted; format specs and
+        attribute access are not interpreted.
+        """
+        names = set(re.findall(r"\{(\w+)\}", template))
+        if fallback is not None and names - set(values):
+            logger.warning("Workflow template uses unknown placeholders %s; using the default", sorted(names - set(values)))
+            template = fallback
+        return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1), m.group(0))), template)
 
     def _has_execution_log(self, workflow_id: int, event_key: str) -> bool:
-        return self.db.query(WorkflowExecutionLog).filter(
+        """True when the event must be skipped now.
+
+        That is the case when it already succeeded, or it failed and is not due for
+        another try yet (attempt cap or backoff; a manual run ignores both).
+        """
+        log = self.db.query(WorkflowExecutionLog).filter(
             WorkflowExecutionLog.workflow_id == workflow_id,
             WorkflowExecutionLog.event_key == event_key,
-        ).first() is not None
+        ).first()
+        if log is None:
+            return False
+        self._seen_logs[(workflow_id, event_key)] = log
+        if log.status not in ("failed", "retrying"):
+            return True
+        now = datetime.now(timezone.utc)
+        last = log.created_at
+        if last is not None and last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        if log.status == "retrying" and last is not None and now - last < self.CLAIM_LEASE:
+            return True  # another runner is working on it right now
+        if not self._manual_run:
+            attempts = int((log.details or {}).get("attempts", 1))
+            if attempts >= self.MAX_FAILED_ATTEMPTS:
+                return True
+            if last is not None and now - last < self.FAILED_RETRY_BACKOFF:
+                return True
+        # due for a retry: only one runner (replica, or a manual run) may take it
+        return not self._claim_failed_log(log)
+
+    def _claim_failed_log(self, log) -> bool:
+        """Atomically take a failed (or abandoned) event for retry.
+
+        Compare-and-swap on the row's status and last-attempt time, committed before any
+        action runs: a second runner that read the same row matches nothing and skips it,
+        and while the row reads ``retrying`` with a fresh timestamp no one else, manual
+        runs included, takes it. (Updating the failed row in place no longer lets the
+        unique workflow+event constraint reject a competing retry, so the claim has to.)
+        """
+        claimed = self.db.query(WorkflowExecutionLog).filter(
+            WorkflowExecutionLog.id == log.id,
+            WorkflowExecutionLog.status == log.status,
+            WorkflowExecutionLog.created_at == log.created_at,
+        ).update(
+            {"status": "retrying", "created_at": datetime.now(timezone.utc)},
+            synchronize_session=False,
+        )
+        self.db.commit()
+        return bool(claimed)
+
+    def _save_log(self, log: WorkflowExecutionLog) -> None:
+        """Record an outcome. A retried event updates its failed row (the table is
+        unique on workflow+event) and counts the attempt."""
+        # keep the reference: if the outcome commit fails, the failure is recorded on
+        # the same (claimed) row instead of inserting a duplicate
+        existing = self._seen_logs.get((log.workflow_id, log.event_key))
+        details = dict(log.details or {})
+        if isinstance(existing, WorkflowExecutionLog):
+            prior = int((existing.details or {}).get("attempts", 1)) if existing.status in ("failed", "retrying") else 0
+            if log.status == "failed":
+                details["attempts"] = prior + 1
+            existing.status = log.status
+            existing.details = details
+            existing.created_at = datetime.now(timezone.utc)
+            return
+        if log.status == "failed":
+            details["attempts"] = 1
+            log.details = details
+        self.db.add(log)
 
     def _resolve_assigned_user(self, invoice: Invoice) -> Optional[User]:
         if invoice.created_by_user_id:
@@ -1749,6 +1882,8 @@ class WorkflowService:
         title_template = default_title_template
         if workflow.actions:
             title_template = workflow.actions.get("task_title_template", title_template)
+        if not isinstance(title_template, str) or not title_template.strip():
+            title_template = default_title_template
 
         client_name = details.get("client_name") or "Unknown client"
         # Default vars cover the invoice-only triggers; per-trigger callers can
@@ -1772,8 +1907,8 @@ class WorkflowService:
             metadata.update(extra_metadata)
 
         reminder = Reminder(
-            title=title_template.format(**format_vars),
-            description=description_template.format(**format_vars),
+            title=self._render_template(title_template, format_vars, fallback=default_title_template),
+            description=self._render_template(description_template, format_vars),
             due_date=now + timedelta(days=due_in_days),
             status=ReminderStatus.PENDING,
             priority=ReminderPriority.HIGH,
