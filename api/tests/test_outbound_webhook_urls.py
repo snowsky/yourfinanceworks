@@ -250,9 +250,11 @@ def test_httpx_sender_falls_back_to_the_next_validated_address(monkeypatch):
     monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34", "93.184.216.35"]))
     tried = []
 
+    client_kwargs = {}
+
     class _Client:
         def __init__(self, *a, **k):
-            pass
+            client_kwargs.update(k)
 
         async def __aenter__(self):
             return self
@@ -271,6 +273,7 @@ def test_httpx_sender_falls_back_to_the_next_validated_address(monkeypatch):
     assert run(svc.send_webhook_notification("https://hooks.example.com/x", None, "evt", {})) is True
     assert [t[0] for t in tried] == ["https://93.184.216.34/x", "https://93.184.216.35/x"]
     assert all(t[1:] == ("hooks.example.com", "hooks.example.com") for t in tried)
+    assert client_kwargs["trust_env"] is False and client_kwargs["follow_redirects"] is False
 
 
 def test_a_stalled_dns_lookup_is_cut_off(monkeypatch):

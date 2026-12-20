@@ -484,7 +484,12 @@ class ExternalAPIAuthService:
         async def _deliver() -> bool:
             # Customer-supplied URL: public addresses only, redirects not followed
             target = await resolve_public_webhook_target(webhook_url)
-            async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+            # trust_env=False: a proxy from HTTPS_PROXY/ALL_PROXY would resolve the
+            # name itself (defeating the address check) and cannot verify TLS
+            # against the original host name for the pinned address
+            async with httpx.AsyncClient(
+                timeout=30.0, follow_redirects=False, trust_env=False
+            ) as client:
                 for url, extra_headers, extensions in target.httpx_requests():
                     try:
                         response = await client.post(
