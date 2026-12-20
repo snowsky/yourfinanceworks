@@ -23,10 +23,11 @@ from core.utils.recurrence import calculate_next_due_date
 
 
 @pytest.fixture(autouse=True)
-def _tenant_context():
-    # User.email is an encrypted column and needs a tenant context
+def _plain_columns(monkeypatch):
+    # The test database has no tenant key material; store encrypted columns
+    # (User.email) in plain text.
+    monkeypatch.setenv("ENCRYPTION_ENABLED", "false")
     set_tenant_context(1)
-    yield
 
 
 @pytest.fixture
