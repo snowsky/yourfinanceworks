@@ -177,6 +177,19 @@ def test_failed_send_backs_off_instead_of_retrying_every_tick(db_session, test_u
     assert len(sched.notification_service.calls) == 2
 
 
+def test_failed_sends_are_capped_per_day(db_session, test_user):
+    r = _reminder(db_session, test_user)
+    sched = _scheduler(db_session, ok=False)
+    for _ in range(8):
+        sched.process_due_reminders()
+        # make the hourly backoff pass between ticks, but stay inside 24h
+        db_session.query(ReminderNotification).update(
+            {"last_attempt_at": datetime.now(timezone.utc) - timedelta(hours=2)}
+        )
+        db_session.commit()
+    assert db_session.query(ReminderNotification).filter_by(reminder_id=r.id).count() == 3
+
+
 # ── completing twice ────────────────────────────────────────────────────────
 
 
