@@ -2593,6 +2593,16 @@
     "balance": "Balance:",
     "terms": "Terms:"
   },
+  "notification_bell": {
+    "title": "AI Processing Updates",
+    "aria_label": "Notifications",
+    "aria_label_unread": "Notifications, {{count}} unread",
+    "clear_all": "Clear All",
+    "hide": "Hide",
+    "close": "Close notifications",
+    "empty": "No recent notifications",
+    "unread": "Unread"
+  },
   "notifications": {
     "success": "Success",
     "error": "Error",

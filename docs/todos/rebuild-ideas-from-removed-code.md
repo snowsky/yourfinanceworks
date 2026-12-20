@@ -194,3 +194,29 @@ completeness.
   `notify_invoice_ocr_complete` (a real notification) stays.
 - **Rebuild:** a progress/status field on the OCR task that the page already
   polls ("extracting text", "falling back to OCR"), rather than notifications.
+
+## Notifications
+
+### Approval digest, in-app channel, reminders and escalations
+- **Left unfinished (not removed):** the approval notification preferences screen
+  (`ui/src/components/notifications/ApprovalNotificationPreferences.tsx`) and its two
+  endpoints. The screen is not mounted anywhere, and the server now refuses the values it
+  can't honour (daily digest, in-app-only) so nobody can silence their approvals.
+- **Why it isn't mounted:** nothing sends the daily digest (it only runs from the manual
+  `/notifications/send-digest` endpoint), nothing delivers an in-app approval notification,
+  and `ApprovalNotificationScheduler` (pending-approval reminders and overdue escalations)
+  is never called, so the reminder/escalation switches do nothing.
+- **Rebuild:** (1) a scheduled digest job, one per tenant under the per-tenant lock in
+  `core/utils/advisory_lock.py`, marking what it has sent; (2) an in-app channel that writes
+  to the same table the bell reads (`reminder_notifications`); (3) call the approval
+  scheduler from the background loop; (4) then relax `SUPPORTED_APPROVAL_FREQUENCIES` in
+  `core/routers/notifications.py`, fix the screen's `response.data` reads (the API client
+  returns the body directly) and its missing translation keys, and mount it.
+
+### Switches for events nothing sends
+- **Hidden, not removed:** the settings screen only shows switches for events the backend
+  sends (`ui/src/lib/notification-events.ts`). About 45 of the 63 switches (user, inventory,
+  statement, reminder-created/sent, updated/deleted events, daily/weekly summaries) have no
+  sender. Add the event to that list when something starts emitting it.
+- **Missing the other way:** `reminder_due` and `reminder_upcoming` are sent but have no
+  switch on the settings screen.

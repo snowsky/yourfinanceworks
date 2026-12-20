@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, X, CheckCircle, AlertCircle, Clock, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +25,7 @@ interface NotificationBellProps {
 
 export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHide }: NotificationBellProps) {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [hasNewNotifications, setHasNewNotifications] = useState(false);
 
@@ -73,20 +75,35 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
+  const panelId = 'notification-panel';
+  const bellLabel = unreadCount > 0
+    ? t('notification_bell.aria_label_unread', { count: unreadCount })
+    : t('notification_bell.aria_label');
+
   return (
-    <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50">
+    <div
+      className="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && isOpen) setIsOpen(false);
+      }}
+    >
       {/* Notification Bell Button */}
       <div className="relative">
         <Button
           onClick={() => setIsOpen(!isOpen)}
           size="lg"
           className="rounded-full shadow-lg transition-colors"
+          aria-label={bellLabel}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-controls={isOpen ? panelId : undefined}
         >
-          <Bell className={`w-5 h-5 ${hasNewNotifications ? 'animate-pulse motion-reduce:animate-none' : ''}`} />
+          <Bell aria-hidden="true" className={`w-5 h-5 ${hasNewNotifications ? 'animate-pulse motion-reduce:animate-none' : ''}`} />
           {unreadCount > 0 && (
             <Badge 
               variant="destructive" 
               className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs"
+              aria-hidden="true"
             >
               {unreadCount > 9 ? '9+' : unreadCount}
             </Badge>
@@ -94,11 +111,21 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
         </Button>
       </div>
 
+      {/* Announce new notifications to screen readers */}
+      <div role="status" aria-live="polite" className="sr-only">
+        {unreadCount > 0 ? t('notification_bell.aria_label_unread', { count: unreadCount }) : ''}
+      </div>
+
       {/* Notification Panel */}
       {isOpen && (
-        <Card className="absolute bottom-16 left-1/2 transform -translate-x-1/2 w-80 max-h-96 overflow-hidden shadow-xl animate-in slide-in-from-bottom-2 bg-card border-border">
+        <Card
+          id={panelId}
+          role="dialog"
+          aria-label={t('notification_bell.title')}
+          className="absolute bottom-16 left-1/2 transform -translate-x-1/2 w-80 max-h-96 overflow-hidden shadow-xl animate-in slide-in-from-bottom-2 bg-card border-border"
+        >
           <div className="flex items-center justify-between p-4 border-b">
-            <h3 className="font-semibold text-sm text-foreground">AI Processing Updates</h3>
+            <h3 className="font-semibold text-sm text-foreground">{t('notification_bell.title')}</h3>
             <div className="flex items-center gap-2">
               {displayNotifications.length > 0 && (
                 <>
@@ -108,7 +135,7 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
                     onClick={onClearAll}
                     className="text-xs"
                   >
-                    Clear All
+                    {t('notification_bell.clear_all')}
                   </Button>
                   <Button
                     variant="ghost"
@@ -116,7 +143,7 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
                     onClick={onHide}
                     className="text-xs"
                   >
-                    Hide
+                    {t('notification_bell.hide')}
                   </Button>
                 </>
               )}
@@ -124,8 +151,9 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
                 variant="ghost"
                 size="sm"
                 onClick={() => setIsOpen(false)}
+                aria-label={t('notification_bell.close')}
               >
-                <X className="w-4 h-4" />
+                <X aria-hidden="true" className="w-4 h-4" />
               </Button>
             </div>
           </div>
@@ -133,14 +161,15 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
           <CardContent className="p-0 max-h-80 overflow-y-auto">
             {displayNotifications.length === 0 ? (
                   <div className="p-4 text-center text-sm text-muted-foreground">
-                No recent notifications
+                {t('notification_bell.empty')}
               </div>
             ) : (
               <div className="space-y-0">
                 {displayNotifications.map((notification) => (
-                  <div
+                  <button
+                    type="button"
                     key={notification.id}
-                    className={`p-4 border-b last:border-b-0 cursor-pointer hover:bg-muted transition-colors ${
+                    className={`block w-full text-left p-4 border-b last:border-b-0 cursor-pointer hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset transition-colors ${
                       !notification.read ? 'bg-primary/10' : ''
                     }`}
                     onClick={() => handleNotificationClick(notification)}
@@ -152,19 +181,22 @@ export function NotificationBell({ notifications, onMarkAsRead, onClearAll, onHi
                           <p className="text-sm font-medium text-foreground truncate">
                             {notification.title}
                           </p>
-                          <span className="text-xs text-muted-foreground">
+                          <time className="text-xs text-muted-foreground" dateTime={notification.timestamp.toISOString()}>
                             {formatTime(notification.timestamp)}
-                          </span>
+                          </time>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
                           {notification.message}
                         </p>
                         {!notification.read && (
-                          <div className="w-2 h-2 bg-primary rounded-full mt-2"></div>
+                          <>
+                            <div aria-hidden="true" className="w-2 h-2 bg-primary rounded-full mt-2"></div>
+                            <span className="sr-only">{t('notification_bell.unread')}</span>
+                          </>
                         )}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

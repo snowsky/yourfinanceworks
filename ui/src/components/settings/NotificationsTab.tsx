@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { visibleNotificationGroups } from '@/lib/notification-events';
 import {
     Mail, Bell, User, Settings as SettingsIcon, Key, Globe,
     Activity, Send, Loader2, FileText, CreditCard, ShoppingBag,
-    Package, BookOpen, Clock, BarChart2
+    Package, BookOpen, Clock
 } from "lucide-react";
 import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
@@ -499,7 +500,7 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
 
                     {/* Accordion Groups */}
                     <Accordion type="multiple" defaultValue={['users', 'invoices', 'security']} className="space-y-2">
-                        {notificationGroups.map((group) => (
+                        {visibleNotificationGroups(notificationGroups).map((group) => (
                             <NotificationGroup
                                 key={group.value}
                                 value={group.value}
@@ -511,33 +512,6 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
                             />
                         ))}
                     </Accordion>
-
-                    {/* Summary Notifications (always visible — only 2 items) */}
-                    <div className="space-y-3 pt-2">
-                        <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                            <BarChart2 className="w-4 h-4" />
-                            Summary Notifications
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {[
-                                { key: 'daily_summary' as keyof NotificationSettings, label: t('settings.daily_summary'), desc: t('settings.daily_summary_description') },
-                                { key: 'weekly_summary' as keyof NotificationSettings, label: t('settings.weekly_summary'), desc: t('settings.weekly_summary_description') },
-                            ].map((op) => (
-                                <div key={op.key as string} className="flex items-center justify-between p-3 bg-muted/20 rounded-lg border border-border/30">
-                                    <div className="space-y-0.5 mr-3">
-                                        <Label className="text-sm font-medium">{op.label}</Label>
-                                        <p className="text-xs text-muted-foreground">{op.desc}</p>
-                                    </div>
-                                    <Switch
-                                        aria-label={op.label}
-                                        aria-description={op.desc}
-                                        checked={notificationSettings[op.key] as boolean}
-                                        onCheckedChange={(checked) => handleNotificationToggle(op.key, checked)}
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                    </div>
 
                     <div className="flex justify-between pt-6 border-t border-border/50">
                         <ProfessionalButton type="button" variant="outline" onClick={handleTestNotification}

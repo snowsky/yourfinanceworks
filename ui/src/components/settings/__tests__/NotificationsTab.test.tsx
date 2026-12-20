@@ -50,9 +50,24 @@ function renderTab() {
 }
 
 describe('NotificationsTab anomaly toggle', () => {
-  it('exposes the daily summary switch by its visible label', async () => {
+  it('shows a switch only for events the backend sends', async () => {
     renderTab();
-    expect(await screen.findByRole('switch', { name: 'settings.daily_summary' })).toBeInTheDocument();
+    await screen.findByText(/anomaly.*fraud alerts/i);
+    // the invoices group is open by default and offers just created / overdue
+    expect(screen.getByRole('switch', { name: 'Invoice Created' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Invoice Overdue' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Invoice Updated' })).not.toBeInTheDocument();
+  });
+  it('does not offer the summary notifications nothing sends', async () => {
+    renderTab();
+    await screen.findByText(/anomaly.*fraud alerts/i);
+    expect(screen.queryByRole('switch', { name: 'settings.daily_summary' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'settings.weekly_summary' })).not.toBeInTheDocument();
+  });
+  it('hides groups whose events are never sent', async () => {
+    renderTab();
+    await screen.findByText(/anomaly.*fraud alerts/i);
+    expect(screen.queryByText('User Operations')).not.toBeInTheDocument();
   });
   it('renders the anomaly/fraud alerts toggle', async () => {
     renderTab();

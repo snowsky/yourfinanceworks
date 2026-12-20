@@ -93,7 +93,7 @@ class TestApprovalNotificationPreferences:
         mock_get_current_user.return_value = self.test_user
 
         update_data = {
-            "approval_notification_frequency": "daily_digest",
+            "approval_notification_frequency": "immediate",
             "approval_reminder_frequency": "weekly",
             "approval_notification_channels": ["email", "in_app"],
             "approval_events": {
@@ -115,7 +115,7 @@ class TestApprovalNotificationPreferences:
             EmailNotificationSettings.user_id == self.test_user.id
         ).first()
         
-        assert updated_settings.approval_notification_frequency == "daily_digest"
+        assert updated_settings.approval_notification_frequency == "immediate"
         assert updated_settings.approval_reminder_frequency == "weekly"
         assert updated_settings.approval_notification_channels == ["email", "in_app"]
         assert updated_settings.expense_submitted_for_approval is False
