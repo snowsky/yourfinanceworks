@@ -779,13 +779,6 @@ class UniversalBankTransactionExtractor:
                 # Track extraction method for analytics
                 self._track_extraction_method(extraction_method, pdf_path, processing_time)
 
-                # Notify user about processing completion
-                try:
-                    from core.utils.ocr_notifications import notify_ocr_processing_completed
-                    # We'll add transaction count after processing
-                except ImportError:
-                    pass
-
                 # Create documents from extracted text
                 documents = [Document(page_content=text, metadata={"source": pdf_path, "extraction_method": extraction_method})]
             else:
@@ -824,17 +817,6 @@ class UniversalBankTransactionExtractor:
             transaction_count = len(result) if hasattr(result, '__len__') else 0
             logger.info(f"Successfully processed {transaction_count} transactions using {extraction_method}")
 
-            # Notify user about processing completion
-            try:
-                from core.utils.ocr_notifications import notify_ocr_processing_completed
-                notify_ocr_processing_completed(
-                    pdf_path,
-                    transaction_count,
-                    processing_time,
-                    extraction_method
-                )
-            except ImportError:
-                pass
 
             return result
 

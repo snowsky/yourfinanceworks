@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 # First half of the two-integer advisory key, so these locks cannot collide with
 # other advisory locks in the same database (the second half is the tenant id).
 TENANT_TICK_NAMESPACE = 7710201
+TENANT_REVIEW_NAMESPACE = 7710202
 
 
 @contextmanager

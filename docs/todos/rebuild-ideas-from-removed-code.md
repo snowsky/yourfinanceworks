@@ -172,3 +172,25 @@ completeness.
 - **Rebuild (Slack):** a validated incoming-webhook URL saved from the
   workflow screen (public https address only, using
   `core/utils/outbound_url.py`), no redirects, short timeout.
+
+## Batch jobs and OCR
+
+### Webhook when a batch job completes
+- **Removed:** the batch completion worker, its monitor service, a manual test
+  script and two docs. No compose file ever started the worker, so nothing
+  polled for finished jobs and no completion webhook was ever sent, even though
+  jobs and API clients can store a webhook URL.
+- **Kept:** `core/services/webhook_notification_service.py` (validated public
+  addresses only, pinned connection, no redirects), which is what a rebuild
+  should send through.
+- **Rebuild:** send the webhook from where a job is marked completed (the batch
+  processor) instead of a separate polling process, one attempt per job
+  recorded on the job row so a restart can't repeat it, retry with backoff only
+  for temporary failures.
+
+### OCR progress shown to the user
+- **Removed:** the in-memory OCR notification manager. It only wrote log lines
+  and nothing read them back; its three call sites did nothing visible.
+  `notify_invoice_ocr_complete` (a real notification) stays.
+- **Rebuild:** a progress/status field on the OCR task that the page already
+  polls ("extracting text", "falling back to OCR"), rather than notifications.
