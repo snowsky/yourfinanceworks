@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 import httpx
 
+from core.utils.outbound_url import assert_public_webhook_url
 from core.models.models import MasterUser, Tenant, user_tenant_association
 from core.models.api_models import APIClient
 
@@ -480,7 +481,9 @@ class ExternalAPIAuthService:
             headers["X-Webhook-Signature"] = f"sha256={signature}"
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            # Customer-supplied URL: public addresses only, redirects not followed
+            webhook_url = await assert_public_webhook_url(webhook_url)
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
                 response = await client.post(
                     webhook_url, content=payload_bytes, headers=headers
                 )

@@ -21,6 +21,7 @@ from core.utils.feature_gate import require_feature
 from commercial.batch_processing.service import BatchProcessingService
 from core.services.rate_limiter_service import get_rate_limiter
 from core.utils.audit import log_audit_event
+from core.utils.outbound_url import check_webhook_url_syntax
 from core.decorators.sandbox_validation import require_production_api_key
 
 logger = logging.getLogger(__name__)
@@ -282,6 +283,14 @@ def get_authenticated_batch_context(
             pass
 
 
+def _validated_webhook_url(webhook_url: Optional[str]) -> Optional[str]:
+    """Refuse webhook URLs that are not public http(s) targets (checked again on send)."""
+    try:
+        return check_webhook_url_syntax(webhook_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
 async def _create_batch_upload(
     *,
     files: List[UploadFile],
@@ -300,6 +309,7 @@ async def _create_batch_upload(
     """Shared implementation for external API-key and first-party batch uploads."""
     from core.utils.feature_gate import check_feature
     check_feature("batch_processing", service.db)
+    webhook_url = _validated_webhook_url(webhook_url)
 
     doc_types_list = None
     if document_types:
@@ -557,6 +567,7 @@ async def upload_batch(
         # Check if batch_processing feature is enabled
         from core.utils.feature_gate import check_feature
         check_feature("batch_processing", service.db)
+        webhook_url = _validated_webhook_url(webhook_url)
 
         # Validate document types early to catch permission errors before other checks
         doc_types_list = None

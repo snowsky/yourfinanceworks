@@ -1,0 +1,194 @@
+"""Customer-supplied webhook URLs: public targets only, no redirects, no body read-back."""
+from __future__ import annotations
+
+import asyncio
+import socket
+from types import SimpleNamespace
+
+import pytest
+
+from core.utils import outbound_url as ou
+from core.utils.outbound_url import assert_public_webhook_url, check_webhook_url_syntax
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+REFUSED = [
+    "http://169.254.169.254/latest/meta-data/",   # cloud metadata
+    "http://127.0.0.1:8000/api/v1/x",
+    "http://[::1]/",
+    "http://[::ffff:127.0.0.1]/",                 # IPv4-mapped loopback
+    "http://10.0.0.5/hook",
+    "http://192.168.1.10/hook",
+    "http://172.16.0.1/",
+    "http://100.64.0.1/",                         # carrier-grade NAT
+    "http://localhost/hook",
+    "http://api:8000/",                           # internal docker service name
+    "http://postgres-master/",
+    "https://db.internal/",
+    "https://printer.local/",
+    "https://user:secret@example.com/hook",       # embedded credentials
+    "ftp://example.com/x",
+    "file:///etc/passwd",
+    "gopher://example.com/",
+    "https://",
+    "not a url",
+]
+
+
+@pytest.mark.parametrize("url", REFUSED)
+def test_syntax_check_refuses_non_public_or_malformed_urls(url):
+    with pytest.raises(ValueError):
+        check_webhook_url_syntax(url)
+
+
+def test_public_urls_and_blank_pass():
+    assert check_webhook_url_syntax(" https://hooks.example.com/a?b=1 ") == "https://hooks.example.com/a?b=1"
+    assert check_webhook_url_syntax("http://8.8.8.8/x") == "http://8.8.8.8/x"
+    assert check_webhook_url_syntax(None) is None
+    assert check_webhook_url_syntax("   ") is None
+
+
+def test_private_hosts_can_be_allowed_explicitly(monkeypatch):
+    monkeypatch.setenv("OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", "true")
+    assert check_webhook_url_syntax("http://10.0.0.5/hook")
+    assert check_webhook_url_syntax("http://api:8000/")
+
+
+def _resolver(addresses):
+    def fake(host, port, type=0, **k):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (a, port)) for a in addresses]
+    return fake
+
+
+def test_a_public_name_that_resolves_to_a_private_address_is_refused(monkeypatch):
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["10.1.2.3"]))
+    with pytest.raises(ValueError):
+        run(assert_public_webhook_url("https://rebind.example.com/hook"))
+    # one private address among public ones is enough to refuse
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34", "127.0.0.1"]))
+    with pytest.raises(ValueError):
+        run(assert_public_webhook_url("https://mixed.example.com/hook"))
+
+
+def test_a_public_name_that_resolves_publicly_passes(monkeypatch):
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34"]))
+    assert run(assert_public_webhook_url("https://hooks.example.com/x")) == "https://hooks.example.com/x"
+
+
+# ── schemas validate on save ────────────────────────────────────────────────
+
+
+def test_api_client_schemas_refuse_internal_webhook_urls():
+    from core.schemas.api_schemas import APIClientUpdateRequest, APIKeyCreateRequest
+
+    base = dict(client_name="c", allowed_document_types=["invoice"])
+    with pytest.raises(ValueError):
+        APIKeyCreateRequest(webhook_url="http://169.254.169.254/", **base)
+    with pytest.raises(ValueError):
+        APIClientUpdateRequest(webhook_url="http://api:8000/x")
+    assert APIKeyCreateRequest(webhook_url="https://hooks.example.com/x", **base).webhook_url
+    assert APIKeyCreateRequest(**base).webhook_url is None
+
+
+# ── senders refuse before any network call ──────────────────────────────────
+
+
+def test_batch_webhook_sender_refuses_internal_urls_without_connecting(monkeypatch):
+    from core.services import webhook_notification_service as wns
+
+    class _Boom:
+        def __init__(self, *a, **k):
+            raise AssertionError("must not open a connection")
+
+    monkeypatch.setattr(wns.aiohttp, "ClientSession", _Boom)
+    svc = wns.WebhookNotificationService()
+    with pytest.raises(Exception) as exc:
+        run(svc._send_webhook_request("http://169.254.169.254/latest", {"a": 1}, 1))
+    assert "rejected" in str(exc.value)
+
+
+def test_batch_webhook_does_not_follow_redirects_or_return_the_body(monkeypatch):
+    from core.services import webhook_notification_service as wns
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34"]))
+    seen = {}
+
+    class _Resp:
+        status = 200
+
+        async def text(self):  # would be the read-back channel
+            raise AssertionError("response body must not be read")
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    class _Session:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def post(self, url, **kwargs):
+            seen.update(kwargs)
+            return _Resp()
+
+    monkeypatch.setattr(wns.aiohttp, "ClientSession", _Session)
+    out = run(wns.WebhookNotificationService()._send_webhook_request("https://hooks.example.com/x", {}, 1))
+    assert seen["allow_redirects"] is False
+    assert out["success"] is True and out["response"] is None
+
+
+def test_redirect_responses_count_as_failure(monkeypatch):
+    from core.services import webhook_notification_service as wns
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34"]))
+
+    class _Resp:
+        status = 302
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    class _Session:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def post(self, url, **kwargs):
+            return _Resp()
+
+    monkeypatch.setattr(wns.aiohttp, "ClientSession", _Session)
+    with pytest.raises(Exception) as exc:
+        run(wns.WebhookNotificationService()._send_webhook_request("https://hooks.example.com/x", {}, 1))
+    assert "302" in str(exc.value)
+
+
+def test_api_client_webhook_sender_refuses_internal_urls_without_connecting(monkeypatch):
+    from core.services import external_api_auth_service as eas
+
+    class _Boom:
+        def __init__(self, *a, **k):
+            raise AssertionError("must not open a connection")
+
+    monkeypatch.setattr(eas.httpx, "AsyncClient", _Boom)
+    svc = eas.ExternalAPIAuthService.__new__(eas.ExternalAPIAuthService)
+    ok = run(svc.send_webhook_notification("http://127.0.0.1:8000/x", None, "evt", {"a": 1}))
+    assert ok is False

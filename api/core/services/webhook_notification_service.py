@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 import aiohttp
 
+from core.utils.outbound_url import assert_public_webhook_url
 from core.models.models_per_tenant import BatchProcessingJob
 
 logger = logging.getLogger(__name__)
@@ -199,40 +200,31 @@ class WebhookNotificationService:
         }
         
         try:
+            # Customer-supplied URL: only public addresses, never follow redirects
+            webhook_url = await assert_public_webhook_url(webhook_url)
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.post(
                     webhook_url,
                     json=payload,
-                    headers=headers
+                    headers=headers,
+                    allow_redirects=False,
                 ) as response:
                     status_code = response.status
-                    
-                    # Try to read response body
-                    try:
-                        response_text = await response.text()
-                        
-                        # Try to parse as JSON
-                        try:
-                            response_data = json.loads(response_text)
-                        except json.JSONDecodeError:
-                            response_data = response_text
-                    except Exception as e:
-                        logger.warning(f"Failed to read response body: {e}")
-                        response_data = None
-                    
-                    # Check if request was successful (2xx status code)
+
+                    # The receiver's response body is not read or kept: it would
+                    # let a hostile URL use this server to read other hosts.
                     if 200 <= status_code < 300:
                         return {
                             "status_code": status_code,
-                            "response": response_data,
+                            "response": None,
                             "success": True
                         }
-                    else:
-                        # Non-2xx status code is considered a failure
-                        raise Exception(
-                            f"Webhook returned status {status_code}: {response_data}"
-                        )
+                    # Non-2xx (including redirects) is a failure
+                    raise Exception(f"Webhook returned status {status_code}")
         
+        except ValueError as e:
+            # refused target; retrying cannot help but the caller's loop is bounded
+            raise Exception(f"Webhook URL rejected: {e}")
         except asyncio.TimeoutError:
             raise Exception(
                 f"Webhook request timed out after {self.TIMEOUT_SECONDS} seconds"
