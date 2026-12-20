@@ -42,7 +42,17 @@ def test_normal_names_survive():
 
 def test_long_names_keep_their_extension():
     name = safe_attachment_name("x" * 500 + ".pdf")
-    assert len(name) <= att.MAX_NAME_LENGTH and name.endswith(".pdf")
+    assert len(name.encode()) <= att.MAX_NAME_BYTES and name.endswith(".pdf")
+
+
+def test_long_unicode_names_fit_the_filesystem_limit(tmp_path):
+    # 82 CJK characters + ".pdf" is 250 UTF-8 bytes: fine alone, too long once prefixed
+    name = safe_attachment_name("收" * 82 + ".pdf")
+    assert len(name.encode()) <= att.MAX_NAME_BYTES and name.endswith(".pdf")
+    path = storage_path(str(tmp_path), name)
+    with open(path, "wb") as f:  # the real check: the OS accepts the name
+        f.write(b"x")
+    assert len(os.path.basename(path).encode()) <= 255
 
 
 def test_only_document_and_image_types_are_accepted():

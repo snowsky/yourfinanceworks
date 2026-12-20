@@ -17,7 +17,9 @@ ALLOWED_EXTENSIONS = frozenset({
     ".txt", ".csv", ".xls", ".xlsx", ".doc", ".docx", ".odt", ".ods",
 })
 MAX_ATTACHMENTS_PER_EMAIL = 20
-MAX_NAME_LENGTH = 120
+# Filesystems cap a file name at 255 BYTES, and the stored name gets a 13 byte
+# random prefix, so bound the name by its UTF-8 length, not its character count.
+MAX_NAME_BYTES = 200
 
 _CONTROL_OR_SEPARATOR = re.compile(r"[\x00-\x1f\x7f/\\]")
 _UNSAFE = re.compile(r"[^\w.\- ()]+", re.UNICODE)
@@ -28,9 +30,12 @@ def safe_attachment_name(raw: Optional[str]) -> str:
     name = (raw or "").replace("\\", "/").split("/")[-1]  # drop any directory part
     name = _CONTROL_OR_SEPARATOR.sub("", name)
     name = _UNSAFE.sub("_", name).strip(" .")  # no leading dots / trailing dots
-    if len(name) > MAX_NAME_LENGTH:
+    if len(name.encode("utf-8")) > MAX_NAME_BYTES:
         stem, ext = os.path.splitext(name)
-        name = stem[: MAX_NAME_LENGTH - len(ext)] + ext
+        ext = ext if len(ext.encode("utf-8")) <= 20 else ""  # never let a long "extension" eat the name
+        room = MAX_NAME_BYTES - len(ext.encode("utf-8"))
+        stem = stem.encode("utf-8")[:room].decode("utf-8", errors="ignore")
+        name = (stem + ext).strip(" .")
     return name or "attachment"
 
 
