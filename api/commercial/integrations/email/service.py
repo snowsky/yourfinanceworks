@@ -20,6 +20,10 @@ from commercial.ai.services.ai_config_service import AIConfigService
 from core.constants.expense_status import ExpenseStatus
 import tempfile
 import mimetypes
+from config import config as app_config
+from commercial.integrations.email.attachments import (
+    MAX_ATTACHMENTS_PER_EMAIL, is_allowed_attachment, safe_attachment_name, storage_path
+)
 
 logger = logging.getLogger(__name__)
 
@@ -141,8 +145,7 @@ class EmailIngestionService:
             ssl_context.check_hostname = True
             ssl_context.verify_mode = ssl.CERT_REQUIRED
         
-        # Set minimum TLS version (try TLS 1.0 for compatibility with older servers)
-        ssl_context.minimum_version = ssl.TLSVersion.TLSv1
+        ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
         
         try:
             mail = imaplib.IMAP4_SSL(host, port, ssl_context=ssl_context)
@@ -638,10 +641,24 @@ Respond with ONLY valid JSON:
 
             filename = part.get_filename()
             if filename:
-                attachment_count += 1
-                filename = self._decode_header(filename)
+                if attachment_count >= MAX_ATTACHMENTS_PER_EMAIL:
+                    logger.warning(f"[ATTACH] More than {MAX_ATTACHMENTS_PER_EMAIL} attachments on one email; ignoring the rest")
+                    break
+                # The name comes from the sender: keep only a harmless base name
+                filename = safe_attachment_name(self._decode_header(filename))
                 content = part.get_payload(decode=True)
                 content_type = part.get_content_type()
+
+                if not content:
+                    logger.info(f"[ATTACH] Skipping empty attachment: {filename}")
+                    continue
+                if len(content) > app_config.MAX_UPLOAD_SIZE:
+                    logger.warning(f"[ATTACH] Skipping '{filename}': {len(content)} bytes exceeds the upload limit")
+                    continue
+                if not is_allowed_attachment(filename):
+                    logger.warning(f"[ATTACH] Skipping '{filename}': file type not accepted")
+                    continue
+                attachment_count += 1
 
                 logger.info(f"[ATTACH] Found attachment: {filename}, type={content_type}, size={len(content)} bytes")
 
@@ -694,7 +711,8 @@ Respond with ONLY valid JSON:
         storage_dir = os.path.join(base_path, "tenants", str(self.tenant_id), "expenses", str(expense.id))
         os.makedirs(storage_dir, exist_ok=True)
 
-        local_file_path = os.path.join(storage_dir, filename)
+        filename = safe_attachment_name(filename)
+        local_file_path = storage_path(storage_dir, filename)
 
         # Always save locally first (for OCR processing)
         with open(local_file_path, "wb") as f:
