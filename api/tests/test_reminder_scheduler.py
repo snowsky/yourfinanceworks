@@ -30,6 +30,17 @@ def _plain_columns(monkeypatch):
     set_tenant_context(1)
 
 
+@pytest.fixture(autouse=True)
+def _clean_reminders(db_session):
+    # conftest's teardown deletes users before reminders (FK violation), so
+    # remove our rows first; this fixture is torn down before db_session.
+    yield
+    db_session.rollback()
+    db_session.query(ReminderNotification).delete()
+    db_session.query(Reminder).delete()
+    db_session.commit()
+
+
 @pytest.fixture
 def test_user(create_test_user):
     return create_test_user(email="scheduler-user@example.com")
