@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 import aiohttp
 
-from core.utils.outbound_url import assert_public_webhook_url
+from core.utils.outbound_url import resolve_public_webhook_target
 from core.models.models_per_tenant import BatchProcessingJob
 
 logger = logging.getLogger(__name__)
@@ -201,10 +201,12 @@ class WebhookNotificationService:
         
         try:
             # Customer-supplied URL: only public addresses, never follow redirects
-            webhook_url = await assert_public_webhook_url(webhook_url)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
+            target = await resolve_public_webhook_target(webhook_url)
+            async with aiohttp.ClientSession(
+                timeout=timeout, connector=target.aiohttp_connector()
+            ) as session:
                 async with session.post(
-                    webhook_url,
+                    target.url,
                     json=payload,
                     headers=headers,
                     allow_redirects=False,

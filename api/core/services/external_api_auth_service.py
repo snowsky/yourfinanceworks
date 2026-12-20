@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 import httpx
 
-from core.utils.outbound_url import assert_public_webhook_url
+from core.utils.outbound_url import resolve_public_webhook_target
 from core.models.models import MasterUser, Tenant, user_tenant_association
 from core.models.api_models import APIClient
 
@@ -482,10 +482,14 @@ class ExternalAPIAuthService:
 
         try:
             # Customer-supplied URL: public addresses only, redirects not followed
-            webhook_url = await assert_public_webhook_url(webhook_url)
+            target = await resolve_public_webhook_target(webhook_url)
+            url, extra_headers, extensions = target.httpx_request()
             async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
                 response = await client.post(
-                    webhook_url, content=payload_bytes, headers=headers
+                    url,
+                    content=payload_bytes,
+                    headers={**headers, **extra_headers},
+                    extensions=extensions,
                 )
 
                 # Consider 2xx responses as successful

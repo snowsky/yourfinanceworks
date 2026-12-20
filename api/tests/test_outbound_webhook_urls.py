@@ -8,7 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from core.utils import outbound_url as ou
-from core.utils.outbound_url import assert_public_webhook_url, check_webhook_url_syntax
+from core.utils.outbound_url import (
+    assert_public_webhook_url,
+    check_webhook_url_syntax,
+    resolve_public_webhook_target,
+)
 
 
 def run(coro):
@@ -192,3 +196,48 @@ def test_api_client_webhook_sender_refuses_internal_urls_without_connecting(monk
     svc = eas.ExternalAPIAuthService.__new__(eas.ExternalAPIAuthService)
     ok = run(svc.send_webhook_notification("http://127.0.0.1:8000/x", None, "evt", {"a": 1}))
     assert ok is False
+
+
+# ── connections are pinned to the validated addresses ───────────────────────
+
+
+def test_aiohttp_connector_can_only_resolve_to_the_validated_addresses(monkeypatch):
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34"]))
+
+    async def scenario():
+        target = await resolve_public_webhook_target("https://hooks.example.com/x")
+        assert target.addresses == ("93.184.216.34",)
+        connector = target.aiohttp_connector()  # must be built inside a running loop
+        try:
+            # DNS now "changes" to an internal address: the connector must not see it
+            monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["127.0.0.1"]))
+            results = await connector._resolver.resolve("hooks.example.com", 443)
+            assert [r["host"] for r in results] == ["93.184.216.34"]
+            # the original name is kept so TLS still verifies the certificate against it
+            assert all(r["hostname"] == "hooks.example.com" for r in results)
+        finally:
+            await connector.close()
+
+    run(scenario())
+
+
+def test_httpx_request_goes_to_the_validated_address_with_the_original_host(monkeypatch):
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34"]))
+    target = run(resolve_public_webhook_target("https://hooks.example.com/path?a=1"))
+    url, headers, extensions = target.httpx_request()
+    assert url == "https://93.184.216.34/path?a=1"
+    assert headers == {"Host": "hooks.example.com"}
+    assert extensions == {"sni_hostname": "hooks.example.com"}
+
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["2606:4700::1111"]))
+    target = run(resolve_public_webhook_target("http://hooks.example.com:8080/x"))
+    url, headers, _ = target.httpx_request()
+    assert url == "http://[2606:4700::1111]:8080/x" and headers["Host"] == "hooks.example.com:8080"
+
+
+def test_literal_public_ip_and_private_opt_in_need_no_pinning(monkeypatch):
+    target = run(resolve_public_webhook_target("http://8.8.8.8/x"))
+    assert target.addresses == () and target.aiohttp_connector() is None  # no connector needed
+    monkeypatch.setenv("OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", "true")
+    target = run(resolve_public_webhook_target("http://api:8000/x"))
+    assert target.addresses == () and target.httpx_request() == ("http://api:8000/x", {}, {})

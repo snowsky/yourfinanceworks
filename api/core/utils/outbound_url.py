@@ -6,10 +6,10 @@ link-local (cloud metadata at 169.254.169.254), internal service names, and
 embedded credentials. Redirects are not followed by the senders, so a public
 URL cannot bounce the request to an internal one.
 
-The syntax check runs when a URL is saved; the DNS check runs on every send.
-(A hostile DNS server could still answer differently between the check and the
-connection; that window is accepted, the allow-list of public addresses plus
-"no redirects, no response body returned" keeps the impact low.)
+The syntax check runs when a URL is saved. On every send the host name is
+resolved once, every address must be public, and the connection is then PINNED
+to exactly those addresses (``WebhookTarget``), so a DNS server that answers
+differently a moment later cannot steer the request to an internal host.
 
 Deployments that really deliver to private hosts can opt in with
 ``OUTBOUND_WEBHOOKS_ALLOW_PRIVATE=true``.
@@ -18,7 +18,8 @@ import asyncio
 import ipaddress
 import os
 import socket
-from typing import Optional
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 _ALLOWED_SCHEMES = ("https", "http")
@@ -75,23 +76,96 @@ def check_webhook_url_syntax(url: Optional[str]) -> Optional[str]:
     return url
 
 
-def _check_resolved(host: str, port: int) -> None:
+def _resolve_public(host: str, port: int) -> Tuple[str, ...]:
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror:
         raise ValueError("Webhook host could not be resolved")
-    addresses = {info[4][0] for info in infos}
+    addresses = []
+    for info in infos:
+        address = info[4][0]
+        if address not in addresses:
+            addresses.append(address)
     if not addresses or not all(_is_public(a) for a in addresses):
         raise ValueError("Webhook URL must point to a public address")
+    return tuple(addresses)
 
 
-async def assert_public_webhook_url(url: str) -> str:
+@dataclass(frozen=True)
+class WebhookTarget:
+    """A validated webhook URL plus the addresses it may connect to.
+
+    ``addresses`` is empty when no pinning is needed or wanted (the host is an
+    IP literal that was already checked, or private targets are allowed).
+    """
+    url: str
+    host: str
+    port: int
+    addresses: Tuple[str, ...] = ()
+
+    def aiohttp_connector(self):
+        """An aiohttp connector that can only connect to the validated addresses."""
+        if not self.addresses:
+            return None
+        import aiohttp
+        from aiohttp.abc import AbstractResolver
+
+        pinned = self.addresses
+        host = self.host
+
+        class _PinnedResolver(AbstractResolver):
+            async def resolve(self, name, port=0, family=socket.AF_INET):
+                results: List[Dict] = []
+                for address in pinned:
+                    results.append({
+                        "hostname": host,
+                        "host": address,
+                        "port": port,
+                        "family": socket.AF_INET6 if ":" in address else socket.AF_INET,
+                        "proto": 0,
+                        "flags": socket.AI_NUMERICHOST,
+                    })
+                return results
+
+            async def close(self):
+                return None
+
+        return aiohttp.TCPConnector(resolver=_PinnedResolver())
+
+    def httpx_request(self) -> Tuple[str, Dict[str, str], Dict[str, str]]:
+        """(url, extra headers, extensions) that make httpx connect to a validated
+        address while still sending the right Host header and verifying TLS
+        against the original host name."""
+        if not self.addresses:
+            return self.url, {}, {}
+        parts = urlsplit(self.url)
+        address = self.addresses[0]
+        ip_host = f"[{address}]" if ":" in address else address
+        default_port = 443 if parts.scheme.lower() == "https" else 80
+        netloc = ip_host if self.port == default_port else f"{ip_host}:{self.port}"
+        url = parts._replace(netloc=netloc).geturl()
+        host_header = self.host if self.port == default_port else f"{self.host}:{self.port}"
+        return url, {"Host": host_header}, {"sni_hostname": self.host}
+
+
+async def resolve_public_webhook_target(url: str) -> WebhookTarget:
     """Full check used right before sending: syntax plus every resolved address."""
     checked = check_webhook_url_syntax(url)
     if not checked:
         raise ValueError("Webhook URL is empty")
-    if not _allow_private():
-        parts = urlsplit(checked)
-        port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
-        await asyncio.to_thread(_check_resolved, parts.hostname, port)
-    return checked
+    parts = urlsplit(checked)
+    port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+    host = parts.hostname
+    if _allow_private():
+        return WebhookTarget(checked, host, port)
+    try:
+        ipaddress.ip_address(host.split("%", 1)[0])
+        return WebhookTarget(checked, host, port)  # literal address, already checked
+    except ValueError:
+        pass
+    addresses = await asyncio.to_thread(_resolve_public, host, port)
+    return WebhookTarget(checked, host, port, addresses)
+
+
+async def assert_public_webhook_url(url: str) -> str:
+    return (await resolve_public_webhook_target(url)).url
