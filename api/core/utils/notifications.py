@@ -77,69 +77,9 @@ def send_notification(
         logger.error(f"Failed to send notification: {str(e)}")
         return False
 
-def notify_user_created(db: Session, user: User, created_by_user_id: int) -> bool:
-    """Send notification when a user is created"""
-    return send_notification(
-        db=db,
-        event_type="user_created",
-        user_id=created_by_user_id,
-        resource_type="user",
-        resource_id=str(user.id),
-        resource_name=f"{user.first_name} {user.last_name}".strip() or user.email,
-        details={
-            "email": user.email,
-            "role": user.role,
-            "created_at": user.created_at.isoformat() if user.created_at else None
-        }
-    )
 
-def notify_user_updated(db: Session, user: User, updated_by_user_id: int) -> bool:
-    """Send notification when a user is updated"""
-    return send_notification(
-        db=db,
-        event_type="user_updated",
-        user_id=updated_by_user_id,
-        resource_type="user",
-        resource_id=str(user.id),
-        resource_name=f"{user.first_name} {user.last_name}".strip() or user.email,
-        details={
-            "email": user.email,
-            "role": user.role,
-            "updated_at": user.updated_at.isoformat() if user.updated_at else None
-        }
-    )
 
-def notify_client_created(db: Session, client, created_by_user_id: int) -> bool:
-    """Send notification when a client is created"""
-    return send_notification(
-        db=db,
-        event_type="client_created",
-        user_id=created_by_user_id,
-        resource_type="client",
-        resource_id=str(client.id),
-        resource_name=client.name,
-        details={
-            "email": client.email or "N/A",
-            "phone": client.phone or "N/A",
-            "created_at": client.created_at.isoformat() if client.created_at else None
-        }
-    )
 
-def notify_client_updated(db: Session, client, updated_by_user_id: int) -> bool:
-    """Send notification when a client is updated"""
-    return send_notification(
-        db=db,
-        event_type="client_updated",
-        user_id=updated_by_user_id,
-        resource_type="client",
-        resource_id=str(client.id),
-        resource_name=client.name,
-        details={
-            "email": client.email or "N/A",
-            "phone": client.phone or "N/A",
-            "updated_at": client.updated_at.isoformat() if client.updated_at else None
-        }
-    )
 
 def notify_invoice_created(db: Session, invoice, created_by_user_id: int) -> bool:
     """Send notification when an invoice is created"""
@@ -156,58 +96,5 @@ def notify_invoice_created(db: Session, invoice, created_by_user_id: int) -> boo
             "status": invoice.status,
             "due_date": invoice.due_date.isoformat() if invoice.due_date else None,
             "created_at": invoice.created_at.isoformat() if invoice.created_at else None
-        }
-    )
-
-def notify_invoice_updated(db: Session, invoice, updated_by_user_id: int) -> bool:
-    """Send notification when an invoice is updated"""
-    return send_notification(
-        db=db,
-        event_type="invoice_updated",
-        user_id=updated_by_user_id,
-        resource_type="invoice",
-        resource_id=str(invoice.id),
-        resource_name=invoice.number,
-        details={
-            "amount": f"${invoice.amount:.2f}",
-            "currency": invoice.currency,
-            "status": invoice.status,
-            "due_date": invoice.due_date.isoformat() if invoice.due_date else None,
-            "updated_at": invoice.updated_at.isoformat() if invoice.updated_at else None
-        }
-    )
-
-def notify_invoice_sent(db: Session, invoice, sent_by_user_id: int, client_email: str) -> bool:
-    """Send notification when an invoice is sent"""
-    return send_notification(
-        db=db,
-        event_type="invoice_sent",
-        user_id=sent_by_user_id,
-        resource_type="invoice",
-        resource_id=str(invoice.id),
-        resource_name=invoice.number,
-        details={
-            "amount": f"${invoice.amount:.2f}",
-            "currency": invoice.currency,
-            "client_email": client_email,
-            "sent_at": invoice.updated_at.isoformat() if invoice.updated_at else None
-        }
-    )
-
-def notify_payment_created(db: Session, payment, created_by_user_id: int) -> bool:
-    """Send notification when a payment is created"""
-    return send_notification(
-        db=db,
-        event_type="payment_created",
-        user_id=created_by_user_id,
-        resource_type="payment",
-        resource_id=str(payment.id),
-        resource_name=f"Payment #{payment.id}",
-        details={
-            "amount": f"${payment.amount:.2f}",
-            "currency": payment.currency,
-            "payment_method": payment.payment_method,
-            "payment_date": payment.payment_date.isoformat() if payment.payment_date else None,
-            "created_at": payment.created_at.isoformat() if payment.created_at else None
         }
     )

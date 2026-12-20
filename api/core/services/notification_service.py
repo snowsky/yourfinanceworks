@@ -19,6 +19,21 @@ from config import APP_NAME
 
 logger = logging.getLogger(__name__)
 
+# Events that follow the approval channel / frequency preferences. Everything else, including
+# ordinary expense events such as expense_created, only follows its own on/off toggle.
+APPROVAL_EVENT_TYPES = frozenset({
+    "expense_submitted_for_approval",
+    "expense_approved",
+    "expense_rejected",
+    "expense_level_approved",
+    "expense_fully_approved",
+    "expense_auto_approved",
+    "approval_reminder",
+    "approval_escalation",
+    "approval_daily_digest",
+})
+
+
 class NotificationService:
     """Service for handling email notifications for user operations"""
     
@@ -61,8 +76,9 @@ class NotificationService:
         if not getattr(settings, event_type, False):
             return False
         
-        # For approval events, check frequency and channel preferences
-        if event_type.startswith('expense_') or event_type.startswith('approval_'):
+        # Only approval events follow the approval channel/frequency preferences; ordinary
+        # expense events (created, updated, imported, ...) must not be silenced by them.
+        if event_type in APPROVAL_EVENT_TYPES:
             # Check if channel is enabled for approval notifications
             approval_channels = getattr(settings, 'approval_notification_channels', ['email'])
             if channel not in approval_channels:
@@ -185,16 +201,6 @@ class NotificationService:
             from_name=from_name
         )
     
-    def send_daily_summary(self, user_id: int) -> bool:
-        """Send daily summary notification"""
-        # Implementation for daily summary
-        pass
-    
-    def send_weekly_summary(self, user_id: int) -> bool:
-        """Send weekly summary notification"""
-        # Implementation for weekly summary
-        pass
-    
     def send_approval_daily_digest(
         self,
         user_id: int,
@@ -237,37 +243,6 @@ class NotificationService:
         except Exception as e:
             self.db.rollback()
             logger.error(f"Failed to send approval daily digest: {str(e)}")
-            return False
-    
-    def create_in_app_notification(
-        self,
-        user_id: int,
-        event_type: str,
-        title: str,
-        message: str,
-        data: Optional[Dict[str, Any]] = None
-    ) -> bool:
-        """Create an in-app notification"""
-        try:
-            # Check if user wants in-app notifications for this event
-            if not self.should_send_notification(user_id, event_type, 'in_app'):
-                return True
-            
-            # For now, we'll just log the in-app notification
-            # In a full implementation, this would store in a notifications table
-            logger.info(f"In-app notification for user {user_id}: {title} - {message}")
-            
-            # TODO: Implement actual in-app notification storage
-            # This would typically involve:
-            # 1. Creating a notification record in the database
-            # 2. Sending via WebSocket to connected clients
-            # 3. Storing for later retrieval via API
-            
-            return True
-            
-        except Exception as e:
-            self.db.rollback()
-            logger.error(f"Failed to create in-app notification: {str(e)}")
             return False
     
     def send_approval_reminder(
