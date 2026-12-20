@@ -18,6 +18,10 @@ from core.models.models_per_tenant import BatchProcessingJob
 logger = logging.getLogger(__name__)
 
 
+class WebhookURLRejected(Exception):
+    """The webhook target is not an allowed public address; never retried."""
+
+
 class WebhookNotificationService:
     """
     Service for sending webhook notifications about batch job completion.
@@ -75,6 +79,7 @@ class WebhookNotificationService:
         # Attempt to send webhook with retries
         last_error = None
         
+        attempts_made = self.MAX_RETRIES
         for attempt in range(self.MAX_RETRIES):
             try:
                 logger.info(
@@ -104,6 +109,11 @@ class WebhookNotificationService:
                     "delivered_at": datetime.now(timezone.utc).isoformat()
                 }
                 
+            except WebhookURLRejected as e:
+                last_error = e
+                attempts_made = attempt + 1
+                logger.warning(f"Webhook for job {job.job_id} not sent: {e}")
+                break
             except Exception as e:
                 last_error = e
                 logger.warning(
@@ -117,14 +127,14 @@ class WebhookNotificationService:
                     await asyncio.sleep(delay)
         
         # All retries exhausted
-        error_msg = f"Webhook delivery failed after {self.MAX_RETRIES} attempts: {str(last_error)}"
+        error_msg = f"Webhook delivery failed after {attempts_made} attempt(s): {str(last_error)}"
         logger.error(f"Job {job.job_id}: {error_msg}")
         
         return {
             "job_id": job.job_id,
             "status": "failed",
             "webhook_url": webhook_url,
-            "attempts": self.MAX_RETRIES,
+            "attempts": attempts_made,
             "error": str(last_error),
             "failed_at": datetime.now(timezone.utc).isoformat()
         }
@@ -225,8 +235,8 @@ class WebhookNotificationService:
                     raise Exception(f"Webhook returned status {status_code}")
         
         except ValueError as e:
-            # refused target; retrying cannot help but the caller's loop is bounded
-            raise Exception(f"Webhook URL rejected: {e}")
+            # refused target: retrying cannot change the answer
+            raise WebhookURLRejected(f"Webhook URL rejected: {e}")
         except asyncio.TimeoutError:
             raise Exception(
                 f"Webhook request timed out after {self.TIMEOUT_SECONDS} seconds"

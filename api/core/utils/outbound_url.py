@@ -17,6 +17,7 @@ Deployments that really deliver to private hosts can opt in with
 import asyncio
 import ipaddress
 import os
+import re
 import socket
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
@@ -32,11 +33,26 @@ def _allow_private() -> bool:
     return os.getenv("OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", "").strip().lower() in ("1", "true", "yes")
 
 
+# IPv6 ranges that embed or translate to an IPv4 address (so "public" IPv6 can
+# still land on 127.0.0.1 or 169.254.169.254 through a NAT64 gateway or tunnel).
+# Nobody legitimately hosts a webhook there, so they are refused outright.
+_TRANSLATION_NETWORKS = tuple(
+    ipaddress.ip_network(n)
+    for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32", "::/96")
+)
+
+
 def _is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address.split("%", 1)[0])  # drop IPv6 zone id
-    if ip.version == 6 and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif any(ip in net for net in _TRANSLATION_NETWORKS):
+            return False
     return ip.is_global and not ip.is_multicast
+
+
+_HOST_LABEL = re.compile(r"^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$")
 
 
 def _ascii_host(host: str) -> str:
@@ -70,8 +86,10 @@ def check_webhook_url_syntax(url: Optional[str]) -> Optional[str]:
     try:
         parts = urlsplit(url)
         host = parts.hostname
-        parts.port  # noqa: B018 - raises ValueError on a bad port
+        port = parts.port  # raises ValueError on a bad port
     except ValueError:
+        raise ValueError("Webhook URL is not valid")
+    if port == 0:
         raise ValueError("Webhook URL is not valid")
     if parts.scheme.lower() not in _ALLOWED_SCHEMES:
         raise ValueError("Webhook URL must start with https:// (or http://)")
@@ -98,6 +116,10 @@ def check_webhook_url_syntax(url: Optional[str]) -> Optional[str]:
         return url
 
     lowered = host.lower().rstrip(".")
+    # only plain host-name characters: no backslashes, spaces, '@' and the like that
+    # different URL parsers would read differently
+    if not all(_HOST_LABEL.match(label) for label in lowered.split(".")):
+        raise ValueError("Webhook URL is not valid")
     if "." not in lowered or lowered == "localhost" or lowered.endswith(
         (".localhost", ".local", ".internal", ".lan", ".intranet", ".home.arpa")
     ):

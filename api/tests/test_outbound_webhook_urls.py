@@ -119,6 +119,7 @@ def test_batch_webhook_does_not_follow_redirects_or_return_the_body(monkeypatch)
 
     monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["93.184.216.34"]))
     seen = {}
+    session_kwargs = {}
 
     class _Resp:
         status = 200
@@ -134,21 +135,28 @@ def test_batch_webhook_does_not_follow_redirects_or_return_the_body(monkeypatch)
 
     class _Session:
         def __init__(self, *a, **k):
-            pass
+            session_kwargs.update(k)
 
         async def __aenter__(self):
             return self
 
         async def __aexit__(self, *a):
+            connector = session_kwargs.get("connector")
+            if connector is not None:
+                await connector.close()
             return False
 
         def post(self, url, **kwargs):
             seen.update(kwargs)
+            seen["url"] = url
             return _Resp()
 
     monkeypatch.setattr(wns.aiohttp, "ClientSession", _Session)
     out = run(wns.WebhookNotificationService()._send_webhook_request("https://hooks.example.com/x", {}, 1))
     assert seen["allow_redirects"] is False
+    # the session must be built with the pinned connector, or rebinding protection is gone
+    assert session_kwargs["connector"] is not None
+    assert seen["url"] == "https://hooks.example.com/x"
     assert out["success"] is True and out["response"] is None
 
 
@@ -356,3 +364,64 @@ def test_a_literal_address_is_rechecked_at_resolve_time(monkeypatch):
     monkeypatch.setattr(ou, "check_webhook_url_syntax", lambda u: u)
     with pytest.raises(ValueError):
         run(resolve_public_webhook_target("http://127.0.0.1:8000/x"))
+
+
+NAT64_AND_TUNNELS = [
+    "http://[64:ff9b::a9fe:a9fe]/latest/meta-data/",   # NAT64 -> 169.254.169.254
+    "http://[64:ff9b::7f00:1]/",                       # NAT64 -> 127.0.0.1
+    "http://[64:ff9b:1::a00:1]/",                      # local-use NAT64 -> 10.0.0.1
+    "http://[2002:7f00:1::]/",                         # 6to4 -> 127.0.0.1
+    "http://[::127.0.0.1]/",                           # IPv4-compatible
+    "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",  # Teredo
+]
+
+
+@pytest.mark.parametrize("url", NAT64_AND_TUNNELS)
+def test_ipv6_translation_ranges_are_refused(url):
+    with pytest.raises(ValueError):
+        check_webhook_url_syntax(url)
+
+
+def test_a_dns_answer_in_a_translation_range_is_refused(monkeypatch):
+    monkeypatch.setattr(ou.socket, "getaddrinfo", _resolver(["64:ff9b::a9fe:a9fe"]))
+    with pytest.raises(ValueError):
+        run(resolve_public_webhook_target("https://nat64.example.com/hook"))
+
+
+def test_public_ipv6_literal_still_passes():
+    assert check_webhook_url_syntax("https://[2606:4700:4700::1111]/hook")
+
+
+ODD_HOSTS = [
+    "http://127.0.0.1\\.evil.com/",
+    "http://exa mple.com/",
+    "http://evil.com\\@example.com/",
+    "http://a_b!c.example.com/",
+    "http://-bad.example.com/",
+    "https://example.com:0/hook",
+]
+
+
+@pytest.mark.parametrize("url", ODD_HOSTS)
+def test_odd_host_characters_and_port_zero_are_refused(url):
+    with pytest.raises(ValueError):
+        check_webhook_url_syntax(url)
+
+
+def test_a_refused_url_is_not_retried(monkeypatch):
+    from core.services import webhook_notification_service as wns
+
+    slept = []
+
+    async def fake_sleep(delay):
+        slept.append(delay)
+
+    monkeypatch.setattr(wns.asyncio, "sleep", fake_sleep)
+    job = SimpleNamespace(
+        job_id="j1", webhook_url="http://169.254.169.254/latest", id=1, status="completed",
+    )
+    svc = wns.WebhookNotificationService()
+    monkeypatch.setattr(svc, "_build_webhook_payload", lambda j: {"job": j.job_id})
+    result = run(svc.send_job_completion_notification(job))
+    assert result["status"] == "failed" and result["attempts"] == 1
+    assert slept == []  # no retry delay for a target that can never be allowed
