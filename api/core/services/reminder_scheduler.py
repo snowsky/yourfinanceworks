@@ -10,7 +10,7 @@ import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 
 from core.models.models_per_tenant import (
     Reminder, ReminderNotification, User, RecurrencePattern, ReminderStatus
@@ -23,6 +23,9 @@ from config import APP_NAME
 logger = logging.getLogger(__name__)
 
 FAILED_SEND_BACKOFF_HOURS = 1
+# A misconfigured mailbox must not add a row every hour forever: after this many
+# failed attempts for the same reminder and kind, wait for the next day.
+MAX_FAILED_SENDS_PER_DAY = 3
 
 
 class ReminderSchedulerError(Exception):
@@ -191,27 +194,33 @@ class ReminderScheduler:
         """Check if a notification was sent recently"""
         now = datetime.now(timezone.utc)
         cutoff_time = now - timedelta(hours=hours)
-        # A failed attempt also counts for a while, otherwise every tick retries
-        # (and records) the same failing send.
-        retry_after = now - timedelta(hours=FAILED_SEND_BACKOFF_HOURS)
-
-        recent_notification = self.db.query(ReminderNotification).filter(
+        base = self.db.query(ReminderNotification).filter(
             ReminderNotification.reminder_id == reminder.id,
             ReminderNotification.user_id == reminder.assigned_to_id,
             ReminderNotification.notification_type == notification_type,
-            or_(
-                and_(
-                    ReminderNotification.is_sent == True,
-                    ReminderNotification.sent_at > cutoff_time,
-                ),
-                and_(
-                    ReminderNotification.is_sent == False,
-                    ReminderNotification.last_attempt_at > retry_after,
-                ),
-            )
-        ).first()
+        )
 
-        return recent_notification is not None
+        if base.filter(
+            ReminderNotification.is_sent == True,
+            ReminderNotification.sent_at > cutoff_time,
+        ).first() is not None:
+            return True
+
+        # Failed attempts also count, otherwise every tick retries (and records)
+        # the same failing send: back off between attempts and cap them per day.
+        failed_count, last_failed = base.filter(
+            ReminderNotification.is_sent == False,
+            ReminderNotification.last_attempt_at > cutoff_time,
+        ).with_entities(
+            func.count(ReminderNotification.id),
+            func.max(ReminderNotification.last_attempt_at),
+        ).one()
+        if failed_count >= MAX_FAILED_SENDS_PER_DAY:
+            return True
+        retry_after = now - timedelta(hours=FAILED_SEND_BACKOFF_HOURS)
+        if last_failed is not None and last_failed > retry_after:
+            return True
+        return False
 
     def _send_reminder_notification(
         self, 
