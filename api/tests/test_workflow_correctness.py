@@ -226,3 +226,38 @@ def test_overdue_workflow_ignores_invoices_that_were_already_overdue(db_session,
     handled = {int(l.entity_id) for l in db_session.query(WorkflowExecutionLog).filter_by(workflow_id=wf.id)}
     assert handled == {fresh.id}
     assert old.id not in handled
+
+
+# ── two runners must not both retry the same failed event ────────────────────
+
+
+def test_only_one_runner_can_claim_a_failed_event(db_session, admin, monkeypatch):
+    from types import SimpleNamespace
+
+    wf, inv = _overdue_setup(db_session, admin)
+    svc = WorkflowService(db_session)
+    monkeypatch.setattr(svc, "_resolve_assigned_user", lambda invoice: None)
+    svc.process_due_invoice_workflows()
+    row = _log(db_session, wf, inv)[0]
+    # both runners read the row as it is now (what a second replica would have loaded)
+    seen_by_a = SimpleNamespace(id=row.id, created_at=row.created_at)
+    seen_by_b = SimpleNamespace(id=row.id, created_at=row.created_at)
+
+    assert WorkflowService(db_session)._claim_failed_log(seen_by_a) is True
+    assert WorkflowService(db_session)._claim_failed_log(seen_by_b) is False  # lost the race
+
+
+def test_a_claimed_event_is_not_retried_again_inside_the_backoff(db_session, admin, monkeypatch):
+    wf, inv = _overdue_setup(db_session, admin)
+    svc = WorkflowService(db_session)
+    monkeypatch.setattr(svc, "_resolve_assigned_user", lambda invoice: None)
+    svc.process_due_invoice_workflows()
+    row = _log(db_session, wf, inv)[0]
+    row.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    db_session.commit()
+
+    # runner A claims it (and is still working: nothing recorded yet)
+    claimer = WorkflowService(db_session)
+    assert claimer._has_execution_log(wf.id, f"invoice:{inv.id}:overdue") is False
+    # runner B, a moment later, sees a fresh attempt time and leaves it alone
+    assert WorkflowService(db_session)._has_execution_log(wf.id, f"invoice:{inv.id}:overdue") is True

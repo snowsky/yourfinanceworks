@@ -1678,18 +1678,35 @@ class WorkflowService:
         self._seen_logs[(workflow_id, event_key)] = log
         if log.status != "failed":
             return True
-        if self._manual_run:
-            return False
-        attempts = int((log.details or {}).get("attempts", 1))
-        if attempts >= self.MAX_FAILED_ATTEMPTS:
-            return True
-        last = log.created_at
-        if last is not None:
-            if last.tzinfo is None:
-                last = last.replace(tzinfo=timezone.utc)
-            if datetime.now(timezone.utc) - last < self.FAILED_RETRY_BACKOFF:
+        if not self._manual_run:
+            attempts = int((log.details or {}).get("attempts", 1))
+            if attempts >= self.MAX_FAILED_ATTEMPTS:
                 return True
-        return False
+            last = log.created_at
+            if last is not None:
+                if last.tzinfo is None:
+                    last = last.replace(tzinfo=timezone.utc)
+                if datetime.now(timezone.utc) - last < self.FAILED_RETRY_BACKOFF:
+                    return True
+        # due for a retry: only one runner (replica, or a manual run) may take it
+        return not self._claim_failed_log(log)
+
+    def _claim_failed_log(self, log) -> bool:
+        """Atomically take a failed event for retry.
+
+        Compare-and-swap on the last-attempt time, committed before any action runs:
+        a second runner that read the same failed row matches no row and skips it, and
+        the fresh timestamp keeps everyone else inside the backoff window. (Updating the
+        failed row in place no longer lets the unique workflow+event constraint reject
+        a competing retry, so the claim has to do it.)
+        """
+        claimed = self.db.query(WorkflowExecutionLog).filter(
+            WorkflowExecutionLog.id == log.id,
+            WorkflowExecutionLog.status == "failed",
+            WorkflowExecutionLog.created_at == log.created_at,
+        ).update({"created_at": datetime.now(timezone.utc)}, synchronize_session=False)
+        self.db.commit()
+        return bool(claimed)
 
     def _save_log(self, log: WorkflowExecutionLog) -> None:
         """Record an outcome. A retried event updates its failed row (the table is
