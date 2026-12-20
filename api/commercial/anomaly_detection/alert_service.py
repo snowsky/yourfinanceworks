@@ -2,8 +2,8 @@
 
 Writes system ReminderNotification rows (the in-app bell feed) for tenant
 admins when the audit worker saves a new high/critical open anomaly on the
-normal (non-reprocess) path. The NotificationService.create_in_app_notification
-method is a logging stub and does NOT reach the bell, so we write the row here.
+normal (non-reprocess) path. NotificationService has no in-app channel that reaches
+the bell, so the row is written here directly.
 """
 from __future__ import annotations
 

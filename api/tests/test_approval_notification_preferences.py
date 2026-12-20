@@ -308,32 +308,6 @@ class TestNotificationServiceApprovalPreferences:
             self.test_user.id, 'expense_submitted_for_approval', 'in_app'
         ) is False
 
-    def test_create_in_app_notification(self):
-        """Test creating in-app notifications"""
-        from core.services.notification_service import NotificationService
-        
-        # Create settings with in-app channel
-        settings = EmailNotificationSettings(
-            user_id=self.test_user.id,
-            approval_notification_channels=["in_app"],
-            expense_submitted_for_approval=True
-        )
-        self.db.add(settings)
-        self.db.commit()
-
-        notification_service = NotificationService(self.db, Mock())
-        
-        # Should successfully create in-app notification
-        result = notification_service.create_in_app_notification(
-            user_id=self.test_user.id,
-            event_type='expense_submitted_for_approval',
-            title='Expense Submitted',
-            message='Your expense has been submitted for approval',
-            data={'expense_id': 123}
-        )
-        
-        assert result is True
-
     @patch('services.notification_service.logger')
     def test_send_approval_daily_digest(self, mock_logger):
         """Test sending approval daily digest"""
