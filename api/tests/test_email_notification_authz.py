@@ -262,7 +262,14 @@ def test_mask_and_keep_helpers():
     imap = {"imap_host": "imap.example.com", "imap_port": 993, "username": "u", "password": "pw"}
     blank = {"imap_host": "imap.example.com", "imap_port": 993, "username": "u", "password": ""}
     assert merge_secret_fields("email_integration_config", blank, imap)["password"] == "pw"
-    for changed in ({"imap_host": "imap.evil.test"}, {"imap_port": 143}, {"username": "other"}):
+    imap["verify_ssl"] = True
+    blank["verify_ssl"] = True
+    for changed in (
+        {"imap_host": "imap.evil.test"},
+        {"imap_port": 143},
+        {"username": "other"},
+        {"verify_ssl": False},  # TLS downgrade also needs the password re-typed
+    ):
         out = merge_secret_fields("email_integration_config", {**blank, **changed}, imap)
         assert not out.get("password")
 

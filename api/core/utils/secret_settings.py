@@ -20,7 +20,7 @@ SECRET_FIELDS: Dict[str, Dict[str, tuple]] = {
         "mailgun_api_key": ("provider", "mailgun_domain"),
     },
     "email_integration_config": {
-        "password": ("imap_host", "imap_port", "username"),
+        "password": ("imap_host", "imap_port", "username", "verify_ssl"),
     },
 }
 
