@@ -7,6 +7,8 @@ from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field, field_validator
 from decimal import Decimal
 
+from core.utils.outbound_url import check_webhook_url_syntax
+
 
 # API Key Management Schemas
 class APIKeyCreateRequest(BaseModel):
@@ -22,6 +24,11 @@ class APIKeyCreateRequest(BaseModel):
     webhook_url: Optional[str] = Field(None, max_length=500, description="Webhook URL for notifications")
     is_sandbox: bool = Field(False, description="Whether this is a sandbox client for testing")
     expires_in_days: Optional[int] = Field(None, ge=1, le=365, description="API key expiration in days")
+
+    @field_validator("webhook_url")
+    @classmethod
+    def _check_webhook_url(cls, v):
+        return check_webhook_url_syntax(v)
 
 
 class APIKeyResponse(BaseModel):
@@ -79,6 +86,11 @@ class APIClientUpdateRequest(BaseModel):
     allowed_ip_addresses: Optional[List[str]] = None
     webhook_url: Optional[str] = Field(None, max_length=500)
     is_active: Optional[bool] = None
+
+    @field_validator("webhook_url")
+    @classmethod
+    def _check_webhook_url(cls, v):
+        return check_webhook_url_syntax(v)
 
 
 class OAuthClientCreateRequest(BaseModel):

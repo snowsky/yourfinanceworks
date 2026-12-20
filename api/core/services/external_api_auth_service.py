@@ -2,6 +2,7 @@
 External API authentication service for managing API keys and OAuth tokens.
 """
 
+import asyncio
 from types import SimpleNamespace
 import hashlib
 import hmac
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 import httpx
 
+from core.utils.outbound_url import resolve_public_webhook_target
 from core.models.models import MasterUser, Tenant, user_tenant_association
 from core.models.api_models import APIClient
 
@@ -479,15 +481,32 @@ class ExternalAPIAuthService:
             ).hexdigest()
             headers["X-Webhook-Signature"] = f"sha256={signature}"
 
+        async def _deliver() -> bool:
+            # Customer-supplied URL: public addresses only, redirects not followed
+            target = await resolve_public_webhook_target(webhook_url)
+            # trust_env=False: a proxy from HTTPS_PROXY/ALL_PROXY would resolve the
+            # name itself (defeating the address check) and cannot verify TLS
+            # against the original host name for the pinned address
+            async with httpx.AsyncClient(
+                timeout=30.0, follow_redirects=False, trust_env=False
+            ) as client:
+                for url, extra_headers, extensions in target.httpx_requests():
+                    try:
+                        response = await client.post(
+                            url,
+                            content=payload_bytes,
+                            headers={**headers, **extra_headers},
+                            extensions=extensions,
+                        )
+                    except (httpx.ConnectError, httpx.ConnectTimeout):
+                        continue  # try the next validated address
+                    # Consider 2xx responses as successful
+                    return 200 <= response.status_code < 300
+            return False
+
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                response = await client.post(
-                    webhook_url, content=payload_bytes, headers=headers
-                )
-
-                # Consider 2xx responses as successful
-                return 200 <= response.status_code < 300
-
+            # one deadline for name resolution + delivery
+            return await asyncio.wait_for(_deliver(), timeout=30.0)
         except Exception:
             # Log the error in production
             return False
