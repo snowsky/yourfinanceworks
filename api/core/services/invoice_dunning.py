@@ -163,11 +163,38 @@ class InvoiceDunningService:
                     sent += 1
             except Exception as e:  # one bad invoice must not abort the batch
                 logger.warning(f"Dunning failed for invoice {inv.id}: {e}")
-
-        if sent:
-            self.db.commit()
+                self.db.rollback()
 
         return {"status": "ok", "sent": sent, "scanned": len(invoices)}
+
+    def _claim_step(self, inv: Invoice, previous: Optional[int], step: int) -> bool:
+        """Record that ``step`` is being sent, before the email goes out.
+
+        Compare-and-swap on the stored step, committed immediately: a second worker (or a
+        later tick after a crash) sees the step as taken and does not send it again.
+        Returns False when someone else got there first.
+        """
+        offset = Invoice.reminder_last_offset
+        claimed = (
+            self.db.query(Invoice)
+            .filter(Invoice.id == inv.id, offset.is_(None) if previous is None else offset == previous)
+            .update(
+                {"reminder_last_offset": step, "reminder_last_sent_at": datetime.now(timezone.utc)},
+                synchronize_session=False,
+            )
+        )
+        self.db.commit()
+        return bool(claimed)
+
+    def _release_step(self, inv_id: int, previous: Optional[int], previous_sent_at, step: int) -> None:
+        """Undo a claim whose email did not go out, so the next tick tries again."""
+        self.db.query(Invoice).filter(
+            Invoice.id == inv_id, Invoice.reminder_last_offset == step
+        ).update(
+            {"reminder_last_offset": previous, "reminder_last_sent_at": previous_sent_at},
+            synchronize_session=False,
+        )
+        self.db.commit()
 
     @staticmethod
     def _normalize_cadence(raw: Any) -> List[int]:
@@ -236,9 +263,16 @@ class InvoiceDunningService:
             from_email=email_service.config.from_email,
             from_name=company_name,
         )
-        if not email_service.send_email(message):
-            return False
+        previous, previous_sent_at, inv_id = inv.reminder_last_offset, inv.reminder_last_sent_at, inv.id
+        if not self._claim_step(inv, previous, step):
+            return False  # another worker already took this step
 
-        inv.reminder_last_offset = step
-        inv.reminder_last_sent_at = datetime.now(timezone.utc)
+        try:
+            delivered = email_service.send_email(message)
+        except Exception:
+            self._release_step(inv_id, previous, previous_sent_at, step)
+            raise
+        if not delivered:
+            self._release_step(inv_id, previous, previous_sent_at, step)
+            return False
         return True

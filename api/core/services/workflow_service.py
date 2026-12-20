@@ -1308,6 +1308,8 @@ class WorkflowService:
             "skipped_count": 0,
             "errors": [],
         }
+        if not FeatureConfigService.is_enabled("workflow_automation", db=self.db):
+            return combined  # not licensed for this organization: run none of the triggers
         for trigger_type, processor in self._trigger_processors.items():
             try:
                 stats = processor()
@@ -1327,6 +1329,8 @@ class WorkflowService:
         return combined
 
     def run_workflow_now(self, workflow_id: int) -> Dict[str, Any]:
+        if not FeatureConfigService.is_enabled("workflow_automation", db=self.db):
+            raise ValueError("Workflow automation is not enabled for this organization")
         workflow = self.db.query(WorkflowDefinition).filter(WorkflowDefinition.id == workflow_id).first()
         if not workflow:
             raise ValueError("Workflow not found")
