@@ -15,6 +15,7 @@ from core.models.models_per_tenant import User, Client, Invoice, Settings, Clien
 from core.models.models import Tenant, MasterUser
 from core.routers.auth import get_current_user
 from core.utils.rbac import require_component_permission
+from core.utils.secret_settings import mask_setting_value, merge_secret_fields
 from core.utils.audit import log_audit_event
 from core.utils.feature_gate import feature_enabled
 from core.constants.error_codes import FAILED_TO_IMPORT_DATA
@@ -1264,7 +1265,7 @@ async def get_setting_value(
     if not setting:
         return {"key": key, "value": None}
 
-    return {"key": key, "value": setting.value}
+    return {"key": key, "value": mask_setting_value(key, setting.value)}
 
 @router.put("/value/{key}")
 async def update_setting_value(
@@ -1287,6 +1288,8 @@ async def update_setting_value(
     new_value = payload.get("value")
 
     setting = db.query(Settings).filter(Settings.key == key).first()
+    # Secrets are never shown to the browser; the mask (or blank) means "keep".
+    new_value = merge_secret_fields(key, new_value, setting.value if setting else None)
     if setting:
         setting.value = new_value
         setting.updated_at = datetime.now(timezone.utc)
@@ -1311,8 +1314,8 @@ async def update_setting_value(
         resource_type="setting",
         resource_id=key,
         resource_name=f"Setting: {key}",
-        details={"value": new_value},
+        details={"value": mask_setting_value(key, new_value)},
         status="success"
     )
 
-    return {"key": key, "value": setting.value}
+    return {"key": key, "value": mask_setting_value(key, setting.value)}

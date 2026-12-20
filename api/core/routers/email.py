@@ -8,10 +8,8 @@ from core.models.models import Tenant, MasterUser
 from core.models.models_per_tenant import Invoice, Client, User, Settings
 from core.services.tenant_database_manager import tenant_db_manager
 from core.models.database import set_tenant_context
-from core.schemas.email import (
-    SendInvoiceEmailRequest, EmailResponse, EmailTestRequest,
-    EmailConfig, EmailConfigValidationResponse, EmailDeliveryStatus
-)
+from core.schemas.email import SendInvoiceEmailRequest, EmailResponse, EmailTestRequest
+from core.utils.rbac import require_admin_or_superuser, require_non_viewer
 from core.routers.auth import get_current_user
 from core.services.email_service import EmailService, EmailProviderConfig, EmailProvider
 import os
@@ -85,7 +83,7 @@ def get_email_service(
         logger.error(f"Failed to initialize email service: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to initialize email service: {str(e)}"
+            detail="Failed to initialize email service"
         )
 
 @router.post("/send-invoice", response_model=EmailResponse)
@@ -97,6 +95,7 @@ async def send_invoice_email(
     email_service: EmailService = Depends(get_email_service)
 ):
     """Send an invoice via email"""
+    require_non_viewer(current_user, "send invoices by email")
     try:
         # Get invoice (tenant isolation is enforced by the per-tenant DB session;
         # Invoice/Client have no tenant_id column)
@@ -245,25 +244,20 @@ async def test_email_configuration(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
-    """Test email configuration by sending a test email"""
+    """Test the saved email configuration by sending a test email (admin only)"""
+    require_admin_or_superuser(current_user, "test the email configuration")
     try:
-        # Use provided config or get from database
-        if request.config:
-            # Use the configuration provided in the request
-            email_config_data = request.config.dict()
-        else:
-            # Try to get email configuration from core.settings
-            email_settings = db.query(Settings).filter(
-                Settings.key == "email_config"
-            ).first()
-            
-            if not email_settings or not email_settings.value:
-                return EmailResponse(
-                    success=False,
-                    message="Email service not configured. Please configure email settings first."
-                )
-            
-            email_config_data = email_settings.value
+        email_settings = db.query(Settings).filter(
+            Settings.key == "email_config"
+        ).first()
+
+        if not email_settings or not email_settings.value:
+            return EmailResponse(
+                success=False,
+                message="Email service not configured. Please configure email settings first."
+            )
+
+        email_config_data = email_settings.value
         
         # Create email provider config
         config = EmailProviderConfig(
@@ -296,175 +290,5 @@ async def test_email_configuration(
         logger.error(f"Email test failed: {str(e)}")
         return EmailResponse(
             success=False,
-            message=f"Email test failed: {str(e)}"
+            message="Email test failed. Please check your email configuration."
         )
-
-@router.post("/config/validate", response_model=EmailConfigValidationResponse)
-async def validate_email_configuration(
-    config: EmailConfig,
-    current_user: User = Depends(get_current_user)
-):
-    """Validate email configuration without saving it"""
-    try:
-        # Create email provider config
-        provider_config = EmailProviderConfig(
-            provider=config.provider,
-            from_email=config.from_email,
-            from_name=config.from_name,
-            aws_access_key_id=config.aws_access_key_id,
-            aws_secret_access_key=config.aws_secret_access_key,
-            aws_region=config.aws_region,
-            azure_connection_string=config.azure_connection_string,
-            mailgun_api_key=config.mailgun_api_key,
-            mailgun_domain=config.mailgun_domain
-        )
-        
-        # Create email service and validate
-        email_service = EmailService(provider_config)
-        is_valid = email_service.validate_configuration()
-        
-        return EmailConfigValidationResponse(
-            valid=is_valid,
-            message="Configuration is valid" if is_valid else "Configuration validation failed",
-            provider=config.provider
-        )
-        
-    except Exception as e:
-        logger.error(f"Email configuration validation failed: {str(e)}")
-        return EmailConfigValidationResponse(
-            valid=False,
-            message=f"Configuration validation failed: {str(e)}",
-            provider=config.provider
-        )
-
-@router.get("/config", response_model=EmailConfig)
-async def get_email_configuration(
-    db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
-):
-    """Get current email configuration"""
-    
-    try:
-        # Get email configuration from core.settings
-        email_settings = db.query(Settings).filter(
-            Settings.key == "email_config"
-        ).first()
-        
-        if not email_settings or not email_settings.value:
-            # Return default configuration
-            return EmailConfig(
-                provider="aws_ses",
-                enabled=False,
-                from_name="Your Company",
-                from_email="noreply@example.com"
-            )
-
-        config_data = email_settings.value or {}
-
-        # Ensure all required fields are included with sensible defaults
-        return EmailConfig(
-            provider=config_data.get('provider', 'aws_ses'),
-            from_name=config_data.get('from_name', 'Your Company'),
-            from_email=config_data.get('from_email', 'noreply@example.com'),
-            enabled=bool(config_data.get('enabled', False)),
-            aws_access_key_id=config_data.get('aws_access_key_id'),
-            aws_secret_access_key=config_data.get('aws_secret_access_key'),
-            aws_region=config_data.get('aws_region'),
-            azure_connection_string=config_data.get('azure_connection_string'),
-            mailgun_api_key=config_data.get('mailgun_api_key'),
-            mailgun_domain=config_data.get('mailgun_domain')
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to get email configuration: {str(e)}"
-        )
-
-@router.put("/config", response_model=EmailConfig)
-async def update_email_configuration(
-    config: EmailConfig,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Update email configuration"""
-    try:
-        # Validate configuration first
-        provider_config = EmailProviderConfig(
-            provider=config.provider,
-            from_email=config.from_email,
-            from_name=config.from_name,
-            aws_access_key_id=config.aws_access_key_id,
-            aws_secret_access_key=config.aws_secret_access_key,
-            aws_region=config.aws_region,
-            azure_connection_string=config.azure_connection_string,
-            mailgun_api_key=config.mailgun_api_key,
-            mailgun_domain=config.mailgun_domain
-        )
-        
-        if config.enabled:
-            email_service = EmailService(provider_config)
-            if not email_service.validate_configuration():
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Email configuration validation failed"
-                )
-        
-        # Save or update configuration
-        email_settings = db.query(Settings).filter(
-            Settings.key == "email_config"
-        ).first()
-        
-        config_data = config.dict()
-        
-        if email_settings:
-            email_settings.value = config_data
-        else:
-            email_settings = Settings(
-                key="email_config",
-                value=config_data
-            )
-            db.add(email_settings)
-        
-        db.commit()
-        db.refresh(email_settings)
-        
-        logger.info(f"Email configuration updated for tenant {current_user.tenant_id}")
-        return EmailConfig(**email_settings.value)
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Failed to update email configuration: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to update email configuration: {str(e)}"
-        )
-
-@router.delete("/config")
-async def delete_email_configuration(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Delete email configuration"""
-    try:
-        email_settings = db.query(Settings).filter(
-            Settings.key == "email_config"
-        ).first()
-        
-        if email_settings:
-            db.delete(email_settings)
-            db.commit()
-            logger.info(f"Email configuration deleted for tenant {current_user.tenant_id}")
-        
-        return {"message": "Email configuration deleted successfully"}
-        
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Failed to delete email configuration: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to delete email configuration: {str(e)}"
-        ) 
