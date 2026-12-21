@@ -8,7 +8,7 @@ import csv
 import io
 
 from core.models.database import get_db
-from core.models.models_per_tenant import InventoryItem, InventoryCategory, StockMovement, Invoice, InvoiceItem
+from core.models.models_per_tenant import InventoryItem, InventoryCategory, StockMovement, Invoice, InvoiceItem, Expense
 from core.models.models import MasterUser
 from core.schemas.inventory import (
     InventoryItem as InventoryItemSchema,
@@ -598,62 +598,66 @@ async def get_inventory_purchase_summary(
 ):
     """Get summary of inventory purchases"""
     try:
-        from datetime import datetime
+        def _parse(value: str, name: str) -> datetime:
+            try:
+                return datetime.fromisoformat(value.replace('Z', '+00:00'))
+            except ValueError:
+                raise HTTPException(status_code=400, detail=f"{name} must be an ISO date")
 
         query = db.query(Expense).filter(
-            Expense.is_inventory_purchase == True
+            Expense.is_inventory_purchase == True,  # noqa: E712
+            Expense.is_deleted == False,  # noqa: E712
         )
 
         if start_date:
-            start = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
-            query = query.filter(Expense.expense_date >= start)
+            query = query.filter(Expense.expense_date >= _parse(start_date, "start_date"))
 
         if end_date:
-            end = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
-            query = query.filter(Expense.expense_date <= end)
-
-        if vendor:
-            query = query.filter(Expense.vendor.ilike(f"%{vendor}%"))
+            query = query.filter(Expense.expense_date <= _parse(end_date, "end_date"))
 
         expenses = query.order_by(Expense.expense_date.desc()).all()
 
-        total_expenses = len(expenses)
-        total_value = 0.0
-        total_items = 0
+        if vendor:
+            # vendor is stored encrypted, so it can only be matched after loading
+            needle = vendor.lower()
+            expenses = [e for e in expenses if needle in (e.vendor or "").lower()]
 
+        total_items = 0
+        totals_by_currency: Dict[str, float] = {}
         purchases = []
         for expense in expenses:
             expense_value = 0.0
             item_count = 0
-
-            if expense.inventory_items:
-                for item_data in expense.inventory_items:
-                    quantity = item_data.get('quantity', 0)
-                    unit_cost = item_data.get('unit_cost', 0)
-                    expense_value += quantity * unit_cost
-                    item_count += 1
-
-                total_value += expense_value
-                total_items += item_count
+            for item_data in (expense.inventory_items or []):
+                expense_value += (item_data.get('quantity', 0) or 0) * (item_data.get('unit_cost', 0) or 0)
+                item_count += 1
+            total_items += item_count
+            currency = (expense.currency or "USD").upper()
+            totals_by_currency[currency] = totals_by_currency.get(currency, 0.0) + expense_value
 
             purchases.append({
                 "expense_id": expense.id,
-                "date": expense.expense_date.isoformat(),
+                "date": expense.expense_date.isoformat() if expense.expense_date else None,
                 "vendor": expense.vendor,
                 "reference_number": expense.reference_number,
                 "total_value": expense_value,
                 "item_count": item_count,
-                "currency": expense.currency
+                "currency": currency
             })
 
+        single_currency = next(iter(totals_by_currency)) if len(totals_by_currency) == 1 else None
         return {
-            "total_expenses": total_expenses,
-            "total_purchase_value": total_value,
+            "total_expenses": len(expenses),
+            # one number only when every purchase is in the same currency
+            "total_purchase_value": totals_by_currency[single_currency] if single_currency else (0.0 if not totals_by_currency else None),
             "total_items_purchased": total_items,
-            "currency": "USD",  # TODO: Get from tenant settings
+            "currency": single_currency,
+            "totals_by_currency": totals_by_currency,
             "purchases": purchases
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         handle_inventory_exception(e)
 

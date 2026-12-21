@@ -172,3 +172,66 @@ def test_only_the_missing_part_is_deducted():
 
 def test_a_reduced_invoice_does_not_restock_by_itself():
     assert _deduct([_line(1, 2)], already=[(1, -5.0)]) == []
+
+
+# ------------------------------------------------------------------ purchase summary
+
+class _ExpQ:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def filter(self, *a, **k):
+        return self
+
+    def order_by(self, *a):
+        return self
+
+    def all(self):
+        return list(self.rows)
+
+
+class _ExpDB:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def query(self, *a):
+        return _ExpQ(self.rows)
+
+
+def _purchase(id, vendor, currency, items):
+    from datetime import datetime, timezone
+    return SimpleNamespace(id=id, vendor=vendor, currency=currency, reference_number=f"R{id}",
+                           expense_date=datetime(2026, 12, 1, tzinfo=timezone.utc), inventory_items=items)
+
+
+def _summary(rows, **kw):
+    return asyncio.run(inv_router.get_inventory_purchase_summary(
+        db=_ExpDB(rows), current_user=_user("user"), **kw))
+
+
+def test_purchase_summary_works_and_totals_one_currency():
+    rows = [_purchase(1, "Acme", "USD", [{"quantity": 2, "unit_cost": 5}]),
+            _purchase(2, "Bolt Co", "USD", [{"quantity": 1, "unit_cost": 10}, {"quantity": 3, "unit_cost": 1}])]
+    out = _summary(rows)
+    assert out["total_expenses"] == 2 and out["total_items_purchased"] == 3
+    assert out["currency"] == "USD" and out["total_purchase_value"] == 23.0
+
+
+def test_purchase_summary_keeps_currencies_apart():
+    rows = [_purchase(1, "A", "USD", [{"quantity": 1, "unit_cost": 5}]),
+            _purchase(2, "B", "EUR", [{"quantity": 1, "unit_cost": 7}])]
+    out = _summary(rows)
+    assert out["currency"] is None and out["total_purchase_value"] is None
+    assert out["totals_by_currency"] == {"USD": 5.0, "EUR": 7.0}
+
+
+def test_purchase_summary_vendor_filter_runs_on_loaded_values():
+    rows = [_purchase(1, "Acme Tools", "USD", []), _purchase(2, "Bolt Co", "USD", [])]
+    assert [p["expense_id"] for p in _summary(rows, vendor="acme")["purchases"]] == [1]
+
+
+def test_purchase_summary_empty_and_bad_date():
+    assert _summary([])["total_purchase_value"] == 0.0
+    with pytest.raises(HTTPException) as exc:
+        _summary([], start_date="not-a-date")
+    assert exc.value.status_code == 400
