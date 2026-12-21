@@ -35,6 +35,13 @@ def _ctx(permissions=(Permission.READ, Permission.WRITE), sandbox=False):
     )
 
 
+def _payload():
+    return ExternalTransactionCreate(
+        transaction_type="expense", amount=10, currency="USD",
+        date="2026-12-01T00:00:00Z", description="lunch", source_system="test-suite",
+    )
+
+
 def _request(auth):
     return SimpleNamespace(state=SimpleNamespace(auth=auth))
 
@@ -46,10 +53,7 @@ def _user(role, superuser=False):
 # --------------------------------------------------------------- API-client writes
 
 def test_sandbox_key_cannot_create_a_transaction():
-    payload = ExternalTransactionCreate(
-        transaction_type="expense", amount=10, currency="USD",
-        date="2026-12-01T00:00:00Z", description="lunch",
-    )
+    payload = _payload()
     with pytest.raises(HTTPException) as exc:
         run(ext.create_external_transaction(payload, _request(_ctx(sandbox=True)), MagicMock()))
     assert exc.value.status_code == 403
@@ -57,10 +61,7 @@ def test_sandbox_key_cannot_create_a_transaction():
 
 
 def test_read_only_key_cannot_create_a_transaction():
-    payload = ExternalTransactionCreate(
-        transaction_type="expense", amount=10, currency="USD",
-        date="2026-12-01T00:00:00Z", description="lunch",
-    )
+    payload = _payload()
     with pytest.raises(HTTPException) as exc:
         run(ext.create_external_transaction(payload, _request(_ctx({Permission.READ})), MagicMock()))
     assert exc.value.status_code == 403
