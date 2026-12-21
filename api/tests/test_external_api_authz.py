@@ -55,7 +55,8 @@ def _user(role, superuser=False):
 def test_sandbox_key_cannot_create_a_transaction():
     payload = _payload()
     with pytest.raises(HTTPException) as exc:
-        run(ext.create_external_transaction(payload, _request(_ctx(sandbox=True)), MagicMock()))
+        # a plain object as db: a MagicMock would fake an `is_sandbox` attribute
+        run(ext.create_external_transaction(payload, _request(_ctx(sandbox=True)), SimpleNamespace()))
     assert exc.value.status_code == 403
     assert "Sandbox" in exc.value.detail
 
@@ -63,7 +64,7 @@ def test_sandbox_key_cannot_create_a_transaction():
 def test_read_only_key_cannot_create_a_transaction():
     payload = _payload()
     with pytest.raises(HTTPException) as exc:
-        run(ext.create_external_transaction(payload, _request(_ctx({Permission.READ})), MagicMock()))
+        run(ext.create_external_transaction(payload, _request(_ctx({Permission.READ})), SimpleNamespace()))
     assert exc.value.status_code == 403
     assert "write access" in exc.value.detail
 
