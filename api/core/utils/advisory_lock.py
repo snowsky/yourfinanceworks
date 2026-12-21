@@ -10,6 +10,7 @@ the pool between commits, and a session-level advisory lock belongs to the conne
 On a database that is not Postgres (unit tests on SQLite) there is nothing to lock
 against and the lock is always granted.
 """
+import hashlib
 import logging
 from contextlib import contextmanager
 from typing import Iterator
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 # other advisory locks in the same database (the second half is the tenant id).
 TENANT_TICK_NAMESPACE = 7710201
 TENANT_REVIEW_NAMESPACE = 7710202
+EXTERNAL_TRANSACTION_NAMESPACE = 7710203
 
 
 @contextmanager
@@ -57,3 +59,30 @@ def advisory_lock(engine, namespace: int, key: int) -> Iterator[bool]:
                     conn.invalidate()
     finally:
         conn.close()
+
+
+class LockTimeout(Exception):
+    """Another request held the lock for longer than the caller was willing to wait."""
+
+
+def lock_until_commit(db, namespace: int, name: str, timeout_ms: int = 10_000) -> None:
+    """Wait for an advisory lock on `name` and hold it until this transaction commits or rolls back.
+
+    Use it to make "look for an existing row, then insert one" safe when two requests can
+    arrive together: whoever gets the lock first inserts, the other waits, then finds the row.
+    The lock belongs to the transaction on `db`, so it is released by the commit that saves
+    the row; there is nothing to unlock. Raises LockTimeout after `timeout_ms`.
+    A database that is not Postgres (unit tests on SQLite) has nothing to lock against.
+    """
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    key = int.from_bytes(hashlib.sha256(name.encode()).digest()[:4], "big", signed=True)
+    from sqlalchemy.exc import OperationalError
+
+    try:
+        db.execute(text(f"SET LOCAL lock_timeout = {int(timeout_ms)}"))
+        db.execute(text("SELECT pg_advisory_xact_lock(:ns, :key)"), {"ns": namespace, "key": key})
+    except OperationalError as exc:
+        if getattr(getattr(exc, "orig", None), "pgcode", None) == "55P03":  # lock_not_available
+            raise LockTimeout(name) from exc
+        raise

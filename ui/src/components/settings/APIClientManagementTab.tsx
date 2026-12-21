@@ -38,6 +38,7 @@ interface APIClient {
   rate_limit_per_day: number;
   allowed_ip_addresses?: string[];
   webhook_url?: string;
+  has_webhook_secret?: boolean;
   is_active: boolean;
   is_sandbox: boolean;
   total_requests: number;
@@ -67,9 +68,15 @@ interface APIKeyCreateRequest {
   expires_in_days?: number;
 }
 
+interface WebhookSecretResponse {
+  client_id: string;
+  webhook_secret: string;
+}
+
 interface APIKeyResponse {
   client_id: string;
   api_key: string;
+  webhook_secret?: string;
   api_key_prefix: string;
   client_name: string;
   allowed_document_types: string[];
@@ -159,6 +166,7 @@ const APIClientManagementContent: React.FC = () => {
   const queryClient = useQueryClient();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showApiKey, setShowApiKey] = useState<APIKeyResponse | null>(null);
+  const [showWebhookSecret, setShowWebhookSecret] = useState<WebhookSecretResponse | null>(null);
   const [showRevokeConfirm, setShowRevokeConfirm] = useState<{ clientId: string, clientName: string } | null>(null);
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState<{ clientId: string, clientName: string } | null>(null);
 
@@ -247,6 +255,20 @@ const APIClientManagementContent: React.FC = () => {
     onError: (error) => {
       console.error('Failed to regenerate API key:', error);
       toast.error('Failed to regenerate API key');
+    }
+  });
+
+  const rotateWebhookSecretMutation = useMutation({
+    mutationFn: (clientId: string) =>
+      api.post<WebhookSecretResponse>(`/external-auth/api-keys/${clientId}/webhook-secret`),
+    onSuccess: (data: WebhookSecretResponse) => {
+      setShowWebhookSecret(data);
+      queryClient.invalidateQueries({ queryKey: ['api-clients'] });
+      toast.success(t('settings.api_keys.webhook_secret_rotated'));
+    },
+    onError: (error) => {
+      console.error('Failed to rotate webhook secret:', error);
+      toast.error(t('settings.api_keys.webhook_secret_failed'));
     }
   });
 
@@ -599,6 +621,26 @@ const APIClientManagementContent: React.FC = () => {
                   </div>
                 </div>
 
+                {showApiKey.webhook_secret && (
+                  <div className="space-y-2">
+                    <Label>{t('settings.api_keys.webhook_secret')}</Label>
+                    <div className="flex gap-2">
+                      <code className="flex-1 bg-muted p-3 rounded-lg border font-mono text-sm break-all">
+                        {showApiKey.webhook_secret}
+                      </code>
+                      <ProfessionalButton
+                        size="icon-lg"
+                        variant="outline"
+                        aria-label={t("settings.api_keys.copy_webhook_secret")}
+                        onClick={() => copyToClipboard(showApiKey.webhook_secret!)}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </ProfessionalButton>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{t('settings.api_keys.webhook_secret_hint')}</p>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-4 p-4 bg-muted/30 rounded-lg border border-border/50">
                   <div>
                     <span className="text-sm font-semibold block mb-2">{t('settings.api_keys.rate_limits')}</span>
@@ -627,6 +669,39 @@ const APIClientManagementContent: React.FC = () => {
                 </ProfessionalButton>
               </DialogFooter>
             </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* New webhook signing secret (shown once) */}
+      {showWebhookSecret && (
+        <Dialog open={!!showWebhookSecret} onOpenChange={() => setShowWebhookSecret(null)}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <LockKeyhole className="w-5 h-5" />
+                {t('settings.api_keys.webhook_secret')}
+              </DialogTitle>
+              <DialogDescription>{t('settings.api_keys.webhook_secret_hint')}</DialogDescription>
+            </DialogHeader>
+            <div className="flex gap-2 py-2">
+              <code className="flex-1 bg-muted p-3 rounded-lg border font-mono text-sm break-all">
+                {showWebhookSecret.webhook_secret}
+              </code>
+              <ProfessionalButton
+                size="icon-lg"
+                variant="outline"
+                aria-label={t("settings.api_keys.copy_webhook_secret")}
+                onClick={() => copyToClipboard(showWebhookSecret.webhook_secret)}
+              >
+                <Copy className="h-4 w-4" />
+              </ProfessionalButton>
+            </div>
+            <DialogFooter>
+              <ProfessionalButton onClick={() => setShowWebhookSecret(null)} variant="gradient" className="w-full sm:w-auto">
+                {t('settings.api_keys.ive_saved_the_key')}
+              </ProfessionalButton>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       )}
@@ -892,6 +967,21 @@ const APIClientManagementContent: React.FC = () => {
                         <div>
                           <span className="text-muted-foreground mb-1 block">Webhook:</span>
                           <code className="text-xs bg-muted px-1.5 py-0.5 rounded break-all">{client.webhook_url}</code>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Badge variant={client.has_webhook_secret ? 'secondary' : 'outline'} className="text-xs">
+                              {client.has_webhook_secret ? t('settings.api_keys.webhook_signed') : t('settings.api_keys.webhook_unsigned')}
+                            </Badge>
+                            <ProfessionalButton
+                              size="sm"
+                              variant="outline"
+                              title={t('settings.api_keys.rotate_webhook_secret_hint')}
+                              disabled={rotateWebhookSecretMutation.isPending}
+                              onClick={() => rotateWebhookSecretMutation.mutate(client.client_id)}
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+                              {t('settings.api_keys.rotate_webhook_secret')}
+                            </ProfessionalButton>
+                          </div>
                         </div>
                       )}
                     </div>

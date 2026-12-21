@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AnalyticsIntegration, createAnalyticsIntegration, analyticsProviders } from '../AnalyticsIntegration';
+import { trackPageView } from '../../utils/pagePath';
 import type { ConsentPreferences, AnalyticsConfig } from '../../types';
 
 // Mock DOM methods
@@ -270,6 +271,28 @@ describe('AnalyticsIntegration', () => {
       
       expect(mockGetElementById).toHaveBeenCalled();
     });
+
+    it('stops sending page views after consent is withdrawn, although gtag stays defined', () => {
+      analyticsIntegration.loadScripts(defaultConsent);
+      mockScripts.forEach(script => {
+        if (script.onload) {
+          script.onload();
+        }
+      });
+
+      const dataLayer = (global as any).window.dataLayer as any[][];
+      const pageViews = () => dataLayer.filter(call => call[0] === 'event' && call[1] === 'page_view').length;
+
+      trackPageView('/invoices');
+      const whileConsented = pageViews();
+      expect(whileConsented).toBeGreaterThan(0);
+
+      analyticsIntegration.handleConsentChange({ ...defaultConsent, analytics: false });
+      expect(typeof (global as any).window.gtag).toBe('function'); // still defined
+
+      trackPageView('/invoices/2');
+      expect(pageViews()).toBe(whileConsented);
+    });
   });
 
   describe('Script Retry Mechanism', () => {
@@ -468,8 +491,14 @@ describe('AnalyticsIntegration', () => {
         expect(configCall).toBeDefined();
         expect(configCall[2]).toEqual({
           anonymize_ip: true,
-          cookie_flags: 'SameSite=None;Secure'
+          cookie_flags: 'SameSite=None;Secure',
+          // page views are sent by trackPageView, with ids and tokens removed from the path
+          send_page_view: false
         });
+
+        // ... and the first screen is reported once analytics is ready
+        const pageView = dataLayer.find((call: any[]) => call[0] === 'event' && call[1] === 'page_view');
+        expect(pageView).toBeDefined();
         
         // Check for 'consent' call
         const consentCall = dataLayer.find((call: any[]) => 
