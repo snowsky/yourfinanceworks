@@ -15,6 +15,7 @@ from core.models.models import MasterUser, Tenant
 from core.models.api_models import APIClient
 from core.schemas.api_schemas import (
     APIKeyCreateRequest, APIKeyResponse, APIClientResponse, APIClientUpdateRequest,
+    WebhookSecretResponse,
 )
 from core.services.external_api_auth_service import ExternalAPIAuthService, Permission
 from core.routers.auth import get_current_user
@@ -30,6 +31,11 @@ auth_service = ExternalAPIAuthService()
 def _generate_api_key() -> str:
     """Generate a secure API key."""
     return f"ak_{secrets.token_urlsafe(32)}"
+
+
+def _generate_webhook_secret() -> str:
+    """Generate the secret that signs a client's webhooks (HMAC-SHA256 over the request body)."""
+    return f"whsec_{secrets.token_urlsafe(32)}"
 
 
 def _hash_api_key(api_key: str) -> str:
@@ -133,6 +139,7 @@ async def create_api_key(
     api_key_hash = _hash_api_key(api_key)
     api_key_prefix = _get_api_key_prefix(api_key)
     client_id = f"client_{secrets.token_urlsafe(16)}"
+    webhook_secret = _generate_webhook_secret()
 
     # Set expiration if specified
     expires_at = None
@@ -162,6 +169,7 @@ async def create_api_key(
         rate_limit_per_day=tier_config["rate_limit_per_day"],
         allowed_ip_addresses=_normalise_ip_allowlist(request_data.allowed_ip_addresses),
         webhook_url=request_data.webhook_url,
+        webhook_secret=webhook_secret,
         is_sandbox=request_data.is_sandbox,
         custom_quotas=custom_quotas,
         expires_at=expires_at,
@@ -177,6 +185,7 @@ async def create_api_key(
     return APIKeyResponse(
         client_id=client_id,
         api_key=api_key,  # Only returned once during creation
+        webhook_secret=webhook_secret,  # Only returned once during creation
         api_key_prefix=api_key_prefix,
         client_name=request_data.client_name,
         allowed_document_types=request_data.allowed_document_types,
@@ -233,6 +242,8 @@ async def list_api_keys(
             custom_quotas=client.custom_quotas,
             expires_at=client.expires_at,
             revoked_at=client.revoked_at,
+            webhook_url=client.webhook_url,
+            has_webhook_secret=bool(client.webhook_secret),
         )
         for client in api_clients
     ]
@@ -282,6 +293,8 @@ async def get_api_key(
         custom_quotas=api_client.custom_quotas,
         expires_at=api_client.expires_at,
         revoked_at=api_client.revoked_at,
+        webhook_url=api_client.webhook_url,
+        has_webhook_secret=bool(api_client.webhook_secret),
     )
 
 
@@ -370,6 +383,8 @@ async def update_api_key(
         custom_quotas=api_client.custom_quotas,
         expires_at=api_client.expires_at,
         revoked_at=api_client.revoked_at,
+        webhook_url=api_client.webhook_url,
+        has_webhook_secret=bool(api_client.webhook_secret),
     )
 
 
@@ -456,6 +471,43 @@ async def regenerate_api_key(
         expires_at=api_client.expires_at,  # rotation keeps the original expiry
         created_at=api_client.updated_at  # Use update time as creation time for new key
     )
+
+
+@router.post("/api-keys/{client_id}/webhook-secret", response_model=WebhookSecretResponse)
+@require_feature("external_api")
+async def rotate_webhook_secret(
+    client_id: str,
+    current_user: MasterUser = Depends(get_current_user),
+    db: Session = Depends(get_master_db),
+    tenant_db: Session = Depends(get_db),  # Use tenant DB for feature checking
+):
+    """Create a new webhook signing secret for a client (the old one stops working).
+
+    Webhooks are signed with this secret: X-Webhook-Signature is "sha256=" plus the hex
+    HMAC-SHA256 of the raw request body. The secret is returned once.
+    """
+    require_non_viewer(current_user, "rotate webhook secrets")
+
+    api_client = db.query(APIClient).filter(
+        APIClient.client_id == client_id,
+        APIClient.user_id == current_user.id,
+        APIClient.tenant_id == current_user.tenant_id
+    ).first()
+
+    if not api_client:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="API client not found"
+        )
+
+    _ensure_not_revoked(api_client)
+
+    secret = _generate_webhook_secret()
+    api_client.webhook_secret = secret
+    api_client.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
+    return WebhookSecretResponse(client_id=api_client.client_id, webhook_secret=secret)
 
 
 @router.get("/permissions")

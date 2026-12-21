@@ -20,6 +20,7 @@ from core.schemas.api_schemas import (
 )
 from core.services.external_api_auth_service import ExternalAPIAuthService, AuthContext, Permission
 from core.utils.feature_gate import check_feature
+from core.utils.advisory_lock import EXTERNAL_TRANSACTION_NAMESPACE, LockTimeout, lock_until_commit
 from core.routers.auth import get_current_user
 from core.utils.rbac import require_admin_or_superuser, require_non_viewer
 
@@ -124,6 +125,19 @@ async def create_external_transaction(
         transaction_data.description,
         transaction_data.external_reference_id
     )
+
+    # Serialise requests carrying the same transaction: without this, two arriving together
+    # both find nothing and both are saved as the original
+    try:
+        lock_until_commit(
+            db, EXTERNAL_TRANSACTION_NAMESPACE, f"{api_client.id}:{duplicate_hash}"
+        )
+    except LockTimeout:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Another request for the same transaction is still running; retry shortly",
+        )
 
     # Check for duplicates
     existing_transaction = db.query(ExternalTransaction).filter(

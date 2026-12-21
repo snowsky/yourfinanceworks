@@ -35,6 +35,9 @@ class APIKeyResponse(BaseModel):
     """Response schema for API key creation."""
     client_id: str
     api_key: str = Field(..., description="The generated API key (only shown once)")
+    webhook_secret: Optional[str] = Field(
+        None, description="Secret that signs this client's webhooks (only shown once)"
+    )
     api_key_prefix: str
     client_name: str
     allowed_document_types: List[str]
@@ -69,9 +72,17 @@ class APIClientResponse(BaseModel):
     custom_quotas: Optional[Dict[str, Any]] = None
     expires_at: Optional[datetime] = None
     revoked_at: Optional[datetime] = None
+    webhook_url: Optional[str] = None
+    has_webhook_secret: bool = False  # the secret itself is never returned again
 
     class Config:
         from_attributes = True
+
+
+class WebhookSecretResponse(BaseModel):
+    """Response for rotating a client's webhook signing secret."""
+    client_id: str
+    webhook_secret: str = Field(..., description="The new signing secret (only shown once)")
 
 
 class APIClientUpdateRequest(BaseModel):

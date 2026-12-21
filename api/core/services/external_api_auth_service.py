@@ -10,6 +10,7 @@ import secrets
 import logging
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List, Tuple
+from urllib.parse import urlsplit
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 import httpx
@@ -481,6 +482,8 @@ class ExternalAPIAuthService:
             ).hexdigest()
             headers["X-Webhook-Signature"] = f"sha256={signature}"
 
+        host = urlsplit(webhook_url).hostname or "?"  # logged instead of the URL, which may hold a token
+
         async def _deliver() -> bool:
             # Customer-supplied URL: public addresses only, redirects not followed
             target = await resolve_public_webhook_target(webhook_url)
@@ -501,12 +504,20 @@ class ExternalAPIAuthService:
                     except (httpx.ConnectError, httpx.ConnectTimeout):
                         continue  # try the next validated address
                     # Consider 2xx responses as successful
+                    if not 200 <= response.status_code < 300:
+                        logger.warning(
+                            "Webhook delivery failed: event=%s host=%s status=%s",
+                            event_type, host, response.status_code,
+                        )
                     return 200 <= response.status_code < 300
+            logger.warning("Webhook delivery failed: event=%s host=%s reason=unreachable", event_type, host)
             return False
 
         try:
             # one deadline for name resolution + delivery
             return await asyncio.wait_for(_deliver(), timeout=30.0)
-        except Exception:
-            # Log the error in production
+        except Exception as exc:
+            logger.warning(
+                "Webhook delivery failed: event=%s host=%s reason=%s", event_type, host, type(exc).__name__
+            )
             return False

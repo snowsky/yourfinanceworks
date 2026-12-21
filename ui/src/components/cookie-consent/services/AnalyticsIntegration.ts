@@ -4,6 +4,7 @@ import type {
   AnalyticsConfig,
   AnalyticsIntegrationInterface
 } from '../types';
+import { trackPageView } from '../utils/pagePath';
 
 export interface ScriptLoadOptions {
   async?: boolean;
@@ -140,7 +141,9 @@ export class AnalyticsIntegration implements AnalyticsIntegrationInterface {
             gtag('js', new Date());
             gtag('config', trackingId, {
               anonymize_ip: true, // GDPR compliance
-              cookie_flags: 'SameSite=None;Secure'
+              cookie_flags: 'SameSite=None;Secure',
+              // Page views are sent by trackPageView with ids and tokens removed from the path
+              send_page_view: false
             });
 
             // Set consent mode
@@ -148,6 +151,8 @@ export class AnalyticsIntegration implements AnalyticsIntegrationInterface {
               analytics_storage: 'granted',
               ad_storage: 'denied'
             });
+
+            trackPageView(window.location.pathname); // the first screen, now that analytics is ready
 
             console.log('Google Analytics loaded successfully');
           } catch (error) {

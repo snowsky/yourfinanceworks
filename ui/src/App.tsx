@@ -6,6 +6,7 @@
  */
 
 import React from "react";
+import { trackPageView } from "./components/cookie-consent/utils/pagePath";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation, matchPath } from "react-router-dom";
@@ -187,6 +188,8 @@ const ClientRedirect = () => {
 const AppContent = () => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  // analytics page views carry the screen only, never record ids or link tokens
+  React.useEffect(() => { trackPageView(pathname); }, [pathname]);
   const publicPage = /^\/(login|signup|oauth-callback|forgot-password|reset-password|portal|shared)(\/|$)/i.test(pathname);
   const pluginModules = usePluginModules(!publicPage);
   const allPluginRoutes = pluginModules.flatMap((m) => m.pluginRoutes ?? []);
