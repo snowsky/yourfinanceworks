@@ -131,7 +131,7 @@ async def upload_expense_receipt(
     filename: Optional[str] = None,
     content_type: Optional[str] = None,
 ) -> dict:
-    """Upload a receipt file for an expense."""
+    """Upload a receipt file for an expense. file_path must be inside the upload folder (MCP_UPLOAD_DIR)."""
     if server_context.tools is None:
         return {"success": False, "error": "Server not properly initialized"}
 

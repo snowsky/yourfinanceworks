@@ -89,7 +89,7 @@ python -m MCP
 python launch_mcp.py
 
 # With custom settings
-python -m MCP --email user@example.com --password mypass --api-url http://localhost:8080/api
+INVOICE_API_PASSWORD=mypass python -m MCP --email user@example.com --api-url http://localhost:8080/api
 ```
 
 ### Test Specific Tools
@@ -114,3 +114,7 @@ For detailed troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 - Read the [full documentation](README.md) for all available tools
 - Check the [tool reference](README.md#-available-tools) for advanced usage
 - Explore the [developer guide](../../docs/developer/MCP_SERVER_GUIDE.md) for technical details
+
+## Read-only by default
+
+The server only exposes tools that read data. To let the assistant create, change, delete or send things, add `"MCP_ENABLE_WRITE_TOOLS": "true"` to the `env` block. Upload tools read files from one folder only: set `MCP_UPLOAD_DIR` to enable them. See the README, "Safety defaults".

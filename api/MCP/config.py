@@ -14,8 +14,14 @@ class MCPConfig:
     DEFAULT_EMAIL: Optional[str] = os.getenv("INVOICE_API_EMAIL")
     DEFAULT_PASSWORD: Optional[str] = os.getenv("INVOICE_API_PASSWORD")
     
-    # Token storage (in production, this should be more secure)
-    TOKEN_STORAGE_FILE: str = os.getenv("TOKEN_STORAGE_FILE", ".mcp_token")
+    # Optional: keep the login token between runs. Off by default; when on, it is
+    # written to a private (0600) file in TOKEN_DIR, one file per API host and user.
+    PERSIST_TOKEN: bool = os.getenv("MCP_PERSIST_TOKEN", "").strip().lower() in ("1", "true", "yes")
+    TOKEN_DIR: str = os.getenv("MCP_TOKEN_DIR", os.path.join(os.path.expanduser("~"), ".cache", "yfw-mcp"))
+
+    # Uploads may only read files from this folder. Unset means uploads are off.
+    UPLOAD_DIR: Optional[str] = os.getenv("MCP_UPLOAD_DIR") or None
+    MAX_UPLOAD_BYTES: int = int(os.getenv("MCP_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
     
     # Request timeouts
     REQUEST_TIMEOUT: int = int(os.getenv("REQUEST_TIMEOUT", "30"))
@@ -28,4 +34,9 @@ class MCPConfig:
     TOKEN_BUFFER_MINUTES: int = 5
 
 # Global config instance
-config = MCPConfig() 
+config = MCPConfig()
+
+
+def write_tools_enabled() -> bool:
+    """Write, delete and admin tools are only exposed when this is explicitly switched on."""
+    return os.getenv("MCP_ENABLE_WRITE_TOOLS", "").strip().lower() in ("1", "true", "yes") 

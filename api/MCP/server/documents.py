@@ -23,7 +23,7 @@ async def process_pdf_upload(file_path: str, filename: Optional[str] = None) -> 
     Upload and process a PDF file using AI for invoice data extraction.
 
     Args:
-        file_path: Path to the PDF file to upload
+        file_path: Path to the PDF file to upload (must be inside the upload folder, MCP_UPLOAD_DIR)
         filename: Override filename (optional)
     """
     if server_context.tools is None:

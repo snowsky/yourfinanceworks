@@ -12,6 +12,8 @@ import mimetypes
 from ._base_client import BaseAPIClient
 from .auth_client import InvoiceAPIAuthClient, AuthenticationError
 from .config import config
+from . import safe_paths
+from .safe_paths import resolve_upload_path
 
 logger = logging.getLogger(__name__)
 
@@ -431,9 +433,8 @@ class InvoiceAPIClient(BaseAPIClient):
         content_type: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Upload a receipt/attachment file for a given expense"""
-        # Validate file path before opening
-        from core.utils.file_validation import validate_file_path
-        validated_path = validate_file_path(file_path)
+        # Only files inside the upload folder may be read
+        validated_path = resolve_upload_path(file_path, safe_paths.DOCUMENTS)
 
         headers = await self.auth_client.get_auth_headers()
         # httpx requires no Content-Type header set for multipart; remove if present
@@ -872,9 +873,8 @@ class InvoiceAPIClient(BaseAPIClient):
         self, file_path: str, filename: str = None
     ) -> Dict[str, Any]:
         """Upload and process a PDF file"""
-        # Validate file path before opening
-        from core.utils.file_validation import validate_file_path
-        validated_path = validate_file_path(file_path)
+        # Only PDFs inside the upload folder may be read
+        validated_path = resolve_upload_path(file_path, safe_paths.PDF)
 
         headers = await self.auth_client.get_auth_headers()
         # httpx requires no Content-Type header set for multipart; remove if present

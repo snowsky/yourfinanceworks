@@ -1,6 +1,8 @@
 """
 Authentication client for Invoice API MCP integration
 """
+import base64
+import hashlib
 import json
 import os
 from typing import Optional, Dict, Any
@@ -8,6 +10,17 @@ import httpx
 from datetime import datetime, timedelta, timezone
 
 from .config import config
+
+
+def _token_expiry(token: str) -> Optional[datetime]:
+    """The 'exp' of a JWT, read without verifying it (the API verifies it on every request)."""
+    try:
+        payload = token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        exp = json.loads(base64.urlsafe_b64decode(payload)).get("exp")
+        return datetime.fromtimestamp(float(exp), tz=timezone.utc) if exp else None
+    except (IndexError, ValueError, TypeError, json.JSONDecodeError):
+        return None
 
 
 class AuthenticationError(Exception):
@@ -26,39 +39,49 @@ class InvoiceAPIAuthClient:
         self._token_expires: Optional[datetime] = None
         self._client = httpx.AsyncClient(timeout=config.REQUEST_TIMEOUT)
     
+    def _token_file(self) -> str:
+        """One file per API host and user, so switching either never reuses another login."""
+        who = hashlib.sha256(f"{self.base_url.rstrip('/')}\n{(self.email or '').lower()}".encode()).hexdigest()[:24]
+        return os.path.join(config.TOKEN_DIR, f"token-{who}.json")
+
     async def _load_token_from_file(self) -> bool:
-        """Load token from file if it exists and is valid"""
+        """Load a saved token, only if saving is switched on and the file is ours and private."""
+        if not config.PERSIST_TOKEN:
+            return False
+        path = self._token_file()
         try:
-            if os.path.exists(config.TOKEN_STORAGE_FILE):
-                with open(config.TOKEN_STORAGE_FILE, 'r') as f:
-                    data = json.load(f)
-                    self._token = data.get('token')
-                    expires_str = data.get('expires')
-                    if expires_str:
-                        self._token_expires = datetime.fromisoformat(expires_str)
-                        
-                    # Check if token is still valid (with buffer)
-                    if self._token_expires and self._token_expires > datetime.now(timezone.utc) + timedelta(minutes=config.TOKEN_BUFFER_MINUTES):
-                        return True
-        except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError) as e:
-            # Log but don't raise - token loading is not critical
-            pass
-        
+            st = os.stat(path)
+            if st.st_mode & 0o077 or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+                return False  # readable by others, or not ours: do not trust it
+            with open(path, "r") as f:
+                data = json.load(f)
+            if data.get("base_url") != self.base_url.rstrip("/") or (data.get("email") or "").lower() != (self.email or "").lower():
+                return False
+            token = data.get("token")
+            expires = _token_expiry(token) if token else None
+            if token and expires and expires > datetime.now(timezone.utc) + timedelta(minutes=config.TOKEN_BUFFER_MINUTES):
+                self._token, self._token_expires = token, expires
+                return True
+        except (OSError, json.JSONDecodeError, ValueError, TypeError):
+            pass  # a missing or damaged file just means logging in again
         return False
-    
+
     async def _save_token_to_file(self):
-        """Save current token to file"""
+        """Save the token for the next run, only if switched on: private directory, 0600 file."""
+        if not config.PERSIST_TOKEN or not self._token:
+            return
         try:
-            data = {
-                'token': self._token,
-                'expires': self._token_expires.isoformat() if self._token_expires else None
-            }
-            with open(config.TOKEN_STORAGE_FILE, 'w') as f:
-                json.dump(data, f)
-        except Exception as e:
-            # Log but don't raise - token saving is not critical
-            pass
-    
+            if not os.path.isdir(config.TOKEN_DIR):
+                os.makedirs(config.TOKEN_DIR, mode=0o700)  # a folder we create is private to us
+            path = self._token_file()
+            tmp = f"{path}.{os.getpid()}.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump({"token": self._token, "base_url": self.base_url.rstrip("/"), "email": (self.email or "").lower()}, f)
+            os.replace(tmp, path)
+        except OSError:
+            pass  # saving is a convenience, never a reason to fail
+
     async def _authenticate(self) -> str:
         """Authenticate with the API and get access token"""
         if not self.email or not self.password:
@@ -77,8 +100,10 @@ class InvoiceAPIAuthClient:
             data = response.json()
             self._token = data["access_token"]
             
-            # Estimate token expiry (typically 30 minutes from API)
-            self._token_expires = datetime.now(timezone.utc) + timedelta(minutes=30 - config.TOKEN_BUFFER_MINUTES)
+            # Use the token's own expiry; assume 30 minutes only if it cannot be read
+            self._token_expires = _token_expiry(self._token) or (
+                datetime.now(timezone.utc) + timedelta(minutes=30 - config.TOKEN_BUFFER_MINUTES)
+            )
             
             await self._save_token_to_file()
             return self._token
