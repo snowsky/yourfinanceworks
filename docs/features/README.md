@@ -83,5 +83,4 @@ YourFinanceWORKS is organized into focused capability areas. This overview links
 - **Cloud Storage Integration** - Secure file storage with multiple provider support ([Guide](CLOUD_STORAGE.md))
 - **Batch Processing & API Access** - RESTful API for system integration ([Guide](BATCH_PROCESSING_API_ACCESS.md))
 - **External Transactions API** - Programmatically manage third-party financial data ([Guide](EXTERNAL_TRANSACTIONS.md))
-- **Slack Integration** - Notifications and basic operations via Slack ([Guide](SLACK_INTEGRATION.md))
 - **Advanced Export** - Comprehensive data export in multiple formats ([Guide](ADVANCED_EXPORT.md))

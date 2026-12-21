@@ -187,13 +187,6 @@ export interface AIProviderInfo {
   default_max_tokens: number;
 }
 
-export interface TaxIntegrationStatus {
-  enabled: boolean;
-  configured: boolean;
-  connection_tested: boolean;
-  last_test_result?: string;
-}
-
 // Prompt Improvement types
 export interface PromptImprovementJob {
   job_id: number;

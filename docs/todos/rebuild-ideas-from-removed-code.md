@@ -220,3 +220,27 @@ completeness.
   sender. Add the event to that list when something starts emitting it.
 - **Missing the other way:** `reminder_due` and `reminder_upcoming` are sent but have no
   switch on the settings screen.
+
+## Integrations (Slack bot, tax service)
+
+### Slack slash-command bot
+- **Removed:** `commercial/integrations/slack` (the `/slack/commands` endpoint and its command
+  parser), its scripts and docs. It checked only a static legacy token, and only when one was
+  configured; it was wired to organization 1; and most commands called a helper that was never
+  written.
+- **To rebuild:** verify Slack's signed requests (signing secret + timestamp), map the Slack
+  workspace to an organization through stored per-organization settings, run each command as a
+  real user with that user's role, and reuse the existing client/invoice/expense services
+  instead of calling tools through the MCP layer. The `slack_integration` feature flag is still
+  in the licence vocabulary.
+
+### Tax service push
+- **Removed:** `commercial/integrations/tax` (router, service), the `tax-integration` UI
+  components, the `useTaxIntegration` hook, the unmounted `InvoicesWithTaxIntegration` page, the
+  `taxIntegration` translations, and the `TAX_SERVICE_*` settings. The router was never mounted
+  and the service was never initialised, so sending could not succeed.
+- **To rebuild:** build the client per request from the organization's saved settings (not one
+  global service), keep the API key encrypted and masked on read, check the base URL with
+  `core/utils/outbound_url.py`, require an admin to change settings, use a deterministic
+  external id (`invoice_app_invoice_<id>`) so a resend doesn't duplicate, store the sent state,
+  send amounts as decimal strings, and retry only on timeouts and 5xx responses.

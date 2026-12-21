@@ -28,13 +28,6 @@ class Config:
     # UI settings
     UI_BASE_URL: str = os.getenv("UI_BASE_URL", "http://localhost:8080")
 
-    # Tax Service Integration settings
-    TAX_SERVICE_ENABLED: bool = os.getenv("TAX_SERVICE_ENABLED", "false").lower() == "true"
-    TAX_SERVICE_BASE_URL: str = os.getenv("TAX_SERVICE_BASE_URL", "http://localhost:8000")
-    TAX_SERVICE_API_KEY: str = os.getenv("TAX_SERVICE_API_KEY", "")
-    TAX_SERVICE_TIMEOUT: int = int(os.getenv("TAX_SERVICE_TIMEOUT", "30"))
-    TAX_SERVICE_RETRY_ATTEMPTS: int = int(os.getenv("TAX_SERVICE_RETRY_ATTEMPTS", "3"))
-
     # Email settings (for notifications)
     SMTP_SERVER: Optional[str] = os.getenv("SMTP_SERVER")
     SMTP_PORT: Optional[int] = int(os.getenv("SMTP_PORT", "587")) if os.getenv("SMTP_PORT") else None
@@ -71,18 +64,6 @@ class Config:
     SLOW_QUERY_THRESHOLD: float = float(os.getenv("SLOW_QUERY_THRESHOLD", "5.0"))
     MAX_RESULT_SIZE: int = int(os.getenv("MAX_RESULT_SIZE", "50000"))
     PROGRESS_TRACKING_ENABLED: bool = os.getenv("PROGRESS_TRACKING_ENABLED", "true").lower() == "true"
-
-    @property
-    def tax_service_config(self):
-        """Get tax service configuration as dict"""
-        from commercial.integrations.tax.service import TaxServiceConfig
-        return TaxServiceConfig(
-            base_url=self.TAX_SERVICE_BASE_URL,
-            api_key=self.TAX_SERVICE_API_KEY,
-            timeout=self.TAX_SERVICE_TIMEOUT,
-            retry_attempts=self.TAX_SERVICE_RETRY_ATTEMPTS,
-            enabled=self.TAX_SERVICE_ENABLED
-        )
 
 
 # Global config instance
