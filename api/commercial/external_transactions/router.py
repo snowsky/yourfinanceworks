@@ -11,17 +11,17 @@ from sqlalchemy import and_, or_
 
 from core.models.database import get_master_db
 from core.models.models import MasterUser
-from core.models.api_models import APIClient, ExternalTransaction
+from core.models.api_models import APIClient, ExternalTransaction, ExternalTransactionStatus
 from core.schemas.api_schemas import (
     ExternalTransactionCreate,
     ExternalTransactionResponse,
     ExternalTransactionUpdate,
     ExternalTransactionList,
 )
-from core.services.external_api_auth_service import ExternalAPIAuthService, AuthContext
-from core.decorators.sandbox_validation import require_production_auth_context
+from core.services.external_api_auth_service import ExternalAPIAuthService, AuthContext, Permission
 from core.utils.feature_gate import check_feature
 from core.routers.auth import get_current_user
+from core.utils.rbac import require_admin_or_superuser, require_non_viewer
 
 
 router = APIRouter(prefix="/external-transactions", tags=["external-transactions"])
@@ -44,6 +44,24 @@ def require_api_auth(request: Request) -> AuthContext:
     return auth_context
 
 
+def require_production_write(auth_context: AuthContext) -> None:
+    """Writes need the WRITE permission and a production (non-sandbox) key.
+
+    Keys owned by viewers are stripped of WRITE when they authenticate, and
+    sandbox keys must never create or change real transactions.
+    """
+    if Permission.WRITE not in auth_context.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This API key does not have write access",
+        )
+    if auth_context.is_sandbox:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sandbox API keys cannot create or change real transactions. Use a production API key.",
+        )
+
+
 def _generate_duplicate_hash(
     amount: float,
     currency: str,
@@ -59,9 +77,6 @@ def _generate_duplicate_hash(
 
 
 @router.post("/transactions", response_model=ExternalTransactionResponse)
-@require_production_auth_context(
-    "Sandbox API keys cannot create real transactions. Use a production API key for live transactions."
-)
 async def create_external_transaction(
     transaction_data: ExternalTransactionCreate,
     request: Request,
@@ -71,6 +86,7 @@ async def create_external_transaction(
 
     # Require API authentication
     auth_context = require_api_auth(request)
+    require_production_write(auth_context)
 
     # Check if external_transactions feature is enabled
     # API tokens are tenant-specific, so db session will have tenant context set by middleware
@@ -346,6 +362,7 @@ async def update_external_transaction(
 
     # Require API authentication
     auth_context = require_api_auth(request)
+    require_production_write(auth_context)
 
     # Get API client
     api_client = db.query(APIClient).filter(
@@ -381,8 +398,11 @@ async def update_external_transaction(
             detail="Cannot update approved or rejected transactions"
         )
 
-    # Update fields
+    # Update fields. Review fields belong to the tenant's reviewers, so an API
+    # client cannot set them on its own transactions.
     update_dict = update_data.dict(exclude_unset=True)
+    update_dict.pop("status", None)
+    update_dict.pop("review_notes", None)
     for field, value in update_dict.items():
         setattr(transaction, field, value)
 
@@ -426,6 +446,7 @@ async def ui_list_external_transactions(
     client_id: Optional[str] = Query(None)
 ):
     """List external transactions for UI (admin view)."""
+    require_non_viewer(current_user, "view external transactions")
 
     # Build query
     query = db.query(ExternalTransaction).filter(
@@ -488,6 +509,14 @@ async def ui_review_external_transaction(
     db: Session = Depends(get_master_db)
 ):
     """Review and approve/reject an external transaction (UI)."""
+    require_admin_or_superuser(current_user, "review external transactions")
+
+    allowed_statuses = {s.value for s in ExternalTransactionStatus}
+    if review_data.status and review_data.status not in allowed_statuses:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid status. Must be one of: {sorted(allowed_statuses)}",
+        )
 
     # Find transaction
     transaction = db.query(ExternalTransaction).filter(
