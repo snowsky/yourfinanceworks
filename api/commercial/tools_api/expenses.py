@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from core.models.database import get_master_db
@@ -16,6 +16,7 @@ from .deps import (
     AuthContext,
     ToolResponse,
     _check_domain_access,
+    audit_tool_write,
     get_api_auth_context,
     get_tenant_db,
     require_write,
@@ -26,16 +27,39 @@ logger = logging.getLogger(__name__)
 
 DOMAIN = "expense"
 
+from core.constants.expense_status import ExpenseStatus
+from core.routers.expenses._shared import check_expense_modification_allowed, validate_status_transition
+
+# Statuses a tools-API caller may set directly; approval-workflow statuses come from the workflow
+DIRECT_CREATE_STATUSES = frozenset({"draft", "recorded"})
+APPROVAL_STATUSES = frozenset(ExpenseStatus.get_approval_workflow_statuses())
+
+
+def _require_known_status(status: str) -> None:
+    if status not in ExpenseStatus.get_all_values():
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid expense status '{status}'. Allowed values: {', '.join(ExpenseStatus.get_all_values())}",
+        )
+
+
+def _require_existing_invoice(db: Session, invoice_id: Optional[int]) -> None:
+    if invoice_id is None:
+        return
+    from core.models.models_per_tenant import Invoice
+    if not db.query(Invoice.id).filter(Invoice.id == invoice_id, Invoice.is_deleted == False).first():  # noqa: E712
+        raise HTTPException(status_code=404, detail=f"Invoice {invoice_id} not found")
+
 
 # ---------------------------------------------------------------------------
 # Request bodies
 # ---------------------------------------------------------------------------
 
 class CreateExpenseBody(BaseModel):
-    amount: float
+    amount: float = Field(..., gt=0)
     category: str
     expense_date: Optional[str] = None  # ISO date; defaults to now
-    currency: str = "USD"
+    currency: str = Field("USD", min_length=3, max_length=3)
     vendor: Optional[str] = None
     notes: Optional[str] = None
     invoice_id: Optional[int] = None
@@ -45,7 +69,7 @@ class CreateExpenseBody(BaseModel):
 
 
 class UpdateExpenseBody(BaseModel):
-    amount: Optional[float] = None
+    amount: Optional[float] = Field(None, gt=0)
     category: Optional[str] = None
     vendor: Optional[str] = None
     notes: Optional[str] = None
@@ -110,6 +134,14 @@ async def create_expense(
 
     from core.models.models_per_tenant import Expense
 
+    _require_known_status(body.status)
+    if body.status not in DIRECT_CREATE_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail="Expenses are created as draft or recorded; approval statuses come from the approval workflow",
+        )
+    _require_existing_invoice(tenant_db, body.invoice_id)
+
     expense_date = datetime.now(timezone.utc)
     if body.expense_date:
         try:
@@ -122,7 +154,7 @@ async def create_expense(
         amount=body.amount,
         category=body.category,
         expense_date=expense_date,
-        currency=body.currency,
+        currency=body.currency.upper(),
         vendor=body.vendor,
         notes=body.notes,
         invoice_id=body.invoice_id,
@@ -135,6 +167,9 @@ async def create_expense(
     tenant_db.add(expense)
     tenant_db.commit()
     tenant_db.refresh(expense)
+    audit_tool_write(tenant_db, auth_context, "CREATE", "expense", expense.id,
+                     f"Expense {expense.category}",
+                     {"amount": expense.amount, "currency": expense.currency, "status": expense.status})
     logger.info("Tools API: created expense id=%s (api_key=%s)", expense.id, auth_context.api_key_id)
     return ToolResponse(success=True, data=_serialize_expense(expense), message="Expense created")
 
@@ -152,11 +187,25 @@ async def update_expense(
     require_write(auth_context, tenant_db, "expenses")
 
     expense = _get_or_404(tenant_db, expense_id)
-    for field, value in body.model_dump(exclude_unset=True).items():
+    check_expense_modification_allowed(expense)  # not while it is in the approval workflow
+    changes = body.model_dump(exclude_unset=True)
+    if "invoice_id" in changes:
+        _require_existing_invoice(tenant_db, changes["invoice_id"])
+    new_status = changes.get("status")
+    if new_status is not None and new_status != expense.status:
+        _require_known_status(new_status)
+        if new_status in APPROVAL_STATUSES:
+            raise HTTPException(status_code=409, detail="Approval statuses are set by the approval workflow")
+        if not validate_status_transition(expense.status, new_status):
+            raise HTTPException(status_code=409, detail=f"Can't change an expense from '{expense.status}' to '{new_status}'")
+    old_status = expense.status
+    for field, value in changes.items():
         setattr(expense, field, value)
     expense.updated_at = datetime.now(timezone.utc)
     tenant_db.commit()
     tenant_db.refresh(expense)
+    audit_tool_write(tenant_db, auth_context, "UPDATE", "expense", expense.id, f"Expense {expense.category}",
+                     {"fields": sorted(changes), "status_from": old_status, "status_to": expense.status})
     return ToolResponse(success=True, data=_serialize_expense(expense), message="Expense updated")
 
 
@@ -172,9 +221,11 @@ async def delete_expense(
     require_write(auth_context, tenant_db, "expenses")
 
     expense = _get_or_404(tenant_db, expense_id)
+    check_expense_modification_allowed(expense)
     expense.is_deleted = True
     expense.deleted_at = datetime.now(timezone.utc)
     tenant_db.commit()
+    audit_tool_write(tenant_db, auth_context, "DELETE", "expense", expense_id, f"Expense {expense.category}")
     return ToolResponse(success=True, message=f"Expense {expense_id} deleted")
 
 

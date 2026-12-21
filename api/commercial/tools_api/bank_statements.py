@@ -17,6 +17,7 @@ from .deps import (
     AuthContext,
     ToolResponse,
     _check_domain_access,
+    audit_tool_write,
     get_api_auth_context,
     get_tenant_db,
     require_write,
@@ -32,8 +33,10 @@ DOMAIN = "statement"
 # Request bodies
 # ---------------------------------------------------------------------------
 
+STATEMENT_STATUSES = ("uploaded", "processing", "processed", "failed")
+
+
 class UpdateStatementMetaBody(BaseModel):
-    account_name: Optional[str] = None
     notes: Optional[str] = None
     status: Optional[str] = None
 
@@ -98,6 +101,11 @@ async def update_statement_meta(
     _check_domain_access(master_db, auth_context, DOMAIN)
     require_write(auth_context, tenant_db, "bank_statements")
 
+    if body.status is not None and body.status not in STATEMENT_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid statement status '{body.status}'. Allowed values: {', '.join(STATEMENT_STATUSES)}",
+        )
     stmt = _get_or_404(tenant_db, statement_id)
     if body.notes is not None:
         stmt.notes = body.notes
@@ -106,6 +114,8 @@ async def update_statement_meta(
     stmt.updated_at = datetime.now(timezone.utc)
     tenant_db.commit()
     tenant_db.refresh(stmt)
+    audit_tool_write(tenant_db, auth_context, "UPDATE", "bank_statement", stmt.id, f"Statement {stmt.id}",
+                     {"fields": [f for f in ("notes", "status") if getattr(body, f) is not None]})
     return ToolResponse(success=True, data=_serialize_statement(stmt), message="Statement updated")
 
 
@@ -128,6 +138,7 @@ async def delete_statement(
     stmt.is_deleted = True
     stmt.deleted_at = datetime.now(timezone.utc)
     tenant_db.commit()
+    audit_tool_write(tenant_db, auth_context, "DELETE", "bank_statement", statement_id, f"Statement {statement_id}")
     return ToolResponse(success=True, message=f"Statement {statement_id} deleted")
 
 
@@ -152,6 +163,7 @@ async def restore_statement(
     stmt.is_deleted = False
     stmt.deleted_at = None
     tenant_db.commit()
+    audit_tool_write(tenant_db, auth_context, "RESTORE", "bank_statement", statement_id, f"Statement {statement_id}")
     return ToolResponse(success=True, message=f"Statement {statement_id} restored")
 
 

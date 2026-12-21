@@ -4,20 +4,24 @@ Exposes read+write invoice operations for agent consumption.
 """
 import logging
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from core.models.database import get_master_db
+from core.schemas.invoice import INVOICE_STATUSES
+from core.services.invoice_approval_policy import client_initial_status_error, client_status_change_error
 from core.utils.invoice import generate_invoice_number
 
 from .deps import (
     AuthContext,
     ToolResponse,
     _check_domain_access,
+    audit_tool_write,
     get_api_auth_context,
     get_tenant_db,
     require_write,
@@ -28,6 +32,21 @@ logger = logging.getLogger(__name__)
 
 DOMAIN = "invoice"
 
+# paid / partially_paid follow from recorded payments, never from a direct write
+PAYMENT_DRIVEN_STATUSES = frozenset({"paid", "partially_paid"})
+
+
+def _status_write_error(db: Session, invoice, old_status, new_status) -> Optional[str]:
+    """Why a tools-API status write is refused (422/409 text), or None."""
+    if new_status not in INVOICE_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid invoice status '{new_status}'. Allowed values: {', '.join(sorted(INVOICE_STATUSES))}",
+        )
+    if new_status in PAYMENT_DRIVEN_STATUSES and new_status != old_status:
+        return "paid and partially_paid are set by recording payments, not by writing the status"
+    return client_status_change_error(db, invoice, old_status, new_status)
+
 
 # ---------------------------------------------------------------------------
 # Request bodies
@@ -35,9 +54,9 @@ DOMAIN = "invoice"
 
 class CreateInvoiceBody(BaseModel):
     client_id: int
-    amount: float
+    amount: float = Field(..., gt=0)
     due_date: str  # ISO date YYYY-MM-DD
-    currency: str = "USD"
+    currency: str = Field("USD", min_length=3, max_length=3)
     status: str = "draft"
     notes: Optional[str] = None
     description: Optional[str] = None
@@ -155,7 +174,20 @@ async def create_invoice(
     except ValueError:
         raise HTTPException(status_code=422, detail="due_date must be ISO format YYYY-MM-DD")
 
+    if body.status not in INVOICE_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid invoice status '{body.status}'. Allowed values: {', '.join(sorted(INVOICE_STATUSES))}",
+        )
+    if body.status in PAYMENT_DRIVEN_STATUSES:
+        raise HTTPException(status_code=409, detail="New invoices can't start as paid; record a payment instead")
+    status_error = client_initial_status_error(tenant_db, SimpleNamespace(amount=body.amount), body.status)
+    if status_error:
+        raise HTTPException(status_code=409, detail=status_error)
+
     number = body.number.strip() if body.number else generate_invoice_number(tenant_db)
+    if body.number and tenant_db.query(Invoice).filter(Invoice.number == number).first():
+        raise HTTPException(status_code=409, detail=f"Invoice number {number} already exists")
 
     user_id = int(auth_context.user_id) if auth_context.user_id else None
     inv = Invoice(
@@ -163,7 +195,7 @@ async def create_invoice(
         client_id=body.client_id,
         amount=body.amount,
         subtotal=body.amount,
-        currency=body.currency,
+        currency=body.currency.upper(),
         due_date=due_date,
         status=body.status,
         notes=body.notes,
@@ -173,6 +205,8 @@ async def create_invoice(
     tenant_db.add(inv)
     tenant_db.commit()
     tenant_db.refresh(inv)
+    audit_tool_write(tenant_db, auth_context, "CREATE", "invoice", inv.id, f"Invoice #{inv.number}",
+                     {"amount": inv.amount, "currency": inv.currency, "status": inv.status})
     logger.info("Tools API: created invoice %s (api_key=%s)", inv.number, auth_context.api_key_id)
     return ToolResponse(success=True, data=_serialize_invoice(inv), message="Invoice created")
 
@@ -190,10 +224,16 @@ async def update_invoice_status(
     require_write(auth_context, tenant_db, "invoices")
 
     inv = _get_or_404(tenant_db, invoice_id)
+    old_status = inv.status
+    error = _status_write_error(tenant_db, inv, old_status, body.status)
+    if error:
+        raise HTTPException(status_code=409, detail=error)
     inv.status = body.status
     inv.updated_at = datetime.now(timezone.utc)
     tenant_db.commit()
     tenant_db.refresh(inv)
+    audit_tool_write(tenant_db, auth_context, "UPDATE", "invoice", inv.id, f"Invoice #{inv.number}",
+                     {"status_from": old_status, "status_to": inv.status})
     return ToolResponse(success=True, data=_serialize_invoice(inv), message="Status updated")
 
 
