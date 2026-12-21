@@ -117,6 +117,24 @@ def test_a_portal_session_stops_when_the_feature_is_switched_off(monkeypatch):
     assert closed == [1]  # the tenant session is still closed
 
 
+@pytest.mark.parametrize("gate_status", [402, 403])
+def test_a_feature_that_is_off_logs_the_client_out(monkeypatch, gate_status):
+    gen, _ = _session(monkeypatch, feature_on=True)
+    monkeypatch.setattr(auth, "check_feature", lambda *a, **k: (_ for _ in ()).throw(HTTPException(status_code=gate_status, detail="off")))
+    with pytest.raises(HTTPException) as exc:
+        next(gen)
+    assert exc.value.status_code == 401
+
+
+def test_a_licence_check_outage_is_a_service_error_not_a_logout(monkeypatch):
+    gen, closed = _session(monkeypatch, feature_on=True)
+    monkeypatch.setattr(auth, "check_feature", lambda *a, **k: (_ for _ in ()).throw(HTTPException(status_code=503, detail="LICENSE_CHECK_UNAVAILABLE")))
+    with pytest.raises(HTTPException) as exc:
+        next(gen)
+    assert exc.value.status_code == 503
+    assert closed == [1]
+
+
 # ------------------------------------------------------------------ request-link
 
 def _request(host="198.51.100.9", forwarded=None):
@@ -242,6 +260,23 @@ def test_a_released_attempt_does_not_count(limiter):
 def test_releasing_an_unknown_key_is_harmless(limiter):
     limiter.release_attempt("never-used")
     assert limiter.record_and_check("never-used", 1, 60) is False
+
+
+class _FakeRedis:
+    def __init__(self):
+        self.calls = []
+
+    def eval(self, script, numkeys, *keys):
+        self.calls.append((script, numkeys, keys))
+
+
+def test_the_redis_refund_is_one_atomic_script_that_never_recreates_a_key(monkeypatch):
+    fake = _FakeRedis()
+    monkeypatch.setattr(rate_limiter, "_get_redis", lambda: fake)
+    rate_limiter.release_attempt("share_fail:1:x")
+    (script, numkeys, keys), = fake.calls
+    assert numkeys == 1 and keys == ("rl:share_fail:1:x",)
+    assert "EXISTS" in script and "KEEPTTL" in script and script.index("EXISTS") < script.index("DECR")
 
 
 def test_keys_are_independent(limiter):

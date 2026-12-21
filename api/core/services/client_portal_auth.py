@@ -183,7 +183,9 @@ def get_current_client(
         # A session issued before the portal was switched off stops working at once.
         try:
             check_feature("client_portal", db)
-        except HTTPException:
+        except HTTPException as gate:
+            if gate.status_code not in (402, 403):
+                raise  # a licence-check outage is a service error, not a reason to log the client out
             raise HTTPException(status_code=401, detail="Invalid session")
         client = db.query(Client).filter(Client.id == client_id).first()
         if not client:

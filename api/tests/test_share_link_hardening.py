@@ -311,3 +311,49 @@ def test_one_ipv6_prefix_cannot_dodge_the_per_caller_limit(env):
     for i in range(st.SHARE_ACCESS_MAX_ATTEMPTS):
         assert _status(lambda: _call_from(f"2001:db8:1:2::{i + 1}", token, wrong)) == 403
     assert _status(lambda: _call_from("2001:db8:1:2:ffff::9", token, wrong)) == 429
+
+
+def _held():
+    return sum(len(v) for k, v in rate_limiter._in_memory_store.items() if k.startswith("share_fail"))
+
+
+def test_a_server_error_after_reserving_does_not_count_as_a_guess(env, monkeypatch):
+    token = _make_share(
+        env.factory, token="pw-err", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+
+    def boom(*a, **k):
+        raise RuntimeError("tenant database unavailable")
+
+    monkeypatch.setattr(st, "set_tenant_context", boom)
+    with pytest.raises(RuntimeError):
+        _call(token, ShareTokenAccessRequest(password="right-pass"))
+    assert _held() == 0
+
+
+def test_a_used_link_does_not_leave_strikes(env):
+    token = _make_share(
+        env.factory, token="pw-used", access_type="password", password_hash=get_password_hash("right-pass"),
+        max_access_count=1, access_count=1,
+    )
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS * 2):
+        assert _status(lambda: _call(token, ShareTokenAccessRequest(password="whatever"))) == 410
+    assert _held() == 0
+
+
+def test_the_429_itself_leaves_nothing_reserved_beyond_the_strikes(env):
+    token = _make_share(
+        env.factory, token="pw-429", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    wrong = ShareTokenAccessRequest(password="nope")
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS):
+        _status(lambda: _call(token, wrong))
+    held = _held()
+    for _ in range(5):
+        assert _status(lambda: _call(token, wrong)) == 429
+    assert _held() == held  # refused attempts are given back, the lock does not grow
+
+
+def test_ipv4_mapped_ipv6_callers_share_the_ipv4_limit():
+    assert st._caller_key("::ffff:198.51.100.9") == "198.51.100.9"
+

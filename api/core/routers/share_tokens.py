@@ -85,6 +85,8 @@ def _caller_key(ip_address: str) -> str:
         ip = ipaddress.ip_address(ip_address)
     except ValueError:
         return ip_address
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped  # a dual-stack socket reports IPv4 callers this way
     if ip.version == 6:
         return str(ipaddress.ip_network(f"{ip}/64", strict=False))
     return str(ip)
@@ -665,6 +667,8 @@ def _consume_access(master_db: Session, share: ShareToken) -> bool:
 def _get_shared_record_response(token: str, request: Request, access_payload: Optional[ShareTokenAccessRequest] = None):
     """Public endpoint helper. Returns a sanitized view after optional link-level access checks."""
     master_db = _db_module.SessionLocal()
+    reserved: list = []  # guess attempts held for this request
+    wrong_answer = False
     try:
         share = (
             master_db.query(ShareToken)
@@ -691,7 +695,6 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
         # Throttle password/answer guessing. The attempt is reserved before checking, so a
         # burst of simultaneous guesses can't all pass; it is given back below unless the
         # answer was wrong. Per link and caller, plus wider caps on the link as a whole.
-        reserved: list = []
         if share.access_type != "public" and access_payload is not None:
             limits = (
                 (f"share_fail:{share.id}:{_caller_key(ip_address)}", SHARE_ACCESS_MAX_ATTEMPTS, SHARE_ACCESS_WINDOW_SECONDS),
@@ -705,8 +708,6 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
                 if exceeded:
                     break
             if exceeded:
-                for key in reserved:
-                    release_attempt(key)
                 raise HTTPException(
                     status_code=429,
                     detail="Too many attempts for this link. Try again later.",
@@ -727,16 +728,8 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
             try:
                 _validate_share_access(share, access_payload)
             except HTTPException as denied:
-                if denied.status_code != 403:  # not a wrong password or answer: no strike
-                    for key in reserved:
-                        release_attempt(key)
+                wrong_answer = denied.status_code == 403  # only a wrong password or answer is a strike
                 raise
-            except Exception:
-                for key in reserved:
-                    release_attempt(key)
-                raise
-            for key in reserved:  # right answer: the reserved attempt is given back
-                release_attempt(key)
             result = _fetch_public_record(tenant_db, share.record_type, share.record_id)
             if isinstance(result, PublicInvoiceView):
                 try:
@@ -800,6 +793,11 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
             clear_tenant_context()
             tenant_db.close()
     finally:
+        # Every held attempt goes back unless the answer was wrong: a right answer, an
+        # empty one, a used or missing link or a server error must not count as a guess.
+        if not wrong_answer:
+            for key in reserved:
+                release_attempt(key)
         master_db.close()
 
 
