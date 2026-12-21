@@ -99,17 +99,6 @@ export interface InventoryPurchaseItem {
   item_name?: string;
 }
 
-export interface InventoryPurchaseCreate {
-  vendor: string;
-  reference_number?: string;
-  purchase_date: string;
-  currency: string;
-  items: InventoryPurchaseItem[];
-  notes?: string;
-  payment_method?: string;
-  tax_rate?: number;
-}
-
 export interface LowStockAlert {
   item_id: number;
   item_name: string;
@@ -433,12 +422,6 @@ export const inventoryApi = {
 
   getInvoiceInventorySummary: (invoiceId: number) =>
     apiRequest(`/inventory/invoice/${invoiceId}/inventory-summary`),
-
-  createInventoryPurchase: (purchase: InventoryPurchaseCreate) =>
-    apiRequest('/inventory/expenses/purchase', {
-      method: 'POST',
-      body: JSON.stringify(purchase),
-    }),
 
   getInventoryPurchaseSummary: (params?: {
     start_date?: string;
