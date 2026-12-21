@@ -42,13 +42,17 @@ class _Q:
     def scalar(self):
         return self.db.scalar_value
 
+    def all(self):
+        return list(self.db.alls)
+
     def with_for_update(self):
         return self
 
 
 class FakeDB:
-    def __init__(self, *firsts, scalar_value=0):
+    def __init__(self, *firsts, scalar_value=0, alls=()):
         self.firsts = list(firsts)
+        self.alls = list(alls)
         self.scalar_value = scalar_value
         self.added = []
         self.commits = 0
@@ -247,7 +251,8 @@ def test_repeating_a_reference_number_returns_the_existing_payment(monkeypatch):
     _patch_payment_core(monkeypatch, _invoice())
     existing = SimpleNamespace(id=3, invoice_id=1, amount=10, currency="USD", payment_date=None,
                                payment_method="other", reference_number="R-1", notes=None, created_at=None)
-    db = FakeDB(existing)
+    other = SimpleNamespace(id=2, reference_number="R-0")
+    db = FakeDB(alls=[other, existing])
     result = _pay(db, amount=10, reference_number="R-1")
     assert result.data["id"] == 3
     assert not db.added and db.commits == 0 and db.rollbacks == 1

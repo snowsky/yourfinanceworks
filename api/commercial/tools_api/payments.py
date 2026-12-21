@@ -117,10 +117,15 @@ async def create_payment(
 
     # A retry with the same reference number returns the payment already recorded
     if body.reference_number:
-        existing = tenant_db.query(Payment).filter(
-            Payment.invoice_id == invoice.id,
-            Payment.reference_number == body.reference_number,
-        ).first()
+        # reference_number is stored encrypted, so compare decrypted values here
+        # rather than in SQL (the bind value would be encrypted with a new nonce)
+        existing = next(
+            (
+                p for p in tenant_db.query(Payment).filter(Payment.invoice_id == invoice.id).all()
+                if p.reference_number == body.reference_number
+            ),
+            None,
+        )
         if existing:
             tenant_db.rollback()
             return ToolResponse(success=True, data=_serialize_payment(existing),
