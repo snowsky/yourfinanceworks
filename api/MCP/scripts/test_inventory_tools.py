@@ -56,7 +56,6 @@ async def test_inventory_tools():
         'populate_invoice_item_from_inventory',
         'validate_invoice_stock_availability',
         'get_invoice_inventory_summary',
-        'create_inventory_purchase_expense',
         'get_inventory_purchase_summary',
         'get_expense_inventory_summary',
         'get_linked_invoices_for_inventory_item',

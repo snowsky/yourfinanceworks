@@ -108,18 +108,6 @@ class TenantToolsMixin:
         except Exception as e:
             return {"success": False, "error": f"Failed to get tenant stats: {e}"}
 
-    async def get_system_stats(self) -> Dict[str, Any]:
-        """Get system-wide statistics"""
-        try:
-            stats = await self.api_client.get_system_stats()
-            return {
-                "success": True,
-                "data": stats,
-                "message": "System statistics retrieved"
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to get system stats: {e}"}
-
     async def create_tenant(
         self,
         name: str,
@@ -207,99 +195,6 @@ class TenantToolsMixin:
         except Exception as e:
             return {"success": False, "error": f"Failed to delete tenant: {e}"}
 
-    async def list_tenant_users(self, tenant_id: int, skip: int = 0, limit: int = 100) -> Dict[str, Any]:
-        """List users in a specific tenant"""
-        try:
-            response = await self.api_client.list_tenant_users(tenant_id, skip=skip, limit=limit)
-
-            # Extract items from paginated response
-            users = self._extract_items_from_response(response, ["items", "data", "users"])
-
-            return {
-                "success": True,
-                "data": users,
-                "count": len(users),
-                "pagination": {"skip": skip, "limit": limit},
-                "message": f"Found {len(users)} users in tenant {tenant_id}"
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to list tenant users: {e}"}
-
-    async def create_tenant_user(
-        self,
-        tenant_id: int,
-        email: str,
-        first_name: str,
-        last_name: str,
-        role: str = "user",
-        is_active: bool = True
-    ) -> Dict[str, Any]:
-        """Create a user in a specific tenant"""
-        try:
-            user_data = {
-                "email": email,
-                "first_name": first_name,
-                "last_name": last_name,
-                "role": role,
-                "is_active": is_active
-            }
-
-            user = await self.api_client.create_tenant_user(tenant_id, user_data)
-            return {
-                "success": True,
-                "data": user,
-                "message": f"User created successfully in tenant {tenant_id}"
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to create tenant user: {e}"}
-
-    async def update_tenant_user(
-        self,
-        tenant_id: int,
-        user_id: int,
-        email: Optional[str] = None,
-        first_name: Optional[str] = None,
-        last_name: Optional[str] = None,
-        role: Optional[str] = None,
-        is_active: Optional[bool] = None
-    ) -> Dict[str, Any]:
-        """Update a user in a specific tenant"""
-        try:
-            update_data = {}
-            if email is not None:
-                update_data["email"] = email
-            if first_name is not None:
-                update_data["first_name"] = first_name
-            if last_name is not None:
-                update_data["last_name"] = last_name
-            if role is not None:
-                update_data["role"] = role
-            if is_active is not None:
-                update_data["is_active"] = is_active
-
-            user = await self.api_client.update_tenant_user(tenant_id, user_id, update_data)
-            return {
-                "success": True,
-                "data": user,
-                "message": f"User {user_id} updated successfully in tenant {tenant_id}"
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to update tenant user: {e}"}
-
-    async def delete_tenant_user(self, tenant_id: int, user_id: int) -> Dict[str, Any]:
-        """Delete a user from a specific tenant"""
-        try:
-            success = await self.api_client.delete_tenant_user(tenant_id, user_id)
-            if success:
-                return {
-                    "success": True,
-                    "message": f"User {user_id} deleted successfully from tenant {tenant_id}"
-                }
-            else:
-                return {"success": False, "error": "Failed to delete tenant user"}
-        except Exception as e:
-            return {"success": False, "error": f"Failed to delete tenant user: {e}"}
-
     async def promote_user_to_admin(self, email: str) -> Dict[str, Any]:
         """Promote a user to admin"""
         try:
@@ -324,26 +219,3 @@ class TenantToolsMixin:
         except Exception as e:
             return {"success": False, "error": f"Failed to reset user password: {e}"}
 
-    async def export_tenant_data(self, tenant_id: int, include_attachments: bool = False) -> Dict[str, Any]:
-        """Export tenant data"""
-        try:
-            result = await self.api_client.export_tenant_data(tenant_id, include_attachments)
-            return {
-                "success": True,
-                "data": result,
-                "message": f"Tenant {tenant_id} data exported successfully"
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to export tenant data: {e}"}
-
-    async def import_tenant_data(self, tenant_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Import data into a tenant"""
-        try:
-            result = await self.api_client.import_tenant_data(tenant_id, data)
-            return {
-                "success": True,
-                "data": result,
-                "message": f"Data imported successfully into tenant {tenant_id}"
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to import tenant data: {e}"}

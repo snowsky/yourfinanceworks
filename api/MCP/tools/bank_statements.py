@@ -18,15 +18,13 @@ class GetBankStatementArgs(BaseModel):
 
 class ReprocessBankStatementArgs(BaseModel):
     statement_id: int = Field(description="ID of bank statement to reprocess")
-    force_reprocess: bool = Field(default=False, description="Force reprocessing even if already processed")
 
 
 class UpdateBankStatementMetaArgs(BaseModel):
     statement_id: int = Field(description="ID of bank statement to update")
-    account_name: Optional[str] = Field(default=None, description="Bank account name")
-    statement_period: Optional[str] = Field(default=None, description="Statement period description")
     notes: Optional[str] = Field(default=None, description="Additional notes")
-    status: Optional[str] = Field(default=None, description="Processing status")
+    bank_name: Optional[str] = Field(default=None, description="Bank name")
+    labels: Optional[List[str]] = Field(default=None, description="Labels, at most 10")
 
 
 class DeleteBankStatementArgs(BaseModel):
@@ -133,10 +131,10 @@ class BankStatementToolsMixin:
         except Exception as e:
             return {"success": False, "error": f"Failed to get bank statement: {e}"}
 
-    async def reprocess_bank_statement(self, statement_id: int, force_reprocess: bool = False) -> Dict[str, Any]:
+    async def reprocess_bank_statement(self, statement_id: int) -> Dict[str, Any]:
         """Reprocess a bank statement"""
         try:
-            response = await self.api_client._make_request("POST", f"/statements/{statement_id}/reprocess", json={"force_reprocess": force_reprocess})
+            response = await self.api_client._make_request("POST", f"/statements/{statement_id}/reprocess")
             return {
                 "success": True,
                 "data": response,
@@ -148,22 +146,19 @@ class BankStatementToolsMixin:
     async def update_bank_statement_meta(
         self,
         statement_id: int,
-        account_name: Optional[str] = None,
-        statement_period: Optional[str] = None,
         notes: Optional[str] = None,
-        status: Optional[str] = None
+        bank_name: Optional[str] = None,
+        labels: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        """Update bank statement metadata"""
+        """Update bank statement metadata (notes, bank name, labels: the fields the API accepts)"""
         try:
             update_data = {}
-            if account_name is not None:
-                update_data["account_name"] = account_name
-            if statement_period is not None:
-                update_data["statement_period"] = statement_period
             if notes is not None:
                 update_data["notes"] = notes
-            if status is not None:
-                update_data["status"] = status
+            if bank_name is not None:
+                update_data["bank_name"] = bank_name
+            if labels is not None:
+                update_data["labels"] = labels
 
             response = await self.api_client._make_request("PUT", f"/statements/{statement_id}", json=update_data)
             return {

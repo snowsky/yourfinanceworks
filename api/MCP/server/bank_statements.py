@@ -1,5 +1,5 @@
 """Bank Statement Management tool registrations."""
-from typing import Optional
+from typing import List, Optional
 
 from ._shared import mcp, server_context
 
@@ -43,51 +43,40 @@ async def get_bank_statement(statement_id: int) -> dict:
 
 
 @mcp.tool()
-async def reprocess_bank_statement(
-    statement_id: int, force_reprocess: bool = False
-) -> dict:
+async def reprocess_bank_statement(statement_id: int) -> dict:
     """
     Reprocess a bank statement to extract transactions again.
 
     Args:
         statement_id: ID of bank statement to reprocess
-        force_reprocess: Force reprocessing even if already processed (default: False)
     """
     if server_context.tools is None:
         return {"success": False, "error": "Server not properly initialized"}
 
-    return await server_context.tools.reprocess_bank_statement(
-        statement_id=statement_id, force_reprocess=force_reprocess
-    )
+    return await server_context.tools.reprocess_bank_statement(statement_id=statement_id)
 
 
 @mcp.tool()
 async def update_bank_statement_meta(
     statement_id: int,
-    account_name: Optional[str] = None,
-    statement_period: Optional[str] = None,
     notes: Optional[str] = None,
-    status: Optional[str] = None,
+    bank_name: Optional[str] = None,
+    labels: Optional[List[str]] = None,
 ) -> dict:
     """
-    Update bank statement metadata like account name, period, notes, and status.
+    Update bank statement metadata: notes, bank name and labels.
 
     Args:
         statement_id: ID of bank statement to update
-        account_name: Bank account name (optional)
-        statement_period: Statement period description (optional)
         notes: Additional notes (optional)
-        status: Processing status (optional)
+        bank_name: Bank name (optional)
+        labels: Labels for the statement, at most 10 (optional)
     """
     if server_context.tools is None:
         return {"success": False, "error": "Server not properly initialized"}
 
     return await server_context.tools.update_bank_statement_meta(
-        statement_id=statement_id,
-        account_name=account_name,
-        statement_period=statement_period,
-        notes=notes,
-        status=status,
+        statement_id=statement_id, notes=notes, bank_name=bank_name, labels=labels
     )
 
 

@@ -187,7 +187,7 @@ class AIToolsMixin:
             return {
                 "success": True,
                 "data": result,
-                "message": "PDF uploaded and processing started"
+                "message": "PDF queued for processing; the invoice appears once OCR finishes"
             }
         except Exception as e:
             return {"success": False, "error": f"Failed to process PDF upload: {e}"}

@@ -720,7 +720,6 @@ Reprocess a statement for better transaction matching and categorization.
 **Parameters:**
 
 - `statement_id` (int): ID of the statement to reprocess
-- `force_reprocess` (bool, optional): Force reprocessing even if already processed (default: false)
 
 **Example:**
 
@@ -728,23 +727,21 @@ Reprocess a statement for better transaction matching and categorization.
 {
   "name": "reprocess_bank_statement",
   "arguments": {
-    "statement_id": 123,
-    "force_reprocess": true
+    "statement_id": 123
   }
 }
 ```
 
 #### `update_bank_statement_meta`
 
-Update metadata for a statement (name, description, etc.).
+Update a statement's notes, bank name and labels (the fields the API accepts).
 
 **Parameters:**
 
 - `statement_id` (int): ID of the statement to update
-- `account_name` (string, optional): Bank account name
-- `statement_period` (string, optional): Statement period description
 - `notes` (string, optional): Additional notes
-- `status` (string, optional): Processing status
+- `bank_name` (string, optional): Bank name
+- `labels` (list of strings, optional): Labels, at most 10
 
 **Example:**
 
@@ -753,10 +750,9 @@ Update metadata for a statement (name, description, etc.).
   "name": "update_bank_statement_meta",
   "arguments": {
     "statement_id": 123,
-    "account_name": "Business Checking - Updated",
-    "statement_period": "January 2024",
-    "notes": "Updated with correct account name",
-    "status": "reviewed"
+    "bank_name": "Business Checking",
+    "notes": "Checked against the paper statement",
+    "labels": ["reviewed"]
   }
 }
 ```
