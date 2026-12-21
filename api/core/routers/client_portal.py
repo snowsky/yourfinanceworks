@@ -7,9 +7,11 @@ middleware and manage their own tenant context. Mounted under
 
 import logging
 import os
+from html import escape as html_escape
+from types import SimpleNamespace
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -24,6 +26,7 @@ from core.services.invoice_branding import get_invoice_branding
 from core.utils.client_email_hash import compute_email_hash, normalize_email
 from core.services.invoice_render import build_view_model, load_template_config
 from core.services.invoice_render.renderer import render_invoice_pdf
+from core.utils.client_ip import get_client_ip
 from core.utils.rate_limiter import record_and_check
 from core.utils.feature_gate import check_feature
 from core.services.client_portal_auth import (
@@ -59,10 +62,23 @@ class RequestLinkBody(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """The caller's address; X-Forwarded-For counts only from a trusted proxy."""
+    return get_client_ip(request)
+
+
+def _deliver_login_link(tenant_id: int, tenant_name: str, email: str, raw_token: str) -> None:
+    """Send the login email after the response, so a matching address answers as fast as any other."""
+    tenant_db = None
+    try:
+        set_tenant_context(tenant_id)
+        tenant_db = tenant_db_manager.get_tenant_session(tenant_id)()
+        _send_magic_link(tenant_db, SimpleNamespace(id=tenant_id, name=tenant_name), email, raw_token)
+    except Exception:
+        logger.exception("client portal: could not deliver the login link for tenant %s", tenant_id)
+    finally:
+        clear_tenant_context()
+        if tenant_db is not None:
+            tenant_db.close()
 
 
 def _send_magic_link(tenant_db: Session, tenant: Tenant, email: str, raw_token: str) -> bool:
@@ -76,7 +92,7 @@ def _send_magic_link(tenant_db: Session, tenant: Tenant, email: str, raw_token: 
         subject = f"Your {tenant.name} invoice portal sign-in link"
         html = (
             f"<p>Hello,</p>"
-            f"<p>Use the link below to view your invoices from {tenant.name}. "
+            f"<p>Use the link below to view your invoices from {html_escape(tenant.name)}. "
             f"It expires in {LOGIN_LINK_TTL_MINUTES} minutes and can only be used once.</p>"
             f'<p><a href="{link}">View my invoices</a></p>'
             f"<p>If you didn't request this, you can safely ignore this email.</p>"
@@ -108,6 +124,7 @@ def request_login_link(
     portal_public_id: str,
     body: RequestLinkBody,
     request: Request,
+    background_tasks: BackgroundTasks,
     master_db: Session = Depends(get_master_db),
 ):
     """Email a one-time login link if the address matches a client. Always
@@ -145,8 +162,8 @@ def request_login_link(
             if email_hash else None
         )
         if client:
-            token = create_login_token(master_db, tenant.id, client.id)
-            _send_magic_link(tenant_db, tenant, body.email, token.token)
+            _, raw_token = create_login_token(master_db, tenant.id, client.id)
+            background_tasks.add_task(_deliver_login_link, tenant.id, tenant.name, body.email, raw_token)
     finally:
         clear_tenant_context()
         tenant_db.close()

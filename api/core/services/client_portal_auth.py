@@ -12,12 +12,13 @@ deliberately separate from staff auth:
   token*, never from request input.
 """
 
+import hashlib
 import logging
 import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional, Tuple
 
 from fastapi import Depends, Header, HTTPException
 import jwt
@@ -33,6 +34,7 @@ from core.models.models import Tenant, ClientLoginToken
 from core.models.models_per_tenant import Client
 from core.services.tenant_database_manager import tenant_db_manager
 from core.utils.auth import SECRET_KEY, ALGORITHM, create_access_token
+from core.utils.feature_gate import check_feature
 
 logger = logging.getLogger(__name__)
 
@@ -63,9 +65,18 @@ def resolve_tenant_by_portal_id(master_db: Session, portal_public_id: str) -> Op
 
 # --- Magic-link login tokens --------------------------------------------------
 
-def create_login_token(master_db: Session, tenant_id: int, client_id: int) -> ClientLoginToken:
+def _hash_login_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def create_login_token(master_db: Session, tenant_id: int, client_id: int) -> Tuple[ClientLoginToken, str]:
+    """Create a login link token. Returns the stored row and the raw token to email.
+
+    Only a hash of the token is stored, so a copy of the table can't be used to log in.
+    """
+    raw_token = secrets.token_urlsafe(32)
     token = ClientLoginToken(
-        token=secrets.token_urlsafe(32),
+        token=_hash_login_token(raw_token),
         tenant_id=tenant_id,
         client_id=client_id,
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=LOGIN_LINK_TTL_MINUTES),
@@ -74,24 +85,37 @@ def create_login_token(master_db: Session, tenant_id: int, client_id: int) -> Cl
     master_db.add(token)
     master_db.commit()
     master_db.refresh(token)
-    return token
+    return token, raw_token
 
 
 def consume_login_token(master_db: Session, raw_token: str) -> ClientLoginToken:
-    """Validate + single-use-consume a magic-link token. Raises 400 if invalid."""
-    record = (
+    """Validate + single-use-consume a magic-link token. Raises 400 if invalid.
+
+    The check and the "used" mark are one UPDATE, so two simultaneous requests with
+    the same link can't both succeed.
+    """
+    hashed = _hash_login_token(raw_token or "")
+    now = datetime.now(timezone.utc)
+    claimed = (
         master_db.query(ClientLoginToken)
-        .filter(ClientLoginToken.token == raw_token, ClientLoginToken.is_used == False)
-        .first()
+        .filter(
+            ClientLoginToken.token == hashed,
+            ClientLoginToken.is_used == False,  # noqa: E712
+            ClientLoginToken.expires_at >= now,
+        )
+        .update({ClientLoginToken.is_used: True, ClientLoginToken.used_at: now}, synchronize_session=False)
     )
-    if not record:
-        raise HTTPException(status_code=400, detail="This login link is invalid or has already been used.")
-    if record.expires_at < datetime.now(timezone.utc):
-        raise HTTPException(status_code=400, detail="This login link has expired. Please request a new one.")
-    record.is_used = True
-    record.used_at = datetime.now(timezone.utc)
     master_db.commit()
-    return record
+    if not claimed:
+        expired = (
+            master_db.query(ClientLoginToken)
+            .filter(ClientLoginToken.token == hashed, ClientLoginToken.is_used == False)  # noqa: E712
+            .first()
+        )
+        if expired:
+            raise HTTPException(status_code=400, detail="This login link has expired. Please request a new one.")
+        raise HTTPException(status_code=400, detail="This login link is invalid or has already been used.")
+    return master_db.query(ClientLoginToken).filter(ClientLoginToken.token == hashed).one()
 
 
 # --- Session JWT --------------------------------------------------------------
@@ -156,6 +180,13 @@ def get_current_client(
         set_tenant_context(tenant_id)
         TenantSession = tenant_db_manager.get_tenant_session(tenant_id)
         db = TenantSession()
+        # A session issued before the portal was switched off stops working at once.
+        try:
+            check_feature("client_portal", db)
+        except HTTPException as gate:
+            if gate.status_code not in (402, 403):
+                raise  # a licence-check outage is a service error, not a reason to log the client out
+            raise HTTPException(status_code=401, detail="Invalid session")
         client = db.query(Client).filter(Client.id == client_id).first()
         if not client:
             raise HTTPException(status_code=401, detail="Invalid session")

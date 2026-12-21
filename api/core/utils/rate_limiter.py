@@ -79,3 +79,34 @@ def record_and_check(key: str, max_attempts: int, window_seconds: int) -> bool:
     is_limited = len(attempts) >= max_attempts
     attempts.append(time.time())
     return is_limited
+
+
+# Give an attempt back only while the counter still exists: a counter that has just expired
+# must not be recreated (it would have no expiry and throttle the key forever).
+_RELEASE_SCRIPT = """
+if redis.call('EXISTS', KEYS[1]) == 1 then
+    if redis.call('DECR', KEYS[1]) < 0 then
+        redis.call('SET', KEYS[1], 0, 'KEEPTTL')
+    end
+end
+return 1
+"""
+
+
+def release_attempt(key: str) -> None:
+    """Give back one attempt reserved with :func:`record_and_check`.
+
+    Reserve first (so simultaneous requests can't all slip under the limit), then
+    release when the attempt turns out not to count, e.g. the answer was correct.
+    """
+    r = _get_redis()
+    if r is not None:
+        try:
+            r.eval(_RELEASE_SCRIPT, 1, f"rl:{key}")
+            return
+        except Exception as e:
+            logger.warning(f"Redis rate limit release failed, falling back to in-memory: {e}")
+
+    attempts = _in_memory_store.get(key)
+    if attempts:
+        attempts.pop()
