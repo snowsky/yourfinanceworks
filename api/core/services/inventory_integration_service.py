@@ -1,4 +1,5 @@
 from typing import Optional, List, Dict, Any
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, timezone
 import logging
@@ -144,42 +145,51 @@ class InventoryIntegrationService:
 
             logger.info(f"Processing {len(invoice_items)} inventory items for invoice {invoice.id}")
 
+            # Stock already taken for this invoice (sales are negative, reversals positive).
+            # Paying, un-paying and paying again must not deduct a second time.
+            wanted = {}
             for invoice_item in invoice_items:
-                if not invoice_item.inventory_item:
-                    continue
+                if invoice_item.inventory_item:
+                    wanted[invoice_item.inventory_item.id] = wanted.get(invoice_item.inventory_item.id, 0.0) - float(invoice_item.quantity)
+            already = {
+                item_id: float(total or 0)
+                for item_id, total in self.db.query(StockMovement.item_id, func.sum(StockMovement.quantity))
+                .filter(StockMovement.reference_type == "invoice", StockMovement.reference_id == invoice.id)
+                .group_by(StockMovement.item_id)
+                .all()
+            }
+            items_by_id = {i.inventory_item.id: i.inventory_item for i in invoice_items if i.inventory_item}
 
-                inventory_item = invoice_item.inventory_item
+            for item_id, target in wanted.items():
+                inventory_item = items_by_id[item_id]
+                delta = target - already.get(item_id, 0.0)
+                if delta > -1e-9:
+                    logger.info(f"Stock for item {inventory_item.name} already deducted for invoice {invoice.id}, skipping")
+                    continue
 
                 # Note: We process stock movements for all inventory-linked items,
                 # regardless of track_stock setting, as per documentation that states
                 # "Automatic stock reduction when invoices are paid"
-                if not inventory_item.track_stock:
-                    logger.info(f"Processing stock movement for item {inventory_item.name} (ID: {inventory_item.id}) "
-                               f"even though track_stock=False, as it's linked to invoice {invoice.id}")
-                else:
-                    logger.info(f"Processing stock movement for item {inventory_item.name} (ID: {inventory_item.id}) "
-                               f"with track_stock=True for invoice {invoice.id}")
-
                 try:
                     # Create stock movement for sale (negative quantity)
                     movement = self.stock_service.record_movement(StockMovementCreate(
                         item_id=inventory_item.id,
                         movement_type="sale",
-                        quantity=-invoice_item.quantity,  # Negative for reduction
+                        quantity=delta,  # Negative for reduction
                         reference_type="invoice",
                         reference_id=invoice.id,
                         notes=f"Sale from invoice #{invoice.number}",
                         user_id=user_id
                     ))
                     movements.append(movement)
-                    logger.info(f"Processed stock movement for item {inventory_item.name}: -{invoice_item.quantity}")
+                    logger.info(f"Processed stock movement for item {inventory_item.name}: {delta}")
 
                 except InsufficientStockException as e:
-                    logger.warning(f"Insufficient stock for invoice item {invoice_item.id}: {e.message}")
+                    logger.warning(f"Insufficient stock for item {inventory_item.id} on invoice {invoice.id}: {e.message}")
                     # Continue processing other items - don't fail the whole invoice
                     continue
                 except Exception as e:
-                    logger.error(f"Error processing stock movement for invoice item {invoice_item.id}: {e}")
+                    logger.error(f"Error processing stock movement for item {inventory_item.id} on invoice {invoice.id}: {e}")
                     continue
 
             logger.info(f"Successfully processed {len(movements)} stock movements for invoice {invoice.id}")

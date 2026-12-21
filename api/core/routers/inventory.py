@@ -5,6 +5,7 @@ from typing import List, Optional, Dict, Any
 import logging
 from datetime import datetime, timezone
 import csv
+import io
 
 from core.models.database import get_db
 from core.models.models_per_tenant import InventoryItem, InventoryCategory, StockMovement, Invoice, InvoiceItem
@@ -32,6 +33,73 @@ from core.exceptions.inventory_exceptions import InventoryException
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+MAX_IMPORT_BYTES = 2 * 1024 * 1024
+MAX_IMPORT_ROWS = 5000
+_CSV_NUMBER_COLUMNS = ("unit_price", "cost_price", "current_stock", "minimum_stock")
+
+
+def parse_inventory_csv(content: bytes) -> list:
+    """Validate a whole inventory CSV before anything is created.
+
+    Returns (line_number, item_data, category_name) tuples. Raises 413/400 with
+    the offending line number, so a bad row never leaves a half-finished import.
+    """
+    if len(content) > MAX_IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail=f"CSV file is larger than {MAX_IMPORT_BYTES // (1024 * 1024)} MB")
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="CSV file must be UTF-8 text")
+
+    reader = csv.reader(io.StringIO(text))
+    try:
+        header = [h.strip().lower() for h in next(reader)]
+    except StopIteration:
+        raise HTTPException(status_code=400, detail="CSV file must have at least a header row and one data row")
+    if "name" not in header:
+        raise HTTPException(status_code=400, detail="CSV header must include a 'name' column")
+
+    rows = []
+    for line_num, values in enumerate(reader, 2):
+        if not any(v.strip() for v in values):
+            continue
+        if len(rows) >= MAX_IMPORT_ROWS:
+            raise HTTPException(status_code=400, detail=f"CSV has more than {MAX_IMPORT_ROWS} rows; split it into smaller files")
+        if len(values) != len(header):
+            raise HTTPException(status_code=400, detail=f"Line {line_num}: Expected {len(header)} columns, got {len(values)}")
+        raw = {col: values[i].strip() for i, col in enumerate(header)}
+        if not raw.get("name"):
+            raise HTTPException(status_code=400, detail=f"Line {line_num}: name is required")
+
+        item = {"name": raw["name"]}
+        for col in _CSV_NUMBER_COLUMNS:
+            value = raw.get(col, "")
+            if value == "":
+                continue
+            try:
+                number = float(value)
+            except ValueError:
+                raise HTTPException(status_code=400, detail=f"Line {line_num}: {col} must be a number")
+            if number < 0 or number != number:
+                raise HTTPException(status_code=400, detail=f"Line {line_num}: {col} can't be negative")
+            item[col] = number
+        item["sku"] = raw.get("sku") or None
+        item["description"] = raw.get("description") or None
+        item["currency"] = (raw.get("currency") or "USD").upper()
+        item["track_stock"] = raw.get("track_stock", "").lower() in ("true", "1", "yes")
+        item["unit_of_measure"] = raw.get("unit_of_measure") or "each"
+        item["item_type"] = raw.get("item_type") or "product"
+        item.setdefault("unit_price", 0)
+        item.setdefault("current_stock", 0)
+        item.setdefault("minimum_stock", 0)
+        item["is_active"] = True
+        rows.append((line_num, item, raw.get("category") or None))
+
+    if not rows:
+        raise HTTPException(status_code=400, detail="CSV file must have at least a header row and one data row")
+    return rows
+
 router = APIRouter(
     prefix="/inventory",
     tags=["inventory"]
@@ -58,6 +126,7 @@ async def create_category(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Create a new inventory category"""
+    require_non_viewer(current_user, "change inventory")
     try:
         created_category = inventory_service.create_category(category)
         log_audit_event(db, current_user.id, current_user.email, "CREATE", "inventory_category", str(created_category.id), created_category.name, None, None, None, "success", None
@@ -111,6 +180,7 @@ async def update_category(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Update an inventory category"""
+    require_non_viewer(current_user, "change inventory")
     try:
         updated_category = inventory_service.update_category(category_id, category_update)
         log_audit_event(db, current_user.id, current_user.email, "UPDATE", "inventory_category", str(category_id), updated_category.name, None, None, None, "success", None
@@ -128,6 +198,7 @@ async def delete_category(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Delete an inventory category"""
+    require_non_viewer(current_user, "change inventory")
     try:
         inventory_service.delete_category(category_id)
         log_audit_event(db, current_user.id, current_user.email, "DELETE", "inventory_category", str(category_id), "Deleted category", None, None, None, "success", None
@@ -150,6 +221,7 @@ async def create_categories_bulk(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Create multiple inventory categories at once"""
+    require_non_viewer(current_user, "change inventory")
     try:
         created_categories = []
         for category_data in categories:
@@ -171,6 +243,7 @@ async def create_items_bulk(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Create multiple inventory items at once"""
+    require_non_viewer(current_user, "change inventory")
     try:
         created_items = []
         for item_data in items:
@@ -194,6 +267,7 @@ async def create_item(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Create a new inventory item"""
+    require_non_viewer(current_user, "change inventory")
     try:
         created_item = inventory_service.create_item(item, current_user.id)
         log_audit_event(db, current_user.id, current_user.email, "CREATE", "inventory_item", str(created_item.id), created_item.name, None, None, None, "success", None
@@ -296,6 +370,7 @@ async def update_item(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Update an inventory item"""
+    require_non_viewer(current_user, "change inventory")
     try:
         updated_item = inventory_service.update_item(item_id, item_update, current_user.id)
         log_audit_event(db, current_user.id, current_user.email, "UPDATE", "inventory_item", str(item_id), updated_item.name, None, None, None, "success", None
@@ -316,6 +391,7 @@ async def delete_item(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Delete an inventory item"""
+    require_non_viewer(current_user, "change inventory")
     try:
         await inventory_service.delete_item(item_id, current_user.id, current_user.tenant_id)
         log_audit_event(db, current_user.id, current_user.email, "DELETE", "inventory_item", str(item_id), "Deleted item", None, None, None, "success", None
@@ -340,6 +416,7 @@ async def adjust_stock(
     stock_service: StockMovementService = Depends(get_stock_service)
 ):
     """Manually adjust stock levels"""
+    require_non_viewer(current_user, "change inventory")
     try:
         movement = stock_service.record_manual_adjustment(item_id, quantity, reason, current_user.id)
         log_audit_event(db, current_user.id, current_user.email, "UPDATE", "inventory_item", str(item_id), f"Stock adjustment: {quantity} ({reason})", None, None, None, "success", None
@@ -360,6 +437,7 @@ async def create_stock_movements_bulk(
     stock_service: StockMovementService = Depends(get_stock_service)
 ):
     """Create multiple stock movements at once"""
+    require_non_viewer(current_user, "change inventory")
     try:
         created_movements = []
         for movement_data in movements:
@@ -509,71 +587,6 @@ async def get_invoice_inventory_summary(
 
 
 # === Expense Integration Endpoints ===
-
-@router.post("/expenses/purchase")
-async def create_inventory_purchase_expense(
-    purchase_data: Dict[str, Any],
-    db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user)
-):
-    """Create an expense for inventory purchase with automatic stock updates"""
-    try:
-        from core.schemas.expense import InventoryPurchaseCreate
-        from core.services.inventory_integration_service import InventoryIntegrationService
-
-        # Validate purchase data
-        purchase = InventoryPurchaseCreate(**purchase_data)
-
-        # Calculate total amount
-        total_amount = 0.0
-        for item in purchase.items:
-            inventory_service = InventoryService(db)
-            inventory_item = inventory_service.get_item(item.item_id)
-            if not inventory_item:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"Inventory item {item.item_id} not found"
-                )
-            total_amount += item.quantity * item.unit_cost
-
-        # Create expense data
-        expense_data = {
-            "amount": total_amount,
-            "currency": purchase.currency,
-            "expense_date": purchase.purchase_date,
-            "category": "Inventory Purchase",
-            "vendor": purchase.vendor,
-            "reference_number": purchase.reference_number,
-            "payment_method": purchase.payment_method,
-            "tax_rate": purchase.tax_rate,
-            "notes": purchase.notes or f"Inventory purchase from {purchase.vendor}",
-            "is_inventory_purchase": True,
-            "inventory_items": [
-                {
-                    "item_id": item.item_id,
-                    "quantity": item.quantity,
-                    "unit_cost": item.unit_cost
-                }
-                for item in purchase.items
-            ]
-        }
-
-        # Import and call expense creation
-        from core.schemas.expense import ExpenseCreate
-        from core.routers.expenses import create_expense
-
-        expense_create = ExpenseCreate(**expense_data)
-        result = await create_expense(expense_create, db, current_user)
-
-        return {
-            "message": "Inventory purchase expense created successfully",
-            "expense": result,
-            "stock_movements_processed": len(purchase.items)
-        }
-
-    except Exception as e:
-        handle_inventory_exception(e)
-
 
 @router.get("/expenses/purchase-summary")
 async def get_inventory_purchase_summary(
@@ -1058,81 +1071,28 @@ async def import_inventory_csv(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Import inventory items from CSV file"""
+    require_non_viewer(current_user, "change inventory")
     try:
-        if not file.filename.endswith('.csv'):
+        if not (file.filename or "").lower().endswith('.csv'):
             raise HTTPException(status_code=400, detail="File must be a CSV file")
 
-        content = await file.read()
-        csv_text = content.decode('utf-8')
+        content = await file.read(MAX_IMPORT_BYTES + 1)
+        rows = parse_inventory_csv(content)
 
-        # Parse CSV and create items
-        lines = csv_text.strip().split('\n')
-        if len(lines) < 2:
-            raise HTTPException(status_code=400, detail="CSV file must have at least a header row and one data row")
-
-        header = lines[0].split(',')
         imported_items = []
-
-        for line_num, line in enumerate(lines[1:], 2):
-            if not line.strip():
-                continue
-
-            values = line.split(',')
-            if len(values) != len(header):
-                raise HTTPException(status_code=400, detail=f"Line {line_num}: Expected {len(header)} columns, got {len(values)}")
-
-            # Parse CSV row into item data
-            item_data = {}
-            for i, col in enumerate(header):
-                col = col.strip().lower()
-                value = values[i].strip()
-
-                if col == 'name':
-                    item_data['name'] = value
-                elif col == 'sku':
-                    item_data['sku'] = value if value else None
-                elif col == 'description':
-                    item_data['description'] = value if value else None
-                elif col == 'category':
-                    # Find or create category
-                    if value:
-                        category = inventory_service.get_category_by_name(value)
-                        if not category:
-                            category = inventory_service.create_category({"name": value, "is_active": True})
-                        item_data['category_id'] = category.id
-                elif col == 'unit_price':
-                    item_data['unit_price'] = float(value) if value else 0
-                elif col == 'cost_price':
-                    item_data['cost_price'] = float(value) if value else None
-                elif col == 'currency':
-                    item_data['currency'] = value.upper() if value else 'USD'
-                elif col == 'track_stock':
-                    item_data['track_stock'] = value.lower() in ('true', '1', 'yes')
-                elif col == 'current_stock':
-                    item_data['current_stock'] = float(value) if value else 0
-                elif col == 'minimum_stock':
-                    item_data['minimum_stock'] = float(value) if value else 0
-                elif col == 'unit_of_measure':
-                    item_data['unit_of_measure'] = value if value else 'each'
-                elif col == 'item_type':
-                    item_data['item_type'] = value if value else 'product'
-
-            # Set defaults for required fields
-            item_data.setdefault('unit_price', 0)
-            item_data.setdefault('currency', 'USD')
-            item_data.setdefault('track_stock', False)
-            item_data.setdefault('current_stock', 0)
-            item_data.setdefault('minimum_stock', 0)
-            item_data.setdefault('unit_of_measure', 'each')
-            item_data.setdefault('item_type', 'product')
-            item_data.setdefault('is_active', True)
-
+        failed_rows = []
+        for line_num, item_data, category_name in rows:
             try:
-                created_item = inventory_service.create_item(item_data, current_user.id)
-                imported_items.append(created_item)
+                if category_name:
+                    category = inventory_service.get_category_by_name(category_name)
+                    if not category:
+                        category = inventory_service.create_category({"name": category_name, "is_active": True})
+                    item_data['category_id'] = category.id
+                imported_items.append(inventory_service.create_item(item_data, current_user.id))
             except Exception as e:
+                db.rollback()
                 logger.error(f"Error importing item on line {line_num}: {e}")
-                continue
+                failed_rows.append({"line": line_num, "error": "Could not create this item (for example a duplicate SKU)"})
 
         log_audit_event(db, current_user.id, current_user.email, "IMPORT", "inventory_items", None, f"Imported {len(imported_items)} items from CSV", None, None, None, "success", None
         )
@@ -1140,12 +1100,15 @@ async def import_inventory_csv(
         return {
             "message": f"Successfully imported {len(imported_items)} items",
             "imported_items": imported_items,
-            "total_lines": len(lines) - 1,
-            "successful_imports": len(imported_items)
+            "total_lines": len(rows),
+            "successful_imports": len(imported_items),
+            "failed_rows": failed_rows,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error importing CSV: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to import CSV: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to import CSV")
 
 
 @router.get("/export/csv")
@@ -1234,6 +1197,7 @@ async def update_item_barcode(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Update barcode for an inventory item"""
+    require_non_viewer(current_user, "change inventory")
     try:
         barcode = barcode_data.get('barcode')
         barcode_type = barcode_data.get('barcode_type')
@@ -1304,6 +1268,7 @@ async def bulk_update_barcodes(
     inventory_service: InventoryService = Depends(get_inventory_service)
 ):
     """Bulk update barcodes for multiple items"""
+    require_non_viewer(current_user, "change inventory")
     try:
         result = inventory_service.bulk_update_barcodes(barcode_updates)
 
