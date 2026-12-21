@@ -7,7 +7,7 @@ active jobs for an API client.
 
 import logging
 from datetime import datetime, timezone
-from typing import Tuple
+from typing import Optional, Sequence, Tuple
 
 from sqlalchemy import and_
 
@@ -20,14 +20,18 @@ logger = logging.getLogger(__name__)
 class BatchCancellationMixin:
     """Mixin providing job cancellation operations."""
 
-    def cancel_job(self, job_id: str, tenant_id: int) -> Tuple[bool, str]:
+    def cancel_job(
+        self, job_id: str, tenant_id: int, owner_ids: Optional[Sequence[str]] = None
+    ) -> Tuple[bool, str]:
+        """Cancel a job. With ``owner_ids`` only jobs owned by one of them can be cancelled."""
         try:
-            job = self.db.query(BatchProcessingJob).filter(
-                and_(
-                    BatchProcessingJob.job_id == job_id,
-                    BatchProcessingJob.tenant_id == tenant_id
-                )
-            ).first()
+            conditions = [
+                BatchProcessingJob.job_id == job_id,
+                BatchProcessingJob.tenant_id == tenant_id,
+            ]
+            if owner_ids is not None:
+                conditions.append(BatchProcessingJob.api_client_id.in_(list(owner_ids)))
+            job = self.db.query(BatchProcessingJob).filter(and_(*conditions)).first()
 
             if not job:
                 logger.warning(f"Cancel failed: Job {job_id} not found for tenant {tenant_id}")

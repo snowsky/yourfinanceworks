@@ -21,7 +21,9 @@ def test_validate_config_success(service):
         "password": "password"
     }
     
-    with patch("imaplib.IMAP4_SSL") as mock_imap:
+    # The host is resolved once and the connection is pinned to that public address.
+    with patch("commercial.integrations.email.service._resolve_public", return_value=("93.184.216.34",)), \
+            patch("commercial.integrations.email.service._PinnedIMAP4_SSL") as mock_imap:
         mock_instance = mock_imap.return_value
         mock_instance.login.return_value = ("OK", [b"Logged in"])
         
@@ -29,7 +31,7 @@ def test_validate_config_success(service):
         
         assert is_valid is True
         assert message == "Connection successful"
-        mock_imap.assert_called_with("imap.test.com", 993, ssl_context=ANY)
+        mock_imap.assert_called_with("imap.test.com", 993, "93.184.216.34", ANY)
         mock_instance.login.assert_called_with("test@test.com", "password")
 
 def test_validate_config_failure(service):
@@ -40,7 +42,8 @@ def test_validate_config_failure(service):
         "password": "password"
     }
     
-    with patch("imaplib.IMAP4_SSL") as mock_imap:
+    with patch("commercial.integrations.email.service._resolve_public", return_value=("93.184.216.34",)), \
+            patch("commercial.integrations.email.service._PinnedIMAP4_SSL") as mock_imap:
         mock_imap.side_effect = Exception("Connection failed")
         
         is_valid, message = service.validate_config(config)

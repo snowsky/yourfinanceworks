@@ -176,13 +176,15 @@ async def test_connection(
     # Get config dict
     config_dict = config.model_dump()
     
-    # Preserve existing password if not provided (same as save logic)
+    # Keep the stored password only while the server/account is unchanged, as on save,
+    # so a test can't send it to a host the admin just typed in.
     if not config_dict.get("password"):
         setting = db.query(Settings).filter(Settings.key == "email_integration_config").first()
         if setting:
-            existing_password = setting.value.get("password")
-            if existing_password:
-                config_dict["password"] = existing_password
+            config_dict = merge_secret_fields(
+                "email_integration_config", config_dict, setting.value
+            )
+            config_dict.setdefault("password", "")
     
     # Blocking I/O
     loop = asyncio.get_event_loop()
