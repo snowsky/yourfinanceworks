@@ -1424,7 +1424,7 @@
       "loading_api_clients": "API-Clients werden geladen",
       "please_wait_load_api_clients": "Bitte warten Sie, während wir Ihre API-Clients laden...",
       "api_clients": "API-Clients",
-      "manage_api_keys_oauth": "Verwalten Sie Ihre API-Schlüssel und OAuth-Clients",
+      "manage_api_keys_oauth": "Verwalten Sie Ihre API-Schlüssel",
       "used": "Verwendet",
       "create_api_key": "API-Schlüssel erstellen",
       "create_new_api_key": "Neuen API-Schlüssel erstellen",

@@ -1852,7 +1852,7 @@
       "loading_api_clients": "Loading API Clients",
       "please_wait_load_api_clients": "Please wait while we load your API clients...",
       "api_clients": "API Clients",
-      "manage_api_keys_oauth": "Manage your API keys and OAuth clients",
+      "manage_api_keys_oauth": "Manage your API keys",
       "used": "Used",
       "create_api_key": "Create API Key",
       "create_new_api_key": "Create New API Key",

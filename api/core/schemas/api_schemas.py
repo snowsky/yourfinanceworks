@@ -93,32 +93,6 @@ class APIClientUpdateRequest(BaseModel):
         return check_webhook_url_syntax(v)
 
 
-class OAuthClientCreateRequest(BaseModel):
-    """Request schema for creating OAuth clients."""
-    client_name: str = Field(..., min_length=1, max_length=255)
-    client_description: Optional[str] = None
-    redirect_uris: List[str] = Field(..., min_items=1, description="Allowed redirect URIs")
-    scopes: List[str] = Field(..., min_items=1, description="Allowed OAuth scopes")
-    allowed_document_types: List[str] = Field(..., min_items=1)
-    rate_limit_per_minute: int = Field(100, ge=1, le=10000)
-    rate_limit_per_hour: int = Field(2000, ge=1, le=100000)
-    rate_limit_per_day: int = Field(20000, ge=1, le=1000000)
-
-
-class OAuthClientResponse(BaseModel):
-    """Response schema for OAuth client creation."""
-    client_id: str
-    oauth_client_id: str
-    oauth_client_secret: str = Field(..., description="The OAuth client secret (only shown once)")
-    client_name: str
-    redirect_uris: List[str]
-    scopes: List[str]
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
 # External Transaction Schemas
 class ExternalTransactionCreate(BaseModel):
     """Request schema for creating external transactions."""
@@ -256,12 +230,6 @@ class ExternalTransactionList(BaseModel):
 
 
 # Permission Management Schemas
-class UserPermissionsRequest(BaseModel):
-    """Request schema for managing user permissions."""
-    user_id: int
-    permissions: List[str] = Field(..., description="List of permission names to grant")
-
-
 class PermissionResponse(BaseModel):
     """Response schema for permissions."""
     name: str

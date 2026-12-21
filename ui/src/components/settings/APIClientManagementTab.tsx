@@ -82,17 +82,6 @@ interface APIKeyResponse {
   created_at: string;
 }
 
-interface OAuthClientCreateRequest {
-  client_name: string;
-  client_description?: string;
-  redirect_uris: string[];
-  scopes: string[];
-  allowed_document_types: string[];
-  rate_limit_per_minute: number;
-  rate_limit_per_hour: number;
-  rate_limit_per_day: number;
-}
-
 const DOCUMENT_TYPES = [
   { value: 'invoice', label: 'Invoices' },
   { value: 'expense', label: 'Expenses' },
@@ -180,9 +169,7 @@ const APIClientManagementContent: React.FC = () => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [showOAuthDialog, setShowOAuthDialog] = useState(false);
   const [showApiKey, setShowApiKey] = useState<APIKeyResponse | null>(null);
-  const [showOAuthCredentials, setShowOAuthCredentials] = useState<any>(null);
   const [showRevokeConfirm, setShowRevokeConfirm] = useState<{ clientId: string, clientName: string } | null>(null);
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState<{ clientId: string, clientName: string } | null>(null);
 
@@ -201,21 +188,8 @@ const APIClientManagementContent: React.FC = () => {
     expires_in_days: undefined
   });
 
-  // Create OAuth client form state
-  const [oauthForm, setOAuthForm] = useState<OAuthClientCreateRequest>({
-    client_name: '',
-    client_description: '',
-    redirect_uris: [''],
-    scopes: [],
-    allowed_document_types: [],
-    rate_limit_per_minute: 100,
-    rate_limit_per_hour: 2000,
-    rate_limit_per_day: 20000
-  });
-
   // Form helpers
   const [ipAddressInput, setIpAddressInput] = useState('');
-  const [redirectUriInput, setRedirectUriInput] = useState('');
 
   // Fetch license features to determine tier
   const { data: licenseData } = useQuery<{ features: string[] }>({
@@ -257,30 +231,6 @@ const APIClientManagementContent: React.FC = () => {
     onError: (error) => {
       console.error('Failed to create API key:', error);
       toast.error('Failed to create API key');
-    }
-  });
-
-  const createOAuthClientMutation = useMutation({
-    mutationFn: (data: OAuthClientCreateRequest) => api.post('/external-auth/oauth/clients', data),
-    onSuccess: (data: any) => {
-      setShowOAuthDialog(false);
-      setShowOAuthCredentials(data);
-      setOAuthForm({
-        client_name: '',
-        client_description: '',
-        redirect_uris: [''],
-        scopes: [],
-        allowed_document_types: [],
-        rate_limit_per_minute: 100,
-        rate_limit_per_hour: 2000,
-        rate_limit_per_day: 20000
-      });
-      queryClient.invalidateQueries({ queryKey: ['api-clients'] });
-      toast.success('OAuth client created successfully');
-    },
-    onError: (error) => {
-      console.error('Failed to create OAuth client:', error);
-      toast.error('Failed to create OAuth client');
     }
   });
 
@@ -330,35 +280,6 @@ const APIClientManagementContent: React.FC = () => {
     createApiKeyMutation.mutate(createForm);
   };
 
-  const createOAuthClient = () => {
-    if (!oauthForm.client_name.trim()) {
-      toast.error('Client name is required');
-      return;
-    }
-
-    if (oauthForm.allowed_document_types.length === 0) {
-      toast.error('At least one document type is required');
-      return;
-    }
-
-    if (oauthForm.redirect_uris.filter(uri => uri.trim()).length === 0) {
-      toast.error('At least one redirect URI is required');
-      return;
-    }
-
-    if (oauthForm.scopes.length === 0) {
-      toast.error('At least one scope is required');
-      return;
-    }
-
-    const cleanedForm = {
-      ...oauthForm,
-      redirect_uris: oauthForm.redirect_uris.filter(uri => uri.trim())
-    };
-
-    createOAuthClientMutation.mutate(cleanedForm);
-  };
-
   const handleRevokeClick = (clientId: string, clientName: string) => {
     setShowRevokeConfirm({ clientId, clientName });
   };
@@ -403,23 +324,6 @@ const APIClientManagementContent: React.FC = () => {
     });
   };
 
-  const addRedirectUri = () => {
-    if (redirectUriInput.trim()) {
-      setOAuthForm({
-        ...oauthForm,
-        redirect_uris: [...oauthForm.redirect_uris, redirectUriInput.trim()]
-      });
-      setRedirectUriInput('');
-    }
-  };
-
-  const removeRedirectUri = (index: number) => {
-    setOAuthForm({
-      ...oauthForm,
-      redirect_uris: oauthForm.redirect_uris.filter((_, i) => i !== index)
-    });
-  };
-
   const handleDocumentTypeToggle = (type: string, checked: boolean) => {
     if (checked) {
       setCreateForm({
@@ -430,34 +334,6 @@ const APIClientManagementContent: React.FC = () => {
       setCreateForm({
         ...createForm,
         allowed_document_types: createForm.allowed_document_types.filter(t => t !== type)
-      });
-    }
-  };
-
-  const handleOAuthScopeToggle = (scope: string, checked: boolean) => {
-    if (checked) {
-      setOAuthForm({
-        ...oauthForm,
-        scopes: [...oauthForm.scopes, scope]
-      });
-    } else {
-      setOAuthForm({
-        ...oauthForm,
-        scopes: oauthForm.scopes.filter(s => s !== scope)
-      });
-    }
-  };
-
-  const handleOAuthDocumentTypeToggle = (type: string, checked: boolean) => {
-    if (checked) {
-      setOAuthForm({
-        ...oauthForm,
-        allowed_document_types: [...oauthForm.allowed_document_types, type]
-      });
-    } else {
-      setOAuthForm({
-        ...oauthForm,
-        allowed_document_types: oauthForm.allowed_document_types.filter(t => t !== type)
       });
     }
   };
@@ -673,29 +549,6 @@ const APIClientManagementContent: React.FC = () => {
                 </DialogContent>
               </Dialog>
 
-              <Dialog open={showOAuthDialog} onOpenChange={setShowOAuthDialog}>
-                <DialogTrigger asChild>
-                  <ProfessionalButton variant="outline" disabled className="w-full md:w-auto opacity-70">
-                    <Shield className="w-4 h-4 mr-2" />
-                    Create OAuth Client
-                  </ProfessionalButton>
-                </DialogTrigger>
-                <DialogContent className="max-w-2xl">
-                  <DialogHeader>
-                    <DialogTitle>Create OAuth 2.0 Client</DialogTitle>
-                    <DialogDescription>
-                      Create an OAuth 2.0 client for secure third-party application access.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="p-8 text-center text-muted-foreground">
-                    OAuth client creation is currently restricted to enterprise administrators.
-                    <br />Please contact support to enable this feature.
-                  </div>
-                  <DialogFooter>
-                    <ProfessionalButton onClick={() => setShowOAuthDialog(false)}>Close</ProfessionalButton>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
             </div>
           </div>
 
@@ -788,8 +641,6 @@ const APIClientManagementContent: React.FC = () => {
           </DialogContent>
         </Dialog>
       )}
-
-      {/* OAuth Credentials Display Dialog - Simplified for now */}
 
       {/* Revoke API Key Confirmation Dialog */}
       {showRevokeConfirm && (

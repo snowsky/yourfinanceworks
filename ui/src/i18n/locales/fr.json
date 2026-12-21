@@ -1390,7 +1390,7 @@
       "loading_api_clients": "Chargement des Clients API",
       "please_wait_load_api_clients": "Veuillez patienter pendant que nous chargeons vos clients API...",
       "api_clients": "Clients API",
-      "manage_api_keys_oauth": "Gérez vos clés API et clients OAuth",
+      "manage_api_keys_oauth": "Gérez vos clés API",
       "used": "Utilisé",
       "create_api_key": "Créer Clé API",
       "create_new_api_key": "Créer Nouvelle Clé API",

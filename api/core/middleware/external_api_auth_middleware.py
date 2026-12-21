@@ -173,8 +173,6 @@ class ExternalAPIAuthMiddleware(BaseHTTPMiddleware):
         # Skip JWT-authenticated API management endpoints
         skip_prefixes = [
             "/api/v1/external-auth/api-keys",  # API key management (uses JWT auth)
-            "/api/v1/external-auth/oauth/clients",  # OAuth client management
-            "/api/v1/external-auth/admin",  # Admin endpoints
             "/api/v1/external-auth/permissions",  # Permission management
             "/api/v1/external-transactions/ui"  # UI endpoints for external transactions
         ]
