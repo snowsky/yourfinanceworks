@@ -155,15 +155,8 @@ Available Tools:
   - create_tenant: Create a new tenant
   - update_tenant: Update tenant information
   - delete_tenant: Delete a tenant
-  - list_tenant_users: List users in a tenant
-  - create_tenant_user: Create a user in a tenant
-  - update_tenant_user: Update a user in a tenant
-  - delete_tenant_user: Delete a user from a tenant
   - promote_user_to_admin: Promote user to admin
   - reset_user_password: Reset user password
-  - get_system_stats: Get system-wide statistics
-  - export_tenant_data: Export tenant data
-  - import_tenant_data: Import data into tenant
         """,
     )
 

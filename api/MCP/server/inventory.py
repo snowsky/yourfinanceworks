@@ -573,20 +573,6 @@ async def get_invoice_inventory_summary(invoice_id: int) -> dict:
 
 
 @mcp.tool()
-async def create_inventory_purchase_expense(purchase_data: Dict[str, Any]) -> dict:
-    """
-    Create an expense for inventory purchase with automatic stock updates.
-
-    Args:
-        purchase_data: Purchase data including items and vendor info
-    """
-    if server_context.tools is None:
-        return {"success": False, "error": "Server not properly initialized"}
-
-    return await server_context.tools.create_inventory_purchase_expense(purchase_data=purchase_data)
-
-
-@mcp.tool()
 async def get_inventory_purchase_summary(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,

@@ -282,7 +282,7 @@ class InvoiceToolsMixin:
             if subject:
                 email_data["subject"] = subject
             if message:
-                email_data["message"] = message
+                email_data["custom_message"] = message  # the API's field name
 
             result = await self.api_client.send_invoice_email(email_data)
 

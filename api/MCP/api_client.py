@@ -16,6 +16,14 @@ from .config import config
 logger = logging.getLogger(__name__)
 
 
+def _page_items(response: Any) -> List[Dict[str, Any]]:
+    """The list endpoints answer {"items": [...], "total": n}; callers here want the list."""
+    if isinstance(response, dict):
+        items = response.get("items")
+        return items if isinstance(items, list) else []
+    return response if isinstance(response, list) else []
+
+
 class InvoiceAPIClient(BaseAPIClient):
     """Client for interacting with the Invoice API"""
 
@@ -72,10 +80,10 @@ class InvoiceAPIClient(BaseAPIClient):
         limit = limit or config.DEFAULT_PAGE_SIZE
         limit = min(limit, config.MAX_PAGE_SIZE)
 
-        return await self._make_request(
-            "GET", 
-            "/clients/",
-            params={"skip": skip, "limit": limit}
+        return _page_items(
+            await self._make_request(
+                "GET", "/clients/", params={"skip": skip, "limit": limit}
+            )
         )
 
     async def get_client(self, client_id: int) -> Dict[str, Any]:
@@ -156,10 +164,10 @@ class InvoiceAPIClient(BaseAPIClient):
         limit = limit or config.DEFAULT_PAGE_SIZE
         limit = min(limit, config.MAX_PAGE_SIZE)
 
-        return await self._make_request(
-            "GET", 
-            "/invoices/",
-            params={"skip": skip, "limit": limit}
+        return _page_items(
+            await self._make_request(
+                "GET", "/invoices/", params={"skip": skip, "limit": limit}
+            )
         )
 
     async def get_invoice(self, invoice_id: int) -> Dict[str, Any]:
@@ -874,14 +882,14 @@ class InvoiceAPIClient(BaseAPIClient):
 
         with open(validated_path, "rb") as fp:
             files = {
-                "file": (
+                "pdf_file": (
                     filename or os.path.basename(validated_path),
                     fp,
                     "application/pdf",
                 )
             }
             resp = await self._client.post(
-                url=f"{self.base_url}/invoices/upload-pdf",
+                url=f"{self.base_url}/invoices/process-pdf",
                 headers=headers,
                 files=files,
             )
@@ -1020,46 +1028,6 @@ class InvoiceAPIClient(BaseAPIClient):
             logger.error(f"Failed to delete tenant {tenant_id}: {e}")
             return False
 
-    async def list_tenant_users(
-        self, tenant_id: int, skip: int = 0, limit: int = None
-    ) -> List[Dict[str, Any]]:
-        """List users in a specific tenant"""
-        limit = limit or config.DEFAULT_PAGE_SIZE
-        limit = min(limit, config.MAX_PAGE_SIZE)
-
-        return await self._make_request(
-            "GET",
-            f"/super-admin/tenants/{tenant_id}/users",
-            params={"skip": skip, "limit": limit}
-        )
-
-    async def create_tenant_user(
-        self, tenant_id: int, user_data: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        """Create a user in a specific tenant"""
-        return await self._make_request(
-            "POST", f"/super-admin/tenants/{tenant_id}/users", json=user_data
-        )
-
-    async def update_tenant_user(
-        self, tenant_id: int, user_id: int, user_data: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        """Update a user in a specific tenant"""
-        return await self._make_request(
-            "PUT", f"/super-admin/tenants/{tenant_id}/users/{user_id}", json=user_data
-        )
-
-    async def delete_tenant_user(self, tenant_id: int, user_id: int) -> bool:
-        """Delete a user from a specific tenant"""
-        try:
-            await self._make_request(
-                "DELETE", f"/super-admin/tenants/{tenant_id}/users/{user_id}"
-            )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to delete user {user_id} from tenant {tenant_id}: {e}")
-            return False
-
     async def promote_user_to_admin(self, email: str) -> Dict[str, Any]:
         """Promote a user to admin"""
         return await self._make_request(
@@ -1083,28 +1051,6 @@ class InvoiceAPIClient(BaseAPIClient):
             "POST", f"/super-admin/users/{user_id}/reset-password", json=data
         )
 
-    async def get_system_stats(self) -> Dict[str, Any]:
-        """Get system-wide statistics"""
-        return await self._make_request("GET", "/super-admin/system/stats")
-
-    async def export_tenant_data(
-        self, tenant_id: int, include_attachments: bool = False
-    ) -> Dict[str, Any]:
-        """Export tenant data"""
-        params = {"include_attachments": include_attachments}
-        return await self._make_request(
-            "GET", f"/super-admin/tenants/{tenant_id}/export", params=params
-        )
-
-    async def import_tenant_data(
-        self, tenant_id: int, data: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        """Import data into a tenant"""
-        return await self._make_request(
-            "POST", f"/super-admin/tenants/{tenant_id}/import", json=data
-        )
-
-    # Statistics and Reporting
     async def get_invoice_stats(self) -> Dict[str, Any]:
         """Get comprehensive invoice statistics"""
         try:

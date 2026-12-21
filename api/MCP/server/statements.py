@@ -103,48 +103,6 @@ async def list_statements(
     return result
 
 
-@mcp.tool()
-async def get_bank_statement(statement_id: int) -> dict:
-    """Get a specific bank statement with all its transactions."""
-    if server_context.tools is None:
-        return {"success": False, "error": "Server not properly initialized"}
-
-    return await server_context.tools.get_bank_statement(statement_id=statement_id)
-
-
-@mcp.tool()
-async def reprocess_bank_statement(statement_id: int) -> dict:
-    """Reprocess a bank statement to extract transactions again."""
-    if server_context.tools is None:
-        return {"success": False, "error": "Server not properly initialized"}
-
-    return await server_context.tools.reprocess_bank_statement(statement_id=statement_id)
-
-
-@mcp.tool()
-async def update_bank_statement_meta(
-    statement_id: int,
-    notes: Optional[str] = None,
-    labels: Optional[List[str]] = None,
-) -> dict:
-    """Update bank statement metadata like notes and labels."""
-    if server_context.tools is None:
-        return {"success": False, "error": "Server not properly initialized"}
-
-    return await server_context.tools.update_bank_statement_meta(
-        statement_id=statement_id, notes=notes, labels=labels
-    )
-
-
-@mcp.tool()
-async def delete_bank_statement(statement_id: int) -> dict:
-    """Delete a bank statement and its associated file."""
-    if server_context.tools is None:
-        return {"success": False, "error": "Server not properly initialized"}
-
-    return await server_context.tools.delete_bank_statement(statement_id=statement_id)
-
-
 # === Recycle Bin Management Tools ===
 
 @mcp.tool()
@@ -228,7 +186,7 @@ async def get_pending_approvals(skip: int = 0, limit: int = 100) -> dict:
     if server_context.tools is None:
         return {"success": False, "error": "Server not properly initialized"}
 
-    return await server_context.tools.get_pending_approvals(skip=skip, limit=limit)
+    return await server_context.tools.get_pending_approvals(limit=limit, offset=skip)
 
 
 @mcp.tool()
@@ -239,38 +197,35 @@ async def approve_expense(approval_id: int, decision: str, notes: str = None) ->
     Args:
         approval_id: ID of the approval to process
         decision: Decision must be 'approved' or 'rejected'
-        notes: Optional notes explaining the decision
+        notes: Optional notes for an approval; the reason (required) for a rejection
     """
     if server_context.tools is None:
         return {"success": False, "error": "Server not properly initialized"}
 
-    return await server_context.tools.approve_expense(
-        approval_id=approval_id, decision=decision, notes=notes
-    )
+    verdict = (decision or "").strip().lower()
+    if verdict == "approved":
+        return await server_context.tools.approve_expense(approval_id=approval_id, notes=notes)
+    if verdict == "rejected":
+        if not (notes or "").strip():
+            return {"success": False, "error": "A rejection needs a reason: put it in notes."}
+        return await server_context.tools.reject_expense(
+            approval_id=approval_id, rejection_reason=notes.strip()
+        )
+    return {"success": False, "error": "decision must be 'approved' or 'rejected'."}
 
 
 @mcp.tool()
-async def get_approval_history(
-    entity_type: str = None,
-    entity_id: int = None,
-    skip: int = 0,
-    limit: int = 100,
-) -> dict:
+async def get_approval_history(expense_id: int) -> dict:
     """
-    Get approval history with optional filtering.
+    Get the approval history of one expense.
 
     Args:
-        entity_type: Filter by entity type (e.g., 'expense')
-        entity_id: Filter by specific entity ID
-        skip: Number of records to skip for pagination
-        limit: Maximum number of records to return
+        expense_id: ID of the expense
     """
     if server_context.tools is None:
         return {"success": False, "error": "Server not properly initialized"}
 
-    return await server_context.tools.get_approval_history(
-        entity_type=entity_type, entity_id=entity_id, skip=skip, limit=limit
-    )
+    return await server_context.tools.get_approval_history(expense_id=expense_id)
 
 
 # === Reports Generation Tools ===

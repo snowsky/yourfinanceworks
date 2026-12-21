@@ -822,18 +822,6 @@ class InventoryToolsMixin:
         except Exception as e:
             return {"success": False, "error": f"Failed to get invoice inventory summary: {e}"}
 
-    async def create_inventory_purchase_expense(self, purchase_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Create an expense for inventory purchase with automatic stock updates"""
-        try:
-            response = await self.api_client._make_request("POST", "/inventory/expenses/purchase", json=purchase_data)
-            return {
-                "success": True,
-                "data": response,
-                "message": "Inventory purchase expense created successfully"
-            }
-        except Exception as e:
-            return {"success": False, "error": f"Failed to create inventory purchase expense: {e}"}
-
     async def get_inventory_purchase_summary(self, start_date: Optional[str] = None, end_date: Optional[str] = None, vendor: Optional[str] = None) -> Dict[str, Any]:
         """Get summary of inventory purchases"""
         try:
