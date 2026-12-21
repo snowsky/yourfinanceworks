@@ -96,17 +96,6 @@ const getDocumentTypes = (t: any) => [
   { value: 'portfolio', label: 'Portfolio' },
 ];
 
-const OAUTH_SCOPES = [
-  { value: 'read', label: 'Read Access' },
-  { value: 'write', label: 'Write Access' },
-  { value: 'invoices:read', label: 'Read Invoices' },
-  { value: 'invoices:write', label: 'Write Invoices' },
-  { value: 'expenses:read', label: 'Read Expenses' },
-  { value: 'expenses:write', label: 'Write Expenses' },
-  { value: 'transactions:read', label: 'Read Transactions' },
-  { value: 'transactions:write', label: 'Write Transactions' }
-];
-
 export const APIClientManagementTab: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
