@@ -81,39 +81,22 @@ def record_and_check(key: str, max_attempts: int, window_seconds: int) -> bool:
     return is_limited
 
 
-def is_limited(key: str, max_attempts: int, window_seconds: int) -> bool:
-    """True when *key* already has *max_attempts* recorded in the window. Records nothing.
+def release_attempt(key: str) -> None:
+    """Give back one attempt reserved with :func:`record_and_check`.
 
-    Pair with :func:`record_attempt` to count only the attempts that failed, so
-    correct attempts never use up the allowance.
+    Reserve first (so simultaneous requests can't all slip under the limit), then
+    release when the attempt turns out not to count, e.g. the answer was correct.
     """
     r = _get_redis()
     if r is not None:
         try:
-            value = r.get(f"rl:{key}")
-            return value is not None and int(value) >= max_attempts
-        except Exception as e:
-            logger.warning(f"Redis rate limit read failed, falling back to in-memory: {e}")
-
-    attempts = _in_memory_store[key]
-    cutoff = time.time() - window_seconds
-    while attempts and attempts[0] < cutoff:
-        attempts.popleft()
-    return len(attempts) >= max_attempts
-
-
-def record_attempt(key: str, window_seconds: int) -> None:
-    """Count one attempt for *key* without checking the limit."""
-    r = _get_redis()
-    if r is not None:
-        try:
             redis_key = f"rl:{key}"
-            pipe = r.pipeline()
-            pipe.set(redis_key, 0, ex=window_seconds, nx=True)
-            pipe.incr(redis_key)
-            pipe.execute()
+            if r.decr(redis_key) < 0:
+                r.set(redis_key, 0, keepttl=True)
             return
         except Exception as e:
-            logger.warning(f"Redis rate limit write failed, falling back to in-memory: {e}")
+            logger.warning(f"Redis rate limit release failed, falling back to in-memory: {e}")
 
-    _in_memory_store[key].append(time.time())
+    attempts = _in_memory_store.get(key)
+    if attempts:
+        attempts.pop()

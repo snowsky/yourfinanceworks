@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import uuid
 import logging
 import math
@@ -28,7 +29,7 @@ from core.models.models_per_tenant import (
 from core.routers.auth import get_current_user
 from core.utils.auth import get_password_hash, verify_password
 from core.utils.client_ip import get_client_ip
-from core.utils.rate_limiter import is_limited, record_attempt
+from core.utils.rate_limiter import record_and_check, release_attempt
 from core.services.invoice_render import build_view_model, load_template_config
 from core.services.invoice_render.renderer import render_invoice_html
 from core.schemas.share_token import (
@@ -66,12 +67,27 @@ def _active_tenant_id(current_user: MasterUser) -> int:
 
 
 # Password/question links: wrong answers allowed per link and caller per window. Only
-# wrong answers count, so a correct answer is never refused for earlier correct ones
-# and a stranger's guesses from another address don't lock the recipient out.
+# wrong answers count (an attempt is reserved before checking, then given back when the
+# answer is right), so correct answers never use up the allowance and a stranger's
+# guesses from another address don't lock the recipient out.
 SHARE_ACCESS_MAX_ATTEMPTS = 10
 SHARE_ACCESS_WINDOW_SECONDS = 15 * 60
-# Brake on guessing spread over many addresses: wrong answers allowed per link in total.
-SHARE_ACCESS_LINK_MAX_FAILURES = 100
+# Brakes on guessing spread over many addresses: wrong answers allowed per link in total,
+# per window and per day.
+SHARE_ACCESS_LINK_MAX_FAILURES = 20
+SHARE_ACCESS_LINK_DAILY_MAX_FAILURES = 100
+SHARE_ACCESS_DAILY_WINDOW_SECONDS = 24 * 60 * 60
+
+
+def _caller_key(ip_address: str) -> str:
+    """The address a caller is throttled by; IPv6 callers are grouped by their /64."""
+    try:
+        ip = ipaddress.ip_address(ip_address)
+    except ValueError:
+        return ip_address
+    if ip.version == 6:
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
 
 
 def _token_ref(token: str) -> str:
@@ -672,17 +688,25 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
         if expires_at and expires_at < datetime.now(timezone.utc):
             raise HTTPException(status_code=410, detail="This link has expired")
 
-        # Throttle password/answer guessing: wrong answers only, per link and caller,
-        # plus a wider cap on the link as a whole.
-        guess_keys = (
-            f"share_fail:{share.id}:{ip_address}",
-            f"share_fail_link:{share.id}",
-        )
+        # Throttle password/answer guessing. The attempt is reserved before checking, so a
+        # burst of simultaneous guesses can't all pass; it is given back below unless the
+        # answer was wrong. Per link and caller, plus wider caps on the link as a whole.
+        reserved: list = []
         if share.access_type != "public" and access_payload is not None:
-            if (
-                is_limited(guess_keys[0], SHARE_ACCESS_MAX_ATTEMPTS, SHARE_ACCESS_WINDOW_SECONDS)
-                or is_limited(guess_keys[1], SHARE_ACCESS_LINK_MAX_FAILURES, SHARE_ACCESS_WINDOW_SECONDS)
-            ):
+            limits = (
+                (f"share_fail:{share.id}:{_caller_key(ip_address)}", SHARE_ACCESS_MAX_ATTEMPTS, SHARE_ACCESS_WINDOW_SECONDS),
+                (f"share_fail_link:{share.id}", SHARE_ACCESS_LINK_MAX_FAILURES, SHARE_ACCESS_WINDOW_SECONDS),
+                (f"share_fail_link_day:{share.id}", SHARE_ACCESS_LINK_DAILY_MAX_FAILURES, SHARE_ACCESS_DAILY_WINDOW_SECONDS),
+            )
+            exceeded = False
+            for key, limit, window in limits:
+                exceeded = record_and_check(key, limit, window)
+                reserved.append(key)
+                if exceeded:
+                    break
+            if exceeded:
+                for key in reserved:
+                    release_attempt(key)
                 raise HTTPException(
                     status_code=429,
                     detail="Too many attempts for this link. Try again later.",
@@ -703,10 +727,16 @@ def _get_shared_record_response(token: str, request: Request, access_payload: Op
             try:
                 _validate_share_access(share, access_payload)
             except HTTPException as denied:
-                if denied.status_code == 403:  # a wrong password or answer
-                    for guess_key in guess_keys:
-                        record_attempt(guess_key, SHARE_ACCESS_WINDOW_SECONDS)
+                if denied.status_code != 403:  # not a wrong password or answer: no strike
+                    for key in reserved:
+                        release_attempt(key)
                 raise
+            except Exception:
+                for key in reserved:
+                    release_attempt(key)
+                raise
+            for key in reserved:  # right answer: the reserved attempt is given back
+                release_attempt(key)
             result = _fetch_public_record(tenant_db, share.record_type, share.record_id)
             if isinstance(result, PublicInvoiceView):
                 try:

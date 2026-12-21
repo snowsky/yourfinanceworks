@@ -246,3 +246,68 @@ def test_a_wrong_password_is_still_a_403_before_the_limit(env):
         env.factory, token="pw-403", access_type="password", password_hash=get_password_hash("right-pass")
     )
     assert _status(lambda: _call(token, ShareTokenAccessRequest(password="nope"))) == 403
+
+
+def test_the_attempt_is_reserved_before_the_answer_is_checked(env, monkeypatch):
+    """Simultaneous guesses must be counted before verification, not after it."""
+    token = _make_share(
+        env.factory, token="pw-rsv", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    seen = []
+    real = st._validate_share_access
+
+    def spy(share, payload):
+        seen.append(sum(len(v) for k, v in rate_limiter._in_memory_store.items() if k.startswith("share_fail")))
+        return real(share, payload)
+
+    monkeypatch.setattr(st, "_validate_share_access", spy)
+    assert _call(token, ShareTokenAccessRequest(password="right-pass")).id == 7
+    assert seen == [3]  # reserved on the caller, link and day keys while checking
+    # ... and a right answer gives all of them back
+    assert sum(len(v) for k, v in rate_limiter._in_memory_store.items() if k.startswith("share_fail")) == 0
+
+
+def test_a_wrong_answer_keeps_its_strike(env):
+    token = _make_share(
+        env.factory, token="pw-strike", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    assert _status(lambda: _call(token, ShareTokenAccessRequest(password="nope"))) == 403
+    assert sum(len(v) for k, v in rate_limiter._in_memory_store.items() if k.startswith("share_fail")) == 3
+
+
+def test_an_empty_answer_is_not_a_strike(env):
+    token = _make_share(
+        env.factory, token="pw-empty", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS * 2):
+        assert _status(lambda: _call(token, ShareTokenAccessRequest(password=""))) == 401
+    assert _call(token, ShareTokenAccessRequest(password="right-pass")).id == 7
+
+
+def test_the_daily_cap_stops_slow_guessing_across_many_addresses(env, monkeypatch):
+    monkeypatch.setattr(st, "SHARE_ACCESS_LINK_MAX_FAILURES", 1000)
+    monkeypatch.setattr(st, "SHARE_ACCESS_LINK_DAILY_MAX_FAILURES", 5)
+    token = _make_share(
+        env.factory, token="pw-day", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    wrong = ShareTokenAccessRequest(password="nope")
+    for i in range(5):
+        assert _status(lambda: _call_from(f"203.0.113.{i + 1}", token, wrong)) == 403
+    assert _status(lambda: _call_from("203.0.113.200", token, wrong)) == 429
+
+
+def test_ipv6_callers_are_grouped_by_their_64():
+    assert st._caller_key("2001:db8:1:2:aaaa:bbbb:cccc:dddd") == st._caller_key("2001:db8:1:2:1111:2222:3333:4444")
+    assert st._caller_key("2001:db8:1:2::1") != st._caller_key("2001:db8:1:3::1")
+    assert st._caller_key("198.51.100.9") == "198.51.100.9"
+    assert st._caller_key("unknown") == "unknown"
+
+
+def test_one_ipv6_prefix_cannot_dodge_the_per_caller_limit(env):
+    token = _make_share(
+        env.factory, token="pw-v6", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    wrong = ShareTokenAccessRequest(password="nope")
+    for i in range(st.SHARE_ACCESS_MAX_ATTEMPTS):
+        assert _status(lambda: _call_from(f"2001:db8:1:2::{i + 1}", token, wrong)) == 403
+    assert _status(lambda: _call_from("2001:db8:1:2:ffff::9", token, wrong)) == 429

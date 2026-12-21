@@ -221,7 +221,7 @@ def test_superusers_can_read_share_links():
     assert _read("viewer", superuser=True).token == "T0KEN"
 
 
-# ------------------------------------------------------------------ failed-only limiter helpers
+# ------------------------------------------------------------------ reserve-then-refund limiter helper
 
 @pytest.fixture
 def limiter(monkeypatch):
@@ -231,21 +231,21 @@ def limiter(monkeypatch):
     rate_limiter._in_memory_store.clear()
 
 
-def test_checking_does_not_use_up_the_allowance(limiter):
-    for _ in range(20):
-        assert limiter.is_limited("k", 3, 60) is False
+def test_a_released_attempt_does_not_count(limiter):
+    for _ in range(3):
+        assert limiter.record_and_check("k", 3, 60) is False
+        limiter.release_attempt("k")
+    # nothing is left reserved, so three more still fit
+    assert [limiter.record_and_check("k", 3, 60) for _ in range(4)] == [False, False, False, True]
 
 
-def test_only_recorded_failures_count(limiter):
-    for _ in range(2):
-        limiter.record_attempt("k", 60)
-    assert limiter.is_limited("k", 3, 60) is False
-    limiter.record_attempt("k", 60)
-    assert limiter.is_limited("k", 3, 60) is True
+def test_releasing_an_unknown_key_is_harmless(limiter):
+    limiter.release_attempt("never-used")
+    assert limiter.record_and_check("never-used", 1, 60) is False
 
 
 def test_keys_are_independent(limiter):
-    for _ in range(3):
-        limiter.record_attempt("a", 60)
-    assert limiter.is_limited("a", 3, 60) is True
-    assert limiter.is_limited("b", 3, 60) is False
+    for _ in range(4):
+        limiter.record_and_check("a", 3, 60)
+    assert limiter.record_and_check("a", 3, 60) is True
+    assert limiter.record_and_check("b", 3, 60) is False
