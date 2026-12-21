@@ -208,7 +208,7 @@ def _record_permission(monkeypatch):
 
 
 @pytest.mark.parametrize("name,kwargs,action", [
-    ("update_export_destination", dict(destination_id=1, destination=MagicMock()), "update export destinations"),
+    ("update_export_destination", dict(destination_id=1, updates=MagicMock()), "update export destinations"),
     ("test_export_destination", dict(destination_id=1), "test export destinations"),
 ])
 def test_changing_or_testing_a_destination_needs_admin(monkeypatch, name, kwargs, action):
