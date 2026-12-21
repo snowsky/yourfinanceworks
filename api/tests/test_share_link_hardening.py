@@ -97,8 +97,24 @@ def test_public_link_returns_record_and_counts_view(env):
 
 def test_one_time_link_works_once(env):
     token = _make_share(env.factory, token="once", max_access_count=1)
-    _call(token)
+    _call(token, ShareTokenAccessRequest())  # the recipient confirms
+    assert _status(lambda: _call(token, ShareTokenAccessRequest())) == 410
     assert _status(lambda: _call(token)) == 410
+
+
+def test_a_prefetch_does_not_use_up_a_one_time_link(env):
+    """Mail scanners and link previews send a plain GET; the recipient must still get the link."""
+    token = _make_share(env.factory, token="scan", max_access_count=1)
+    for _ in range(3):
+        with pytest.raises(HTTPException) as exc:
+            _call(token)  # the prefetch
+        assert exc.value.status_code == 401
+        assert exc.value.detail["code"] == "share_confirm_required"
+    db = env.factory()
+    assert db.query(ShareToken).filter_by(token=token).one().access_count == 0
+    assert _call(token, ShareTokenAccessRequest()).id == 7  # the recipient's click
+    db = env.factory()
+    assert db.query(ShareToken).filter_by(token=token).one().access_count == 1
 
 
 def test_consume_access_is_conditional_update(env):

@@ -189,11 +189,22 @@ def _access_required_response(share: ShareToken):
     )
 
 
+def _confirm_required_response(share: ShareToken):
+    raise HTTPException(
+        status_code=401,
+        detail={"code": "share_confirm_required", "access_type": share.access_type},
+    )
+
+
 def _validate_share_access(share: ShareToken, payload: Optional[ShareTokenAccessRequest]) -> None:
     if share.max_access_count is not None and (share.access_count or 0) >= share.max_access_count:
         raise HTTPException(status_code=410, detail="This link has already been used")
 
     if share.access_type == "public":
+        # A plain GET is what mail scanners, link previewers and browsers prefetching a link
+        # send, so it must not use up a limited link. The recipient confirms with a POST.
+        if share.max_access_count is not None and payload is None:
+            _confirm_required_response(share)
         return
 
     if not payload:

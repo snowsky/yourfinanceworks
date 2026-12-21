@@ -361,12 +361,16 @@ export default function SharedRecord() {
       .finally(() => setLoading(false));
   }, [token]);
 
+  const isConfirmStep = accessRequirement?.code === 'share_confirm_required';
+
   const handleVerify = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !accessRequirement) return;
     setVerifying(true);
     setError(null);
     try {
+      // Opening a one-time link is a POST the recipient chooses to send, so a mail scanner or
+      // link preview that only fetches the page cannot use the link up.
       const record = await shareTokenApi.getPublicRecord(token, {
         password: accessRequirement.access_type === 'password' ? verificationValue : undefined,
         security_answer: accessRequirement.access_type === 'question' ? verificationValue : undefined,
@@ -416,27 +420,33 @@ export default function SharedRecord() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-xl">
                 <LockKeyhole className="h-5 w-5" aria-hidden="true" />
-                {t('sharedRecord.verification.title')}
+                {isConfirmStep ? t('sharedRecord.confirm.title') : t('sharedRecord.verification.title')}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={handleVerify}>
-                <div className="space-y-2">
-                  <Label htmlFor="share-verification">
-                    {accessRequirement.access_type === 'question'
-                      ? accessRequirement.security_question || t('sharedRecord.verification.questionFallback')
-                      : t('sharedRecord.verification.password')}
-                  </Label>
-                  <Input
-                    id="share-verification"
-                    type="password"
-                    value={verificationValue}
-                    onChange={(event) => setVerificationValue(event.target.value)}
-                    autoFocus
-                  />
-                </div>
-                <Button type="submit" disabled={verifying || !verificationValue.trim()}>
-                  {verifying ? t('sharedRecord.verification.verifying') : t('sharedRecord.verification.submit')}
+                {isConfirmStep ? (
+                  <p className="text-sm text-muted-foreground">{t('sharedRecord.confirm.description')}</p>
+                ) : (
+                  <div className="space-y-2">
+                    <Label htmlFor="share-verification">
+                      {accessRequirement.access_type === 'question'
+                        ? accessRequirement.security_question || t('sharedRecord.verification.questionFallback')
+                        : t('sharedRecord.verification.password')}
+                    </Label>
+                    <Input
+                      id="share-verification"
+                      type="password"
+                      value={verificationValue}
+                      onChange={(event) => setVerificationValue(event.target.value)}
+                      autoFocus
+                    />
+                  </div>
+                )}
+                <Button type="submit" disabled={verifying || (!isConfirmStep && !verificationValue.trim())}>
+                  {verifying
+                    ? t('sharedRecord.verification.verifying')
+                    : isConfirmStep ? t('sharedRecord.confirm.button') : t('sharedRecord.verification.submit')}
                 </Button>
               </form>
             </CardContent>

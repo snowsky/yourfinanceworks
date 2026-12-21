@@ -30,7 +30,8 @@ export interface CreateShareTokenPayload {
 }
 
 export interface ShareAccessRequirement {
-  code: 'share_access_required';
+  // share_confirm_required: a public one-time link that is only used up when the recipient confirms
+  code: 'share_access_required' | 'share_confirm_required';
   access_type: ShareAccessType;
   security_question?: string | null;
 }
@@ -75,7 +76,7 @@ export const shareTokenApi = {
     if (res.status === 401) {
       const body = await res.json().catch(() => null);
       const detail = body?.detail;
-      if (detail?.code === 'share_access_required') {
+      if (detail?.code === 'share_access_required' || detail?.code === 'share_confirm_required') {
         throw new ShareAccessRequiredError(detail);
       }
       throw new Error('This shared link requires verification');
