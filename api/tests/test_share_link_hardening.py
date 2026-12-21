@@ -199,3 +199,50 @@ def test_token_ref_is_short_and_stable():
     assert st._token_ref("abc") == st._token_ref("abc")
     assert len(st._token_ref("abc")) == 12
     assert st._token_ref("abc") != st._token_ref("abd")
+
+
+# --- wrong answers only, per caller, plus a per-link brake -------------------
+
+def _call_from(host, token, payload=None):
+    request = SimpleNamespace(client=SimpleNamespace(host=host), headers={})
+    return st._get_shared_record_response(token, request, payload)
+
+
+def test_correct_answers_never_use_up_the_allowance(env):
+    token = _make_share(
+        env.factory, token="pw-ok", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    right = ShareTokenAccessRequest(password="right-pass")
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS * 3):
+        assert _call(token, right).id == 7
+
+
+def test_one_callers_wrong_guesses_do_not_lock_out_the_recipient(env):
+    token = _make_share(
+        env.factory, token="pw-ip", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    wrong = ShareTokenAccessRequest(password="nope")
+    for _ in range(st.SHARE_ACCESS_MAX_ATTEMPTS):
+        assert _status(lambda: _call_from("203.0.113.5", token, wrong)) == 403
+    assert _status(lambda: _call_from("203.0.113.5", token, wrong)) == 429
+    # the recipient, from another address, still gets in
+    assert _call_from("198.51.100.20", token, ShareTokenAccessRequest(password="right-pass")).id == 7
+
+
+def test_guessing_spread_over_many_addresses_hits_the_link_wide_brake(env, monkeypatch):
+    monkeypatch.setattr(st, "SHARE_ACCESS_LINK_MAX_FAILURES", 4)
+    token = _make_share(
+        env.factory, token="pw-wide", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    wrong = ShareTokenAccessRequest(password="nope")
+    for i in range(4):
+        assert _status(lambda: _call_from(f"203.0.113.{i + 1}", token, wrong)) == 403
+    assert _status(lambda: _call_from("203.0.113.99", token, wrong)) == 429
+    assert _status(lambda: _call_from("198.51.100.20", token, ShareTokenAccessRequest(password="right-pass"))) == 429
+
+
+def test_a_wrong_password_is_still_a_403_before_the_limit(env):
+    token = _make_share(
+        env.factory, token="pw-403", access_type="password", password_hash=get_password_hash("right-pass")
+    )
+    assert _status(lambda: _call(token, ShareTokenAccessRequest(password="nope"))) == 403
