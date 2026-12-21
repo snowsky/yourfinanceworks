@@ -343,9 +343,15 @@ def _fail_job_after_enqueue_error(service: "BatchProcessingService", batch_job) 
     service.db.commit()
 
 
-def _owner_scope(api_client_id: str) -> Optional[str]:
-    """API-key clients only see and cancel their own jobs; the trusted internal path sees the tenant's."""
-    return None if api_client_id == "internal_trust" else api_client_id
+def _owner_scope(api_client_id: str, user_id: int) -> Optional[List[str]]:
+    """Who owns the jobs a caller may see and cancel.
+
+    An API key reaches its own jobs plus the first-party uploads (web app, CLI)
+    of the user who owns the key; the trusted internal path sees the whole tenant.
+    """
+    if api_client_id == "internal_trust":
+        return None
+    return [api_client_id, f"user:{user_id}"]
 
 
 def _validated_webhook_url(webhook_url: Optional[str]) -> Optional[str]:
@@ -918,7 +924,7 @@ async def get_job_status(
         )
 
         # Get job status with tenant isolation validation
-        job_status = service.get_job_status(job_id, tenant_id, _owner_scope(api_client_id))
+        job_status = service.get_job_status(job_id, tenant_id, _owner_scope(api_client_id, user_id))
 
         if not job_status:
             # Job not found or tenant doesn't have access (tenant isolation enforced)
@@ -1161,7 +1167,7 @@ async def cancel_job(
         )
 
         # Cancel job with tenant isolation validation
-        success, message = service.cancel_job(job_id, tenant_id, _owner_scope(api_client_id))
+        success, message = service.cancel_job(job_id, tenant_id, _owner_scope(api_client_id, user_id))
 
         if not success:
             raise HTTPException(

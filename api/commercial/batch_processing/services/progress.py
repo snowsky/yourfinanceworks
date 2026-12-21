@@ -7,7 +7,7 @@ and status queries.
 
 import logging
 from datetime import datetime, timezone
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Sequence
 
 from sqlalchemy import and_
 
@@ -170,16 +170,16 @@ class BatchProgressMixin:
             raise
 
     def get_job_status(
-        self, job_id: str, tenant_id: int, api_client_id: Optional[str] = None
+        self, job_id: str, tenant_id: int, owner_ids: Optional[Sequence[str]] = None
     ) -> Optional[Dict[str, Any]]:
-        """Job details. With ``api_client_id`` only that client's own jobs are visible."""
+        """Job details. With ``owner_ids`` only jobs owned by one of them are visible."""
         try:
             conditions = [
                 BatchProcessingJob.job_id == job_id,
                 BatchProcessingJob.tenant_id == tenant_id,
             ]
-            if api_client_id is not None:
-                conditions.append(BatchProcessingJob.api_client_id == api_client_id)
+            if owner_ids is not None:
+                conditions.append(BatchProcessingJob.api_client_id.in_(list(owner_ids)))
             batch_job = self.db.query(BatchProcessingJob).filter(and_(*conditions)).first()
 
             if not batch_job:

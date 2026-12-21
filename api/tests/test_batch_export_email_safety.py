@@ -171,7 +171,7 @@ def _batch_service():
 
 def test_job_status_is_limited_to_the_callers_own_jobs():
     service, seen = _batch_service()
-    assert service.get_job_status("j1", 5, "client-A") is None
+    assert service.get_job_status("j1", 5, ["client-A", "user:3"]) is None
     assert any("api_client_id" in c for c in seen)
 
 
@@ -183,14 +183,16 @@ def test_job_status_without_owner_is_tenant_wide_for_trusted_internal_calls():
 
 def test_cancel_is_limited_to_the_callers_own_jobs():
     service, seen = _batch_service()
-    ok, message = service.cancel_job("j1", 5, "client-A")
+    ok, message = service.cancel_job("j1", 5, ["client-A", "user:3"])
     assert ok is False and message == "Job not found"
     assert any("api_client_id" in c for c in seen)
 
 
 def test_owner_scope_helper():
-    assert batch._owner_scope("internal_trust") is None
-    assert batch._owner_scope("client-A") == "client-A"
+    assert batch._owner_scope("internal_trust", 3) is None
+    # an API key keeps access to its owner's first-party uploads (the CLI uploads with a
+    # bearer token but polls status with its API key)
+    assert batch._owner_scope("client-A", 3) == ["client-A", "user:3"]
 
 
 # ------------------------------------------------------------------ export destinations: admin only
