@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sanitizePagePath, trackPageView } from '../utils/pagePath';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sanitizePagePath, setPageViewsAllowed, trackPageView } from '../utils/pagePath';
 
 describe('sanitizePagePath', () => {
   it('keeps screens that name no record', () => {
@@ -44,7 +44,12 @@ describe('sanitizePagePath', () => {
 });
 
 describe('trackPageView', () => {
+  beforeEach(() => {
+    setPageViewsAllowed(true);
+  });
+
   afterEach(() => {
+    setPageViewsAllowed(false);
     delete (window as unknown as { gtag?: unknown }).gtag;
   });
 
@@ -65,5 +70,29 @@ describe('trackPageView', () => {
     expect(event?.[2]).toMatchObject({ page_path: '/shared/:token', page_title: '/shared/:token' });
     const set = gtag.mock.calls.find((c) => c[0] === 'set');
     expect(set?.[1]).toMatchObject({ page_referrer: '' });
+  });
+
+  it('sends nothing once consent is withdrawn, even though gtag is still defined', () => {
+    const gtag = vi.fn();
+    (window as unknown as { gtag: unknown }).gtag = gtag;
+    trackPageView('/invoices');
+    expect(gtag).toHaveBeenCalled();
+
+    gtag.mockClear();
+    setPageViewsAllowed(false); // what removeAnalyticsScripts does on withdrawal
+    trackPageView('/invoices/2');
+    expect(gtag).not.toHaveBeenCalled();
+
+    setPageViewsAllowed(true); // consent given again and analytics reloaded
+    trackPageView('/invoices/3');
+    expect(gtag).toHaveBeenCalled();
+  });
+
+  it('sends nothing before analytics has been loaded with consent', () => {
+    setPageViewsAllowed(false);
+    const gtag = vi.fn();
+    (window as unknown as { gtag: unknown }).gtag = gtag;
+    trackPageView('/invoices');
+    expect(gtag).not.toHaveBeenCalled();
   });
 });

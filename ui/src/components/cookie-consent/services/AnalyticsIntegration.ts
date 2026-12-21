@@ -4,7 +4,7 @@ import type {
   AnalyticsConfig,
   AnalyticsIntegrationInterface
 } from '../types';
-import { trackPageView } from '../utils/pagePath';
+import { trackPageView, setPageViewsAllowed } from '../utils/pagePath';
 
 export interface ScriptLoadOptions {
   async?: boolean;
@@ -152,6 +152,7 @@ export class AnalyticsIntegration implements AnalyticsIntegrationInterface {
               ad_storage: 'denied'
             });
 
+            setPageViewsAllowed(true);
             trackPageView(window.location?.pathname ?? '/'); // the first screen, now that analytics is ready
 
             console.log('Google Analytics loaded successfully');
@@ -265,6 +266,9 @@ export class AnalyticsIntegration implements AnalyticsIntegrationInterface {
   }
 
   private removeAnalyticsScripts(): void {
+    // Consent withdrawn: stop route-change page views right away (window.gtag stays defined)
+    setPageViewsAllowed(false);
+
     // Remove analytics-related scripts
     const analyticsScripts = Array.from(this.loadedScripts).filter(scriptId => 
       scriptId.includes('ga-script') || scriptId.includes('custom-analytics')

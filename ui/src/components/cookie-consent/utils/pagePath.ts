@@ -34,8 +34,17 @@ export function sanitizePagePath(pathname: string): string {
   return '/' + out.join('/');
 }
 
-/** Send one page view with a sanitized path. Does nothing until analytics was loaded with consent. */
+// True only while analytics is loaded AND the visitor currently consents. The existence of
+// window.gtag is not proof of consent: it stays defined after consent is withdrawn.
+let pageViewsAllowed = false;
+
+export function setPageViewsAllowed(allowed: boolean): void {
+  pageViewsAllowed = allowed;
+}
+
+/** Send one page view with a sanitized path. Does nothing unless analytics is loaded and consented. */
 export function trackPageView(pathname: string): void {
+  if (!pageViewsAllowed) return;
   const gtag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
   if (typeof gtag !== 'function') return;
 

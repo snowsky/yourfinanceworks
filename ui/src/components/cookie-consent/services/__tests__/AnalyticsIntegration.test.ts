@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AnalyticsIntegration, createAnalyticsIntegration, analyticsProviders } from '../AnalyticsIntegration';
+import { trackPageView } from '../../utils/pagePath';
 import type { ConsentPreferences, AnalyticsConfig } from '../../types';
 
 // Mock DOM methods
@@ -269,6 +270,28 @@ describe('AnalyticsIntegration', () => {
       analyticsIntegration.handleConsentChange(noConsentPrefs);
       
       expect(mockGetElementById).toHaveBeenCalled();
+    });
+
+    it('stops sending page views after consent is withdrawn, although gtag stays defined', () => {
+      analyticsIntegration.loadScripts(defaultConsent);
+      mockScripts.forEach(script => {
+        if (script.onload) {
+          script.onload();
+        }
+      });
+
+      const dataLayer = (global as any).window.dataLayer as any[][];
+      const pageViews = () => dataLayer.filter(call => call[0] === 'event' && call[1] === 'page_view').length;
+
+      trackPageView('/invoices');
+      const whileConsented = pageViews();
+      expect(whileConsented).toBeGreaterThan(0);
+
+      analyticsIntegration.handleConsentChange({ ...defaultConsent, analytics: false });
+      expect(typeof (global as any).window.gtag).toBe('function'); // still defined
+
+      trackPageView('/invoices/2');
+      expect(pageViews()).toBe(whileConsented);
     });
   });
 
