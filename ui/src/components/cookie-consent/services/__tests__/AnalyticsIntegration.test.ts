@@ -468,8 +468,14 @@ describe('AnalyticsIntegration', () => {
         expect(configCall).toBeDefined();
         expect(configCall[2]).toEqual({
           anonymize_ip: true,
-          cookie_flags: 'SameSite=None;Secure'
+          cookie_flags: 'SameSite=None;Secure',
+          // page views are sent by trackPageView, with ids and tokens removed from the path
+          send_page_view: false
         });
+
+        // ... and the first screen is reported once analytics is ready
+        const pageView = dataLayer.find((call: any[]) => call[0] === 'event' && call[1] === 'page_view');
+        expect(pageView).toBeDefined();
         
         // Check for 'consent' call
         const consentCall = dataLayer.find((call: any[]) => 
