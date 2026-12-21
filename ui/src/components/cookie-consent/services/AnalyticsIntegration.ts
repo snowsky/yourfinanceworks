@@ -152,7 +152,7 @@ export class AnalyticsIntegration implements AnalyticsIntegrationInterface {
               ad_storage: 'denied'
             });
 
-            trackPageView(window.location.pathname); // the first screen, now that analytics is ready
+            trackPageView(window.location?.pathname ?? '/'); // the first screen, now that analytics is ready
 
             console.log('Google Analytics loaded successfully');
           } catch (error) {

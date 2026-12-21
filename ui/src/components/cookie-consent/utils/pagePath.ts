@@ -40,7 +40,7 @@ export function trackPageView(pathname: string): void {
   if (typeof gtag !== 'function') return;
 
   const page = sanitizePagePath(pathname);
-  const location = window.location.origin + page;
+  const location = (window.location?.origin ?? '') + page;
   // 'set' makes automatic events (scroll, downloads) reuse the sanitized values too
   gtag('set', { page_location: location, page_title: page, page_referrer: '' });
   gtag('event', 'page_view', { page_path: page, page_location: location, page_title: page });
