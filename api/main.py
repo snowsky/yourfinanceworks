@@ -79,7 +79,6 @@ logger = logging.getLogger(__name__)
 # Import Commercial Modules (Conditional)
 try:
     from commercial.accounting_export.router import router as accounting_export
-    from commercial.integrations.slack.router import router as slack_simplified
     from commercial.integrations.email.router import router as email_integration
     from commercial.api_access.router import router as external_api_auth
     from commercial.workflows.approvals.router import router as approvals
@@ -113,7 +112,6 @@ except ImportError as e:
     logger.error(f"Failed to import commercial modules: {str(e)}")
     logger.error(f"Traceback: {traceback.format_exc()}")
     accounting_export = None
-    slack_simplified = None
     email_integration = None
     external_api_auth = None
     plugin_management = None
@@ -643,8 +641,6 @@ if accounting_export:
     app.include_router(accounting_export, prefix="/api/v1")
 if email_integration:
     app.include_router(email_integration, prefix="/api/v1")
-if slack_simplified:
-    app.include_router(slack_simplified, prefix="/api/v1")
 
 if export_router:
     app.include_router(export_router, prefix="/api/v1")

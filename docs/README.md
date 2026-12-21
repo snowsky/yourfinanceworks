@@ -34,7 +34,6 @@ Deep dives into the system's core capabilities:
 - **[Advanced Export & Cloud](features/ADVANCED_EXPORT.md)**: Securely pushing data to S3, Azure, GCS, and Drive.
 - **[Batch Processing & Bulk Imports](features/BATCH_PROCESSING_API_ACCESS.md)**: Managing high-volume document uploads.
 - **[Cloud Storage & Attachments](features/CLOUD_STORAGE.md)**: Managing receipts, statements, and secure file storage.
-- **[Slack Integration](features/SLACK_INTEGRATION.md)**: Managing invoices and clients from your Slack workspace.
 - **[External Transactions & API](features/EXTERNAL_TRANSACTIONS.md)**: AI statement processing and 3rd-party integrations.
 - **[SSO Authentication](features/SSO_AUTHENTICATION.md)**: Enterprise identity with Google and Azure AD.
 - **[AI Chat Bot (MCP Assistant)](features/AI_SERVICES.md)**: Natural language queries and automated insights.
