@@ -7,7 +7,7 @@ active jobs for an API client.
 
 import logging
 from datetime import datetime, timezone
-from typing import Tuple
+from typing import Optional, Tuple
 
 from sqlalchemy import and_
 
