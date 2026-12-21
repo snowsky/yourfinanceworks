@@ -100,7 +100,7 @@ async def create_export_destination(
     """
     
     # Check permissions
-    require_component_permission(tenant_db, current_user, "integrations", "user", "create export destinations")
+    require_component_permission(tenant_db, current_user, "integrations", "admin", "create export destinations")
     
     try:
         # Create destination
@@ -336,7 +336,7 @@ async def update_export_destination(
     check_feature("advanced_export", db)
     
     # Check permissions
-    require_component_permission(db, current_user, "integrations", "user", "update export destinations")
+    require_component_permission(db, current_user, "integrations", "admin", "update export destinations")
     
     try:
         # Update destination
@@ -424,7 +424,7 @@ async def test_export_destination(
     # Check if advanced_export feature is enabled
     check_feature("advanced_export", db)
     # Testing uses the stored credentials: same level as editing a destination.
-    require_component_permission(db, current_user, "integrations", "user", "test export destinations")
+    require_component_permission(db, current_user, "integrations", "admin", "test export destinations")
 
     try:
         # Test connection

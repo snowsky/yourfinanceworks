@@ -22,6 +22,7 @@ from commercial.batch_processing.service import BatchProcessingService
 from core.services.rate_limiter_service import get_rate_limiter
 from core.utils.audit import log_audit_event
 from core.utils.outbound_url import check_webhook_url_syntax
+from core.utils.rbac import require_non_viewer
 from core.decorators.sandbox_validation import require_production_api_key
 
 logger = logging.getLogger(__name__)
@@ -283,6 +284,70 @@ def get_authenticated_batch_context(
             pass
 
 
+MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_BATCH_BYTES = 200 * 1024 * 1024
+MAX_ACTIVE_USER_JOBS = 5
+
+
+async def _read_upload_files(files: List[UploadFile]) -> list:
+    """Read the uploaded files, refusing a file over 20 MB or a batch over 200 MB.
+
+    Each file is read only up to the limit (plus one byte), so an oversized upload
+    is stopped early instead of being held in memory first.
+    """
+    file_infos = []
+    total = 0
+    for idx, file in enumerate(files):
+        content = await file.read(MAX_FILE_BYTES + 1)
+        file_size = len(content)
+        if file_size == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"File '{file.filename}' is empty",
+            )
+        if file_size > MAX_FILE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"File '{file.filename}' exceeds maximum size of 20MB",
+            )
+        total += file_size
+        if total > MAX_BATCH_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Batch exceeds maximum total size of {MAX_BATCH_BYTES // (1024 * 1024)}MB",
+            )
+        file_infos.append(
+            {
+                "content": content,
+                "filename": file.filename or f"file_{idx}",
+                "size": file_size,
+                "content_type": file.content_type,
+            }
+        )
+    return file_infos
+
+
+def _fail_job_after_enqueue_error(service: "BatchProcessingService", batch_job) -> None:
+    """Mark a job whose files could not be queued, and its waiting files, as failed."""
+    from core.models.models_per_tenant import BatchFileProcessing
+
+    batch_job.status = "failed"
+    batch_job.completed_at = datetime.now(timezone.utc)
+    service.db.query(BatchFileProcessing).filter(
+        BatchFileProcessing.job_id == batch_job.job_id,
+        BatchFileProcessing.status == "pending",
+    ).update(
+        {"status": "failed", "error_message": "Could not be queued for processing"},
+        synchronize_session=False,
+    )
+    service.db.commit()
+
+
+def _owner_scope(api_client_id: str) -> Optional[str]:
+    """API-key clients only see and cancel their own jobs; the trusted internal path sees the tenant's."""
+    return None if api_client_id == "internal_trust" else api_client_id
+
+
 def _validated_webhook_url(webhook_url: Optional[str]) -> Optional[str]:
     """Refuse webhook URLs that are not public http(s) targets (checked again on send)."""
     try:
@@ -386,34 +451,28 @@ async def _create_batch_upload(
             detail=f"Maximum 50 files allowed per batch. Received {len(files)} files."
         )
 
+    if api_client is None:
+        # First-party uploads have no API-client quota, so cap what one user can have running.
+        from core.models.models_per_tenant import BatchProcessingJob
+
+        active = service.db.query(BatchProcessingJob).filter(
+            BatchProcessingJob.tenant_id == tenant_id,
+            BatchProcessingJob.api_client_id == api_client_id,
+            BatchProcessingJob.status.in_(["pending", "processing"]),
+        ).count()
+        if active >= MAX_ACTIVE_USER_JOBS:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"You already have {active} batch jobs running. Wait for one to finish or cancel it.",
+            )
+
     custom_fields_list = None
     if custom_fields:
         custom_fields_list = [
             cf.strip() for cf in custom_fields.split(",") if cf.strip()
         ]
 
-    file_infos = []
-    for idx, file in enumerate(files):
-        content = await file.read()
-        file_size = len(content)
-        if file_size == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"File '{file.filename}' is empty"
-            )
-        if file_size > 20 * 1024 * 1024:
-            raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=f"File '{file.filename}' exceeds maximum size of 20MB",
-            )
-        file_infos.append(
-            {
-                "content": content,
-                "filename": file.filename or f"file_{idx}",
-                "size": file_size,
-                "content_type": file.content_type,
-            }
-        )
+    file_infos = await _read_upload_files(files)
 
     try:
         batch_job = await service.create_batch_job(
@@ -432,19 +491,20 @@ async def _create_batch_upload(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
+        logger.error(f"Failed to create batch job: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create batch job: {str(e)}"
+            detail="Failed to create batch job"
         )
 
     try:
         enqueue_result = await service.enqueue_files_to_kafka(batch_job.job_id)
     except Exception as e:
-        batch_job.status = "failed"
-        service.db.commit()
+        logger.error(f"Failed to enqueue files for job {batch_job.job_id}: {e}")
+        _fail_job_after_enqueue_error(service, batch_job)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to enqueue files for processing: {str(e)}"
+            detail="Failed to enqueue files for processing"
         )
 
     estimated_completion_minutes = max(1, (batch_job.total_files * 30) // 60)
@@ -493,6 +553,7 @@ async def upload_authenticated_batch(
     an external YFW batch API key.
     """
     current_user, service = batch_context
+    require_non_viewer(current_user, "upload batch documents")
     return await _create_batch_upload(
         files=files,
         export_destination_id=export_destination_id,
@@ -710,48 +771,7 @@ async def upload_batch(
             ]
 
         # Read file contents and prepare file info
-        file_infos = []
-        for idx, file in enumerate(files):
-            try:
-                # Read file content
-                content = await file.read()
-
-                # Validate file size
-                file_size = len(content)
-                if file_size == 0:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"File '{file.filename}' is empty"
-                    )
-
-                if file_size > 20 * 1024 * 1024:  # 20MB
-                    raise HTTPException(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                        detail=f"File '{file.filename}' exceeds maximum size of 20MB",
-                    )
-
-                file_infos.append(
-                    {
-                        "content": content,
-                        "filename": file.filename or f"file_{idx}",
-                        "size": file_size,
-                        "content_type": file.content_type,
-                    }
-                )
-
-                logger.debug(
-                    f"Read file {idx+1}/{len(files)}: {file.filename} "
-                    f"({file_size} bytes)"
-                )
-
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.error(f"Failed to read file {file.filename}: {e}")
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Failed to read file '{file.filename}': {str(e)}"
-                )
+        file_infos = await _read_upload_files(files)
 
         # Create batch job
         try:
@@ -780,7 +800,7 @@ async def upload_batch(
             logger.error(f"Failed to create batch job: {e}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to create batch job: {str(e)}"
+                detail="Failed to create batch job"
             )
 
         # Enqueue files to Kafka for processing
@@ -794,12 +814,11 @@ async def upload_batch(
 
         except Exception as e:
             logger.error(f"Failed to enqueue files for job {batch_job.job_id}: {e}")
-            # Job is created but enqueueing failed - mark as failed
-            batch_job.status = "failed"
-            service.db.commit()
+            # Job is created but enqueueing failed - mark it and its waiting files as failed
+            _fail_job_after_enqueue_error(service, batch_job)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to enqueue files for processing: {str(e)}"
+                detail="Failed to enqueue files for processing"
             )
 
         # Log audit event
@@ -849,7 +868,7 @@ async def upload_batch(
         logger.error(f"Unexpected error in batch upload: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Unexpected error processing batch upload: {str(e)}"
+            detail="Unexpected error processing batch upload"
         )
 
 
@@ -899,7 +918,7 @@ async def get_job_status(
         )
 
         # Get job status with tenant isolation validation
-        job_status = service.get_job_status(job_id, tenant_id)
+        job_status = service.get_job_status(job_id, tenant_id, _owner_scope(api_client_id))
 
         if not job_status:
             # Job not found or tenant doesn't have access (tenant isolation enforced)
@@ -940,7 +959,7 @@ async def get_job_status(
         logger.error(f"Failed to get job status for {job_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to get job status: {str(e)}"
+            detail="Failed to get job status"
         )
 
 
@@ -1096,7 +1115,7 @@ async def list_jobs(
         logger.error(f"Failed to list jobs: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to list jobs: {str(e)}"
+            detail="Failed to list jobs"
         )
 
 
@@ -1142,7 +1161,7 @@ async def cancel_job(
         )
 
         # Cancel job with tenant isolation validation
-        success, message = service.cancel_job(job_id, tenant_id)
+        success, message = service.cancel_job(job_id, tenant_id, _owner_scope(api_client_id))
 
         if not success:
             raise HTTPException(
@@ -1162,7 +1181,7 @@ async def cancel_job(
         logger.error(f"Failed to cancel job {job_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to cancel job: {str(e)}"
+            detail="Failed to cancel job"
         )
 
 
@@ -1215,5 +1234,5 @@ async def cancel_all_jobs(
         logger.error(f"Failed to cancel all jobs for {api_client_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to cancel all jobs: {str(e)}"
+            detail="Failed to cancel all jobs"
         )

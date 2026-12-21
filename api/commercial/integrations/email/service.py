@@ -7,6 +7,7 @@ import asyncio
 from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime, timedelta, timezone
 import os
+import socket
 import ssl
 import time
 from sqlalchemy.orm import Session
@@ -21,11 +22,30 @@ from core.constants.expense_status import ExpenseStatus
 import tempfile
 import mimetypes
 from config import config as app_config
+from core.utils.outbound_url import WebhookUnresolvable, _allow_private, _resolve_public
 from commercial.integrations.email.attachments import (
     MAX_ATTACHMENTS_PER_EMAIL, is_allowed_attachment, safe_attachment_name, storage_path
 )
 
 logger = logging.getLogger(__name__)
+
+IMAP_TIMEOUT_SECONDS = 30
+
+
+class _PinnedIMAP4_SSL(imaplib.IMAP4_SSL):
+    """IMAP over TLS that connects to one already-validated address.
+
+    The certificate is still checked against the host name the admin entered.
+    """
+
+    def __init__(self, host: str, port: int, address: str, ssl_context: ssl.SSLContext):
+        self._pinned_address = address
+        super().__init__(host, port, ssl_context=ssl_context, timeout=IMAP_TIMEOUT_SECONDS)
+
+    def _create_socket(self, timeout=None):
+        sock = socket.create_connection((self._pinned_address, self.port), timeout)
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+
 
 class EmailIngestionService:
     def __init__(self, db: Session, user_id: int, tenant_id: int):
@@ -148,13 +168,38 @@ class EmailIngestionService:
         ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
         
         try:
-            mail = imaplib.IMAP4_SSL(host, port, ssl_context=ssl_context)
+            mail = self._open_imap(host, port, ssl_context)
             mail.login(username, password)
             logger.info(f"Successfully connected to IMAP server {host}:{port}")
             return mail
         except Exception as e:
             logger.error(f"Failed to connect to IMAP server {host}:{port}: {e}")
             raise
+
+    @staticmethod
+    def _open_imap(host: str, port: int, ssl_context: ssl.SSLContext) -> imaplib.IMAP4_SSL:
+        """Open the IMAP connection to a public address only.
+
+        The host is resolved once, refused if any address is private or internal
+        (unless OUTBOUND_WEBHOOKS_ALLOW_PRIVATE is set for a mail server on your own
+        network), and the connection is made to those exact addresses while TLS is
+        still verified against the original host name.
+        """
+        if _allow_private():
+            return imaplib.IMAP4_SSL(host, port, ssl_context=ssl_context, timeout=IMAP_TIMEOUT_SECONDS)
+        try:
+            addresses = _resolve_public(host, port)
+        except WebhookUnresolvable:
+            raise ValueError("IMAP host could not be resolved")
+        except ValueError:
+            raise ValueError("IMAP host must be a public mail server")
+        last_error: Optional[Exception] = None
+        for address in addresses:
+            try:
+                return _PinnedIMAP4_SSL(host, port, address, ssl_context)
+            except OSError as e:
+                last_error = e
+        raise last_error or ConnectionError("Could not connect to the IMAP server")
 
     def sync_emails(self) -> Dict[str, int]:
         """
@@ -598,7 +643,7 @@ Respond with ONLY valid JSON:
             from core.services.tenant_database_manager import tenant_db_manager
             from core.services.financial_event_processor import create_financial_event_processor
 
-            self.logger.info(f"STEP: Processing gamification for email expense {expense.id}")
+            logger.info(f"STEP: Processing gamification for email expense {expense.id}")
 
             # Get tenant database session for gamification
             tenant_session = tenant_db_manager.get_tenant_session(self.tenant_id)

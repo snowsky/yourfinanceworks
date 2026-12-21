@@ -20,14 +20,18 @@ logger = logging.getLogger(__name__)
 class BatchCancellationMixin:
     """Mixin providing job cancellation operations."""
 
-    def cancel_job(self, job_id: str, tenant_id: int) -> Tuple[bool, str]:
+    def cancel_job(
+        self, job_id: str, tenant_id: int, api_client_id: Optional[str] = None
+    ) -> Tuple[bool, str]:
+        """Cancel a job. With ``api_client_id`` only that client's own jobs can be cancelled."""
         try:
-            job = self.db.query(BatchProcessingJob).filter(
-                and_(
-                    BatchProcessingJob.job_id == job_id,
-                    BatchProcessingJob.tenant_id == tenant_id
-                )
-            ).first()
+            conditions = [
+                BatchProcessingJob.job_id == job_id,
+                BatchProcessingJob.tenant_id == tenant_id,
+            ]
+            if api_client_id is not None:
+                conditions.append(BatchProcessingJob.api_client_id == api_client_id)
+            job = self.db.query(BatchProcessingJob).filter(and_(*conditions)).first()
 
             if not job:
                 logger.warning(f"Cancel failed: Job {job_id} not found for tenant {tenant_id}")
