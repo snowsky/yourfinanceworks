@@ -1,8 +1,12 @@
 """
 Inventory management-related tools mixin.
 """
+import os
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
+
+from .. import safe_paths
+from ..safe_paths import resolve_upload_path
 
 
 # === Inventory Management Argument Schemas ===
@@ -662,16 +666,15 @@ class InventoryToolsMixin:
     async def import_inventory_csv(self, file_path: str) -> Dict[str, Any]:
         """Import inventory items from CSV file"""
         try:
-            # Validate file path before reading
-            from core.utils.file_validation import validate_file_path
-            validated_path = validate_file_path(file_path)
+            # Only CSV files inside the upload folder may be read
+            validated_path = resolve_upload_path(file_path, safe_paths.CSV)
 
             # Read the file content
             with open(validated_path, 'rb') as f:
                 file_content = f.read()
 
             # Create multipart form data
-            files = {"file": (file_path.split('/')[-1], file_content, "text/csv")}
+            files = {"file": (os.path.basename(validated_path), file_content, "text/csv")}
 
             response = await self.api_client._make_request("POST", "/inventory/import/csv", files=files)
             return {
@@ -1022,9 +1025,8 @@ class InventoryToolsMixin:
     async def upload_attachment(self, item_id: int, file_path: str, attachment_type: Optional[str] = None, document_type: Optional[str] = None, description: Optional[str] = None) -> Dict[str, Any]:
         """Upload an attachment for an inventory item"""
         try:
-            # Validate file path before reading
-            from core.utils.file_validation import validate_file_path
-            validated_path = validate_file_path(file_path)
+            # Only files inside the upload folder may be read
+            validated_path = resolve_upload_path(file_path, safe_paths.ATTACHMENTS)
 
             # Read file content
             with open(validated_path, 'rb') as f:
@@ -1043,7 +1045,7 @@ class InventoryToolsMixin:
                 data["description"] = description
 
             # Create multipart form data
-            files = {"file": (file_path.split('/')[-1], file_content)}
+            files = {"file": (os.path.basename(validated_path), file_content)}
 
             response = await self.api_client._make_request(
                 "POST",

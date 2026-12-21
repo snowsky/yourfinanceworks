@@ -287,7 +287,7 @@ Test the MCP server directly:
 
 ```bash
 cd api/MCP
-python -m MCP --email your@email.com --password yourpass --verbose
+INVOICE_API_PASSWORD=yourpass python -m MCP --email your@email.com --verbose
 ```
 
 ## 📞 Getting Help
@@ -327,3 +327,7 @@ Keep a backup of your working configuration:
 ```bash
 cp ~/Library/Application\ Support/Claude/claude_desktop_config.json ~/claude_config_backup.json
 ```
+
+## Read-only by default
+
+The server only exposes tools that read data. To let the assistant create, change, delete or send things, add `"MCP_ENABLE_WRITE_TOOLS": "true"` to the `env` block. Upload tools read files from one folder only: set `MCP_UPLOAD_DIR` to enable them. See the README, "Safety defaults".

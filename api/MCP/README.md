@@ -62,19 +62,27 @@ For manual configuration, add this to your `claude_desktop_config.json`:
       "args": [
         "/path/to/project/api/launch_mcp.py",
         "--email",
-        "your@email.com",
-        "--password",
-        "your_pass"
-      ]
+        "your@email.com"
+      ],
+      "env": {
+        "INVOICE_API_PASSWORD": "your_pass"
+      }
     }
   }
 }
 ```
 
+## Safety defaults
+
+- **Read-only by default.** Only tools that read data are exposed. Tools that create, change, delete, send, reindex or administer things are not registered until you set `MCP_ENABLE_WRITE_TOOLS=true`. Enable them only for an assistant you trust with that, because text inside your own records (client notes, imported statements) can try to give it instructions.
+- **Results are marked as data.** Every tool result carries an `untrusted_data_notice`, a reminder that names, notes and memos come from other people or imported documents.
+- **Uploads read one folder only.** Upload tools (receipts, PDFs, CSV import, inventory attachments) refuse any file outside `MCP_UPLOAD_DIR`, and are off until it is set. It cannot be `/` or your home folder.
+- **Password from the environment only.** There is no `--password` flag, because command-line values are visible to other users (`ps`) and end up in shell history. Set `INVOICE_API_PASSWORD`.
+- **No token on disk by default.** Set `MCP_PERSIST_TOKEN=true` to keep the login between runs; it is then saved in `~/.cache/yfw-mcp` (`MCP_TOKEN_DIR`) as a `0600` file for that API host and user only.
+
 ## Security
 
 - Use `.env` for local development; do not commit secrets.
-- Tokens are stored in `.mcp_token` by default.
 - Ensure the API base URL is accessible by the MCP process.
 
 2. Set up environment variables:
@@ -121,7 +129,11 @@ cp api/MCP/example.env api/MCP/.env
 | `REQUEST_TIMEOUT`      | HTTP request timeout in seconds   | `30`                        | No       |
 | `DEFAULT_PAGE_SIZE`    | Default pagination size for lists | `100`                       | No       |
 | `MAX_PAGE_SIZE`        | Maximum allowed pagination size   | `1000`                      | No       |
-| `TOKEN_STORAGE_FILE`   | File path for storing auth tokens | `.mcp_token`                | No       |
+| `MCP_ENABLE_WRITE_TOOLS` | `true` to expose write, delete and admin tools | off (read-only)  | No       |
+| `MCP_UPLOAD_DIR`       | Only folder upload tools may read from | off (uploads disabled) | No       |
+| `MCP_MAX_UPLOAD_BYTES` | Largest file an upload tool will read | `20971520` (20 MB)       | No       |
+| `MCP_PERSIST_TOKEN`    | `true` to keep the login token between runs | off                  | No       |
+| `MCP_TOKEN_DIR`        | Folder for the saved token (private, `0600`) | `~/.cache/yfw-mcp`   | No       |
 
 #### Example `.env` file:
 
@@ -140,8 +152,10 @@ REQUEST_TIMEOUT=30
 DEFAULT_PAGE_SIZE=100
 MAX_PAGE_SIZE=1000
 
-# Token Storage - OPTIONAL
-# TOKEN_STORAGE_FILE=.mcp_token
+# Safety - OPTIONAL
+# MCP_ENABLE_WRITE_TOOLS=true      # expose tools that create/change/delete/send (default: read-only)
+# MCP_UPLOAD_DIR=/path/to/uploads  # the only folder upload tools may read (default: uploads off)
+# MCP_PERSIST_TOKEN=true           # keep the login token between runs (default: off)
 ```
 
 ### Configuration Priority
@@ -173,13 +187,12 @@ python -m MCP --email override@email.com
 - **Never commit `.env` files** to version control
 - Use strong, unique passwords
 - Consider using environment variables in production instead of files
-- The `TOKEN_STORAGE_FILE` contains sensitive authentication tokens - keep it secure
+- If you switch on `MCP_PERSIST_TOKEN`, the saved token is a login: it is written `0600` in a private folder, one file per API host and user
 - Regularly rotate API credentials
 
 ```bash
 # Add .env to your .gitignore
 echo ".env" >> .gitignore
-echo ".mcp_token" >> .gitignore
 ```
 
 ## Usage
@@ -188,13 +201,17 @@ echo ".mcp_token" >> .gitignore
 
 ```bash
 # From the api directory - recommended approach
-python -m MCP --email user@example.com --password mypassword
+# (the password is read from INVOICE_API_PASSWORD)
+python -m MCP --email user@example.com
 
 # With custom API URL
-python -m MCP --email user@example.com --password mypassword --api-url http://localhost:8000/api/v1
+python -m MCP --email user@example.com --api-url http://localhost:8000/api/v1
 
 # With verbose logging
-python -m MCP --email user@example.com --password mypassword --verbose
+python -m MCP --email user@example.com --verbose
+
+# Also expose the tools that create, change, delete or send things
+MCP_ENABLE_WRITE_TOOLS=true python -m MCP --email user@example.com
 ```
 
 ### Command-Line Usage
@@ -205,7 +222,7 @@ The server can be configured through command-line arguments, which override envi
 | ------------ | ---------------------- | ------------------------------ | ------------------------------- |
 | `--api-url`  | `INVOICE_API_BASE_URL` | `http://localhost:8000/api/v1` | Base URL for the Invoice API    |
 | `--email`    | `INVOICE_API_EMAIL`    | None                           | Email for API authentication    |
-| `--password` | `INVOICE_API_PASSWORD` | None                           | Password for API authentication |
+| (none)       | `INVOICE_API_PASSWORD` | None                           | Password for API authentication (environment only) |
 | `--verbose`  | N/A                    | False                          | Enable verbose logging          |
 
 ### Using with Claude Desktop
@@ -220,12 +237,11 @@ Add this to your Claude Desktop configuration (`claude_desktop_config.json`):
       "args": [
         "/path/to/your/project/api/launch_mcp.py",
         "--email",
-        "your_email@example.com",
-        "--password",
-        "your_password"
+        "your_email@example.com"
       ],
       "env": {
-        "INVOICE_API_BASE_URL": "http://localhost:8000/api/v1"
+        "INVOICE_API_BASE_URL": "http://localhost:8000/api/v1",
+        "INVOICE_API_PASSWORD": "your_password"
       }
     }
   }
@@ -1281,7 +1297,7 @@ The MCP server handles authentication automatically by:
 ## Security Considerations
 
 - Store credentials securely (use environment variables, not hardcoded values)
-- The token storage file (`.mcp_token`) contains sensitive information
+- A saved token (only with `MCP_PERSIST_TOKEN=true`) is a login; it is kept in a private `0600` file
 - Use HTTPS in production environments
 - Regularly rotate API credentials
 

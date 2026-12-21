@@ -413,7 +413,7 @@ async def import_inventory_csv(file_path: str) -> dict:
     Import inventory items from CSV file.
 
     Args:
-        file_path: Path to CSV file to import
+        file_path: Path to CSV file to import (must be inside the upload folder, MCP_UPLOAD_DIR)
     """
     if server_context.tools is None:
         return {"success": False, "error": "Server not properly initialized"}
@@ -784,7 +784,7 @@ async def upload_attachment(
 
     Args:
         item_id: ID of inventory item
-        file_path: Path to file to upload
+        file_path: Path to file to upload (must be inside the upload folder, MCP_UPLOAD_DIR)
         attachment_type: Attachment type ('image' or 'document') (optional)
         document_type: Document type (for documents) (optional)
         description: Optional description (optional)
