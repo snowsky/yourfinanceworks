@@ -94,6 +94,25 @@ describe('Shared record page', () => {
     expect(mocks.getPublicRecord).toHaveBeenLastCalledWith('tok', { password: 's3cret', security_answer: undefined });
   });
 
+  it('makes the recipient confirm before a one-time link is used up', async () => {
+    mocks.getPublicRecord.mockRejectedValueOnce(
+      new mocks.ShareAccessRequiredError({ code: 'share_confirm_required', access_type: 'public' }),
+    );
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'sharedRecord.confirm.button' });
+    // only the page load has happened: a plain fetch, nothing that uses the link up
+    expect(mocks.getPublicRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.getPublicRecord).toHaveBeenLastCalledWith('tok');
+    expect(screen.queryByLabelText('sharedRecord.verification.password')).not.toBeInTheDocument();
+    expect(button).toBeEnabled();
+
+    mocks.getPublicRecord.mockResolvedValueOnce({ record_type: 'client', name: 'Zed', created_at: '2026-01-01' });
+    fireEvent.click(button);
+    expect(await screen.findByText('Zed')).toBeInTheDocument();
+    // the click sends the confirming request (a POST in the client), with no password or answer
+    expect(mocks.getPublicRecord).toHaveBeenLastCalledWith('tok', { password: undefined, security_answer: undefined });
+  });
+
   it('shows the security question when one is set', async () => {
     mocks.getPublicRecord.mockRejectedValue(
       new mocks.ShareAccessRequiredError({
