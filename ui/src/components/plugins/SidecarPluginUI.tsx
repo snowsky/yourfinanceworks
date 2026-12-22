@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import { PLUGIN_FRAME_SANDBOX, frameNonce, sendPluginToken, withNonce } from '@/lib/plugin-frame';
 
 interface SidecarPluginUIProps {
   pluginId: string;
@@ -17,10 +18,7 @@ interface SidecarPluginUIProps {
  */
 export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-
-  const iframeOrigin = uiEntry.startsWith('http')
-    ? new URL(uiEntry).origin
-    : window.location.origin;
+  const [nonce] = useState(frameNonce);
 
   useEffect(() => {
     const handleMessage = async (event: MessageEvent) => {
@@ -34,10 +32,7 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
           });
 
           if (response && response.token) {
-            iframeRef.current.contentWindow?.postMessage(
-              { type: 'AUTH_TOKEN', token: response.token },
-              iframeOrigin
-            );
+            sendPluginToken(event, iframeRef.current, response.token, nonce);
           }
         } catch (err) {
           console.error(`[SidecarPluginUI] Failed to generate auth token for ${pluginId}:`, err);
@@ -47,13 +42,13 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [pluginId, iframeOrigin]);
+  }, [pluginId, nonce]);
 
   return (
     <div style={{ width: '100%', height: 'calc(100vh - 4rem)', overflow: 'hidden' }}>
       <iframe
         ref={iframeRef}
-        src={uiEntry}
+        src={withNonce(uiEntry, nonce)}
         style={{ width: '100%', height: '100%', border: 'none' }}
         title={title || pluginId}
         // Sandbox restricts a sidecar to a small, well-understood capability
@@ -64,7 +59,7 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
         // ``allow-forms`` and ``allow-popups`` cover the realistic interaction
         // surface. A compromised sidecar can no longer navigate the top frame
         // or open arbitrary windows with ``window.opener``.
-        sandbox="allow-scripts allow-forms allow-popups"
+        sandbox={PLUGIN_FRAME_SANDBOX}
       />
     </div>
   );

@@ -84,6 +84,27 @@ Or, if React Router needs to match paths including the base:
 
 ---
 
+### Signing in from the frame
+
+The frame is sandboxed, so it cannot read the main app's cookies or storage. The main
+app loads it with a one-time value in the address fragment (`#yfw_nonce=...`). To get a
+token, send `PLUGIN_READY` with that value **and a `MessagePort`**, and read the reply on
+your end of the port. Read the value before your router changes the address.
+
+```ts
+const nonce = new URLSearchParams(window.location.hash.slice(1)).get('yfw_nonce');
+const channel = new MessageChannel();
+channel.port1.onmessage = (event) => {
+  if (event.data?.type === 'AUTH_TOKEN') setToken(event.data.token);
+};
+window.parent.postMessage({ type: 'PLUGIN_READY', nonce }, '*', [channel.port2]);
+```
+
+A sandboxed frame that omits either gets no token. A page with a real origin (the public
+plugin page) is answered only when that origin matches the frame's address.
+
+---
+
 ## 5. Frontend nginx (`frontend/nginx.conf`)
 
 This is the nginx inside the plugin UI container. It receives requests **after** the main nginx strips the `/plugins/socialhub/` prefix.
@@ -144,6 +165,8 @@ location /plugins/socialhub/ {
     set $upstream_socialhub_ui plugin_socialhub_ui:80;          # ← set BEFORE rewrite
     rewrite ^/plugins/socialhub/(.*)$ /$1 break;                # ← strips prefix
     proxy_pass http://$upstream_socialhub_ui;                   # ← no trailing URI
+    # The plugin frame is sandboxed (opaque origin): module scripts need CORS to load
+    add_header Access-Control-Allow-Origin "*" always;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

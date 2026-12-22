@@ -281,8 +281,6 @@ class PluginDiscovery {
         minAppVersion: '1.0.0',
         dependencies: [],
         lastUpdated: '2024-02-01',
-        downloadCount: 1250,
-        rating: 4.8,
         homepage: 'https://yourfinanceworks.com/plugins/investments',
         repository: 'https://github.com/yourfinanceworks/investment-plugin'
       },
@@ -297,8 +295,6 @@ class PluginDiscovery {
         minAppVersion: '1.0.0',
         dependencies: [],
         lastUpdated: '2026-03-02',
-        downloadCount: 0,
-        rating: 5.0,
       }
     ];
   }
@@ -756,6 +752,7 @@ export const PluginProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // result still wins because subsequent fetches would have read the same
   // backend state anyway.
   const isLoadingPluginStatesRef = React.useRef(false);
+  const reloadPluginStatesRef = React.useRef(false);
 
   // Available plugins registry - will be populated by discovery
   const [plugins, setPlugins] = useState<Plugin[]>([]);
@@ -764,9 +761,9 @@ export const PluginProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   useEffect(() => {
     const loadPluginStates = async () => {
       if (isLoadingPluginStatesRef.current) {
-        // A concurrent invocation is already running — skip rather than
-        // race. The in-flight call will populate ``setLoading(false)``
-        // and finalize state.
+        // Run once more when the current load finishes: it may have started
+        // before the sign-in that asked for this one.
+        reloadPluginStatesRef.current = true;
         return;
       }
       isLoadingPluginStatesRef.current = true;
@@ -861,6 +858,10 @@ export const PluginProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       } finally {
         setLoading(false);
         isLoadingPluginStatesRef.current = false;
+        if (reloadPluginStatesRef.current) {
+          reloadPluginStatesRef.current = false;
+          void loadPluginStates();
+        }
       }
     };
 
@@ -1238,48 +1239,15 @@ export const PluginProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
     };
 
-    const handlePluginErrorDisable = (event: Event) => {
-      const { pluginId, reason } = (event as CustomEvent).detail;
-      console.warn(`Disabling plugin ${pluginId} due to error: ${reason}`);
-
-      // ``plugin-error-disable`` is a CustomEvent any in-page script can fire
-      // (including from inside a plugin iframe via ``allow-same-origin``).
-      // Previously this handler called ``togglePlugin(..., true)`` with a
-      // hardcoded admin flag, which (for an admin viewer) would persist the
-      // disable to the server — letting a misbehaving plugin force-disable
-      // another plugin tenant-wide. The handler is now strictly local: it
-      // marks the plugin as failed and removes it from the in-session
-      // ``enabledPlugins`` list so the UI hides it for this tab. The
-      // tenant-wide enabled state stays whatever the admin actually set;
-      // a real admin can persist the disable through the Settings UI if the
-      // plugin remains broken after a reload.
-      setEnabledPlugins(prev => prev.filter(id => id !== pluginId));
-      setPlugins(prev => prev.map(p =>
-        p.id === pluginId ? { ...p, status: 'error' as const } : p
-      ));
-      setPluginInitializationErrors(prev => ({
-        ...prev,
-        [pluginId]: {
-          error: `Plugin disabled: ${reason}`,
-          lastAttempt: new Date()
-        }
-      }));
-      window.dispatchEvent(new CustomEvent('plugin-auto-disabled', {
-        detail: { pluginId, reason }
-      }));
-    };
-
     // Add event listeners
     window.addEventListener('plugin-storage-retry', handleStorageRetry);
     window.addEventListener('plugin-discovery-refresh', handleDiscoveryRefresh);
     window.addEventListener('plugin-retry-initialization', handleRetryInitialization);
-    window.addEventListener('plugin-error-disable', handlePluginErrorDisable);
 
     return () => {
       window.removeEventListener('plugin-storage-retry', handleStorageRetry);
       window.removeEventListener('plugin-discovery-refresh', handleDiscoveryRefresh);
       window.removeEventListener('plugin-retry-initialization', handleRetryInitialization);
-      window.removeEventListener('plugin-error-disable', handlePluginErrorDisable);
     };
   }, [plugins, enabledPlugins]);
 

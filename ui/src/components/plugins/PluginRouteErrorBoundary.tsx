@@ -57,14 +57,6 @@ export class PluginRouteErrorBoundary extends Component<Props, State> {
         componentStack: errorInfo.componentStack
       }
     }));
-
-    // Try to disable the plugin if it's causing route errors
-    window.dispatchEvent(new CustomEvent('plugin-error-disable', {
-      detail: {
-        pluginId: this.props.pluginId,
-        reason: `Route error at ${this.props.routePath}: ${error.message}`
-      }
-    }));
   }
 
   handleRetry = () => {
@@ -131,7 +123,6 @@ export class PluginRouteErrorBoundary extends Component<Props, State> {
                   <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
                     <li>The {pluginName} plugin failed to load properly</li>
                     <li>This could be due to a plugin update, configuration issue, or compatibility problem</li>
-                    <li>The plugin has been temporarily disabled to prevent further issues</li>
                   </ul>
                 </div>
 

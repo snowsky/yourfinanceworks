@@ -101,4 +101,11 @@ describe('public plugin session', () => {
     expect(await screen.findByText('plugin-content')).toBeInTheDocument();
     expect(localStorage.getItem(KEY)).not.toBeNull();
   });
+
+  it('asks to sign in again when the stored session cannot be read', async () => {
+    localStorage.setItem(KEY, 'not json');
+    renderWrapper();
+    expect(await screen.findByText('sign-in-screen')).toBeInTheDocument();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
 });

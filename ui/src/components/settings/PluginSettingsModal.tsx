@@ -53,6 +53,7 @@ export const PluginSettingsModal: React.FC<PluginSettingsModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [config, setConfig] = useState<Record<string, any>>({});
+  const [loadFailed, setLoadFailed] = useState(false);
   const [publicAccess, setPublicAccess] = useState<PublicAccessState | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [copied, setCopied] = useState(false);
@@ -69,10 +70,12 @@ export const PluginSettingsModal: React.FC<PluginSettingsModalProps> = ({
 
   const loadConfig = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const response = await pluginApi.getPluginConfig(pluginId);
       setConfig(response.config || {});
     } catch (error) {
+      setLoadFailed(true);
       console.error('Failed to load plugin config:', error);
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
@@ -448,7 +451,7 @@ export const PluginSettingsModal: React.FC<PluginSettingsModalProps> = ({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={handleSave} disabled={saving || loading}>
+          <Button onClick={handleSave} disabled={saving || loading || loadFailed}>
             {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             {t('common.save')}
           </Button>
