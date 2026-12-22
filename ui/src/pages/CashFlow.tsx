@@ -80,12 +80,13 @@ const clampStatementLookbackDays = (value: number): number => {
 
 // Format currency
 const formatCurrency = (amount: number, currency = 'USD'): string => {
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
+  const options = { minimumFractionDigits: 0, maximumFractionDigits: 0 };
+  try {
+    return new Intl.NumberFormat(undefined, { ...options, style: 'currency', currency }).format(amount);
+  } catch {
+    // Not a currency code the browser knows: show the number with the code as typed
+    return `${new Intl.NumberFormat(undefined, options).format(amount)} ${currency}`;
+  }
 };
 
 // Read the tenant's configured cash flow currency from the shared settings
@@ -860,7 +861,8 @@ const StatementPatternSidebar: React.FC<{ period: ForecastPeriod }> = ({ period 
             min={30}
             max={365}
             value={lookbackDays}
-            onChange={(event) => setLookbackDays(clampStatementLookbackDays(Number(event.target.value)))}
+            onChange={(event) => setLookbackDays(Number(event.target.value))}
+            onBlur={() => setLookbackDays(clampStatementLookbackDays(lookbackDays))}
             disabled={isDisabled}
           />
         </div>
@@ -892,13 +894,13 @@ export const CashFlowTabContent: React.FC = () => {
   const cashflowEnabled = isFeatureEnabled('cash_flow');
   const [period, setPeriod] = useState<ForecastPeriod>('30d');
 
-  const { data: forecast, isLoading: forecastLoading } = useQuery({
+  const { data: forecast, isLoading: forecastLoading, isError: forecastFailed } = useQuery({
     queryKey: ['cashflow-forecast', period],
     queryFn: () => cashflowApi.getForecast(period),
     enabled: cashflowEnabled,
   });
 
-  const { data: runway, isLoading: runwayLoading } = useQuery({
+  const { data: runway, isLoading: runwayLoading, isError: runwayFailed } = useQuery({
     queryKey: ['cashflow-runway'],
     queryFn: () => cashflowApi.getRunway(),
     enabled: cashflowEnabled,
@@ -934,6 +936,11 @@ export const CashFlowTabContent: React.FC = () => {
           <AlertsBanner alerts={alerts} />
 
           {/* Runway */}
+          {(forecastFailed || runwayFailed) && (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn't load the cash flow figures. Refresh the page to try again.
+            </p>
+          )}
           <RunwayCard runway={runway} isLoading={runwayLoading} />
 
           {/* Forecast chart */}

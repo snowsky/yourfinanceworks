@@ -109,7 +109,9 @@ const SubscriptionDetailPage: React.FC = () => {
                   sub.amount,
                   sub.currency,
                 )}`
-              : 'Loading…'
+              : subQuery.isError
+                ? "Couldn't load this subscription."
+                : 'Loading…'
           }
           actions={
             <ProfessionalButton
