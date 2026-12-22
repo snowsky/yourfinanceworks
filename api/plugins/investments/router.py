@@ -6,6 +6,7 @@ All routes are protected by commercial license requirements and tenant isolation
 Comprehensive error handling ensures consistent error responses across all endpoints.
 """
 
+import functools
 import logging
 from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile, Path
 from fastapi.responses import JSONResponse, Response
@@ -109,6 +110,26 @@ def _translate(exc: Exception, action: str) -> Exception:
     logger.error("%s: %s", action, exc, exc_info=exc)
     return InvestmentError(action)
 
+
+def _errors(action: str):
+    """Report errors the way :func:`_translate` describes, so a handler needs no try/except.
+
+    Anything a handler raises (including its role check) is passed through ``_translate``:
+    specific errors keep their status, unexpected ones are logged and shown generically.
+    """
+    def decorate(fn):
+        @functools.wraps(fn)
+        async def wrapper(*args, **kwargs):
+            try:
+                return await fn(*args, **kwargs)
+            except Exception as exc:
+                translated = _translate(exc, action)
+                if translated is exc:
+                    raise
+                raise translated from exc
+        return wrapper
+    return decorate
+
 # Note: Exception handlers are handled at the application level, not router level
 # Individual endpoints will handle errors using try/catch blocks and return appropriate responses
 
@@ -120,6 +141,7 @@ async def health_check():
 
 # Portfolio endpoints
 @investment_router.post("/portfolios", response_model=PortfolioWithAttachmentResponse, status_code=status.HTTP_201_CREATED)
+@_errors("Failed to create portfolio")
 async def create_portfolio(
     portfolio: PortfolioCreate,
     current_user: MasterUser = Depends(get_current_user),
@@ -134,26 +156,21 @@ async def create_portfolio(
     Requirements: 1.1, 1.2, 1.3, 1.4, 1.5
     """
     require_non_viewer(current_user, "create portfolios")
-    try:
-        # Create portfolio
-        service = PortfolioService(db)
-        created_portfolio = service.create_portfolio(
-            tenant_id=current_user.tenant_id,
-            portfolio_data=portfolio
-        )
+    service = PortfolioService(db)
+    created_portfolio = service.create_portfolio(
+        tenant_id=current_user.tenant_id,
+        portfolio_data=portfolio
+    )
 
-        portfolio_response = PortfolioResponse.model_validate(created_portfolio)
+    portfolio_response = PortfolioResponse.model_validate(created_portfolio)
 
-        return PortfolioWithAttachmentResponse(
-            portfolio=portfolio_response,
-            attachment=None
-        )
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to create portfolio")
+    return PortfolioWithAttachmentResponse(
+        portfolio=portfolio_response,
+        attachment=None
+    )
 
 @investment_router.get("/portfolios")
+@_errors("Failed to retrieve portfolios")
 async def get_portfolios(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -165,36 +182,32 @@ async def get_portfolios(
     label: Optional[str] = Query(None)
 ):
     """Get all portfolios for the current tenant with pagination and filtering"""
-    try:
-        service = PortfolioService(db)
-        portfolios_with_summaries, total = service.get_portfolios_paginated(
-            tenant_id=current_user.tenant_id,
-            include_archived=include_archived,
-            skip=skip,
-            limit=limit,
-            search=search,
-            portfolio_type=portfolio_type,
-            label=label
-        )
+    service = PortfolioService(db)
+    portfolios_with_summaries, total = service.get_portfolios_paginated(
+        tenant_id=current_user.tenant_id,
+        include_archived=include_archived,
+        skip=skip,
+        limit=limit,
+        search=search,
+        portfolio_type=portfolio_type,
+        label=label
+    )
         
-        items = []
-        for p, s in portfolios_with_summaries:
-            pr = PortfolioResponse.model_validate(p)
-            pr.total_value = s.get('total_value', 0)
-            pr.holdings_count = s.get('holdings_count', 0)
-            pr.total_cost = s.get('total_cost_basis', 0)
-            items.append(pr)
+    items = []
+    for p, s in portfolios_with_summaries:
+        pr = PortfolioResponse.model_validate(p)
+        pr.total_value = s.get('total_value', 0)
+        pr.holdings_count = s.get('holdings_count', 0)
+        pr.total_cost = s.get('total_cost_basis', 0)
+        items.append(pr)
 
-        return {
-            "items": items,
-            "total": total
-        }
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve portfolios")
+    return {
+        "items": items,
+        "total": total
+    }
 
 @investment_router.get("/portfolios/deleted")
+@_errors("Failed to retrieve deleted portfolios")
 async def get_deleted_portfolios(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -202,72 +215,60 @@ async def get_deleted_portfolios(
     limit: int = Query(10, ge=1, le=100)
 ):
     """Get all deleted (archived) portfolios for the current tenant"""
-    try:
-        service = PortfolioService(db)
-        portfolios, total = service.get_deleted_portfolios(
-            tenant_id=current_user.tenant_id,
-            skip=skip,
-            limit=limit
-        )
-        return {
-            "items": [PortfolioResponse.model_validate(p) for p in portfolios],
-            "total": total
-        }
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve deleted portfolios")
+    service = PortfolioService(db)
+    portfolios, total = service.get_deleted_portfolios(
+        tenant_id=current_user.tenant_id,
+        skip=skip,
+        limit=limit
+    )
+    return {
+        "items": [PortfolioResponse.model_validate(p) for p in portfolios],
+        "total": total
+    }
 
 @investment_router.post("/portfolios/recycle-bin/empty", response_model=int)
+@_errors("Failed to empty recycle bin")
 async def empty_recycle_bin(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Permanently delete all archived portfolios for a tenant"""
     require_admin(current_user, "empty the recycle bin")
-    try:
-        service = PortfolioService(db)
-        count = service.empty_recycle_bin(tenant_id=current_user.tenant_id)
-        return count
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to empty recycle bin")
+    service = PortfolioService(db)
+    count = service.empty_recycle_bin(tenant_id=current_user.tenant_id)
+    return count
 
 @investment_router.get("/portfolios/{portfolio_id}", response_model=PortfolioResponse)
+@_errors("Failed to retrieve portfolio")
 async def get_portfolio(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get a specific portfolio"""
-    try:
-        service = PortfolioService(db)
+    service = PortfolioService(db)
 
-        # Validate tenant access
-        if not service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    # Validate tenant access
+    if not service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        portfolio, summary = service.get_portfolio_with_summary(
-            portfolio_id=portfolio_id,
-            tenant_id=current_user.tenant_id
-        )
-        if not portfolio:
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio, summary = service.get_portfolio_with_summary(
+        portfolio_id=portfolio_id,
+        tenant_id=current_user.tenant_id
+    )
+    if not portfolio:
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        # Add summary fields to portfolio response
-        portfolio_response = PortfolioResponse.model_validate(portfolio)
-        portfolio_response.total_value = summary.get('total_value', 0)
-        portfolio_response.holdings_count = summary.get('holdings_count', 0)
-        portfolio_response.total_cost = summary.get('total_cost_basis', 0)
+    # Add summary fields to portfolio response
+    portfolio_response = PortfolioResponse.model_validate(portfolio)
+    portfolio_response.total_value = summary.get('total_value', 0)
+    portfolio_response.holdings_count = summary.get('holdings_count', 0)
+    portfolio_response.total_cost = summary.get('total_cost_basis', 0)
 
-        return portfolio_response
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve portfolio")
+    return portfolio_response
 
 @investment_router.put("/portfolios/{portfolio_id}", response_model=PortfolioResponse)
+@_errors("Failed to update portfolio")
 async def update_portfolio(
     portfolio: PortfolioUpdate,
     portfolio_id: int = Depends(validate_portfolio_id_param),
@@ -276,26 +277,21 @@ async def update_portfolio(
 ):
     """Update a portfolio"""
     require_non_viewer(current_user, "change portfolios")
-    try:
-        service = PortfolioService(db)
+    service = PortfolioService(db)
 
-        # Validate tenant access
-        if not service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    # Validate tenant access
+    if not service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        updated_portfolio = service.update_portfolio(
-            portfolio_id=portfolio_id,
-            tenant_id=current_user.tenant_id,
-            updates=portfolio
-        )
-        if not updated_portfolio:
-            raise_not_found_error("Portfolio", portfolio_id)
+    updated_portfolio = service.update_portfolio(
+        portfolio_id=portfolio_id,
+        tenant_id=current_user.tenant_id,
+        updates=portfolio
+    )
+    if not updated_portfolio:
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        return PortfolioResponse.model_validate(updated_portfolio)
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to update portfolio")
+    return PortfolioResponse.model_validate(updated_portfolio)
 
 @investment_router.delete("/portfolios/{portfolio_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_portfolio(
@@ -324,6 +320,7 @@ async def delete_portfolio(
         raise _translate(e, "Failed to delete portfolio")
 
 @investment_router.post("/portfolios/{portfolio_id}/restore", response_model=bool)
+@_errors("Failed to restore portfolio")
 async def restore_portfolio(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -331,21 +328,17 @@ async def restore_portfolio(
 ):
     """Restore a deleted (archived) portfolio"""
     require_non_viewer(current_user, "restore portfolios")
-    try:
-        service = PortfolioService(db)
-        success = service.restore_portfolio(
-            portfolio_id=portfolio_id,
-            tenant_id=current_user.tenant_id
-        )
-        if not success:
-            raise_not_found_error("Portfolio", portfolio_id)
-        return success
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to restore portfolio")
+    service = PortfolioService(db)
+    success = service.restore_portfolio(
+        portfolio_id=portfolio_id,
+        tenant_id=current_user.tenant_id
+    )
+    if not success:
+        raise_not_found_error("Portfolio", portfolio_id)
+    return success
 
 @investment_router.delete("/portfolios/{portfolio_id}/permanent", response_model=bool)
+@_errors("Failed to permanently delete portfolio")
 async def permanent_delete_portfolio(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -353,22 +346,18 @@ async def permanent_delete_portfolio(
 ):
     """Permanently delete a portfolio"""
     require_admin(current_user, "permanently delete portfolios")
-    try:
-        service = PortfolioService(db)
-        success = service.permanently_delete_portfolio(
-            portfolio_id=portfolio_id,
-            tenant_id=current_user.tenant_id
-        )
-        if not success:
-            raise_not_found_error("Portfolio", portfolio_id)
-        return success
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to permanently delete portfolio")
+    service = PortfolioService(db)
+    success = service.permanently_delete_portfolio(
+        portfolio_id=portfolio_id,
+        tenant_id=current_user.tenant_id
+    )
+    if not success:
+        raise_not_found_error("Portfolio", portfolio_id)
+    return success
 
 # Holdings endpoints
 @investment_router.post("/portfolios/{portfolio_id}/holdings", response_model=HoldingResponse, status_code=status.HTTP_201_CREATED)
+@_errors("Failed to create holding")
 async def create_holding(
     holding: HoldingCreate,
     portfolio_id: int = Depends(validate_portfolio_id_param),
@@ -377,25 +366,20 @@ async def create_holding(
 ):
     """Create a new holding in a portfolio"""
     require_non_viewer(current_user, "add holdings")
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        holdings_service = HoldingsService(db)
-        created_holding = holdings_service.create_holding(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            holding_data=holding
-        )
-        return HoldingResponse.model_validate(created_holding)
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to create holding")
+    holdings_service = HoldingsService(db)
+    created_holding = holdings_service.create_holding(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        holding_data=holding
+    )
+    return HoldingResponse.model_validate(created_holding)
 
 @investment_router.get("/portfolios/{portfolio_id}/holdings", response_model=List[HoldingResponse])
+@_errors("Failed to retrieve holdings")
 async def get_holdings(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -403,23 +387,17 @@ async def get_holdings(
     include_closed: bool = False
 ):
     """Get all holdings for a portfolio"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        holdings_service = HoldingsService(db)
-        holdings = holdings_service.get_holdings(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            include_closed=include_closed
-        )
-        return [HoldingResponse.model_validate(h) for h in holdings]
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve holdings")
+    holdings_service = HoldingsService(db)
+    holdings = holdings_service.get_holdings(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        include_closed=include_closed
+    )
+    return [HoldingResponse.model_validate(h) for h in holdings]
 
 # Static holdings routes must come BEFORE parameterized /holdings/{holding_id} routes
 # to prevent FastAPI from matching e.g. "price-status" as a holding_id integer.
@@ -462,28 +440,25 @@ async def get_price_status(
         raise _translate(e, "Failed to get price status")
 
 @investment_router.get("/holdings/{holding_id}", response_model=HoldingResponse)
+@_errors("Failed to retrieve holding")
 async def get_holding(
     holding_id: int = Depends(validate_holding_id_param),
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get a specific holding"""
-    try:
-        holdings_service = HoldingsService(db)
-        holding = holdings_service.get_holding(
-            tenant_id=current_user.tenant_id,
-            holding_id=holding_id
-        )
-        if not holding:
-            raise_not_found_error("Holding", holding_id)
+    holdings_service = HoldingsService(db)
+    holding = holdings_service.get_holding(
+        tenant_id=current_user.tenant_id,
+        holding_id=holding_id
+    )
+    if not holding:
+        raise_not_found_error("Holding", holding_id)
 
-        return HoldingResponse.model_validate(holding)
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve holding")
+    return HoldingResponse.model_validate(holding)
 
 @investment_router.put("/holdings/{holding_id}", response_model=HoldingResponse)
+@_errors("Failed to update holding")
 async def update_holding(
     holding: HoldingUpdate,
     holding_id: int = Depends(validate_holding_id_param),
@@ -492,33 +467,29 @@ async def update_holding(
 ):
     """Update a holding"""
     require_non_viewer(current_user, "change holdings")
-    try:
-        holdings_service = HoldingsService(db)
+    holdings_service = HoldingsService(db)
 
-        # Get existing holding to validate tenant access
-        existing_holding = holdings_service.get_holding(
-            tenant_id=current_user.tenant_id,
-            holding_id=holding_id
-        )
-        if not existing_holding:
-            raise_not_found_error("Holding", holding_id)
+    # Get existing holding to validate tenant access
+    existing_holding = holdings_service.get_holding(
+        tenant_id=current_user.tenant_id,
+        holding_id=holding_id
+    )
+    if not existing_holding:
+        raise_not_found_error("Holding", holding_id)
 
-        updated_holding = holdings_service.update_holding(
-            tenant_id=current_user.tenant_id,
-            holding_id=holding_id,
-            holding_data=holding
-        )
-        if not updated_holding:
-            raise_not_found_error("Holding", holding_id)
+    updated_holding = holdings_service.update_holding(
+        tenant_id=current_user.tenant_id,
+        holding_id=holding_id,
+        holding_data=holding
+    )
+    if not updated_holding:
+        raise_not_found_error("Holding", holding_id)
 
-        return HoldingResponse.model_validate(updated_holding)
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to update holding")
+    return HoldingResponse.model_validate(updated_holding)
 
 @investment_router.patch("/holdings/{holding_id}/price", response_model=HoldingResponse)
 @investment_router.put("/holdings/{holding_id}/price", response_model=HoldingResponse)
+@_errors("Failed to update holding price")
 async def update_holding_price(
     price_update: PriceUpdate,
     holding_id: int = Depends(validate_holding_id_param),
@@ -527,33 +498,29 @@ async def update_holding_price(
 ):
     """Update the current price of a holding"""
     require_non_viewer(current_user, "change holdings")
-    try:
-        holdings_service = HoldingsService(db)
+    holdings_service = HoldingsService(db)
 
-        # Get existing holding to validate tenant access
-        existing_holding = holdings_service.get_holding(
-            tenant_id=current_user.tenant_id,
-            holding_id=holding_id
-        )
-        if not existing_holding:
-            raise_not_found_error("Holding", holding_id)
+    # Get existing holding to validate tenant access
+    existing_holding = holdings_service.get_holding(
+        tenant_id=current_user.tenant_id,
+        holding_id=holding_id
+    )
+    if not existing_holding:
+        raise_not_found_error("Holding", holding_id)
 
-        updated_holding = holdings_service.update_price(
-            tenant_id=current_user.tenant_id,
-            holding_id=holding_id,
-            price=price_update.current_price
-        )
-        if not updated_holding:
-            raise_not_found_error("Holding", holding_id)
+    updated_holding = holdings_service.update_price(
+        tenant_id=current_user.tenant_id,
+        holding_id=holding_id,
+        price=price_update.current_price
+    )
+    if not updated_holding:
+        raise_not_found_error("Holding", holding_id)
 
-        return HoldingResponse.model_validate(updated_holding)
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to update holding price")
+    return HoldingResponse.model_validate(updated_holding)
 
 
 @investment_router.delete("/holdings/{holding_id}", status_code=status.HTTP_204_NO_CONTENT)
+@_errors("Failed to delete holding")
 async def delete_holding(
     holding_id: int = Depends(validate_holding_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -561,23 +528,19 @@ async def delete_holding(
 ):
     """Delete a holding permanently"""
     require_non_viewer(current_user, "delete holdings")
-    try:
-        service = HoldingsService(db)
-        success = service.delete_holding(
-            tenant_id=current_user.tenant_id,
-            holding_id=holding_id
-        )
-        if not success:
-            raise_not_found_error("Holding", holding_id)
+    service = HoldingsService(db)
+    success = service.delete_holding(
+        tenant_id=current_user.tenant_id,
+        holding_id=holding_id
+    )
+    if not success:
+        raise_not_found_error("Holding", holding_id)
 
-        return None
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to delete holding")
+    return None
 
 # Transaction endpoints
 @investment_router.post("/portfolios/{portfolio_id}/transactions", response_model=TransactionResponse, status_code=status.HTTP_201_CREATED)
+@_errors("Failed to create transaction")
 async def create_transaction(
     transaction: dict,
     portfolio_id: int = Depends(validate_portfolio_id_param),
@@ -586,29 +549,24 @@ async def create_transaction(
 ):
     """Record a transaction (buy, sell, dividend, interest, fee, transfer, contribution)"""
     require_non_viewer(current_user, "record transactions")
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        # Check for duplicate transactions
-        duplicate_detector = DuplicateTransactionDetector(db)
-        duplicate_detector.check_for_duplicate(portfolio_id, current_user.tenant_id, transaction)
+    # Check for duplicate transactions
+    duplicate_detector = DuplicateTransactionDetector(db)
+    duplicate_detector.check_for_duplicate(portfolio_id, current_user.tenant_id, transaction)
 
-        transaction_service = TransactionService(db)
-        created_transaction = transaction_service.record_transaction(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            transaction_data=transaction
-        )
-        return created_transaction
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to create transaction")
+    transaction_service = TransactionService(db)
+    created_transaction = transaction_service.record_transaction(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        transaction_data=transaction
+    )
+    return created_transaction
 
 @investment_router.get("/portfolios/{portfolio_id}/transactions", response_model=List[TransactionResponse])
+@_errors("Failed to retrieve transactions")
 async def get_transactions(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -616,88 +574,67 @@ async def get_transactions(
     date_range: tuple = Depends(validate_date_range_params)
 ):
     """Get transactions for a portfolio with optional date filtering"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        start_date, end_date = date_range
+    start_date, end_date = date_range
 
-        transaction_service = TransactionService(db)
-        transactions = transaction_service.get_transactions(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            start_date=start_date,
-            end_date=end_date
-        )
+    transaction_service = TransactionService(db)
+    transactions = transaction_service.get_transactions(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        start_date=start_date,
+        end_date=end_date
+    )
 
-        return [TransactionResponse.model_validate(t) for t in transactions]
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve transactions")
+    return [TransactionResponse.model_validate(t) for t in transactions]
 
 @investment_router.get("/transactions/{transaction_id}", response_model=TransactionResponse)
+@_errors("Failed to retrieve transaction")
 async def get_transaction(
     transaction_id: int = Depends(validate_transaction_id_param),
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get a specific transaction"""
-    try:
-        # The service looks the transaction up inside this organization, so another
-        # organization's transaction is simply "not found".
-        return TransactionService(db).get_transaction(current_user.tenant_id, transaction_id)
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve transaction")
+    return TransactionService(db).get_transaction(current_user.tenant_id, transaction_id)
 
 # Analytics endpoints
 @investment_router.get("/portfolios/{portfolio_id}/performance", response_model=PerformanceMetrics)
+@_errors("Failed to calculate performance")
 async def get_portfolio_performance(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get portfolio performance metrics (inception-to-date)"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        performance = analytics_service.calculate_portfolio_performance(current_user.tenant_id, portfolio_id)
-        return performance
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to calculate performance")
+    analytics_service = AnalyticsService(db)
+    performance = analytics_service.calculate_portfolio_performance(current_user.tenant_id, portfolio_id)
+    return performance
 
 @investment_router.get("/portfolios/{portfolio_id}/allocation", response_model=AssetAllocation)
+@_errors("Failed to calculate asset allocation")
 async def get_asset_allocation(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get asset allocation analysis"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        allocation = analytics_service.calculate_asset_allocation(current_user.tenant_id, portfolio_id)
-        return allocation
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to calculate asset allocation")
+    analytics_service = AnalyticsService(db)
+    allocation = analytics_service.calculate_asset_allocation(current_user.tenant_id, portfolio_id)
+    return allocation
 
 @investment_router.get("/portfolios/{portfolio_id}/dividends", response_model=DividendSummary)
+@_errors("Failed to calculate dividend summary")
 async def get_dividend_summary(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -705,61 +642,51 @@ async def get_dividend_summary(
     date_range: tuple = Depends(validate_date_range_params)
 ):
     """Get dividend summary for a time period"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        start_date, end_date = date_range
+    start_date, end_date = date_range
 
-        analytics_service = AnalyticsService(db)
-        dividend_summary = analytics_service.calculate_dividend_income(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            start_date=start_date,
-            end_date=end_date
-        )
-        return dividend_summary
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to calculate dividend summary")
+    analytics_service = AnalyticsService(db)
+    dividend_summary = analytics_service.calculate_dividend_income(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        start_date=start_date,
+        end_date=end_date
+    )
+    return dividend_summary
 
 @investment_router.get("/portfolios/{portfolio_id}/rebalance", response_model=RebalanceReport)
+@_errors("Failed to generate rebalance report")
 async def get_rebalance_report(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get asset rebalancing analysis and recommendations"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        rebalance_service = RebalanceService(db)
-        report = rebalance_service.generate_rebalance_report(
-            portfolio_id=portfolio_id,
-            tenant_id=current_user.tenant_id
+    rebalance_service = RebalanceService(db)
+    report = rebalance_service.generate_rebalance_report(
+        portfolio_id=portfolio_id,
+        tenant_id=current_user.tenant_id
+    )
+
+    if report is None:
+        # Could be portfolio not found or no targets set
+        # If access validated, it means no targets
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": "No target allocations set for this portfolio. Please set targets first."}
         )
 
-        if report is None:
-            # Could be portfolio not found or no targets set
-            # If access validated, it means no targets
-            return JSONResponse(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                content={"detail": "No target allocations set for this portfolio. Please set targets first."}
-            )
-
-        return report
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to generate rebalance report")
+    return report
 
 @investment_router.get("/portfolios/{portfolio_id}/dividends/yields")
+@_errors("Failed to calculate dividend yields")
 async def get_dividend_yields(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     period_months: int = Query(12, ge=1, le=60, description="Number of months to calculate yield over"),
@@ -767,30 +694,25 @@ async def get_dividend_yields(
     db: Session = Depends(get_db)
 ):
     """Get dividend yields for all holdings in a portfolio"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        dividend_yields = analytics_service.calculate_dividend_yield_by_holding(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            period_months=period_months
-        )
+    analytics_service = AnalyticsService(db)
+    dividend_yields = analytics_service.calculate_dividend_yield_by_holding(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        period_months=period_months
+    )
 
-        return {
-            "portfolio_id": portfolio_id,
-            "period_months": period_months,
-            "dividend_yields": dividend_yields
-        }
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to calculate dividend yields")
+    return {
+        "portfolio_id": portfolio_id,
+        "period_months": period_months,
+        "dividend_yields": dividend_yields
+    }
 
 @investment_router.get("/portfolios/{portfolio_id}/dividends/frequency")
+@_errors("Failed to analyze dividend frequency")
 async def get_dividend_frequency_analysis(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     lookback_months: int = Query(24, ge=6, le=60, description="Number of months to analyze"),
@@ -798,30 +720,25 @@ async def get_dividend_frequency_analysis(
     db: Session = Depends(get_db)
 ):
     """Get dividend payment frequency analysis for holdings"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        frequency_analysis = analytics_service.get_dividend_frequency_analysis(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            lookback_months=lookback_months
-        )
+    analytics_service = AnalyticsService(db)
+    frequency_analysis = analytics_service.get_dividend_frequency_analysis(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        lookback_months=lookback_months
+    )
 
-        return {
-            "portfolio_id": portfolio_id,
-            "lookback_months": lookback_months,
-            "frequency_analysis": frequency_analysis
-        }
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to analyze dividend frequency")
+    return {
+        "portfolio_id": portfolio_id,
+        "lookback_months": lookback_months,
+        "frequency_analysis": frequency_analysis
+    }
 
 @investment_router.get("/portfolios/{portfolio_id}/dividends/forecast")
+@_errors("Failed to generate dividend forecast")
 async def get_dividend_forecast(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     forecast_months: int = Query(12, ge=1, le=36, description="Number of months to forecast"),
@@ -829,29 +746,24 @@ async def get_dividend_forecast(
     db: Session = Depends(get_db)
 ):
     """Get dividend income forecast based on historical patterns"""
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        forecast = analytics_service.forecast_dividend_income(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            forecast_months=forecast_months
-        )
+    analytics_service = AnalyticsService(db)
+    forecast = analytics_service.forecast_dividend_income(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        forecast_months=forecast_months
+    )
 
-        return {
-            "portfolio_id": portfolio_id,
-            **forecast
-        }
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to generate dividend forecast")
+    return {
+        "portfolio_id": portfolio_id,
+        **forecast
+    }
 
 @investment_router.get("/portfolios/{portfolio_id}/tax-export", response_model=TaxExport)
+@_errors("Failed to export tax data")
 async def export_tax_data(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     tax_year: int = Depends(validate_tax_year_param),
@@ -860,25 +772,20 @@ async def export_tax_data(
 ):
     """Export tax data for a specific year"""
     require_non_viewer(current_user, "export tax data")
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        return analytics_service.get_tax_summary(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            tax_year=tax_year
-        )
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to export tax data")
+    analytics_service = AnalyticsService(db)
+    return analytics_service.get_tax_summary(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        tax_year=tax_year
+    )
 
 # Portfolio data export endpoints (separate from tax export)
 @investment_router.get("/portfolios/{portfolio_id}/export")
+@_errors("Failed to export portfolio data")
 async def export_portfolio_data(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     format: str = "json",
@@ -888,41 +795,36 @@ async def export_portfolio_data(
 ):
     """Export complete portfolio data for backup/migration purposes"""
     require_non_viewer(current_user, "export portfolio data")
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        export_data = analytics_service.export_portfolio_data(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            format=format,
-            include_performance=include_performance
+    analytics_service = AnalyticsService(db)
+    export_data = analytics_service.export_portfolio_data(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        format=format,
+        include_performance=include_performance
+    )
+
+    # Return appropriate content type based on format
+    if format.lower() == "csv":
+        from fastapi.responses import Response
+        return Response(
+            content=export_data,
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_export.csv"}
+        )
+    else:
+        from fastapi.responses import Response
+        return Response(
+            content=export_data,
+            media_type="application/json",
+            headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_export.json"}
         )
 
-        # Return appropriate content type based on format
-        if format.lower() == "csv":
-            from fastapi.responses import Response
-            return Response(
-                content=export_data,
-                media_type="text/csv",
-                headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_export.csv"}
-            )
-        else:
-            from fastapi.responses import Response
-            return Response(
-                content=export_data,
-                media_type="application/json",
-                headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_export.json"}
-            )
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to export portfolio data")
-
 @investment_router.get("/portfolios/{portfolio_id}/export/transactions")
+@_errors("Failed to export transactions")
 async def export_transactions_csv(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -930,30 +832,25 @@ async def export_transactions_csv(
 ):
     """Export transactions to CSV format for spreadsheet analysis"""
     require_non_viewer(current_user, "export transactions")
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        csv_data = analytics_service.export_transactions_csv(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id
-        )
+    analytics_service = AnalyticsService(db)
+    csv_data = analytics_service.export_transactions_csv(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id
+    )
 
-        from fastapi.responses import Response
-        return Response(
-            content=csv_data,
-            media_type="text/csv",
-            headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_transactions.csv"}
-        )
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to export transactions")
+    from fastapi.responses import Response
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_transactions.csv"}
+    )
 
 @investment_router.get("/portfolios/{portfolio_id}/export/holdings")
+@_errors("Failed to export holdings")
 async def export_holdings_csv(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -961,30 +858,25 @@ async def export_holdings_csv(
 ):
     """Export holdings to CSV format for spreadsheet analysis"""
     require_non_viewer(current_user, "export holdings")
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        csv_data = analytics_service.export_holdings_csv(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id
-        )
+    analytics_service = AnalyticsService(db)
+    csv_data = analytics_service.export_holdings_csv(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id
+    )
 
-        from fastapi.responses import Response
-        return Response(
-            content=csv_data,
-            media_type="text/csv",
-            headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_holdings.csv"}
-        )
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to export holdings")
+    from fastapi.responses import Response
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=portfolio_{portfolio_id}_holdings.csv"}
+    )
 
 @investment_router.get("/portfolios/{portfolio_id}/backup")
+@_errors("Failed to get portfolio backup data")
 async def get_portfolio_backup_data(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -992,26 +884,21 @@ async def get_portfolio_backup_data(
 ):
     """Get complete portfolio data for backup purposes"""
     require_non_viewer(current_user, "back up portfolios")
-    try:
-        # Validate portfolio access first
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        analytics_service = AnalyticsService(db)
-        backup_data = analytics_service.get_portfolio_backup_data(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id
-        )
+    analytics_service = AnalyticsService(db)
+    backup_data = analytics_service.get_portfolio_backup_data(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id
+    )
 
-        return backup_data
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to get portfolio backup data")
+    return backup_data
 
 # Business portfolio endpoints for portfolio type filtering
 @investment_router.get("/portfolios/by-type/{portfolio_type}", response_model=List[PortfolioResponse])
+@_errors("Failed to retrieve portfolios by type")
 async def get_portfolios_by_type(
     portfolio_type: PortfolioType,
     current_user: MasterUser = Depends(get_current_user),
@@ -1019,79 +906,63 @@ async def get_portfolios_by_type(
     include_archived: bool = False
 ):
     """Get portfolios filtered by type (TAXABLE, RETIREMENT, BUSINESS)"""
-    try:
-        service = PortfolioService(db)
-        portfolios = service.get_portfolios_by_type(
-            tenant_id=current_user.tenant_id,
-            portfolio_type=portfolio_type,
-            include_archived=include_archived
-        )
-        return [PortfolioResponse.model_validate(p) for p in portfolios]
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve portfolios by type")
+    service = PortfolioService(db)
+    portfolios = service.get_portfolios_by_type(
+        tenant_id=current_user.tenant_id,
+        portfolio_type=portfolio_type,
+        include_archived=include_archived
+    )
+    return [PortfolioResponse.model_validate(p) for p in portfolios]
 
 @investment_router.get("/analytics/aggregated", response_model=dict)
+@_errors("Failed to calculate aggregated analytics")
 async def get_aggregated_analytics(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
     portfolio_type: Optional[PortfolioType] = None
 ):
     """Get aggregated analytics across portfolios, optionally filtered by type"""
-    try:
-        analytics_service = AnalyticsService(db)
-        aggregated_data = analytics_service.get_aggregated_analytics_by_type(
-            tenant_id=current_user.tenant_id,
-            portfolio_type=portfolio_type
-        )
-        return aggregated_data
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to calculate aggregated analytics")
+    analytics_service = AnalyticsService(db)
+    aggregated_data = analytics_service.get_aggregated_analytics_by_type(
+        tenant_id=current_user.tenant_id,
+        portfolio_type=portfolio_type
+    )
+    return aggregated_data
 
 @investment_router.get("/analytics/business-summary", response_model=dict)
+@_errors("Failed to calculate business analytics")
 async def get_business_analytics_summary(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get analytics summary specifically for business portfolios"""
-    try:
-        analytics_service = AnalyticsService(db)
-        business_data = analytics_service.get_aggregated_analytics_by_type(
-            tenant_id=current_user.tenant_id,
-            portfolio_type=PortfolioType.BUSINESS
-        )
-        return business_data
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to calculate business analytics")
+    analytics_service = AnalyticsService(db)
+    business_data = analytics_service.get_aggregated_analytics_by_type(
+        tenant_id=current_user.tenant_id,
+        portfolio_type=PortfolioType.BUSINESS
+    )
+    return business_data
 
 
 
 @investment_router.get("/portfolios/{portfolio_id}/diversification", response_model=dict)
+@_errors("Failed to calculate diversification analysis")
 async def get_diversification_analysis(
     portfolio_id: int,
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Get diversification analysis for a portfolio"""
-    try:
-        analytics_service = AnalyticsService(db)
-        diversification_data = analytics_service.get_diversification_analysis(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id
-        )
-        return diversification_data
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to calculate diversification analysis")
+    analytics_service = AnalyticsService(db)
+    diversification_data = analytics_service.get_diversification_analysis(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id
+    )
+    return diversification_data
 
 
 @investment_router.get("/portfolios/{portfolio_id}/community-sentiment", response_model=dict)
+@_errors("Failed to generate community sentiment research")
 async def get_portfolio_community_sentiment(
     portfolio_id: int = Depends(validate_portfolio_id_param),
     current_user: MasterUser = Depends(get_current_user),
@@ -1102,35 +973,30 @@ async def get_portfolio_community_sentiment(
 ):
     """Get public community sentiment research for the largest holdings in a portfolio."""
     require_non_viewer(current_user, "run community research")
-    try:
-        portfolio_service = PortfolioService(db)
-        if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    if not portfolio_service.validate_tenant_access(portfolio_id, current_user.tenant_id):
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        portfolio, _summary = portfolio_service.get_portfolio_with_summary(
-            portfolio_id=portfolio_id,
-            tenant_id=current_user.tenant_id,
-        )
-        holdings_service = HoldingsService(db)
-        holdings = holdings_service.get_holdings(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id,
-            include_closed=False,
-        )
+    portfolio, _summary = portfolio_service.get_portfolio_with_summary(
+        portfolio_id=portfolio_id,
+        tenant_id=current_user.tenant_id,
+    )
+    holdings_service = HoldingsService(db)
+    holdings = holdings_service.get_holdings(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id,
+        include_closed=False,
+    )
 
-        sentiment_service = CommunitySentimentService()
-        return await sentiment_service.build_portfolio_report(
-            portfolio_id=portfolio_id,
-            portfolio_name=portfolio.name,
-            holdings=holdings,
-            lookback_days=lookback_days,
-            max_holdings=max_holdings,
-            max_items_per_source=max_items_per_source,
-        )
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to generate community sentiment research")
+    sentiment_service = CommunitySentimentService()
+    return await sentiment_service.build_portfolio_report(
+        portfolio_id=portfolio_id,
+        portfolio_name=portfolio.name,
+        holdings=holdings,
+        lookback_days=lookback_days,
+        max_holdings=max_holdings,
+        max_items_per_source=max_items_per_source,
+    )
 
 
 # File Management Endpoints
@@ -1196,6 +1062,7 @@ async def upload_portfolio_files(
 
 @investment_router.get("/portfolios/{portfolio_id}/holdings-files", response_model=List[FileAttachmentResponse])
 # @require_feature("investments")  # Temporarily disabled for testing
+@_errors("Failed to retrieve file attachments")
 async def list_portfolio_files(
     portfolio_id: int,
     current_user: MasterUser = Depends(get_current_user),
@@ -1209,32 +1076,27 @@ async def list_portfolio_files(
 
     Requirements: 10.2, 10.3, 19.1, 19.2, 19.3, 19.4, 19.5, 8.1, 8.2, 8.3, 8.4, 8.5
     """
-    try:
-        # Verify portfolio ownership
-        portfolio_service = PortfolioService(db)
-        portfolio = portfolio_service.get_portfolio(
-            tenant_id=current_user.tenant_id,
-            portfolio_id=portfolio_id
-        )
-        if not portfolio:
-            raise_not_found_error("Portfolio", portfolio_id)
+    portfolio_service = PortfolioService(db)
+    portfolio = portfolio_service.get_portfolio(
+        tenant_id=current_user.tenant_id,
+        portfolio_id=portfolio_id
+    )
+    if not portfolio:
+        raise_not_found_error("Portfolio", portfolio_id)
 
-        # Get file attachments
-        import_service = PortfolioImportService(db)
-        attachments = import_service.get_file_attachments(
-            portfolio_id=portfolio_id,
-            tenant_id=current_user.tenant_id
-        )
+    # Get file attachments
+    import_service = PortfolioImportService(db)
+    attachments = import_service.get_file_attachments(
+        portfolio_id=portfolio_id,
+        tenant_id=current_user.tenant_id
+    )
 
-        return [FileAttachmentResponse.model_validate(att) for att in attachments]
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve file attachments")
+    return [FileAttachmentResponse.model_validate(att) for att in attachments]
 
 
 @investment_router.get("/holdings-files/{attachment_id}", response_model=FileAttachmentDetailResponse)
 # @require_feature("investments")  # Temporarily disabled for testing
+@_errors("Failed to retrieve file attachment details")
 async def get_portfolio_file_details(
     attachment_id: int,
     current_user: MasterUser = Depends(get_current_user),
@@ -1248,25 +1110,20 @@ async def get_portfolio_file_details(
 
     Requirements: 10.3, 10.4, 19.1, 19.2, 19.3, 19.4, 19.5, 8.1, 8.2, 8.3, 8.4, 8.5
     """
-    try:
-        # Get file attachment with tenant verification
-        import_service = PortfolioImportService(db)
-        attachment = import_service.get_file_attachment(
-            attachment_id=attachment_id,
-            tenant_id=current_user.tenant_id
-        )
+    import_service = PortfolioImportService(db)
+    attachment = import_service.get_file_attachment(
+        attachment_id=attachment_id,
+        tenant_id=current_user.tenant_id
+    )
 
-        if not attachment:
-            raise_not_found_error("File attachment", attachment_id)
+    if not attachment:
+        raise_not_found_error("File attachment", attachment_id)
 
-        return FileAttachmentDetailResponse.model_validate(attachment)
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve file attachment details")
+    return FileAttachmentDetailResponse.model_validate(attachment)
 
 
 @investment_router.get("/docvault/import-sources/portfolio-files")
+@_errors("Failed to retrieve DocVault portfolio import sources")
 async def list_docvault_portfolio_file_sources(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1278,37 +1135,32 @@ async def list_docvault_portfolio_file_sources(
     plugin, while cross-plugin approval is enforced by require_plugin_access()
     on the investments router.
     """
-    try:
-        attachments = (
-            db.query(FileAttachment)
-            .join(InvestmentPortfolio, FileAttachment.portfolio_id == InvestmentPortfolio.id)
-            .filter(
-                FileAttachment.tenant_id == current_user.tenant_id,
-                InvestmentPortfolio.is_archived.is_(False),
-            )
-            .order_by(FileAttachment.created_at.desc())
-            .all()
+    attachments = (
+        db.query(FileAttachment)
+        .join(InvestmentPortfolio, FileAttachment.portfolio_id == InvestmentPortfolio.id)
+        .filter(
+            FileAttachment.tenant_id == current_user.tenant_id,
+            InvestmentPortfolio.is_archived.is_(False),
         )
+        .order_by(FileAttachment.created_at.desc())
+        .all()
+    )
 
-        return [
-            {
-                "id": attachment.id,
-                "portfolio_id": attachment.portfolio_id,
-                "original_filename": attachment.original_filename,
-                "stored_filename": attachment.stored_filename,
-                "file_size": attachment.file_size,
-                "file_type": getattr(attachment.file_type, "value", attachment.file_type),
-                "local_path": attachment.local_path,
-                "cloud_url": attachment.cloud_url,
-                "file_hash": attachment.file_hash,
-                "created_at": attachment.created_at.isoformat() if attachment.created_at else None,
-            }
-            for attachment in attachments
-        ]
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to retrieve DocVault portfolio import sources")
+    return [
+        {
+            "id": attachment.id,
+            "portfolio_id": attachment.portfolio_id,
+            "original_filename": attachment.original_filename,
+            "stored_filename": attachment.stored_filename,
+            "file_size": attachment.file_size,
+            "file_type": getattr(attachment.file_type, "value", attachment.file_type),
+            "local_path": attachment.local_path,
+            "cloud_url": attachment.cloud_url,
+            "file_hash": attachment.file_hash,
+            "created_at": attachment.created_at.isoformat() if attachment.created_at else None,
+        }
+        for attachment in attachments
+    ]
 
 
 @investment_router.get("/holdings-files/{attachment_id}/download")
@@ -1439,48 +1291,41 @@ def _parse_portfolio_ids(portfolio_ids: Optional[str] = None) -> Optional[List[i
 
 
 @investment_router.get("/cross-portfolio/consolidated-holdings", response_model=ConsolidatedHoldingsResponse)
+@_errors("Failed to get consolidated holdings")
 async def get_consolidated_holdings(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
     portfolio_ids: Optional[str] = Query(None, description="Comma-separated portfolio IDs to include")
 ):
     """Get all stocks consolidated across portfolios, showing combined quantities and values"""
-    try:
-        service = CrossPortfolioService(db)
-        ids = _parse_portfolio_ids(portfolio_ids)
-        result = service.get_consolidated_holdings(
-            tenant_id=current_user.tenant_id,
-            portfolio_ids=ids
-        )
-        return result
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to get consolidated holdings")
+    service = CrossPortfolioService(db)
+    ids = _parse_portfolio_ids(portfolio_ids)
+    result = service.get_consolidated_holdings(
+        tenant_id=current_user.tenant_id,
+        portfolio_ids=ids
+    )
+    return result
 
 
 @investment_router.get("/cross-portfolio/overlap-analysis", response_model=OverlapAnalysis)
+@_errors("Failed to get overlap analysis")
 async def get_overlap_analysis(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
     portfolio_ids: Optional[str] = Query(None, description="Comma-separated portfolio IDs to include")
 ):
     """Identify which stocks overlap across multiple portfolios"""
-    try:
-        service = CrossPortfolioService(db)
-        ids = _parse_portfolio_ids(portfolio_ids)
-        result = service.get_overlap_analysis(
-            tenant_id=current_user.tenant_id,
-            portfolio_ids=ids
-        )
-        return result
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to get overlap analysis")
+    service = CrossPortfolioService(db)
+    ids = _parse_portfolio_ids(portfolio_ids)
+    result = service.get_overlap_analysis(
+        tenant_id=current_user.tenant_id,
+        portfolio_ids=ids
+    )
+    return result
 
 
 @investment_router.get("/cross-portfolio/stock-comparison/{symbol}", response_model=StockComparison)
+@_errors("Failed to compare stock")
 async def get_stock_comparison(
     symbol: str,
     current_user: MasterUser = Depends(get_current_user),
@@ -1488,43 +1333,35 @@ async def get_stock_comparison(
     portfolio_ids: Optional[str] = Query(None, description="Comma-separated portfolio IDs to include")
 ):
     """Compare a specific stock's performance across all portfolios that hold it"""
-    try:
-        service = CrossPortfolioService(db)
-        ids = _parse_portfolio_ids(portfolio_ids)
-        result = service.compare_stock(
-            tenant_id=current_user.tenant_id,
-            symbol=symbol,
-            portfolio_ids=ids
-        )
-        return result
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to compare stock")
+    service = CrossPortfolioService(db)
+    ids = _parse_portfolio_ids(portfolio_ids)
+    result = service.compare_stock(
+        tenant_id=current_user.tenant_id,
+        symbol=symbol,
+        portfolio_ids=ids
+    )
+    return result
 
 
 @investment_router.get("/cross-portfolio/exposure-report", response_model=ExposureReport)
+@_errors("Failed to get exposure report")
 async def get_exposure_report(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
     portfolio_ids: Optional[str] = Query(None, description="Comma-separated portfolio IDs to include")
 ):
     """Get concentration risk report showing each stock's total exposure across all portfolios"""
-    try:
-        service = CrossPortfolioService(db)
-        ids = _parse_portfolio_ids(portfolio_ids)
-        result = service.get_exposure_report(
-            tenant_id=current_user.tenant_id,
-            portfolio_ids=ids
-        )
-        return result
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to get exposure report")
+    service = CrossPortfolioService(db)
+    ids = _parse_portfolio_ids(portfolio_ids)
+    result = service.get_exposure_report(
+        tenant_id=current_user.tenant_id,
+        portfolio_ids=ids
+    )
+    return result
 
 
 @investment_router.get("/cross-portfolio/monthly-comparison", response_model=MonthlyPerformanceComparison)
+@_errors("Failed to get monthly comparison")
 async def get_monthly_comparison(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1532,37 +1369,28 @@ async def get_monthly_comparison(
     portfolio_ids: Optional[str] = Query(None, description="Comma-separated portfolio IDs to include")
 ):
     """Compare month-over-month activity and performance across portfolios"""
-    try:
-        service = CrossPortfolioService(db)
-        ids = _parse_portfolio_ids(portfolio_ids)
-        result = service.get_monthly_comparison(
-            tenant_id=current_user.tenant_id,
-            months=months,
-            portfolio_ids=ids
-        )
-        return result
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to get monthly comparison")
+    service = CrossPortfolioService(db)
+    ids = _parse_portfolio_ids(portfolio_ids)
+    result = service.get_monthly_comparison(
+        tenant_id=current_user.tenant_id,
+        months=months,
+        portfolio_ids=ids
+    )
+    return result
 
 
 @investment_router.get("/cross-portfolio/summary", response_model=CrossPortfolioSummary)
+@_errors("Failed to get cross-portfolio summary")
 async def get_cross_portfolio_summary(
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),
     portfolio_ids: Optional[str] = Query(None, description="Comma-separated portfolio IDs to include")
 ):
     """Get unified cross-portfolio dashboard summary with key insights"""
-    try:
-        service = CrossPortfolioService(db)
-        ids = _parse_portfolio_ids(portfolio_ids)
-        result = service.get_cross_portfolio_summary(
-            tenant_id=current_user.tenant_id,
-            portfolio_ids=ids
-        )
-        return result
-    except InvestmentError:
-        raise
-    except Exception as e:
-        raise _translate(e, "Failed to get cross-portfolio summary")
+    service = CrossPortfolioService(db)
+    ids = _parse_portfolio_ids(portfolio_ids)
+    result = service.get_cross_portfolio_summary(
+        tenant_id=current_user.tenant_id,
+        portfolio_ids=ids
+    )
+    return result
