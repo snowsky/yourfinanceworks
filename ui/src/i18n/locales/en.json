@@ -1195,6 +1195,8 @@
     "title": "Settings",
     "description": "Manage your application preferences and configuration",
     "data_management": {
+      "import_confirm_title": "Replace all data?",
+      "import_confirm_body": "Importing deletes your current data and users, then restores only what the file holds. Attachments, approvals and some fields are not restored. This cannot be undone.",
       "title": "Data Management",
       "description": "Backup, export, and restore all your organization’s data securely.",
       "complete_backup": "Complete Backup",
@@ -5175,6 +5177,7 @@
     "downloadPDF": "Download PDF"
   },
   "onboarding": {
+    "sample_remove_confirm": "Remove the sample data? Sample records that your own records use are kept.",
     "sample_title": "New here?",
     "sample_body": "Load example data to see how everything works. You can remove it anytime.",
     "sample_load": "Load example data",

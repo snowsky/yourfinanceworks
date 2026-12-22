@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
     Database, Download, Upload, Loader2
 } from "lucide-react";
@@ -22,6 +23,7 @@ interface DataManagementTabProps {
 
 export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin }) => {
     const { t } = useTranslation();
+    const { confirm, confirmDialog } = useConfirm();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
     const exportMutation = useMutation({
@@ -63,12 +65,18 @@ export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin })
         }
     };
 
-    const handleImportData = () => {
+    const handleImportData = async () => {
         if (!isAdmin) return;
         if (!selectedFile) {
             toast.error(t('settings.data_management.please_select_file_to_import'));
             return;
         }
+        const confirmed = await confirm({
+            title: t('settings.data_management.import_confirm_title'),
+            description: t('settings.data_management.import_confirm_body'),
+            variant: 'destructive',
+        });
+        if (!confirmed) return;
         importMutation.mutate(selectedFile);
     };
 
@@ -288,6 +296,7 @@ export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin })
                     </div>
                 </ProfessionalCardContent>
             </ProfessionalCard>
+            {confirmDialog}
         </div>
     );
 };

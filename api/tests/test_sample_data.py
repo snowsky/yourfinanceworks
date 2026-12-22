@@ -115,3 +115,22 @@ def test_clear_removes_only_sample(db_session):
     assert db_session.query(Invoice).filter(Invoice.id == real_inv.id).count() == 1
     assert db_session.query(Invoice).filter(Invoice.is_sample == True).count() == 0  # noqa: E712
     assert db_session.query(Client).filter(Client.is_sample == True).count() == 0  # noqa: E712
+
+
+def test_removal_keeps_sample_records_that_real_data_uses(db_session):
+    service = _service(db_session)
+    service.seed(user_id=None)
+    client = db_session.query(Client).first()
+    real = Invoice(number="INV-1", amount=50.0, subtotal=50.0, currency="USD", status="sent",
+                   due_date=datetime.now(timezone.utc), client_id=client.id, is_sample=False)
+    paid_by_user = db_session.query(Invoice).filter(Invoice.number == "SAMPLE-0002").one()
+    db_session.add_all([real, Payment(invoice_id=paid_by_user.id, amount=10.0, currency="USD",
+                                      payment_date=datetime.now(timezone.utc), payment_method="cash")])
+    db_session.commit()
+
+    service.clear()
+
+    assert {i.number for i in db_session.query(Invoice).all()} == {"INV-1", "SAMPLE-0002"}
+    assert client.id in {c.id for c in db_session.query(Client).all()}
+    assert [p.amount for p in db_session.query(Payment).all()] == [10.0]
+    assert service.sample_data_status()["has_sample_data"] is False

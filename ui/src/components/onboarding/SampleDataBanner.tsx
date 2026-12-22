@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { onboardingApi, type SampleDataStatus } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 
@@ -10,6 +11,7 @@ interface SampleDataBannerProps {
 
 export function SampleDataBanner({ onChanged }: SampleDataBannerProps) {
   const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const [status, setStatus] = useState<SampleDataStatus | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -75,9 +77,12 @@ export function SampleDataBanner({ onChanged }: SampleDataBannerProps) {
         <span className="text-muted-foreground">
           {t('onboarding.sample_viewing')}
         </span>
-        <Button variant="ghost" size="sm" onClick={remove} disabled={busy}>
+        <Button variant="ghost" size="sm" onClick={async () => {
+          if (await confirm({ title: t('onboarding.sample_remove'), description: t('onboarding.sample_remove_confirm'), variant: 'destructive' })) remove();
+        }} disabled={busy}>
           {t('onboarding.sample_remove')}
         </Button>
+        {confirmDialog}
       </div>
     );
   }

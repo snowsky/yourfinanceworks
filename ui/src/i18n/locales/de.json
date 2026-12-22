@@ -789,6 +789,8 @@
     "title": "Einstellungen",
     "description": "Verwalten Sie Ihre Anwendungseinstellungen und -konfiguration",
     "data_management": {
+      "import_confirm_title": "Alle Daten ersetzen?",
+      "import_confirm_body": "Der Import löscht Ihre aktuellen Daten und Benutzer und stellt nur den Inhalt der Datei wieder her. Anhänge, Genehmigungen und einige Felder werden nicht wiederhergestellt. Dies kann nicht rückgängig gemacht werden.",
       "title": "Datenverwaltung",
       "description": "Sichern, exportieren und wiederherstellen Sie alle Daten Ihrer Organisation sicher.",
       "complete_backup": "Vollständige Sicherung",

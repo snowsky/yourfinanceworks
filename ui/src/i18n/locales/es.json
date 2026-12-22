@@ -815,6 +815,8 @@
     "title": "Configuración",
     "description": "Administre las preferencias y configuración de su aplicación",
     "data_management": {
+      "import_confirm_title": "¿Reemplazar todos los datos?",
+      "import_confirm_body": "La importación elimina sus datos y usuarios actuales y restaura solo lo que contiene el archivo. Los adjuntos, las aprobaciones y algunos campos no se restauran. No se puede deshacer.",
       "title": "Gestión de Datos",
       "description": "Respalda, exporta y restaura todos los datos de tu organización de forma segura.",
       "complete_backup": "Respaldo Completo",

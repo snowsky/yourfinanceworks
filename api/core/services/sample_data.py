@@ -2,7 +2,8 @@
 
 Seeds a small, status-diverse set of demo clients/invoices/expenses (marked
 ``is_sample``) so a brand-new tenant's first session shows populated dashboards.
-Everything is removable in one call; real data is never touched.
+Everything is removable in one call. A sample record that real data now depends on
+is kept as an ordinary record instead, so removal never takes real data with it.
 """
 
 import logging
@@ -11,9 +12,20 @@ from typing import Dict, Optional
 
 from sqlalchemy.orm import Session
 
-from core.models.models_per_tenant import Client, Expense, Invoice, Payment
+from core.models.models_per_tenant import (
+    BankStatementTransaction,
+    Client,
+    ClientNote,
+    Expense,
+    Invoice,
+    Payment,
+)
 
 logger = logging.getLogger(__name__)
+
+
+# The payments ``seed`` creates, by invoice number
+SEEDED_PAYMENTS = {"SAMPLE-0005": 600.0, "SAMPLE-0006": 700.0}
 
 
 class SampleDataError(Exception):
@@ -136,7 +148,52 @@ class SampleDataService:
 
     # --- clear -------------------------------------------------------------
 
+    def _keep_records_in_use(self) -> None:
+        """Turn sample records that real data refers to into ordinary ones."""
+        invoices = self.db.query(Invoice).filter(Invoice.is_sample == True).all()  # noqa: E712
+        sample_ids = [invoice.id for invoice in invoices]
+
+        used = {
+            row[0]
+            for column, model in (
+                (Expense.invoice_id, Expense),
+                (BankStatementTransaction.invoice_id, BankStatementTransaction),
+            )
+            for row in self.db.query(column).filter(column.in_(sample_ids)).all()
+        }
+        # A payment other than the seeded one was recorded by the user
+        for invoice in invoices:
+            seeded_left = 1
+            for payment in self.db.query(Payment).filter(Payment.invoice_id == invoice.id).all():
+                seeded = (
+                    payment.payment_method == "card"
+                    and SEEDED_PAYMENTS.get(invoice.number) == float(payment.amount)
+                )
+                if seeded and seeded_left:
+                    seeded_left -= 1
+                else:
+                    used.add(invoice.id)
+        for invoice in invoices:
+            if invoice.id in used:
+                invoice.is_sample = False
+        self.db.flush()
+
+        for client in self.db.query(Client).filter(Client.is_sample == True).all():  # noqa: E712
+            has_real = (
+                self.db.query(Invoice.id)
+                .filter(Invoice.client_id == client.id, Invoice.is_sample == False)  # noqa: E712
+                .first()
+                or self.db.query(Expense.id)
+                .filter(Expense.client_id == client.id, Expense.is_sample == False)  # noqa: E712
+                .first()
+                or self.db.query(ClientNote.id).filter(ClientNote.client_id == client.id).first()
+            )
+            if has_real:
+                client.is_sample = False
+        self.db.flush()
+
     def clear(self) -> Dict[str, int]:
+        self._keep_records_in_use()
         sample_invoice_ids = [
             row[0] for row in
             self.db.query(Invoice.id).filter(Invoice.is_sample == True).all()  # noqa: E712

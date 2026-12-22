@@ -834,6 +834,8 @@
     "title": "Paramètres",
     "description": "Gérez les préférences et la configuration de votre application",
     "data_management": {
+      "import_confirm_title": "Remplacer toutes les données ?",
+      "import_confirm_body": "L'importation supprime vos données et utilisateurs actuels, puis ne restaure que le contenu du fichier. Les pièces jointes, les approbations et certains champs ne sont pas restaurés. Cette action est irréversible.",
       "title": "Gestion des Données",
       "description": "Sauvegardez, exportez et restaurez toutes les données de votre organisation en toute sécurité.",
       "complete_backup": "Sauvegarde Complète",
