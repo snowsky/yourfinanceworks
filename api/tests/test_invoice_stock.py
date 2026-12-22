@@ -117,3 +117,17 @@ def test_a_stale_session_does_not_undo_another_payment(db_session, stock):
         editor.close()
 
     assert stock.level() == 6.0
+
+
+def test_movement_is_attributed_to_the_signed_in_user(db_session, stock, create_test_user):
+    from core.models.database import current_actor_email
+
+    other = create_test_user(email="clerk@test.com")
+    invoice = stock.invoice()
+    token = current_actor_email.set("clerk@test.com")
+    try:
+        _set(db_session, invoice, status="paid")
+    finally:
+        current_actor_email.reset(token)
+
+    assert db_session.query(StockMovement).one().user_id == other.id

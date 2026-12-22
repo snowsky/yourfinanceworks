@@ -12,6 +12,7 @@ import logging
 from sqlalchemy import event, func, inspect
 from sqlalchemy.orm import Session
 
+from core.models.database import current_actor_email
 from core.models.models_per_tenant import InventoryItem, Invoice, InvoiceItem, StockMovement, User
 
 logger = logging.getLogger(__name__)
@@ -60,6 +61,14 @@ def _forget_after_rollback(session: Session) -> None:
     session.info.pop(_PENDING, None)
 
 
+def _acting_user_id(session: Session):
+    """The signed-in user, when the change comes from a request."""
+    email = current_actor_email.get()
+    if not email:
+        return None
+    return session.query(User.id).filter(User.email == email).scalar()
+
+
 def sync_invoice_stock(session: Session, invoice_id: int) -> None:
     """Record the stock movements that make stock match the invoice as it is now."""
     lines_query = (
@@ -92,7 +101,7 @@ def sync_invoice_stock(session: Session, invoice_id: int) -> None:
             desired[item_id] = desired.get(item_id, 0.0) - float(quantity or 0)
     recorded = {item_id: float(total or 0) for item_id, total in recorded_rows.group_by(StockMovement.item_id).all()}
 
-    user_id = invoice.created_by_user_id or session.query(func.min(User.id)).scalar()
+    user_id = _acting_user_id(session) or invoice.created_by_user_id or session.query(func.min(User.id)).scalar()
     for item_id in sorted(set(desired) | set(recorded)):
         delta = round(desired.get(item_id, 0.0) - recorded.get(item_id, 0.0), 6)
         if delta == 0 or user_id is None:
