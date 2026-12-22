@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 
+import pytest
+
 from core.models.models_per_tenant import Client, Expense
 from core.routers.settings import _carry_over
 
