@@ -453,13 +453,16 @@ async def update_settings(
     return {"message": "Settings updated successfully"}
 
 # References without a declared foreign key, to data a backup doesn't include
-# (projects and inventory). Copied, they would point at unrelated records.
+# (projects and inventory). Copied, they would point at unrelated records. The
+# audit markers go too: anomaly findings aren't in the backup, so audit again.
 _NOT_RESTORED = {
     "project_id",
     "is_inventory_purchase",
     "inventory_items",
     "is_inventory_consumption",
     "consumption_items",
+    "is_audited",
+    "last_audited_at",
 }
 
 
