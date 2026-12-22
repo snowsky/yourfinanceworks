@@ -88,7 +88,7 @@ def sync_invoice_stock(session: Session, invoice_id: int) -> None:
     invoice = (
         session.query(Invoice)
         .filter(Invoice.id == invoice_id)
-        .with_for_update()
+        .with_for_update(key_share=True)  # FOR NO KEY UPDATE: rows referencing this one don't block it
         .populate_existing()
         .first()
     )
@@ -109,7 +109,7 @@ def sync_invoice_stock(session: Session, invoice_id: int) -> None:
         item = (
             session.query(InventoryItem)
             .filter(InventoryItem.id == item_id)
-            .with_for_update()
+            .with_for_update(key_share=True)  # FOR NO KEY UPDATE: rows referencing this one don't block it
             .populate_existing()
             .first()
         )

@@ -27,7 +27,7 @@ class StockMovementService:
             item = (
                 self.db.query(InventoryItem)
                 .filter(InventoryItem.id == movement_data.item_id)
-                .with_for_update()
+                .with_for_update(key_share=True)  # FOR NO KEY UPDATE: rows referencing this one don't block it
                 .populate_existing()
                 .first()
             )
