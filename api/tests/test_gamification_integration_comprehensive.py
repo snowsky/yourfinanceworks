@@ -19,8 +19,6 @@ from core.models.database import get_master_db
 from core.services.tenant_database_manager import tenant_db_manager
 from core.services.gamification_service import GamificationService
 from core.services.gamification_module_manager import GamificationModuleManager
-from core.services.organization_gamification_admin import OrganizationGamificationAdmin
-from core.services.preference_hierarchy_resolver import PreferenceHierarchyResolver
 from core.services.data_retention_manager import DataRetentionManager
 from core.schemas.gamification import (
     FinancialEvent,
@@ -58,15 +56,6 @@ def module_manager(mock_db):
     manager.data_retention_manager = AsyncMock()
     manager.preference_resolver = AsyncMock()
     return manager
-
-
-@pytest.fixture
-def org_admin(mock_db):
-    """Create an organization admin service with mocked dependencies"""
-    admin = OrganizationGamificationAdmin(mock_db)
-    admin.preference_resolver = AsyncMock()
-    admin.team_features = AsyncMock()
-    return admin
 
 
 class TestModuleEnableDisableFunctionality:
@@ -193,137 +182,6 @@ class TestModuleEnableDisableFunctionality:
         
         # Assert - data should be restored
         assert result is not None or module_manager.data_retention_manager.restore_user_data.called
-
-
-class TestOrganizationalControls:
-    """Test organizational-level gamification controls"""
-
-    @pytest.mark.asyncio
-    async def test_org_admin_can_customize_point_values(self, org_admin):
-        """Test that org admins can customize point values"""
-        org_id = 1
-        
-        # Mock config update
-        config_update = OrganizationGamificationConfigUpdate(
-            custom_point_values={
-                "expense_tracking": 15,  # Increased from default 10
-                "invoice_creation": 20,  # Increased from default 15
-            }
-        )
-        
-        org_admin.db.query.return_value.filter.return_value.first.return_value = Mock()
-        org_admin.db.commit = Mock()
-        
-        # Execute
-        success = await org_admin.update_organization_config(org_id, config_update)
-        
-        # Assert
-        assert success or org_admin.db.commit.called
-
-    @pytest.mark.asyncio
-    async def test_org_admin_can_enable_disable_features(self, org_admin):
-        """Test that org admins can enable/disable gamification features"""
-        org_id = 1
-        
-        # Mock config
-        mock_config = Mock()
-        mock_config.organization_id = org_id
-        mock_config.enabled_features = {
-            "points": True,
-            "achievements": True,
-            "streaks": False,  # Disabled by org
-            "challenges": True
-        }
-        
-        org_admin.db.query.return_value.filter.return_value.first.return_value = mock_config
-        org_admin.db.commit = Mock()
-        
-        # Execute
-        config_update = OrganizationGamificationConfigUpdate(
-            enabled_features={"streaks": False}
-        )
-        
-        success = await org_admin.update_organization_config(org_id, config_update)
-        
-        # Assert
-        assert success or org_admin.db.commit.called
-
-    @pytest.mark.asyncio
-    async def test_org_admin_can_create_custom_challenges(self, org_admin):
-        """Test that org admins can create custom challenges"""
-        org_id = 1
-        
-        # Mock challenge creation
-        custom_challenge = {
-            "name": "Expense Accuracy Challenge",
-            "description": "Categorize all expenses correctly",
-            "type": "expense_accuracy",
-            "duration": 7,
-            "target": 100,
-            "reward_xp": 100
-        }
-        
-        org_admin.db.add = Mock()
-        org_admin.db.commit = Mock()
-        
-        # Execute
-        success = await org_admin.create_custom_challenge(org_id, custom_challenge)
-        
-        # Assert
-        assert success or org_admin.db.add.called
-
-    @pytest.mark.asyncio
-    async def test_org_admin_can_view_team_analytics(self, org_admin):
-        """Test that org admins can view team analytics"""
-        org_id = 1
-        
-        # Mock analytics data
-        mock_analytics = {
-            "total_active_users": 50,
-            "average_engagement_score": 75.5,
-            "habit_formation_progress": [
-                {"habit": "daily_expense_tracking", "progress": 80},
-                {"habit": "weekly_budget_review", "progress": 65}
-            ],
-            "challenge_completion_rates": [
-                {"challenge": "Track 10 expenses", "completion_rate": 85}
-            ]
-        }
-        
-        org_admin.db.query.return_value.filter.return_value.all.return_value = []
-        
-        # Execute
-        analytics = await org_admin.get_team_analytics(org_id)
-        
-        # Assert
-        assert analytics is not None or org_admin.db.query.called
-
-    @pytest.mark.asyncio
-    async def test_org_settings_apply_to_all_members(self, org_admin):
-        """Test that org settings apply to all organization members"""
-        org_id = 1
-        
-        # Mock org config
-        mock_config = Mock()
-        mock_config.organization_id = org_id
-        mock_config.custom_point_values = {"expense_tracking": 15}
-        
-        org_admin.db.query.return_value.filter.return_value.first.return_value = mock_config
-        
-        # Mock user preferences
-        mock_users = [
-            Mock(user_id=1, organization_id=org_id),
-            Mock(user_id=2, organization_id=org_id),
-            Mock(user_id=3, organization_id=org_id)
-        ]
-        
-        org_admin.db.query.return_value.filter.return_value.all.return_value = mock_users
-        
-        # Execute
-        users = await org_admin.get_organization_members(org_id)
-        
-        # Assert
-        assert users is not None or org_admin.db.query.called
 
 
 class TestPrivacyAndDataRetention:
@@ -516,37 +374,6 @@ class TestCompleteUserWorkflows:
         # Assert
         assert success or module_manager.data_retention_manager.preserve_user_data.called
 
-    @pytest.mark.asyncio
-    async def test_org_member_workflow_with_org_settings(self, org_admin, module_manager):
-        """Test workflow of org member using org-customized gamification"""
-        user_id = 1
-        org_id = 1
-        
-        # Step 1: Org admin customizes settings
-        config_update = OrganizationGamificationConfigUpdate(
-            custom_point_values={"expense_tracking": 20}
-        )
-        
-        org_admin.db.query.return_value.filter.return_value.first.return_value = Mock()
-        org_admin.db.commit = Mock()
-        
-        success = await org_admin.update_organization_config(org_id, config_update)
-        
-        # Step 2: User enables gamification (gets org settings)
-        module_manager.preference_resolver.resolve_user_preferences = AsyncMock(
-            return_value={
-                "custom_point_values": {"expense_tracking": 20},
-                "source": "organization"
-            }
-        )
-        
-        resolved = await module_manager.preference_resolver.resolve_user_preferences(
-            user_id, org_id
-        )
-        
-        # Assert
-        assert resolved["custom_point_values"]["expense_tracking"] == 20
-
 
 class TestUIAdaptation:
     """Test UI adaptation based on gamification state"""
@@ -646,19 +473,3 @@ class TestErrorHandling:
         # Assert
         assert profile is None or module_manager.db.query.called
 
-    @pytest.mark.asyncio
-    async def test_org_admin_error_handling(self, org_admin):
-        """Test that org admin handles errors gracefully"""
-        org_id = 1
-        
-        # Mock database error
-        org_admin.db.query.side_effect = Exception("Database error")
-        
-        # Execute - should handle error gracefully
-        try:
-            config = await org_admin.get_organization_config(org_id)
-        except Exception:
-            config = None
-        
-        # Assert
-        assert config is None or org_admin.db.query.called

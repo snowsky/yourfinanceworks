@@ -82,7 +82,7 @@ describe('a crash in a plugin page', () => {
     const disabled = vi.fn();
     window.addEventListener('plugin-error-disable', disabled);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const Broken = (): JSX.Element => { throw new Error('boom'); };
+    const Broken = (): never => { throw new Error('boom'); };
     const { container } = render(
       <PluginRouteErrorBoundary pluginId="p" pluginName="Thing"><Broken /></PluginRouteErrorBoundary>,
     );

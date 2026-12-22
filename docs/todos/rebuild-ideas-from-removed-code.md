@@ -244,3 +244,10 @@ completeness.
   `core/utils/outbound_url.py`, require an admin to change settings, use a deterministic
   external id (`invoice_app_invoice_<id>`) so a resend doesn't duplicate, store the sent state,
   send amounts as decimal strings, and retry only on timeouts and 5xx responses.
+
+## Removed with domains 10-12
+
+- Team and organization gamification controls, preference hierarchy, habit coaching,
+  and a gamification cache/background processor (never mounted or imported).
+- Celebration popups, toasts and a dashboard widget for points (never mounted).
+- A retention job for investment statement files (never scheduled).

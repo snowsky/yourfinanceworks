@@ -6,6 +6,3 @@ export { ChallengeCards } from './ChallengeCards';
 export { FinancialHealthScore } from './FinancialHealthScore';
 export { RecentPointsHistory } from './RecentPointsHistory';
 export { GamificationToggle } from './GamificationToggle';
-export { CelebrationModal } from './CelebrationModal';
-export { GamificationNotifications, useCelebrations } from './GamificationNotifications';
-export * from './GamificationToasts';
