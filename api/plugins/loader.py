@@ -125,7 +125,9 @@ class PluginLoader:
                 plugin_dir = manifest_path.parent
                 plugin_id = plugin_dir.name.replace("_", "-")
 
-                if plugin_id.startswith("_"):
+                # Folders starting with "_" are private/scratch space.  Check the
+                # folder name: the id above has already turned "_" into "-".
+                if plugin_dir.name.startswith("_"):
                     continue
 
                 try:

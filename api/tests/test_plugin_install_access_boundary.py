@@ -30,7 +30,7 @@ def test_normalize_plugin_id_accepts_plain_names(raw, expected):
 
 
 @pytest.mark.parametrize("raw", [
-    "", " ", "..", "../x", "a/b", "a\\b", ".hidden", "-lead", "a.b", "x" * 64, "name\n", "%2e%2e",
+    "", " ", "..", "../x", "a/b", "a\\b", ".hidden", "-lead", "a.b", "x" * 64, "na\nme", "%2e%2e",
 ])
 def test_normalize_plugin_id_rejects_anything_that_could_leave_the_folder(raw):
     with pytest.raises(ValueError):

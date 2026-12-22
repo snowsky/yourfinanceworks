@@ -87,7 +87,7 @@ _PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 def normalize_plugin_id(raw: str) -> str:
     """Canonical plugin id ('My Plugin' -> 'my-plugin'); ValueError if unusable."""
     candidate = str(raw).strip().lower().replace(" ", "-")
-    if not _PLUGIN_ID_RE.match(candidate):
+    if not _PLUGIN_ID_RE.fullmatch(candidate):
         raise ValueError(f"Invalid plugin id: {raw!r}")
     return candidate
 
