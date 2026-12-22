@@ -23,6 +23,9 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from core.utils.advisory_lock import LockTimeout, lock_until_commit
+from core.utils.invoice import generate_invoice_number
+
 from core.models.database import get_db
 from core.models.models import MasterUser
 from .invoice_attribution import record_project_invoice_sources
@@ -30,6 +33,7 @@ from .cost_models import ProjectInvoiceSource
 from core.models.models_per_tenant import Client, Invoice, InvoiceItem, Expense
 from core.routers.auth import get_current_user
 from core.utils.audit import log_audit_event
+from core.utils.rbac import is_admin, require_admin, require_non_viewer
 
 from .cost_service import snapshot_entry_cost
 from .models import Project, ProjectCustomField, ProjectKanbanColumn, ProjectTask, TimeEntry
@@ -44,9 +48,13 @@ from .schemas import (
     UnbilledTimeEntry, UnbilledExpense,
     ProjectInvoiceRequest, ProjectInvoiceResponse,
     TimeImportError, TimeImportResponse,
+    MAX_HOURLY_RATE,
 )
 
 logger = logging.getLogger(__name__)
+
+# An entry can be put on an invoice only when it is finished and billable.
+BILLABLE_ENTRY_STATUSES = ("logged", "approved")
 
 DEFAULT_KANBAN_COLUMNS = [
     {"key": "backlog", "name": "Backlog", "position": 0},
@@ -60,7 +68,7 @@ DEFAULT_KANBAN_COLUMNS = [
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _enrich_project(project: Project, db: Session) -> dict:
+def _enrich_project(project: Project, db: Session, show_amounts: bool = True) -> dict:
     """Add client_name and aggregated stats to a project dict."""
     client = db.query(Client).filter(Client.id == project.client_id).first()
     hours_agg = (
@@ -91,7 +99,7 @@ def _enrich_project(project: Project, db: Session) -> dict:
         "updated_at": project.updated_at,
         "client_name": client.name if client else None,
         "total_hours_logged": round(hours_agg / 60.0, 2) if hours_agg else 0.0,
-        "total_amount_logged": round(float(amount_agg), 2),
+        "total_amount_logged": round(float(amount_agg), 2) if show_amounts else 0.0,
     }
     return data
 
@@ -183,6 +191,87 @@ def _enrich_time_entry(entry: TimeEntry, db: Session) -> dict:
         "task_name": task.name if task else None,
         "client_name": client.name if client else None,
     }
+
+
+def _sees_all_entries(user: MasterUser) -> bool:
+    """Admins see everyone's time; everyone else sees their own."""
+    return is_admin(user) or bool(getattr(user, "is_superuser", False))
+
+
+def _scope_entries(query, user: MasterUser):
+    return query if _sees_all_entries(user) else query.filter(TimeEntry.user_id == user.id)
+
+
+def _entry_or_404(db: Session, entry_id: int, user: MasterUser) -> TimeEntry:
+    """An entry the caller may act on.  Someone else's entry looks like a missing one."""
+    entry = _scope_entries(db.query(TimeEntry), user).filter(TimeEntry.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Time entry not found")
+    return entry
+
+
+def _refuse_if_invoiced(entry: TimeEntry) -> None:
+    if entry.invoiced or entry.invoice_id is not None or entry.status == "invoiced":
+        raise HTTPException(
+            status_code=409,
+            detail="This time entry is on an invoice. Delete or cancel the invoice to change it.",
+        )
+
+
+def _entry_rate(requested: Optional[float], task: Optional[ProjectTask], project: Project, user: MasterUser) -> float:
+    """The rate an entry is billed at: the task's, else the project's.
+
+    An admin may override it with a positive rate.  Anyone else's rate is ignored, so
+    nobody can bill their own time at a rate they chose.
+    """
+    if requested and requested > 0 and _sees_all_entries(user):
+        return min(float(requested), MAX_HOURLY_RATE)
+    return _resolve_hourly_rate(None, task, project)
+
+
+def _guard_rates(user: MasterUser, requested: Dict[str, Any], current: Any = None) -> None:
+    """Billing terms are set by admins.
+
+    Entries are billed at the task's or project's rate, so letting anyone set those
+    would let them choose their own rate one step removed.  The same goes for clearing a
+    rate, and for changing the currency or billing method an existing rate is read in.
+    Sending back the value that is already there is not a change.
+
+    A new project or task has nothing to compare with: a rate or fixed price on it is
+    admin-only, while its currency and billing method are the creator's to choose.
+    """
+    if _sees_all_entries(user):
+        return
+    fields = ("hourly_rate", "fixed_amount") if current is None else (
+        "hourly_rate", "fixed_amount", "currency", "billing_method")
+    for field in fields:
+        if field not in requested:
+            continue
+        value = requested[field]
+        if current is None:
+            if value is None:
+                continue
+        elif getattr(current, field, None) == value:
+            continue
+        raise HTTPException(status_code=403, detail="Only an admin can change billing rates and terms")
+
+
+def _import_rate(value: Any, user: MasterUser) -> Optional[float]:
+    """A rate from an imported file: bounded, and only used when an admin imports it."""
+    return _parse_rate(value) if _sees_all_entries(user) else None
+
+
+def _parse_rate(value: Any) -> Optional[float]:
+    """A rate from an imported file, or None when it is missing or out of range."""
+    rate = _parse_float(value)
+    return rate if rate is not None and 0 <= rate <= MAX_HOURLY_RATE else None
+
+
+def _csv_cell(value: Any) -> Any:
+    """Keep spreadsheet programs from running a text cell as a formula."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
 
 
 TIME_IMPORT_FIELD_ALIASES = {
@@ -556,7 +645,7 @@ def _get_or_create_import_project(
         client_id=client_id,
         name=project_name,
         billing_method=str(row.get("billing_method") or "hourly").strip() or "hourly",
-        hourly_rate=_parse_float(row.get("hourly_rate")),
+        hourly_rate=_import_rate(row.get("hourly_rate"), current_user),
         status="active",
         currency=currency,
         created_by=current_user.id,
@@ -628,6 +717,8 @@ def create_project(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Create a new project linked to a client."""
+    require_non_viewer(current_user, "create projects")
+    _guard_rates(current_user, payload.model_dump())
     client = db.query(Client).filter(Client.id == payload.client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
@@ -673,7 +764,8 @@ def list_projects(
     if client_id:
         q = q.filter(Project.client_id == client_id)
     projects = q.order_by(Project.created_at.desc()).offset(skip).limit(limit).all()
-    return [_enrich_project(p, db) for p in projects]
+    show_amounts = getattr(current_user, "role", None) != "viewer"
+    return [_enrich_project(p, db, show_amounts) for p in projects]
 
 
 @projects_router.get("/{project_id}", response_model=ProjectResponse)
@@ -685,7 +777,7 @@ def get_project(
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
-    return _enrich_project(project, db)
+    return _enrich_project(project, db, getattr(current_user, "role", None) != "viewer")
 
 
 @projects_router.patch("/{project_id}", response_model=ProjectResponse)
@@ -695,11 +787,16 @@ def update_project(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "change projects")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
     changes = payload.model_dump(exclude_unset=True)
+    _guard_rates(current_user, changes, project)
+    # Archiving is admin-only here just as it is on the DELETE route (which archives too).
+    if changes.get("status") == "archived" and project.status != "archived":
+        require_admin(current_user, "archive projects")
     for field, value in changes.items():
         if field == "client_id" and value is not None:
             client = db.query(Client).filter(Client.id == value).first()
@@ -736,6 +833,7 @@ def delete_project(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Soft-delete: sets status to 'archived'."""
+    require_admin(current_user, "archive projects")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -763,6 +861,7 @@ def get_project_summary(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Return KPI summary for a project."""
+    require_non_viewer(current_user, "view project billing totals")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -843,6 +942,7 @@ def get_unbilled_items(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Return all unbilled time entries and expenses for a project."""
+    require_non_viewer(current_user, "view unbilled items")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -852,7 +952,8 @@ def get_unbilled_items(
         .filter(
             TimeEntry.project_id == project_id,
             TimeEntry.invoiced.is_(False),
-            TimeEntry.status != "in_progress",
+            TimeEntry.billable.is_(True),
+            TimeEntry.status.in_(BILLABLE_ENTRY_STATUSES),
         )
         .all()
     )
@@ -865,6 +966,7 @@ def get_unbilled_items(
             .filter(
                 getattr(Expense, "project_id") == project_id,  # noqa: B009
                 getattr(Expense, "invoiced", False) == False,  # noqa: E712,B009
+                Expense.is_deleted.is_(False),
             )
             .all()
         )
@@ -920,6 +1022,7 @@ def create_invoice_from_project(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Generate an invoice from selected unbilled time entries and expenses."""
+    require_non_viewer(current_user, "create invoices")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -927,7 +1030,8 @@ def create_invoice_from_project(
     if not payload.time_entry_ids and not payload.expense_ids:
         raise HTTPException(status_code=400, detail="No items selected for invoicing")
 
-    # Fetch selected time entries
+    # Fetch selected time entries.  The rows are locked so that two requests cannot put the
+    # same entry on two invoices; the second one waits, then finds it already billed.
     time_entries = (
         db.query(TimeEntry)
         .filter(
@@ -935,17 +1039,21 @@ def create_invoice_from_project(
             TimeEntry.project_id == project_id,
             TimeEntry.invoiced.is_(False),
         )
+        .with_for_update()
         .all()
     )
 
     expenses = (
         db.query(Expense).filter(Expense.id.in_(payload.expense_ids), Expense.project_id == project_id,
-                                 Expense.invoiced.is_(False), Expense.is_deleted.is_(False)).all()
+                                 Expense.invoiced.is_(False), Expense.is_deleted.is_(False))
+        .with_for_update().all()
         if payload.expense_ids else []
     )
     if ({e.id for e in time_entries} != set(payload.time_entry_ids)
             or {e.id for e in expenses} != set(payload.expense_ids)):
         raise HTTPException(400, "Selected sources must be unbilled records in this project")
+    if any(not e.billable or e.status not in BILLABLE_ENTRY_STATUSES for e in time_entries):
+        raise HTTPException(400, "Only finished, billable time entries can be invoiced")
     if any(e.invoice_id is not None for e in time_entries + expenses):
         raise HTTPException(400, "Selected sources already belong to an invoice")
     if any(e.currency != project.currency for e in expenses):
@@ -978,9 +1086,9 @@ def create_invoice_from_project(
     if not line_items:
         raise HTTPException(status_code=400, detail="No valid items found to invoice")
 
-    # Generate invoice number
-    existing_count = db.query(Invoice).count()
-    invoice_number = f"INV-{existing_count + 1:05d}"
+    # The organization's invoice numbering (it also takes the lock that keeps two invoices
+    # created at the same moment from taking the same number).
+    invoice_number = generate_invoice_number(db)
 
     now = datetime.now(timezone.utc)
     due_date_str = payload.due_date or now.strftime("%Y-%m-%d")
@@ -1076,6 +1184,8 @@ def create_task(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "create tasks")
+    _guard_rates(current_user, {"hourly_rate": payload.hourly_rate})
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1172,6 +1282,7 @@ def update_kanban_columns(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "change the board")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1211,6 +1322,7 @@ def reorder_kanban_tasks(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "change the board")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1254,6 +1366,7 @@ def create_custom_field(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "change custom fields")
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1296,6 +1409,7 @@ def update_custom_field(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "change custom fields")
     field = (
         db.query(ProjectCustomField)
         .filter(ProjectCustomField.id == field_id, ProjectCustomField.project_id == project_id)
@@ -1332,6 +1446,7 @@ def delete_custom_field(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "change custom fields")
     field = (
         db.query(ProjectCustomField)
         .filter(ProjectCustomField.id == field_id, ProjectCustomField.project_id == project_id)
@@ -1351,6 +1466,7 @@ def update_task(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "change tasks")
     task = db.query(ProjectTask).filter(
         ProjectTask.id == task_id,
         ProjectTask.project_id == project_id,
@@ -1359,6 +1475,7 @@ def update_task(
         raise HTTPException(status_code=404, detail="Task not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    _guard_rates(current_user, updates, task)
     if updates.get("status") == "completed" and "kanban_status" not in updates:
         updates["kanban_status"] = "done"
     elif updates.get("status") == "active" and task.kanban_status == "done" and "kanban_status" not in updates:
@@ -1398,6 +1515,7 @@ def delete_task(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
+    require_non_viewer(current_user, "delete tasks")
     task = db.query(ProjectTask).filter(
         ProjectTask.id == task_id,
         ProjectTask.project_id == project_id,
@@ -1435,6 +1553,11 @@ def timer_start(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Start the live timer. Only one active timer per user is allowed."""
+    require_non_viewer(current_user, "track time")
+    try:  # two simultaneous starts must not both pass the check below
+        lock_until_commit(db, 7710301, f"timer:{current_user.id}")
+    except LockTimeout:
+        raise HTTPException(status_code=503, detail="Please try again")
     # Check for an already-running timer
     existing = (
         db.query(TimeEntry)
@@ -1458,7 +1581,7 @@ def timer_start(
         raise HTTPException(status_code=404, detail="Task not found for this project")
     now = datetime.now(timezone.utc)
     started = payload.started_at or now
-    hourly_rate = _resolve_hourly_rate(payload.hourly_rate if payload.hourly_rate > 0 else None, task, project)
+    hourly_rate = _entry_rate(payload.hourly_rate, task, project, current_user)
 
     entry = TimeEntry(
         project_id=payload.project_id,
@@ -1507,6 +1630,7 @@ def timer_stop(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Stop the active timer, compute duration and amount."""
+    require_non_viewer(current_user, "track time")
     entry = (
         db.query(TimeEntry)
         .filter(TimeEntry.user_id == current_user.id, TimeEntry.status == "in_progress")
@@ -1517,9 +1641,12 @@ def timer_stop(
 
     now = datetime.now(timezone.utc)
     ended = payload.ended_at or now
+    started = entry.started_at if entry.started_at.tzinfo else entry.started_at.replace(tzinfo=timezone.utc)
+    if ended < started:
+        raise HTTPException(status_code=400, detail="The end time is before the start time")
 
     # Compute duration
-    delta = ended - entry.started_at
+    delta = ended - started
     entry.ended_at = ended
     entry.duration_minutes = max(1, int(delta.total_seconds() / 60))
     entry.notes = payload.notes
@@ -1592,6 +1719,7 @@ def export_monthly(
     """
     Export a monthly time report as a CSV file for active projects only.
     """
+    require_non_viewer(current_user, "export time")
     from calendar import monthrange
 
     _, last_day = monthrange(year, month)
@@ -1612,6 +1740,7 @@ def export_monthly(
         q = q.filter(TimeEntry.project_id == project_id)
     if client_id:
         q = q.filter(TimeEntry.client_id == client_id)
+    q = _scope_entries(q, current_user)
     if user_id:
         q = q.filter(TimeEntry.user_id == user_id)
     if billable_only:
@@ -1633,7 +1762,7 @@ def export_monthly(
         task = db.query(ProjectTask).filter(ProjectTask.id == entry.task_id).first() if entry.task_id else None
         client = db.query(Client).filter(Client.id == entry.client_id).first() if entry.client_id else None
 
-        writer.writerow([
+        writer.writerow([_csv_cell(c) for c in [
             entry.started_at.strftime("%Y-%m-%d"),
             client.name if client else f"Client {entry.client_id}",
             project.name if project else f"Project {entry.project_id}",
@@ -1645,7 +1774,7 @@ def export_monthly(
             entry.status,
             "Yes" if entry.invoiced else "No",
             entry.invoice_number or "",
-        ])
+        ]])
 
     filename = f"time_report_{year}_{month:02d}.csv"
     return StreamingResponse(
@@ -1675,6 +1804,7 @@ async def import_time_entries_csv(
     If use_ai is true and an AI provider is configured, the model first normalizes
     unusual CSV headers into that canonical shape.
     """
+    require_non_viewer(current_user, "import time")
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Please upload a CSV file")
 
@@ -1832,7 +1962,7 @@ async def import_time_entries_csv(
                     reused_project_ids.add(project.id)
                 else:
                     currency = str(row.get("currency") or "USD").strip().upper()[:3] or "USD"
-                    project_hourly_rate = _parse_float(row.get("hourly_rate"))
+                    project_hourly_rate = _import_rate(row.get("hourly_rate"), current_user)
                     project = Project(
                         client_id=client_id,
                         name=project_name,
@@ -1859,7 +1989,7 @@ async def import_time_entries_csv(
                     task = ProjectTask(
                         project_id=project.id,
                         name=task_name,
-                        hourly_rate=_parse_float(row.get("hourly_rate")),
+                        hourly_rate=_import_rate(row.get("hourly_rate"), current_user),
                         status="active",
                         created_at=now,
                         updated_at=now,
@@ -1869,7 +1999,7 @@ async def import_time_entries_csv(
                     created_task_ids.add(task.id)
                 task_id = task.id
 
-            hourly_rate = _resolve_hourly_rate(_parse_float(row.get("hourly_rate")), task, project)
+            hourly_rate = _entry_rate(_parse_rate(row.get("hourly_rate")), task, project, current_user)  # only an admin's value counts
             entry = TimeEntry(
                 project_id=project.id,
                 task_id=task_id,
@@ -1938,6 +2068,7 @@ def create_time_entry(
     current_user: MasterUser = Depends(get_current_user),
 ):
     """Manually log a time entry (not a timer start)."""
+    require_non_viewer(current_user, "log time")
     project = db.query(Project).filter(Project.id == payload.project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1951,7 +2082,7 @@ def create_time_entry(
     )
     if payload.task_id and not task:
         raise HTTPException(status_code=404, detail="Task not found for this project")
-    hourly_rate = _resolve_hourly_rate(payload.hourly_rate if payload.hourly_rate > 0 else None, task, project)
+    hourly_rate = _entry_rate(payload.hourly_rate, task, project, current_user)
 
     # Compute duration if ended_at is provided and duration_minutes is not
     duration_minutes = payload.duration_minutes
@@ -2016,7 +2147,7 @@ def list_time_entries(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
-    q = db.query(TimeEntry)
+    q = _scope_entries(db.query(TimeEntry), current_user)
     if project_id:
         q = q.filter(TimeEntry.project_id == project_id)
     if task_id:
@@ -2040,11 +2171,18 @@ def update_time_entry(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
-    entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
-    if not entry:
-        raise HTTPException(status_code=404, detail="Time entry not found")
+    require_non_viewer(current_user, "change time entries")
+    entry = _entry_or_404(db, entry_id, current_user)
+    _refuse_if_invoiced(entry)
 
     updates = payload.model_dump(exclude_unset=True)
+    if "status" in updates and entry.status == "in_progress":
+        raise HTTPException(status_code=400, detail="Stop the timer to finish this entry")
+    # The edit form sends the rate with every save, so a member's value is simply not used
+    # (it is not an error); only an admin's value changes what the entry is billed at.
+    if "hourly_rate" in updates and not _sees_all_entries(current_user):
+        updates.pop("hourly_rate")
+    task = None
     if "task_id" in updates and updates["task_id"] is not None:
         task = (
             db.query(ProjectTask)
@@ -2053,14 +2191,22 @@ def update_time_entry(
         )
         if not task:
             raise HTTPException(status_code=404, detail="Task not found for this project")
+    if "task_id" in updates and updates["task_id"] != entry.task_id and "hourly_rate" not in updates:
+        # Moving an entry to another task bills it at that task's rate (else the project's).
+        project = db.query(Project).filter(Project.id == entry.project_id).first()
+        updates["hourly_rate"] = _resolve_hourly_rate(None, task, project) if project else entry.hourly_rate
 
     for field, value in updates.items():
         setattr(entry, field, value)
 
     # Recompute duration from started_at/ended_at if both are set and duration_minutes not explicit
     if entry.started_at and entry.ended_at and "duration_minutes" not in updates:
-        delta = entry.ended_at - entry.started_at
-        entry.duration_minutes = max(1, int(delta.total_seconds() / 60))
+        started = entry.started_at if entry.started_at.tzinfo else entry.started_at.replace(tzinfo=timezone.utc)
+        ended = entry.ended_at if entry.ended_at.tzinfo else entry.ended_at.replace(tzinfo=timezone.utc)
+        if ended < started:
+            db.rollback()
+            raise HTTPException(status_code=400, detail="The end time is before the start time")
+        entry.duration_minutes = max(1, int((ended - started).total_seconds() / 60))
 
     entry.compute_amount()
     entry.updated_at = datetime.now(timezone.utc)
@@ -2088,9 +2234,9 @@ def delete_time_entry(
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
-    entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
-    if not entry:
-        raise HTTPException(status_code=404, detail="Time entry not found")
+    require_non_viewer(current_user, "delete time entries")
+    entry = _entry_or_404(db, entry_id, current_user)
+    _refuse_if_invoiced(entry)
     db.delete(entry)
     db.commit()
 

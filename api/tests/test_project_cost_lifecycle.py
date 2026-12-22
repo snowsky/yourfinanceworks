@@ -89,12 +89,16 @@ def route_functions():
     from core.models.models_per_tenant import Client
     from plugins.time_tracking.models import ProjectTask
     from plugins.time_tracking import schemas
+    from core.utils.rbac import is_admin, require_non_viewer
+    from core.utils.advisory_lock import LockTimeout, lock_until_commit
     import io, csv
     tree = ast.parse((Path(__file__).resolve().parents[1] / 'plugins/time_tracking/router.py').read_text())
     names = {'timer_start', 'timer_stop', 'create_time_entry', 'update_time_entry',
              'import_time_entries_csv', '_resolve_hourly_rate', '_enrich_time_entry',
              '_parse_float', '_parse_int', '_parse_bool', '_parse_datetime',
-             '_parse_date', '_parse_time', '_canonicalize_csv_rows', '_apply_task_name_column_override'}
+             '_parse_date', '_parse_time', '_canonicalize_csv_rows', '_apply_task_name_column_override',
+             '_sees_all_entries', '_scope_entries', '_entry_or_404', '_refuse_if_invoiced', '_entry_rate',
+             '_parse_rate', '_import_rate'}
     nodes = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names:
@@ -107,7 +111,9 @@ def route_functions():
               Client=Client, HTTPException=HTTPException, datetime=datetime, timezone=timezone,
               timedelta=timedelta, time=time, csv=csv, io=io,
               snapshot_entry_cost=cost_service.snapshot_entry_cost,
-              log_audit_event=lambda **kwargs: None)
+              log_audit_event=lambda **kwargs: None,
+              require_non_viewer=require_non_viewer, is_admin=is_admin, MAX_HOURLY_RATE=schemas.MAX_HOURLY_RATE,
+              lock_until_commit=lock_until_commit, LockTimeout=LockTimeout, Any=object, Optional=object)
     module = ast.Module(body=[ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0), *nodes], type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), '<actual-time-router-bodies>', 'exec'), ns)
     return SimpleNamespace(**ns)
@@ -121,7 +127,7 @@ def test_actual_route_bodies_freeze_costs_and_keep_private(db, path, internal_ra
     import asyncio
     r = route_functions()
     rate(db, internal_rate)
-    worker = SimpleNamespace(id=2, email='worker')
+    worker = SimpleNamespace(id=2, email='worker', role='user', is_superuser=False)
     started = datetime(2026, 2, 1, 9)
     if path == 'manual':
         result = r.create_time_entry(r.TimeEntryCreate(project_id=1, started_at=started,
@@ -162,7 +168,7 @@ def test_snapshot_failure_rolls_back_entry_insert(db, path):
     payload = (r.TimeEntryCreate if path == 'create_time_entry' else r.TimerStartRequest)(
         project_id=1, started_at=datetime(2026,2,1), hourly_rate=100)
     with pytest.raises(RuntimeError):
-        getattr(r, path)(payload, db, SimpleNamespace(id=2, email='worker'))
+        getattr(r, path)(payload, db, SimpleNamespace(id=2, email='worker', role='user', is_superuser=False))
     assert db.query(TimeEntry).count() == 1
 
 
@@ -204,7 +210,7 @@ def test_import_snapshot_failure_rolls_back_all_inserted_entries(db):
     with pytest.raises(RuntimeError):
         asyncio.run(r.import_time_entries_csv(file=upload, use_ai=False, missing_project_strategy='error',
             fallback_project_name=None, fallback_project_id=None, task_name_column=None,
-            db=db, current_user=SimpleNamespace(id=2, email='worker')))
+            db=db, current_user=SimpleNamespace(id=2, email='worker', role='user', is_superuser=False)))
     assert db.query(TimeEntry).count() == 1
 
 
@@ -225,8 +231,8 @@ def test_missing_rate_stays_unknown_after_ordinary_update(db):
     from types import SimpleNamespace
     r = route_functions()
     result = r.create_time_entry(r.TimeEntryCreate(project_id=1, started_at=datetime(2026,2,1),
-        duration_minutes=120, hourly_rate=100), db, SimpleNamespace(id=2, email='worker'))
+        duration_minutes=120, hourly_rate=100), db, SimpleNamespace(id=2, email='worker', role='user', is_superuser=False))
     assert db.get(TimeEntryCost, result['id']) is None
     rate(db)
-    r.update_time_entry(result['id'], r.TimeEntryUpdate(duration_minutes=180), db, SimpleNamespace(id=2, email='worker'))
+    r.update_time_entry(result['id'], r.TimeEntryUpdate(duration_minutes=180), db, SimpleNamespace(id=2, email='worker', role='user', is_superuser=False))
     assert db.get(TimeEntryCost, result['id']) is None
