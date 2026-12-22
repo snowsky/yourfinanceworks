@@ -853,6 +853,9 @@ class CashFlowService:
         )
         invoice_ids = {txn.invoice_id for txn in rows if txn.invoice_id is not None}
         expense_ids = {txn.expense_id for txn in rows if txn.expense_id is not None}
+        # The same window as the totals these rows are added to
+        since = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+        until = datetime.now(timezone.utc)
         paid = set()
         if invoice_ids:
             paid = {
@@ -861,6 +864,7 @@ class CashFlowService:
                 .join(Invoice, Invoice.id == Payment.invoice_id)
                 .filter(Invoice.is_deleted == False)  # noqa: E712
                 .filter(Payment.invoice_id.in_(invoice_ids))
+                .filter(Payment.payment_date >= since, Payment.payment_date <= until)
                 .all()
             }
         spent = set()
@@ -869,6 +873,7 @@ class CashFlowService:
                 row[0]
                 for row in self.db.query(Expense.id)
                 .filter(Expense.id.in_(expense_ids))
+                .filter(Expense.expense_date >= since, Expense.expense_date <= until)
                 .filter(Expense.is_deleted == False)  # noqa: E712
                 .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
                 .all()

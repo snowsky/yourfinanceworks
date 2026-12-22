@@ -157,3 +157,22 @@ def test_draft_clone_does_not_replace_the_schedule(db_session, client):
              status="draft", is_recurring=True, recurring_frequency="monthly")
     entries = CashFlowService(db_session).get_forecast("30d").inflow_entries
     assert len([e for e in entries if e.category == "recurring_invoice"]) == 1
+
+
+def test_record_outside_the_window_does_not_hide_the_statement_row(db_session, client):
+    statement = BankStatement(tenant_id=1, original_filename="s.pdf", stored_filename="s.pdf",
+                              file_path="/tmp/s.pdf", status="processed")
+    old = Expense(amount=90.0, currency="USD", category="operations", status="recorded",
+                  expense_date=datetime.now(timezone.utc) - timedelta(days=200))
+    db_session.add_all([statement, old])
+    db_session.commit()
+    db_session.add(BankStatementTransaction(
+        statement_id=statement.id, date=date.today() - timedelta(days=2), description="Row",
+        amount=-90.0, transaction_type="debit", expense_id=old.id))
+    db_session.commit()
+
+    runway = CashFlowService(db_session).get_runway(current_balance=1000.0)
+
+    assert runway.average_daily_burn == pytest.approx(1.0, abs=0.01)
+    db_session.query(BankStatementTransaction).delete()
+    db_session.commit()
