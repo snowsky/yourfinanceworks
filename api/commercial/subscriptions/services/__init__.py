@@ -2,6 +2,7 @@
 
 from commercial.subscriptions.services.subscription_detector import (
     ScanResult,
+    scan_after_statement_import,
     scan_tenant,
 )
 from commercial.subscriptions.services.subscription_query import (
@@ -19,6 +20,7 @@ from commercial.subscriptions.services.subscription_review import (
 
 __all__ = [
     "ScanResult",
+    "scan_after_statement_import",
     "scan_tenant",
     "list_subscriptions",
     "get_subscription",

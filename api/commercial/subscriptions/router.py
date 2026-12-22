@@ -31,11 +31,12 @@ from commercial.subscriptions.services import (
     update_status,
 )
 from core.models.models import MasterUser
-from core.models.models_per_tenant import BankStatementTransaction
+from core.models.models_per_tenant import BankStatement, BankStatementTransaction
 from core.routers.auth import get_current_user
 from core.services.cashflow_patterns import normalize_transaction_description
 from core.services.tenant_database_manager import tenant_db_manager
 from core.utils.feature_gate import require_feature
+from core.utils.rbac import require_non_viewer
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +123,7 @@ async def scan_endpoint(
 ) -> ScanResponse:
     """Run a fresh scan on demand. Body is optional; an empty POST runs
     with default lookback (365d) and notifications enabled."""
+    require_non_viewer(current_user, "scan for subscriptions")
     payload = request or ScanRequest()
     result = scan_tenant(
         tenant_db,
@@ -142,6 +144,7 @@ async def update_status_endpoint(
     tenant_db: Session = Depends(get_tenant_db),
     current_user: MasterUser = Depends(get_current_user),
 ) -> SubscriptionResponse:
+    require_non_viewer(current_user, "change subscriptions")
     sub = _require(get_subscription(tenant_db, subscription_id))
     try:
         new_status = SubscriptionStatus(payload.status)
@@ -167,6 +170,7 @@ async def cancel_reminder_endpoint(
     tenant_db: Session = Depends(get_tenant_db),
     current_user: MasterUser = Depends(get_current_user),
 ) -> SubscriptionResponse:
+    require_non_viewer(current_user, "set cancellation reminders")
     sub = _require(get_subscription(tenant_db, subscription_id))
     updated = set_cancel_reminder(tenant_db, sub, remind_on=payload.remind_on)
     return to_response(updated)
@@ -182,6 +186,7 @@ async def acknowledge_endpoint(
     tenant_db: Session = Depends(get_tenant_db),
     current_user: MasterUser = Depends(get_current_user),
 ) -> SubscriptionResponse:
+    require_non_viewer(current_user, "acknowledge price changes")
     sub = _require(get_subscription(tenant_db, subscription_id))
     updated = acknowledge_price_change(tenant_db, sub)
     return to_response(updated)
@@ -199,7 +204,11 @@ def _charge_history(
     normalized merchant key, ordered oldest -> newest."""
     rows = (
         db.query(BankStatementTransaction)
-        .filter(BankStatementTransaction.transaction_type == "debit")
+        .join(BankStatement, BankStatement.id == BankStatementTransaction.statement_id)
+        .filter(
+            BankStatementTransaction.transaction_type == "debit",
+            BankStatement.is_deleted.is_(False),
+        )
         .all()
     )
     entries: List[ChargeHistoryEntry] = []

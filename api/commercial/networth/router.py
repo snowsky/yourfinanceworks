@@ -29,6 +29,7 @@ from core.models.models import MasterUser
 from core.routers.auth import get_current_user
 from core.services.tenant_database_manager import tenant_db_manager
 from core.utils.feature_gate import require_feature
+from core.utils.rbac import require_non_viewer
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +112,7 @@ async def snapshot_endpoint(
 ) -> SnapshotResponse:
     """Manually trigger a snapshot run. Idempotent within a single day —
     re-running replaces today's rows."""
+    require_non_viewer(current_user, "take a net worth snapshot")
     result = capture_snapshot(tenant_db, user_id=current_user.id)
     return SnapshotResponse(
         snapshot_date=result.snapshot_date,
@@ -149,6 +151,7 @@ async def create_liability(
     tenant_db: Session = Depends(get_tenant_db),
     current_user: MasterUser = Depends(get_current_user),
 ) -> LiabilityResponse:
+    require_non_viewer(current_user, "add liabilities")
     row = FinancialLiability(
         name=payload.name,
         kind=LiabilityKind(payload.kind).value,
@@ -173,6 +176,7 @@ async def update_liability(
     tenant_db: Session = Depends(get_tenant_db),
     current_user: MasterUser = Depends(get_current_user),
 ) -> LiabilityResponse:
+    require_non_viewer(current_user, "change liabilities")
     row = _require_liability(tenant_db, liability_id)
     if payload.name is not None:
         row.name = payload.name
@@ -201,6 +205,7 @@ async def delete_liability(
     tenant_db: Session = Depends(get_tenant_db),
     current_user: MasterUser = Depends(get_current_user),
 ) -> None:
+    require_non_viewer(current_user, "delete liabilities")
     row = _require_liability(tenant_db, liability_id)
     tenant_db.delete(row)
     tenant_db.commit()

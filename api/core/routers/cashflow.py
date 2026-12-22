@@ -16,6 +16,7 @@ from core.models.database import get_db
 from core.models.models import MasterUser
 from core.routers.auth import get_current_user
 from core.utils.feature_gate import require_feature
+from core.utils.rbac import require_non_viewer
 from core.schemas.cashflow import (
     CashFlowForecastResponse,
     CashRunwayResponse,
@@ -132,6 +133,7 @@ async def update_threshold_settings(
     - **safety_threshold**: Critical alert level
     - **warning_threshold**: Warning alert level
     """
+    require_non_viewer(current_user, "change cash flow settings")
     service = CashFlowService(db)
     return service.update_threshold_settings(
         safety_threshold=update.safety_threshold,
