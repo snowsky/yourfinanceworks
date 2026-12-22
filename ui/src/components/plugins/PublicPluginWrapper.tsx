@@ -116,6 +116,18 @@ export function PublicPluginWrapper({ pluginId, children, iframeUrl }: Props) {
       });
   }, [pluginId, explicitTenantId]);
 
+  /** The server refused the stored plugin token (expired, or the account's credentials changed). */
+  const isSessionRejected = (err: unknown) =>
+    err instanceof Error && /plugin (access )?token/i.test(err.message);
+
+  /** Forget the rejected session and ask the visitor to sign in again. */
+  const endRejectedSession = () => {
+    localStorage.removeItem(`plugin_token_${pluginId}`);
+    setPluginUserData(null);
+    setStatus(null);
+    setNeedsAuth(true);
+  };
+
   const checkAccess = async (cfg: PublicAccessConfig) => {
     if (!cfg.enabled) {
       setLoading(false);
@@ -146,7 +158,11 @@ export function PublicPluginWrapper({ pluginId, children, iframeUrl }: Props) {
           });
           setStatus(res);
         } catch (err) {
-          console.error("Paywall check failed", err);
+          if (isSessionRejected(err)) {
+            endRejectedSession();
+          } else {
+            console.error("Paywall check failed", err);
+          }
         }
       }
     }
@@ -186,7 +202,11 @@ export function PublicPluginWrapper({ pluginId, children, iframeUrl }: Props) {
         trial_limit_reached: prev.free_clicks > 0 && newUsage >= prev.free_clicks
       }) : null);
     } catch (err) {
-      console.error("Failed to increment usage", err);
+      if (isSessionRejected(err)) {
+        endRejectedSession();
+      } else {
+        console.error("Failed to increment usage", err);
+      }
     } finally {
       // Small debounce
       setTimeout(() => setIncrementing(false), 500);

@@ -3,11 +3,12 @@ Plugin management router for handling plugin settings and configuration.
 Commercial feature - requires plugin_management license.
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from typing import Optional, Dict, Any
 from datetime import datetime, timezone, timedelta
+import hmac
 import json
 import re
 import stripe
@@ -155,6 +156,21 @@ def _validate_plugin_user_token(
             status_code=403,
             detail="Token does not match the requested plugin user",
         )
+    return token_data
+
+
+def _ensure_token_current(token_data: dict, plugin_user: "PluginUser") -> None:
+    """Refuse a token issued before the account's credentials changed.
+
+    The token carries a fingerprint of the account's password and active flag. When an
+    SSO identity is linked (which discards a password nobody proved they own) or the
+    account is deactivated, every earlier token stops working instead of living out its
+    24 hours.
+    """
+    from commercial.plugin_management.auth import credential_stamp
+
+    if not hmac.compare_digest(str(token_data.get("cv") or ""), credential_stamp(plugin_user)):
+        raise HTTPException(status_code=401, detail="Invalid or expired plugin token")
 
 
 @router.post("/token/{plugin_id}", tags=["plugin_auth"])
@@ -1448,7 +1464,9 @@ class IncrementUsageRequest(BaseModel):
     tenant_id: int
     plugin_user_id: int
     access_token: str
-    amount: int = 1
+    # Positive and small: the counter only goes up, and one call cannot jump it
+    # past a plan's limit (or, as a negative number, undo earlier use).
+    amount: int = Field(default=1, ge=1, le=100)
 
 # --- Plugin Payment & Paywall Endpoints ---
 
@@ -1459,7 +1477,7 @@ async def plugin_paywall_checkout(
     request: Request,
     db: Session = Depends(get_master_db)
 ):
-    _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
+    token_claims = _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
     # Normalize plugin ID to match config keys (e.g. "statement_tools" -> "statement-tools")
     plugin_id = _normalize_plugin_id(plugin_id)
 
@@ -1472,6 +1490,7 @@ async def plugin_paywall_checkout(
     if not plugin_user:
         logger.error(f"Plugin user not found: id={payload.plugin_user_id}, tenant={payload.tenant_id}, plugin={plugin_id}")
         raise HTTPException(status_code=404, detail="Plugin user not found")
+    _ensure_token_current(token_claims, plugin_user)
 
     # Get Stripe credentials for the tenant from their own DB
     stripe_cfg = get_tenant_payment_settings(payload.tenant_id)
@@ -1547,7 +1566,7 @@ async def create_plugin_payment_portal(
     Only allows users who already have a Stripe customer ID (i.e., have attempted checkout before).
     Requires a valid plugin access token to verify the caller owns the plugin_user_id.
     """
-    _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
+    token_claims = _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
 
     plugin_id = _normalize_plugin_id(plugin_id)
 
@@ -1559,6 +1578,7 @@ async def create_plugin_payment_portal(
 
     if not plugin_user:
         raise HTTPException(status_code=404, detail="Plugin user not found")
+    _ensure_token_current(token_claims, plugin_user)
 
     if not plugin_user.stripe_customer_id:
         raise HTTPException(
@@ -1604,7 +1624,7 @@ async def plugin_paywall_status(
     payload: CheckoutRequest,
     db: Session = Depends(get_master_db)
 ):
-    _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
+    token_claims = _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
     # Normalize plugin ID
     plugin_id = _normalize_plugin_id(plugin_id)
 
@@ -1621,6 +1641,7 @@ async def plugin_paywall_status(
     if not plugin_user:
         logger.warning(f"Paywall status check: Plugin user not found for id={payload.plugin_user_id}, tenant={payload.tenant_id}, plugin={plugin_id}. Returning default trial state.")
     else:
+        _ensure_token_current(token_claims, plugin_user)
         usage_count = plugin_user.usage_count or 0
         # Get Stripe credentials for the tenant
         stripe_cfg = get_tenant_payment_settings(payload.tenant_id)
@@ -1659,7 +1680,7 @@ async def increment_plugin_usage(
     """
     Increment the usage count for a plugin user.
     """
-    _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
+    token_claims = _validate_plugin_user_token(payload.access_token, payload.tenant_id, payload.plugin_user_id)
     plugin_id = _normalize_plugin_id(plugin_id)
 
     plugin_user = db.query(PluginUser).filter(
@@ -1670,6 +1691,7 @@ async def increment_plugin_usage(
 
     if not plugin_user:
         raise HTTPException(status_code=404, detail="Plugin user not found")
+    _ensure_token_current(token_claims, plugin_user)
 
     # Initialize usage_count if it's None
     if plugin_user.usage_count is None:
