@@ -29,11 +29,10 @@ from commercial.networth.models import (
     FinancialLiability,
     NetWorthSnapshot,
 )
-from core.models.database import get_master_db, get_tenant_context
-from core.models.models import Tenant
 from core.models.models_per_tenant import BankStatement, BankStatementTransaction
 from core.services.cashflow_patterns import BANK_STATEMENT_READY_STATUSES
 from core.services.currency_service import CurrencyService
+from core.services.currency_service import organization_currency as base_currency
 
 logger = logging.getLogger(__name__)
 
@@ -224,19 +223,6 @@ def _collect_current_balances(db: Session) -> List[AccountBalance]:
     out.extend(_investment_balances(db))
     out.extend(_liability_balances(db))
     return out
-
-
-def base_currency() -> str:
-    """The current organization's currency."""
-    tenant_id = get_tenant_context()
-    if not tenant_id:
-        return "USD"
-    master = next(get_master_db())
-    try:
-        tenant = master.query(Tenant).filter(Tenant.id == tenant_id).first()
-        return (tenant.default_currency if tenant else None) or "USD"
-    finally:
-        master.close()
 
 
 def _bank_balances(db: Session) -> List[AccountBalance]:
