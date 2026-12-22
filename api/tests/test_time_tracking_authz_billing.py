@@ -199,14 +199,39 @@ def test_the_timer_follows_the_same_rate_rule(db):
     assert tt.timer_start(TimerStartRequest(project_id=pid, hourly_rate=900.0), db, ADMIN)["hourly_rate"] == 900.0
 
 
-def test_changing_the_rate_on_an_existing_entry_is_for_admins(db):
+def test_a_members_rate_field_is_ignored_when_editing_but_an_admins_counts(db):
     entry = log_time(db, ALICE)
-    with pytest.raises(HTTPException) as exc:
-        tt.update_time_entry(entry["id"], TimeEntryUpdate(hourly_rate=500.0), db, ALICE)
-    assert code(exc) == 403
-    # sending the unchanged value back (a form that posts every field) is fine
-    tt.update_time_entry(entry["id"], TimeEntryUpdate(hourly_rate=100.0, notes="ok"), db, ALICE)
+    # the edit form sends the rate with every save; for a member it changes nothing and is not an error
+    out = tt.update_time_entry(entry["id"], TimeEntryUpdate(hourly_rate=500.0, notes="ok"), db, ALICE)
+    assert (out["hourly_rate"], out["amount"], out["notes"]) == (100.0, 100.0, "ok")
     assert tt.update_time_entry(entry["id"], TimeEntryUpdate(hourly_rate=120.0), db, ADMIN)["amount"] == 120.0
+
+
+def test_moving_an_entry_to_another_task_bills_it_at_that_tasks_rate(db):
+    pid = project(db).id
+    cheap = ProjectTask(project_id=pid, name="Cheap", hourly_rate=50.0, created_at=NOW, updated_at=NOW)
+    pricey = ProjectTask(project_id=pid, name="Pricey", hourly_rate=200.0, created_at=NOW, updated_at=NOW)
+    db.add_all([cheap, pricey])
+    db.commit()
+    entry = log_time(db, ALICE, task_id=cheap.id)
+    assert entry["hourly_rate"] == 50.0
+    # a member whose form also posts the old rate: the new task's rate is used
+    moved = tt.update_time_entry(entry["id"], TimeEntryUpdate(task_id=pricey.id, hourly_rate=50.0), db, ALICE)
+    assert (moved["task_id"], moved["hourly_rate"], moved["amount"]) == (pricey.id, 200.0, 200.0)
+    # no task at all falls back to the project's rate
+    detached = tt.update_time_entry(entry["id"], TimeEntryUpdate(task_id=None), db, ALICE)
+    assert detached["hourly_rate"] == 100.0
+    # an admin's own rate wins
+    assert tt.update_time_entry(entry["id"], TimeEntryUpdate(task_id=cheap.id, hourly_rate=300.0), db,
+                                ADMIN)["hourly_rate"] == 300.0
+
+
+def test_a_description_only_edit_keeps_the_stored_rate_after_the_project_rate_changes(db):
+    from plugins.time_tracking.schemas import ProjectUpdate
+    entry = log_time(db, ALICE)
+    tt.update_project(project(db).id, ProjectUpdate(hourly_rate=400.0), db, ADMIN)
+    out = tt.update_time_entry(entry["id"], TimeEntryUpdate(description="renamed", hourly_rate=400.0), db, ALICE)
+    assert (out["description"], out["hourly_rate"]) == ("renamed", 100.0)
 
 
 def test_rates_in_an_imported_file_are_bounded():
@@ -376,6 +401,28 @@ def test_a_project_invoice_marks_its_entries_and_uses_the_organizations_numberin
     for entry in db.query(TimeEntry).all():
         assert (entry.invoiced, entry.status, entry.invoice_id) == (True, "invoiced", result.invoice_id)
     assert invoice_for(db, log_time(db)["id"]).invoice_number.endswith("-0002")
+
+
+def test_picking_an_invoice_number_takes_the_shared_lock(db, monkeypatch):
+    from core.utils import invoice as numbering
+    taken = []
+    monkeypatch.setattr(numbering, "lock_until_commit", lambda session, ns, name, **kw: taken.append((ns, name)))
+    first = numbering.generate_invoice_number(db)
+    assert taken == [(numbering._INVOICE_NUMBER_LOCK_NAMESPACE, "invoice-number")]
+    assert first.endswith("-0001")
+
+
+def test_a_busy_numbering_lock_answers_try_again_instead_of_failing(db, monkeypatch):
+    from core.utils import invoice as numbering
+    from core.utils.advisory_lock import LockTimeout
+
+    def busy(*a, **kw):
+        raise LockTimeout("invoice-number")
+
+    monkeypatch.setattr(numbering, "lock_until_commit", busy)
+    with pytest.raises(HTTPException) as exc:
+        numbering.generate_invoice_number(db)
+    assert code(exc) == 503
 
 
 def test_an_invoiced_entry_cannot_be_billed_again(db):

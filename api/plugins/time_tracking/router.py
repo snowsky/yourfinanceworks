@@ -1083,12 +1083,8 @@ def create_invoice_from_project(
     if not line_items:
         raise HTTPException(status_code=400, detail="No valid items found to invoice")
 
-    # Use the organization's invoice numbering; the lock keeps two invoices created at the
-    # same moment from taking the same number.
-    try:
-        lock_until_commit(db, 7710302, "invoice-number")
-    except LockTimeout:
-        raise HTTPException(status_code=503, detail="Please try again")
+    # The organization's invoice numbering (it also takes the lock that keeps two invoices
+    # created at the same moment from taking the same number).
     invoice_number = generate_invoice_number(db)
 
     now = datetime.now(timezone.utc)
@@ -2179,11 +2175,11 @@ def update_time_entry(
     updates = payload.model_dump(exclude_unset=True)
     if "status" in updates and entry.status == "in_progress":
         raise HTTPException(status_code=400, detail="Stop the timer to finish this entry")
-    if "hourly_rate" in updates:
-        if updates["hourly_rate"] == entry.hourly_rate:
-            updates.pop("hourly_rate")
-        elif not _sees_all_entries(current_user):
-            raise HTTPException(status_code=403, detail="Only an admin can change the billing rate")
+    # The edit form sends the rate with every save, so a member's value is simply not used
+    # (it is not an error); only an admin's value changes what the entry is billed at.
+    if "hourly_rate" in updates and not _sees_all_entries(current_user):
+        updates.pop("hourly_rate")
+    task = None
     if "task_id" in updates and updates["task_id"] is not None:
         task = (
             db.query(ProjectTask)
@@ -2192,6 +2188,10 @@ def update_time_entry(
         )
         if not task:
             raise HTTPException(status_code=404, detail="Task not found for this project")
+    if "task_id" in updates and updates["task_id"] != entry.task_id and "hourly_rate" not in updates:
+        # Moving an entry to another task bills it at that task's rate (else the project's).
+        project = db.query(Project).filter(Project.id == entry.project_id).first()
+        updates["hourly_rate"] = _resolve_hourly_rate(None, task, project) if project else entry.hourly_rate
 
     for field, value in updates.items():
         setattr(entry, field, value)
