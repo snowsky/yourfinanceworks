@@ -89,6 +89,14 @@ class TaxDataExporter:
 
         return total_realized_gains
 
+    @staticmethod
+    def count_sales_without_gain(transactions: List[InvestmentTransaction]) -> int:
+        """Sales whose gain is unknown, so totals do not include them."""
+        return sum(
+            1 for t in transactions
+            if t.transaction_type == TransactionType.SELL and t.realized_gain is None
+        )
+
     def calculate_dividend_income(
         self,
         transactions: List[InvestmentTransaction],
@@ -153,7 +161,8 @@ class TaxDataExporter:
             tax_year=tax_year,
             total_realized_gains=total_realized_gains,
             total_dividends=total_dividends,
-            transactions=transaction_responses
+            transactions=transaction_responses,
+            sales_without_realized_gain=self.count_sales_without_gain(year_transactions)
         )
 
     def _export_csv(self, transactions: List[InvestmentTransaction], tax_year: int) -> str:
@@ -216,7 +225,8 @@ class TaxDataExporter:
                 str(transaction.price_per_share) if transaction.price_per_share else "",
                 str(transaction.total_amount),
                 str(transaction.fees) if transaction.fees else "0",
-                str(transaction.realized_gain) if transaction.realized_gain else "",
+                str(transaction.realized_gain) if transaction.realized_gain is not None
+                else ("unknown" if transaction.transaction_type == TransactionType.SELL else ""),
                 transaction.dividend_type.value if transaction.dividend_type else "",
                 transaction.payment_date.isoformat() if transaction.payment_date else "",
                 transaction.ex_dividend_date.isoformat() if transaction.ex_dividend_date else "",
@@ -251,6 +261,7 @@ class TaxDataExporter:
             "total_transactions": len(year_transactions),
             "total_realized_gains": str(self.calculate_realized_gains(year_transactions)),
             "total_dividends": str(self.calculate_dividend_income(year_transactions)),
+            "sales_without_realized_gain": self.count_sales_without_gain(year_transactions),
             "transactions": []
         }
 
@@ -271,7 +282,7 @@ class TaxDataExporter:
                 "price_per_share": str(transaction.price_per_share) if transaction.price_per_share else None,
                 "total_amount": str(transaction.total_amount),
                 "fees": str(transaction.fees) if transaction.fees else "0",
-                "realized_gain": str(transaction.realized_gain) if transaction.realized_gain else None,
+                "realized_gain": str(transaction.realized_gain) if transaction.realized_gain is not None else None,
                 "dividend_type": transaction.dividend_type.value if transaction.dividend_type else None,
                 "payment_date": transaction.payment_date.isoformat() if transaction.payment_date else None,
                 "ex_dividend_date": transaction.ex_dividend_date.isoformat() if transaction.ex_dividend_date else None,

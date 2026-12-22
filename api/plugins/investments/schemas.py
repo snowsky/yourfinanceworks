@@ -338,6 +338,9 @@ class TaxExport(BaseModel):
     total_realized_gains: Decimal = Field(..., description="Total realized gains (raw amount)")
     total_dividends: Decimal = Field(..., description="Total dividends (raw amount)")
     transactions: List[TransactionResponse]
+    sales_without_realized_gain: int = Field(
+        0, description="Sales with no known gain (e.g. imported); they are NOT in total_realized_gains"
+    )
 
     class Config:
         json_encoders = {

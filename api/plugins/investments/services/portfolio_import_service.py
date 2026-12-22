@@ -19,6 +19,7 @@ the import pipeline.
 
 import json
 import logging
+from collections import Counter
 from typing import List, Optional, Tuple, Dict, Any
 import decimal
 from decimal import Decimal
@@ -670,68 +671,66 @@ class PortfolioImportService:
         failed_count = 0
         failed_holdings = []
 
+        portfolio = self.portfolio_repo.get_by_id(portfolio_id, tenant_id)
+        portfolio_currency = (getattr(portfolio, "currency", None) or "USD").upper()
+
+        # A statement lists what is held, sometimes as several lines (lots) of one
+        # security. Validate the lines and add them up before touching any holding.
+        positions: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for holding_data in extracted_holdings:
             try:
-                # Validate extracted holding
+                self._validate_extracted_holding(holding_data)
+                self._merge_position(positions, holding_data, portfolio_currency)
+            except Exception as e:
+                failed_count += 1
+                symbol = holding_data.get("security_symbol") if isinstance(holding_data, dict) else None
+                failed_holdings.append({"security_symbol": symbol, "error": str(e)})
+                process_log["holdings"]["failed"].append({
+                    "security_symbol": symbol,
+                    "error": str(e),
+                    "error_type": "validation_error"
+                })
+                logger.warning(f"Validation failed for holding: {e}")
+
+        for (symbol, holding_currency), holding_data in positions.items():
+            try:
+                is_duplicate = False
                 try:
-                    self._validate_extracted_holding(holding_data)
-                except ValidationError as e:
-                    failed_count += 1
-                    error_msg = str(e)
-                    failed_holdings.append({
-                        "security_symbol": holding_data.get("security_symbol"),
-                        "error": error_msg
-                    })
-                    process_log["holdings"]["failed"].append({
-                        "security_symbol": holding_data.get("security_symbol"),
-                        "error": error_msg,
-                        "error_type": "validation_error"
-                    })
-                    logger.warning(f"Validation failed for holding: {e}")
-                    continue
-
-
-                # Check for duplicate and handle based on configuration
-                try:
-                    # Extract currency from holding data, default to portfolio currency if not specified
-                    holding_currency = holding_data.get("currency", "USD")
-
-                    is_duplicate, duplicate_action = self.holdings_validator.handle_duplicate(
-                        portfolio_id,
-                        holding_data.get("security_symbol"),
-                        holding_currency,
-                        Decimal(str(holding_data.get("quantity"))),
-                        Decimal(str(holding_data.get("cost_basis"))),
-                        tenant_id
+                    existing = self.holdings_validator.detect_duplicate(
+                        portfolio_id, holding_data["security_symbol"], holding_currency, tenant_id
                     )
-
-                    if is_duplicate:
-                        logger.info(f"Duplicate holding detected for {holding_data.get('security_symbol')}, handled by validator")
-                        # Log the duplicate merge (convert Decimals to strings for JSON)
+                    if existing:
+                        # The statement replaces what was recorded; adding to it
+                        # would double the position every time a file is re-imported
+                        self.holdings_repo.update(
+                            existing.id,
+                            tenant_id,
+                            quantity=holding_data["quantity"],
+                            cost_basis=holding_data["cost_basis"],
+                            imported_price=holding_data.get("market_price"),
+                        )
+                        is_duplicate = True
                         process_log["holdings"]["duplicates_merged"].append({
-                            "security_symbol": holding_data.get("security_symbol"),
-                            "action": "merged",
-                            "details": self._serialize_for_json(duplicate_action)
+                            "security_symbol": symbol,
+                            "action": "replaced",
+                            "details": self._serialize_for_json({
+                                "quantity": holding_data["quantity"],
+                                "cost_basis": holding_data["cost_basis"],
+                            })
                         })
-                        # Duplicate was already handled (merged or created separately) by the validator
-                        # Skip the normal creation logic
-                        created_count += 1  # Count as created since it was processed
+                        created_count += 1  # processed
                         continue
-
-
                 except Exception as e:
+                    self.db.rollback()
                     failed_count += 1
-                    error_msg = f"Duplicate detection failed: {str(e)}"
-                    failed_holdings.append({
-                        "security_symbol": holding_data.get("security_symbol"),
-                        "error": error_msg
-                    })
+                    error_msg = f"Updating the existing holding failed: {str(e)}"
+                    failed_holdings.append({"security_symbol": symbol, "error": error_msg})
                     process_log["holdings"]["failed"].append({
-                        "security_symbol": holding_data.get("security_symbol"),
+                        "security_symbol": symbol,
                         "error": error_msg,
-                        "error_type": "duplicate_detection_error"
+                        "error_type": "update_error"
                     })
-                    logger.warning(f"Duplicate detection failed: {e}")
+                    logger.warning(error_msg)
                     continue
 
 
@@ -775,22 +774,11 @@ class PortfolioImportService:
                     # Create holding via holdings service
                     new_holding = self.holdings_service.create_holding(tenant_id, portfolio_id, holding_create)
 
-                    # Persist imported price separately (preserves statement price from PDF or CSV)
-                    raw_market_price = holding_data.get("market_price")
-                    if raw_market_price is not None:
-                        try:
-                            market_price_decimal = Decimal(str(raw_market_price))
-                            if market_price_decimal > 0:
-                                self.holdings_repo.set_imported_price(new_holding.id, market_price_decimal)
-                                logger.info(
-                                    f"Set imported price for {holding_data.get('security_symbol')}: "
-                                    f"{market_price_decimal}"
-                                )
-                        except Exception as price_e:
-                            logger.warning(
-                                f"Failed to set imported price for {holding_data.get('security_symbol')}: {price_e}"
-                            )
-                            # Non-fatal: holding was created successfully, just without imported price
+                    # Keep the statement's price; it values the holding until a live price arrives
+                    if holding_data.get("market_price") is not None:
+                        self.holdings_repo.update(
+                            new_holding.id, tenant_id, imported_price=holding_data["market_price"]
+                        )
 
                     created_count += 1
                     process_log["holdings"]["created"].append({
@@ -874,6 +862,13 @@ class PortfolioImportService:
         if extracted_transactions:
             logger.info(f"Creating transactions from {len(extracted_transactions)} extracted records")
 
+            # How many of each identical transaction are already recorded. A file may
+            # legitimately list the same trade twice, so count rather than just match.
+            recorded = Counter(
+                self._transaction_key(t)
+                for t in self.transaction_repo.get_by_portfolio(portfolio_id, tenant_id)
+            )
+
             for transaction_data in extracted_transactions:
                 try:
                     # Parse transaction date
@@ -884,8 +879,7 @@ class PortfolioImportService:
                     elif isinstance(transaction_date_str, date):
                         transaction_date = transaction_date_str
                     else:
-                        transaction_date = date.today()
-                        logger.warning(f"Invalid transaction date, using today: {transaction_date_str}")
+                        raise ValueError(f"Transaction has no usable date: {transaction_date_str!r}")
 
                     # Parse transaction type with mapping for common variations
                     transaction_type_str = str(transaction_data.get("transaction_type", "")).upper().strip()
@@ -942,22 +936,12 @@ class PortfolioImportService:
                                 break
 
 
-                    # Helper function to safely convert to Decimal
-                    def safe_decimal(value, default=None):
-                        """Safely convert value to Decimal, return default if invalid."""
-                        if value is None or value == "" or value == "N/A":
-                            return default
-                        try:
-                            return Decimal(str(value))
-                        except (ValueError, TypeError, decimal.InvalidOperation):
-                            return default
+                    quantity = self._to_amount(transaction_data.get("quantity"), "quantity", 8)
+                    price = self._to_amount(transaction_data.get("price"), "price", 2)
+                    amount = self._to_amount(transaction_data.get("amount"), "amount", 2) or Decimal("0.00")
+                    fees = self._to_amount(transaction_data.get("fees"), "fees", 2) or Decimal("0.00")
 
-                    # Create transaction with safe decimal conversions
-                    quantity = safe_decimal(transaction_data.get("quantity"))
-                    price = safe_decimal(transaction_data.get("price"))
-                    amount = safe_decimal(transaction_data.get("amount"), Decimal("0"))
-                    fees = safe_decimal(transaction_data.get("fees"), Decimal("0"))
-
+                    # Create transaction
                     transaction = InvestmentTransaction(
                         portfolio_id=portfolio_id,
                         holding_id=holding_id,
@@ -969,6 +953,14 @@ class PortfolioImportService:
                         fees=fees
                     )
 
+                    key = self._transaction_key(transaction)
+                    if recorded[key] > 0:
+                        recorded[key] -= 1
+                        process_log["transactions"].setdefault("already_recorded", []).append({
+                            "transaction_type": transaction_type.value,
+                            "transaction_date": str(transaction_date),
+                        })
+                        continue
 
                     self.db.add(transaction)
                     self.db.flush()  # Flush to get the ID
@@ -1316,6 +1308,63 @@ class PortfolioImportService:
             logger.warning(f"Failed to publish reprocess task for attachment {attachment_id}")
 
         return FileAttachmentDetailResponse.from_orm(attachment)
+
+    @staticmethod
+    def _to_amount(value: Any, name: str, places: int) -> Optional[Decimal]:
+        """A statement figure as stored; None when absent, an error when unreadable."""
+        if value is None or str(value).strip() in ("", "N/A"):
+            return None
+        try:
+            number = Decimal(str(value).replace(",", "").strip())
+            if not number.is_finite():
+                raise ValueError
+            return number.quantize(Decimal(1).scaleb(-places))
+        except (ValueError, TypeError, decimal.InvalidOperation):
+            raise ValueError(f"Invalid {name}: {value!r}")
+
+    def _merge_position(
+        self,
+        positions: Dict[Tuple[str, str], Dict[str, Any]],
+        holding_data: Dict[str, Any],
+        portfolio_currency: str
+    ) -> None:
+        """Add one statement line to the position for its security and currency."""
+        symbol = str(holding_data["security_symbol"]).upper()
+        currency = str(holding_data.get("currency") or portfolio_currency).upper()
+        quantity = self._to_amount(holding_data.get("quantity"), "quantity", 8)
+        cost_basis = self._to_amount(holding_data.get("cost_basis"), "cost basis", 2)
+        try:
+            price = self._to_amount(holding_data.get("market_price"), "market price", 2)
+        except ValueError:
+            price = None  # optional: the position itself is still good
+        price = price if price and price > 0 else None
+
+        position = positions.get((symbol, currency))
+        if position is None:
+            positions[(symbol, currency)] = {
+                **holding_data, "security_symbol": symbol,
+                "quantity": quantity, "cost_basis": cost_basis, "market_price": price,
+            }
+            return
+        position["quantity"] += quantity
+        position["cost_basis"] += cost_basis
+        position["market_price"] = price or position["market_price"]
+
+    @staticmethod
+    def _transaction_key(transaction: InvestmentTransaction) -> tuple:
+        """What makes two statement lines the same transaction."""
+        def amount(value):
+            return None if value is None else Decimal(str(value))
+
+        return (
+            transaction.holding_id,
+            transaction.transaction_type,
+            transaction.transaction_date,
+            amount(transaction.quantity),
+            amount(transaction.price_per_share),
+            amount(transaction.total_amount),
+            amount(transaction.fees),
+        )
 
     def _validate_extracted_holding(self, holding_data: Dict[str, Any]) -> None:
         """

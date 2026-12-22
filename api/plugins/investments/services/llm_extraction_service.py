@@ -216,8 +216,13 @@ class LLMExtractionService:
 
         try:
             # Read CSV file
-            with open(file_path, 'r', encoding='utf-8') as f:
-                csv_content = f.read()
+            with open(file_path, 'rb') as f:
+                raw = f.read()
+            try:
+                csv_content = raw.decode('utf-8-sig')
+            except UnicodeDecodeError:
+                # Spreadsheet exports are often Latin-1, which upload validation accepts
+                csv_content = raw.decode('latin-1')
 
             logger.info(f"✓ Read CSV file: {len(csv_content)} characters")
 
@@ -275,6 +280,12 @@ class LLMExtractionService:
 
             # Call LLM
             response = self.llm.invoke(prompt_text)
+
+            metadata = getattr(response, 'response_metadata', None) or {}
+            if (metadata.get('finish_reason') or metadata.get('stop_reason')) in ('length', 'max_tokens'):
+                raise ValueError(
+                    "The statement is too large to read in one pass. Split it into smaller files."
+                )
 
             # Parse response
             if hasattr(response, 'content'):
