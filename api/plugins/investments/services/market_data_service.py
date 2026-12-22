@@ -14,7 +14,7 @@ import aiohttp
 from sqlalchemy.orm import Session
 
 from ..repositories.holdings_repository import HoldingsRepository
-from ..models import InvestmentHolding
+from ..models import InvestmentHolding, InvestmentPortfolio
 
 logger = logging.getLogger(__name__)
 
