@@ -353,7 +353,11 @@ class PortfolioRepository:
             InvestmentPortfolio,
             func.count(InvestmentHolding.id).label('holdings_count'),
             func.sum(InvestmentHolding.cost_basis).label('total_cost'),
-            func.sum(InvestmentHolding.quantity * func.coalesce(InvestmentHolding.current_price, InvestmentHolding.imported_price, 0)).label('total_value')
+            func.sum(func.coalesce(
+                InvestmentHolding.quantity
+                * func.coalesce(InvestmentHolding.current_price, InvestmentHolding.imported_price),
+                InvestmentHolding.cost_basis
+            )).label('total_value')
         ).outerjoin(
             InvestmentHolding,
             and_(
@@ -368,11 +372,6 @@ class PortfolioRepository:
         if not include_archived:
             query = query.filter(InvestmentPortfolio.is_archived == False)
 
-        # Apply search filter (case-insensitive)
-        if search and search.strip():
-            query = query.filter(
-                InvestmentPortfolio.name.ilike(f'%{search.strip()}%')
-            )
 
         # Apply portfolio type filter
         if portfolio_type:
@@ -389,8 +388,6 @@ class PortfolioRepository:
             InvestmentPortfolio.tenant_id == tenant_id,
             InvestmentPortfolio.is_archived == include_archived if include_archived else InvestmentPortfolio.is_archived == False
         )
-        if search and search.strip():
-            total = total.filter(InvestmentPortfolio.name.ilike(f'%{search.strip()}%'))
         if portfolio_type:
             try:
                 type_enum = PortfolioType(portfolio_type.lower())
@@ -398,12 +395,18 @@ class PortfolioRepository:
             except ValueError:
                 return [], 0
         
+        ordered = query.order_by(InvestmentPortfolio.created_at.desc())
+
+        term = search.strip().lower() if search else ''
+        if term:
+            # Names are encrypted in the database, so they can only be matched once read
+            matches = [row for row in ordered.all() if term in (row[0].name or '').lower()]
+            return matches[skip:skip + limit], len(matches)
+
         total_count = total.scalar()
 
         # Apply pagination and ordering
-        results = query.order_by(
-            InvestmentPortfolio.created_at.desc()
-        ).offset(skip).limit(limit).all()
+        results = ordered.offset(skip).limit(limit).all()
 
         # result is a list of tuples (portfolio, count, cost, value)
         return results, total_count

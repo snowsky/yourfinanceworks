@@ -18,7 +18,7 @@ from ..repositories.holdings_repository import HoldingsRepository
 from ..repositories.portfolio_repository import PortfolioRepository
 from ..models import InvestmentHolding, SecurityType, AssetClass
 from ..schemas import HoldingCreate, HoldingUpdate, HoldingResponse
-from core.exceptions.base import ValidationError, NotFoundError, ForbiddenError
+from core.exceptions.base import ValidationError, NotFoundError, ForbiddenError, ConflictError
 
 
 class HoldingsService:
@@ -351,6 +351,13 @@ class HoldingsService:
         portfolio = self.portfolio_repo.get_by_id(holding.portfolio_id, tenant_id)
         if not portfolio:
             raise NotFoundError(f"Portfolio {holding.portfolio_id} not found")
+
+        # Deleting would also delete its transactions, rewriting past gains and tax figures
+        if holding.transactions:
+            raise ConflictError(
+                "This holding has recorded transactions and cannot be deleted. "
+                "Record a sale to close it instead."
+            )
 
         # Delete the holding
         return self.holdings_repo.delete(holding_id, tenant_id)

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..repositories.transaction_repository import TransactionRepository
 from ..repositories.holdings_repository import HoldingsRepository
 from ..repositories.portfolio_repository import PortfolioRepository
-from ..models import InvestmentTransaction, InvestmentHolding, TransactionType, DividendType
+from ..models import InvestmentPortfolio, InvestmentTransaction, InvestmentHolding, TransactionType, DividendType
 from ..schemas import (
     TransactionResponse, BuyTransactionCreate, SellTransactionCreate,
     DividendTransactionCreate, OtherTransactionCreate
@@ -88,9 +88,28 @@ class TransactionService:
         # Validate amounts and dates
         self._validate_transaction_data(transaction_data)
 
-        # Check for duplicate transactions
-        self._check_duplicate_transaction(tenant_id, portfolio_id, transaction_data)
+        # One transaction at a time per portfolio, so two requests cannot both pass the
+        # duplicate check or both sell the same shares. Held until the commit below.
+        self.db.query(InvestmentPortfolio.id).filter(
+            InvestmentPortfolio.id == portfolio_id
+        ).with_for_update().first()
 
+        try:
+            # Check for duplicate transactions
+            self._check_duplicate_transaction(tenant_id, portfolio_id, transaction_data)
+            return self._dispatch(tenant_id, portfolio_id, transaction_type, transaction_data)
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def _dispatch(
+        self,
+        tenant_id: int,
+        portfolio_id: int,
+        transaction_type: Any,
+        transaction_data: Dict[str, Any]
+    ) -> TransactionResponse:
+        """Send the transaction to the processor for its type."""
         # Dispatch to appropriate processing method
         if transaction_type == TransactionType.BUY:
             return self.process_buy(tenant_id, portfolio_id, transaction_data)
@@ -137,7 +156,7 @@ class TransactionService:
         fees = Decimal(str(transaction_data.get('fees', 0)))
 
         # Validate holding exists and belongs to portfolio
-        holding = self.holdings_repo.get_by_id(holding_id, tenant_id)
+        holding = self.holdings_repo.get_by_id(holding_id, tenant_id, for_update=True)
         if not holding or holding.portfolio_id != portfolio_id:
             raise NotFoundError(f"Holding {holding_id} not found in portfolio {portfolio_id}")
 
@@ -160,11 +179,13 @@ class TransactionService:
             price_per_share=price_per_share,
             total_amount=total_amount,
             fees=fees,
-            notes=transaction_data.get('notes')
+            notes=transaction_data.get('notes'),
+            commit=False
         )
 
         # Update holding: increase quantity and cost basis
-        self.holdings_repo.adjust_quantity(holding_id, tenant_id, quantity, total_cost)
+        self.holdings_repo.adjust_quantity(holding_id, tenant_id, quantity, total_cost, commit=False)
+        self.db.commit()
 
         return TransactionResponse.model_validate(transaction)
 
@@ -196,7 +217,7 @@ class TransactionService:
         fees = Decimal(str(transaction_data.get('fees', 0)))
 
         # Validate holding exists and belongs to portfolio
-        holding = self.holdings_repo.get_by_id(holding_id, tenant_id)
+        holding = self.holdings_repo.get_by_id(holding_id, tenant_id, for_update=True)
         if not holding or holding.portfolio_id != portfolio_id:
             raise NotFoundError(f"Holding {holding_id} not found in portfolio {portfolio_id}")
 
@@ -207,7 +228,7 @@ class TransactionService:
             raise ValidationError("Price per share must be positive for sell transactions")
 
         # Check sufficient quantity
-        if holding.quantity < quantity:
+        if holding.is_closed or holding.quantity < quantity:
             raise ValidationError(f"Insufficient quantity. Available: {holding.quantity}, Requested: {quantity}")
 
         # Calculate realized gain using simple average cost
@@ -227,13 +248,17 @@ class TransactionService:
             total_amount=total_amount,
             fees=fees,
             realized_gain=realized_gain,
-            notes=transaction_data.get('notes')
+            notes=transaction_data.get('notes'),
+            commit=False
         )
 
         # Update holding: decrease quantity and cost basis
         # Cost basis reduction = (quantity sold / total quantity) * total cost basis
         cost_basis_reduction = (quantity / holding.quantity) * holding.cost_basis
-        self.holdings_repo.adjust_quantity(holding_id, tenant_id, -quantity, -cost_basis_reduction)
+        self.holdings_repo.adjust_quantity(
+            holding_id, tenant_id, -quantity, -cost_basis_reduction, commit=False
+        )
+        self.db.commit()
 
         return TransactionResponse.model_validate(transaction)
 

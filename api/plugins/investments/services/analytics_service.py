@@ -9,6 +9,7 @@ The service provides high-level operations with proper validation, tenant isolat
 and integration with the existing repository layer.
 """
 
+import logging
 from typing import List, Optional, Dict, Any
 from decimal import Decimal
 from datetime import date
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 from ..repositories.portfolio_repository import PortfolioRepository
 from ..repositories.holdings_repository import HoldingsRepository
 from ..repositories.transaction_repository import TransactionRepository
+from ..calculators.dates import months_before
 from ..calculators.performance_calculator import PerformanceCalculator
 from ..calculators.asset_allocation_analyzer import AssetAllocationAnalyzer
 from ..calculators.tax_data_exporter import TaxDataExporter
@@ -27,6 +29,9 @@ from ..schemas import (
 )
 from ..models import PortfolioType
 from core.exceptions.base import NotFoundError, ValidationError
+
+
+logger = logging.getLogger(__name__)
 
 
 class AnalyticsService:
@@ -87,7 +92,7 @@ class AnalyticsService:
         unrealized_gain_loss = self.performance_calculator.calculate_unrealized_gains(holdings)
         realized_gain_loss = self.performance_calculator.calculate_realized_gains(transactions)
         total_value = self.performance_calculator.calculate_total_value(holdings)
-        total_cost = self.performance_calculator.calculate_total_cost(transactions, holdings)
+        total_cost = self.performance_calculator.calculate_total_cost(holdings)
 
         # Calculate total gain/loss
         total_gain_loss = unrealized_gain_loss + realized_gain_loss
@@ -225,11 +230,7 @@ class AnalyticsService:
 
         # Calculate date range for dividend lookup
         end_date = date.today()
-        start_date = date(end_date.year - (period_months // 12),
-                         end_date.month - (period_months % 12),
-                         end_date.day)
-        if start_date.month <= 0:
-            start_date = date(start_date.year - 1, start_date.month + 12, start_date.day)
+        start_date = months_before(end_date, period_months)
 
         dividend_yields = {}
 
@@ -291,11 +292,7 @@ class AnalyticsService:
 
         # Calculate date range
         end_date = date.today()
-        start_date = date(end_date.year - (lookback_months // 12),
-                         end_date.month - (lookback_months % 12),
-                         end_date.day)
-        if start_date.month <= 0:
-            start_date = date(start_date.year - 1, start_date.month + 12, start_date.day)
+        start_date = months_before(end_date, lookback_months)
 
         # Get all dividend transactions in the period
         from ..models import TransactionType
@@ -542,9 +539,7 @@ class AnalyticsService:
 
         # Get recent dividend income (last 12 months)
         end_date = date.today()
-        start_date = date(end_date.year - 1, end_date.month, end_date.day)
-        if start_date.month <= 0:
-            start_date = date(start_date.year - 1, start_date.month + 12, start_date.day)
+        start_date = months_before(end_date, 12)
         dividend_summary = self.calculate_dividend_income(tenant_id, portfolio_id, start_date, end_date)
 
         return {
@@ -667,12 +662,13 @@ class AnalyticsService:
 
                 # Get dividend income (last 12 months)
                 end_date = date.today()
-                start_date = date(end_date.year - 1, end_date.month, end_date.day)
+                start_date = months_before(end_date, 12)
                 dividend_summary = self.calculate_dividend_income(tenant_id, portfolio.id, start_date, end_date)
                 total_dividend_income += dividend_summary.total_dividends
 
             except Exception:
-                # Skip portfolios with calculation errors
+                # Leave this portfolio out, but say so: its totals are now incomplete
+                logger.error("Portfolio %s left out of aggregated analytics", portfolio.id, exc_info=True)
                 continue
 
         # Calculate aggregated return percentage
