@@ -96,6 +96,11 @@ def run_restore(settings: Settings, target: Path, run: Runner, *, overwrite: boo
             checked(run, ["dropdb", "--if-exists", "--force", name], env)
             checked(run, ["createdb", name], env)
             checked(run, ["pg_restore", "--exit-on-error", "-d", name, str(dump)], env)
+        # --overwrite only: organizations created after the backup would be orphans,
+        # and block new ones from taking their id.
+        for name in sorted(set(existing) - {name for name, _ in dumps}):
+            log(f"removing {name}: it is not in this backup")
+            checked(run, ["dropdb", "--if-exists", "--force", name], env)
         _apply_sql(run, env, staging / "own-role.sql", [line for line in roles if line.startswith(own)])
         for kept, destination in held:
             destination.parent.mkdir(parents=True, exist_ok=True)

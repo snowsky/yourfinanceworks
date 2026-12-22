@@ -151,3 +151,17 @@ def test_plugins_are_replaced_and_other_files_are_kept(tmp_path):
     assert (volume / "p" / "plugin.json").exists()
     assert not newer[0].parent.exists() and not newer[1].parent.exists()
     assert newer[2].exists()
+
+
+def test_overwrite_removes_organizations_created_after_the_backup(tmp_path):
+    server = Server(databases=("analytics", "invoice_master", "tenant_1", "tenant_2"))
+    restore(tmp_path, server, overwrite=True)
+    dropped = [c[-1] for c in server.calls if c[0] == "dropdb"]
+    assert "tenant_2" in dropped and "analytics" not in dropped
+
+
+def test_newer_organizations_survive_a_restore_that_fails(tmp_path):
+    server = Server(databases=("tenant_2",), broken_restore=True)
+    with pytest.raises(r.BackupError):
+        restore(tmp_path, server, overwrite=True)
+    assert ["dropdb", "--if-exists", "--force", "tenant_2"] not in server.calls
