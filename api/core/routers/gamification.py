@@ -432,7 +432,6 @@ async def get_achievement_rules(
     Get all achievement definitions/rules.
     Returns the complete list of achievement rules with their requirements.
     """
-    require_admin(current_user, "manage gamification")
     try:
         from core.services.achievement_engine import AchievementEngine
         achievement_engine = AchievementEngine(db)

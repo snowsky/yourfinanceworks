@@ -55,10 +55,10 @@ interface AchievementRuleCardProps {
   rule: AchievementRule;
   onToggle: (achievementId: string, newStatus: boolean) => void;
   isToggling?: boolean;
+  canToggle: boolean;
 }
 
-function AchievementRuleCard({ rule, onToggle, isToggling = false }: AchievementRuleCardProps) {
-  const { isAdmin } = useAuth();
+function AchievementRuleCard({ rule, onToggle, canToggle, isToggling = false }: AchievementRuleCardProps) {
   const IconComponent = categoryIcons[rule.category as keyof typeof categoryIcons] || Award;
   const iconColor = categoryColors[rule.category as keyof typeof categoryColors] || 'text-muted-foreground';
   const difficultyColor = difficultyColors[rule.difficulty as keyof typeof difficultyColors] || 'bg-muted text-muted-foreground';
@@ -118,7 +118,7 @@ function AchievementRuleCard({ rule, onToggle, isToggling = false }: Achievement
                       <Switch
                         checked={rule.is_active}
                         onCheckedChange={handleToggle}
-                        disabled={!isAdmin || isToggling}
+                        disabled={!canToggle || isToggling}
                       />
                     </div>
                   </div>
@@ -178,6 +178,7 @@ function AchievementRuleCard({ rule, onToggle, isToggling = false }: Achievement
 }
 
 export function AchievementRules() {
+  const { isAdmin } = useAuth();
   const { t } = useTranslation();
   const [rules, setRules] = useState<AchievementRule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -357,6 +358,7 @@ export function AchievementRules() {
                     key={rule.achievement_id} 
                     rule={rule} 
                     onToggle={handleToggleRule}
+                    canToggle={isAdmin}
                     isToggling={toggling === rule.achievement_id}
                   />
                 ))}
