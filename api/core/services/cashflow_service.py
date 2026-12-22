@@ -628,7 +628,11 @@ class CashFlowService:
             # invoice's due date, so its own balance isn't counted twice.
             latest_by_series = {}
             for inv in sorted(recurring_invoices, key=lambda i: (i.due_date is not None, i.due_date or datetime.min, i.id)):
-                latest_by_series[(inv.client_id, inv.recurring_frequency, inv.amount, inv.currency)] = inv
+                # A clone copies the line items; different services billed at
+                # the same price stay separate schedules.
+                lines = tuple(sorted(item.description or "" for item in inv.items))
+                key = (inv.client_id, inv.recurring_frequency, inv.amount, inv.currency, lines)
+                latest_by_series[key] = inv
 
             for inv in latest_by_series.values():
                 predicted_dates = predict_recurring_dates(
@@ -837,13 +841,39 @@ class CashFlowService:
         start_date: date,
         end_date: date,
     ) -> List[BankStatementTransaction]:
-        """Matching statement rows not already counted as a payment or expense."""
+        """Matching statement rows whose money isn't already in the totals.
+
+        A link alone isn't enough: a row can point at an invoice with no
+        payment, or at an expense that the totals leave out.
+        """
+        rows = self._get_matching_bank_statement_transactions(
+            transaction_type, settings, start_date, end_date
+        )
+        invoice_ids = {txn.invoice_id for txn in rows if txn.invoice_id is not None}
+        expense_ids = {txn.expense_id for txn in rows if txn.expense_id is not None}
+        paid = set()
+        if invoice_ids:
+            paid = {
+                row[0]
+                for row in self.db.query(Payment.invoice_id)
+                .join(Invoice, Invoice.id == Payment.invoice_id)
+                .filter(Invoice.is_deleted == False)  # noqa: E712
+                .filter(Payment.invoice_id.in_(invoice_ids))
+                .all()
+            }
+        spent = set()
+        if expense_ids:
+            spent = {
+                row[0]
+                for row in self.db.query(Expense.id)
+                .filter(Expense.id.in_(expense_ids))
+                .filter(Expense.is_deleted == False)  # noqa: E712
+                .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
+                .all()
+            }
         return [
-            txn
-            for txn in self._get_matching_bank_statement_transactions(
-                transaction_type, settings, start_date, end_date
-            )
-            if txn.invoice_id is None and txn.expense_id is None
+            txn for txn in rows
+            if txn.invoice_id not in paid and txn.expense_id not in spent
         ]
 
     def _get_matching_bank_statement_transactions(

@@ -11,6 +11,7 @@ from core.models.models_per_tenant import (
     Client,
     Expense,
     Invoice,
+    InvoiceItem,
     Payment,
     TransactionLink,
 )
@@ -110,3 +111,37 @@ def test_month_end_schedule_does_not_drift():
 def test_chat_does_not_call_an_empty_account_net_positive():
     text = format_runway_response({"runway_days": None, "is_sustainable": False, "current_balance": -5})
     assert "net positive" not in text
+
+
+def test_same_price_services_stay_separate_schedules(db_session, client):
+    for n, service in enumerate(("Hosting", "Support")):
+        invoice = _invoice(db_session, client, f"SVC-{n}", date.today() - timedelta(days=10 + n),
+                           status="paid", is_recurring=True, recurring_frequency="monthly")
+        db_session.add(InvoiceItem(invoice_id=invoice.id, description=service,
+                                   quantity=1, price=100.0, amount=100.0))
+    db_session.commit()
+    entries = CashFlowService(db_session).get_forecast("30d").inflow_entries
+    assert len([e for e in entries if e.category == "recurring_invoice"]) == 2
+
+
+def test_linked_rows_without_a_counted_record_still_count(db_session, client):
+    statement = BankStatement(tenant_id=1, original_filename="s.pdf", stored_filename="s.pdf",
+                              file_path="/tmp/s.pdf", status="processed")
+    db_session.add(statement)
+    db_session.commit()
+    unpaid = _invoice(db_session, client, "NOPAY", date.today())
+    draft = Expense(amount=45.0, currency="USD", expense_date=datetime.now(timezone.utc),
+                    category="operations", status="draft")
+    db_session.add(draft)
+    db_session.commit()
+    for amount, kind, link in ((90.0, "credit", {"invoice_id": unpaid.id}),
+                               (-45.0, "debit", {"expense_id": draft.id})):
+        db_session.add(BankStatementTransaction(
+            statement_id=statement.id, date=date.today() - timedelta(days=2),
+            description="Row", amount=amount, transaction_type=kind, **link))
+    db_session.commit()
+
+    runway = CashFlowService(db_session).get_runway(current_balance=1000.0)
+
+    assert runway.average_daily_income == pytest.approx(1.0, abs=0.01)
+    assert runway.average_daily_burn == pytest.approx(0.5, abs=0.01)
