@@ -74,7 +74,7 @@ export const DataManagementTab: React.FC<DataManagementTabProps> = ({ isAdmin })
         const confirmed = await confirm({
             title: t('settings.data_management.import_confirm_title'),
             description: t('settings.data_management.import_confirm_body'),
-            variant: 'destructive',
+            destructive: true,
         });
         if (!confirmed) return;
         importMutation.mutate(selectedFile);

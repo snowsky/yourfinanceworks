@@ -78,7 +78,7 @@ export function SampleDataBanner({ onChanged }: SampleDataBannerProps) {
           {t('onboarding.sample_viewing')}
         </span>
         <Button variant="ghost" size="sm" onClick={async () => {
-          if (await confirm({ title: t('onboarding.sample_remove'), description: t('onboarding.sample_remove_confirm'), variant: 'destructive' })) remove();
+          if (await confirm({ title: t('onboarding.sample_remove'), description: t('onboarding.sample_remove_confirm'), destructive: true })) remove();
         }} disabled={busy}>
           {t('onboarding.sample_remove')}
         </Button>
