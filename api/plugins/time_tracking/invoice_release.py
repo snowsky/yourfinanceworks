@@ -59,7 +59,6 @@ def release_invoices(session: Session, invoice_ids: Iterable[int]) -> int:
             .all()
             if item_ids else []
         )
-        expense_ids = {s.expense_id for s in sources if s.expense_id is not None}
 
         entries = session.query(TimeEntry).filter(TimeEntry.invoice_id.in_(ids)).all()
         for entry in entries:
@@ -69,17 +68,24 @@ def release_invoices(session: Session, invoice_ids: Iterable[int]) -> int:
             if entry.status == "invoiced":
                 entry.status = "logged"
 
-        if expense_ids:
-            for expense in session.query(Expense).filter(Expense.id.in_(expense_ids), Expense.invoice_id.in_(ids)):
-                expense.invoiced = False
-                expense.invoice_id = None
+        # Found through the invoice, not through a source row: removing a line in the invoice
+        # editor deletes its source row but leaves the expense pointing at the invoice.
+        # Only expenses that belong to a project are touched (those are the ones billed here).
+        expenses = (
+            session.query(Expense)
+            .filter(Expense.invoice_id.in_(ids), Expense.project_id.isnot(None))
+            .all()
+        )
+        for expense in expenses:
+            expense.invoiced = False
+            expense.invoice_id = None
 
         # A source row ties an entry to one invoice line for good; without removing it the
         # entry could never be put on another invoice.
         for source in sources:
             session.delete(source)
-    if entries or expense_ids:
-        logger.info("Released %d time entries and %d expenses from invoices %s", len(entries), len(expense_ids), ids)
+    if entries or expenses:
+        logger.info("Released %d time entries and %d expenses from invoices %s", len(entries), len(expenses), ids)
     return len(entries)
 
 

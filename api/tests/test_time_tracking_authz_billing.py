@@ -542,6 +542,27 @@ def test_deleting_an_invoice_releases_its_expenses_too(db):
     assert (released.invoiced, released.invoice_id) == (False, None)
 
 
+def test_an_expense_whose_invoice_line_was_removed_is_still_released(db):
+    expense = Expense(category="Travel", project_id=project(db).id, amount=40, currency="USD", is_deleted=False,
+                      invoiced=False, status="recorded")
+    other = Expense(category="Core", project_id=None, amount=5, currency="USD", is_deleted=False,
+                    invoiced=False, status="recorded")
+    db.add_all([expense, other])
+    db.commit()
+    result = invoice_for(db, expenses=[expense.id])
+    # the invoice editor drops the line, which also drops its source row, but not the expense's link
+    db.query(ProjectInvoiceSource).delete()
+    db.query(InvoiceItem).filter_by(invoice_id=result.invoice_id).delete()
+    other.invoice_id, other.invoiced = result.invoice_id, True   # not a project expense: left alone
+    db.commit()
+    db.get(Invoice, result.invoice_id).is_deleted = True
+    db.commit()
+    db.expire_all()
+    released = db.get(Expense, expense.id)
+    assert (released.invoiced, released.invoice_id) == (False, None)
+    assert db.get(Expense, other.id).invoice_id == result.invoice_id
+
+
 def test_only_the_deleted_invoices_work_is_released(db):
     first, second = log_time(db), log_time(db)
     one, two = invoice_for(db, first["id"]), invoice_for(db, second["id"])
