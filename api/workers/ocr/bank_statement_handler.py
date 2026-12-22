@@ -184,6 +184,12 @@ class BankStatementMessageHandler(BaseMessageHandler):
 
                         created_statement_id = statement.id
                         self.logger.info(f"✅ STEP: Updated bank statement record {created_statement_id}")
+
+                        try:
+                            from commercial.subscriptions.services import scan_after_statement_import
+                            scan_after_statement_import(db, user_id=user_id)
+                        except ImportError:
+                            pass
                     except Exception as e:
                         self.logger.error(f"❌ Failed to finalize bank statement record: {e}")
                         db.rollback()

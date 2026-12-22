@@ -16,6 +16,7 @@ preserved across re-scans by upserting keyed on ``merchant_key``.
 from __future__ import annotations
 
 import logging
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -31,6 +32,7 @@ from commercial.subscriptions.services.subscription_notifications import (
 )
 from core.models.models_per_tenant import BankStatementTransaction
 from core.schemas.cashflow import CashFlowThresholdSettings
+from core.services.feature_config_service import FeatureConfigService
 from core.services.cashflow_patterns import (
     BANK_STATEMENT_READY_STATUSES,
     bank_statement_pattern_label,
@@ -54,6 +56,10 @@ EXCLUDED_CATEGORY_KEYWORDS = (
     "loan payment",
     "tax",
     "refund",
+)
+# Whole words only: "rent" must not exclude "Current TV", nor "tax" "Taxi Pass".
+_EXCLUDED_PATTERN = re.compile(
+    r"\b(?:%s|rental|taxes)s?\b" % "|".join(EXCLUDED_CATEGORY_KEYWORDS)
 )
 
 # Default lookback covers slightly over a year so quarterly cadences land
@@ -118,7 +124,10 @@ def scan_tenant(
         if pattern is None:
             continue
 
-        avg_amount, interval_days, label, last_date, sample_count, _last_id, _refs = pattern
+        avg_amount, interval_days, _category_label, last_date, sample_count, _last_id, _refs = pattern
+        # The pattern label prefers the category ("Entertainment"); a
+        # subscription is named after the merchant.
+        label = merchant_key
 
         existing = existing_by_key.get(merchant_key)
         if existing is None:
@@ -197,6 +206,7 @@ def _load_candidate_transactions(
             BankStatementTransaction.date >= start,
             BankStatementTransaction.date <= end,
             BankStatement.status.in_(BANK_STATEMENT_READY_STATUSES),
+            BankStatement.is_deleted.is_(False),
         )
         .all()
     )
@@ -239,9 +249,7 @@ def _is_excluded(group: List[BankStatementTransaction]) -> bool:
         bank_statement_pattern_label(txn).lower(),
         (txn.description or "").lower(),
     ]
-    return any(
-        keyword in field for field in fields for keyword in EXCLUDED_CATEGORY_KEYWORDS
-    )
+    return any(_EXCLUDED_PATTERN.search(field) for field in fields)
 
 
 def _create_subscription(
@@ -386,10 +394,13 @@ def scan_after_statement_import(
 ) -> ScanResult:
     """Run a scan after a bank statement has been imported.
 
-    Catches exceptions because we don't want detection to break the
-    statement-import flow.
+    Does nothing when subscription detection isn't licensed. Catches
+    exceptions because we don't want detection to break the statement-import
+    flow.
     """
     try:
+        if not FeatureConfigService.is_enabled("subscription_detection", db=db):
+            return ScanResult()
         return scan_tenant(db, user_id=user_id)
     except Exception:  # noqa: BLE001
         logger.exception("Subscription auto-scan failed after statement import")
