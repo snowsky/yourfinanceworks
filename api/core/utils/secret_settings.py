@@ -19,6 +19,11 @@ SECRET_FIELDS: Dict[str, Dict[str, tuple]] = {
         "azure_connection_string": ("provider",),
         "mailgun_api_key": ("provider", "mailgun_domain"),
     },
+    # Stripe keys are only ever sent to Stripe, so nothing reroutes them.
+    "payment_settings": {
+        "stripe.secretKey": (),
+        "stripe.webhookSecret": (),
+    },
     "email_integration_config": {
         "password": ("imap_host", "imap_port", "username", "verify_ssl"),
     },
@@ -36,9 +41,10 @@ def mask_setting_value(key: str, value: Any) -> Any:
     if not fields or not isinstance(value, dict):
         return value
     masked = deepcopy(value)
-    for field in fields:
-        if field in masked:
-            masked[field] = MASK if masked[field] else ""
+    for path in fields:
+        parent, field = _locate(masked, path)
+        if field in parent:
+            parent[field] = MASK if parent[field] else ""
     return masked
 
 
@@ -47,21 +53,32 @@ def merge_secret_fields(key: str, new_value: Any, existing_value: Optional[Any])
     fields = SECRET_FIELDS.get(key)
     if not fields or not isinstance(new_value, dict):
         return new_value
-    merged = dict(new_value)
+    merged = deepcopy(new_value)
     existing = existing_value if isinstance(existing_value, dict) else {}
-    for field, routing in fields.items():
-        incoming = merged.get(field)
+    for path, routing in fields.items():
+        target, field = _locate(merged, path)
+        stored, _ = _locate(existing, path)
+        incoming = target.get(field)
         if incoming in (None, "", MASK):
             unchanged = all(
                 _norm(merged.get(r)) == _norm(existing.get(r)) for r in routing
             )
-            if existing.get(field) and unchanged:
-                merged[field] = existing[field]
+            if stored.get(field) and unchanged:
+                target[field] = stored[field]
             else:
                 # no stored secret, or it would be sent somewhere new: the
                 # admin has to type it again
-                merged.pop(field, None)
+                target.pop(field, None)
     return merged
+
+
+def _locate(value: Dict[str, Any], path: str):
+    """The dict holding ``path`` ("a" or "a.b") and the field name in it."""
+    *parents, field = path.split(".")
+    for key in parents:
+        child = value.get(key)
+        value = child if isinstance(child, dict) else {}
+    return value, field
 
 
 def _norm(value: Any) -> str:

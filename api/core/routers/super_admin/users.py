@@ -96,6 +96,12 @@ def _disable_mfa_fields(user: Any) -> None:
     user.mfa_factor_secrets = {}
 
 
+def _public_fields(user: MasterUser) -> Dict[str, Any]:
+    """A user's columns without credentials."""
+    hidden = {"hashed_password", "mfa_factor_secrets"}
+    return {c.key: getattr(user, c.key) for c in MasterUser.__table__.columns if c.key not in hidden}
+
+
 @router.get("/users", response_model=List[Dict[str, Any]])
 async def get_users(
     skip: int = 0,
@@ -127,8 +133,7 @@ async def get_users(
 
     enriched_users: List[Dict[str, Any]] = []
     for user in users:
-        user_dict = user.__dict__.copy()
-        user_dict.pop('_sa_instance_state', None)
+        user_dict = _public_fields(user)
 
         target_tenant_id = tenant_id or user.tenant_id
         tenant = master_db.query(Tenant).filter(Tenant.id == target_tenant_id).first()
@@ -169,8 +174,7 @@ async def get_user(
         )
     ).fetchall()
 
-    user_dict = user.__dict__.copy()
-    user_dict.pop('_sa_instance_state', None)
+    user_dict = _public_fields(user)
     user_dict['tenant_name'] = tenant.name if tenant else "Unknown"
     user_dict['tenant_ids'] = [str(membership.tenant_id) for membership in tenant_memberships]
     user_dict['primary_tenant_id'] = str(user.tenant_id)
@@ -324,8 +328,7 @@ async def create_user(
 
     master_db.commit()
 
-    user_dict = master_user.__dict__.copy()
-    user_dict.pop('_sa_instance_state', None)
+    user_dict = _public_fields(master_user)
     user_dict['tenant_names'] = [t.name for t in tenants]
 
     # Add SSO information to response
