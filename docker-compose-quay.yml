@@ -502,26 +502,70 @@ services:
     restart: unless-stopped
 
   # Database backup service (optional)
+  # Nightly encrypted copy off the server. Idle until BACKUP_* is set in the
+  # project-root .env; see infra/backup/README.md.
   backup:
-    image: postgres:15
+    build: ./infra/backup
+    image: yourfinanceworks-backup
     container_name: invoice_app_backup
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_HOST: postgres-master
-      POSTGRES_PORT: 5432
+    hostname: yfw-backup  # lets restic recognise its own stale locks
+    init: true
+    env_file:
+      - ./api/.env
+    environment: &backup-environment
+      PGHOST: postgres-master
+      PGUSER: postgres
+      PGPASSWORD: password  # the same fixed value postgres-master and the app use in this file
+      TENANT_DATABASE_PREFIX: tenant_
+      SIDECAR_PLUGINS: ${SIDECAR_PLUGINS:-}
+      BACKUP_REPOSITORY: ${BACKUP_REPOSITORY:-}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      BACKUP_AWS_ACCESS_KEY_ID: ${BACKUP_AWS_ACCESS_KEY_ID:-}
+      BACKUP_AWS_SECRET_ACCESS_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      BACKUP_TIME: ${BACKUP_TIME:-02:00}
+      # So `restic` can also be run by hand in the container.
+      RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:-}
+      RESTIC_PASSWORD: ${BACKUP_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${BACKUP_AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
     volumes:
-      - ./backups:/backups
-      - ./api/scripts/backup-tenants.sh:/backup-tenants.sh
+      - .:/source/project:ro
+      - backup_state:/state
     networks:
       - invoice_app_network
-    restart: "no"
+    depends_on:
+      postgres-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "/opt/yfw/yfw_backup.py", "health"]
+      interval: 10m
+      timeout: 30s
+      retries: 1
+    restart: unless-stopped
+
+  # Full-server restore, run by hand: docker compose run --rm restore
+  restore:
+    image: yourfinanceworks-backup
+    build: ./infra/backup
     profiles:
-      - backup
-    command: ["sh", "-c", "chmod +x /backup-tenants.sh && /backup-tenants.sh"]
+      - restore
+    entrypoint: ["python3", "/opt/yfw/yfw_restore.py"]
+    env_file:
+      - ./api/.env
+    environment: *backup-environment
+    volumes:
+      - .:/target
+      - backup_state:/state
+    networks:
+      - invoice_app_network
+    depends_on:
+      postgres-master:
+        condition: service_healthy
 
 volumes:
   postgres_master_data:
+  backup_state:
   ollama_data:
   kafka_data:
   opensearch_data:

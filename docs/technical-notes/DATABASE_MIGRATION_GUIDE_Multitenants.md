@@ -164,14 +164,8 @@ docker-compose logs -f api
 ```
 
 #### 5.3 Set Up Backup Strategy
-```bash
-# Create backup script for all tenant databases
-docker-compose --profile backup run --rm backup
-
-# Schedule regular backups
-crontab -e
-# Add: 0 2 * * * docker-compose --profile backup run --rm backup
-```
+The `backup` service copies every database, the app's files and its secrets off
+the server each night. Setup and restore: `infra/backup/README.md`.
 
 ## Configuration Files
 
