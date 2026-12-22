@@ -1,7 +1,7 @@
 from typing import Optional, List, Dict
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timezone, timedelta
 import logging
 
 from core.models.models_per_tenant import SupportedCurrency, CurrencyRate, Client
@@ -67,14 +67,22 @@ class CurrencyService:
         if effective_date is None:
             effective_date = date.today()
         
-        # Get the most recent rate for the given date (no tenant_id needed in tenant DB)
-        rate = self.db.query(CurrencyRate).filter(
-            CurrencyRate.from_currency == from_currency,
-            CurrencyRate.to_currency == to_currency,
-            CurrencyRate.effective_date <= effective_date
-        ).order_by(desc(CurrencyRate.effective_date)).first()
-        
-        return rate.rate if rate else None
+        # effective_date is a timestamp: "on that day" means before the next day starts
+        day = effective_date.date() if isinstance(effective_date, datetime) else effective_date
+        before = datetime.combine(day + timedelta(days=1), datetime.min.time())
+
+        def latest(source: str, target: str):
+            return self.db.query(CurrencyRate).filter(
+                CurrencyRate.from_currency == source,
+                CurrencyRate.to_currency == target,
+                CurrencyRate.effective_date < before
+            ).order_by(desc(CurrencyRate.effective_date)).first()
+
+        direct = latest(from_currency, to_currency)
+        if direct:
+            return direct.rate
+        inverse = latest(to_currency, from_currency)
+        return 1 / inverse.rate if inverse and inverse.rate else None
     
     def convert_currency(self, amount: float, from_currency: str, 
                         to_currency: str, conversion_date: Optional[date] = None) -> Optional[CurrencyConversion]:

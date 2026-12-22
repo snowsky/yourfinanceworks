@@ -30,7 +30,7 @@ import logging
 import time
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,7 @@ router = APIRouter()
 # Cache — module-level so it survives across requests within the same process
 # ---------------------------------------------------------------------------
 CACHE_TTL_SECONDS = 3600  # refresh live rates at most once per hour
+FALLBACK_TTL_SECONDS = 60  # after a failed fetch, do not wait on the service again for a minute
 
 _cache: dict = {}          # { base_currency: {"rates": {...}, "fetched_at": float} }
 
@@ -101,7 +102,7 @@ async def _fetch_live_rates(base: str) -> dict[str, float] | None:
 
 @router.get("/currency-rates")
 async def get_currency_rates(
-    base: str = Query(default="USD", description="Base currency code (e.g. USD, EUR, GBP)"),
+    base: str = Query(default="USD", pattern="^[A-Za-z]{3}$", description="Base currency code (e.g. USD, EUR, GBP)"),
     currencies: Optional[str] = Query(
         default=None,
         description="Comma-separated list of currency codes to return. Omit for all."
@@ -130,7 +131,7 @@ async def get_currency_rates(
 
     # --- Check cache ---
     cached = _cache.get(base)
-    if cached and (now - cached["fetched_at"]) < CACHE_TTL_SECONDS:
+    if cached and now < cached["expires_at"]:
         rates = cached["rates"]
         source = cached["source"]
         fetched_at = cached["fetched_at"]
@@ -141,12 +142,17 @@ async def get_currency_rates(
             rates = live
             source = "live"
             fetched_at = now
-        else:
+            expires_at = now + CACHE_TTL_SECONDS
+        elif base in FALLBACK_RATES:
             rates = _rebase(FALLBACK_RATES, base)
             source = "fallback"
             fetched_at = 0
+            expires_at = now + FALLBACK_TTL_SECONDS
+        else:
+            # USD figures must not be presented as rates for another currency
+            raise HTTPException(status_code=503, detail=f"Exchange rates for {base} are not available")
 
-        _cache[base] = {"rates": rates, "source": source, "fetched_at": fetched_at}
+        _cache[base] = {"rates": rates, "source": source, "fetched_at": fetched_at, "expires_at": expires_at}
 
     # --- Apply optional filter ---
     if currencies:
