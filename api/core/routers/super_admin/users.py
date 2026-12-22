@@ -111,8 +111,8 @@ async def get_users(
     current_user: MasterUser = Depends(require_super_admin)
 ):
     """List users. If tenant_id is provided, compute role for that tenant; otherwise show role for each user's primary tenant."""
-    # Only list active users by default
-    query = master_db.query(MasterUser).filter(MasterUser.is_active == True)
+    # Disabled users are listed too: this is where they are enabled again
+    query = master_db.query(MasterUser).order_by(MasterUser.id)
 
     if tenant_id:
         # Users whose primary tenant matches

@@ -92,18 +92,8 @@ export const UsersTab: React.FC<UsersTabProps> = ({
         tenant_roles: userDetails.tenant_roles || {},
       });
     } catch (err) {
+      // Saving a form built without the user's organizations would remove them
       toast.error('Failed to load user details');
-      setEditUser(user);
-      setEditUserForm({
-        first_name: user.first_name || '',
-        last_name: user.last_name || '',
-        email: user.email,
-        role: user.role,
-        password: '',
-        tenant_ids: [user.tenant_id.toString()],
-        primary_tenant_id: user.tenant_id.toString(),
-        tenant_roles: { [user.tenant_id.toString()]: user.role },
-      });
     }
   };
 
@@ -487,19 +477,6 @@ export const UsersTab: React.FC<UsersTabProps> = ({
             <div>
               <Label htmlFor="edit-user-email">{t('superAdmin.email_label')}</Label>
               <Input id="edit-user-email" type="email" value={editUserForm.email} onChange={e => setEditUserForm(prev => ({ ...prev, email: e.target.value }))} />
-            </div>
-            <div>
-              <Label htmlFor="edit-user-role">{t('superAdmin.role_label')}</Label>
-              <Select value={editUserForm.role} onValueChange={value => setEditUserForm(prev => ({ ...prev, role: value }))}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="admin">{t('superAdmin.role_admin_label')}</SelectItem>
-                  <SelectItem value="user">{t('superAdmin.role_user_label')}</SelectItem>
-                  <SelectItem value="viewer">{t('superAdmin.role_viewer_label')}</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
             <div>
               <Label htmlFor="edit-user-password">{t('superAdmin.password_label_edit')}</Label>
