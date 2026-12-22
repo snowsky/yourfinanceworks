@@ -15,7 +15,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from commercial.plugin_management import auth
-from commercial.plugin_management.router import IncrementUsageRequest
+from commercial.plugin_management.router import (
+    IncrementUsageRequest,
+    CheckoutRequest,
+    _ensure_token_current,
+    increment_plugin_usage,
+    plugin_paywall_status,
+)
 from core.models.models import PluginUser, Tenant, TenantPluginSettings
 from core.utils.auth import ALGORITHM, SECRET_KEY
 
@@ -517,3 +523,75 @@ def test_usage_amount_must_be_small_and_positive(amount):
 def test_usage_amount_defaults_to_one():
     assert IncrementUsageRequest(tenant_id=1, plugin_user_id=1, access_token="t").amount == 1
     assert IncrementUsageRequest(tenant_id=1, plugin_user_id=1, access_token="t", amount=100).amount == 100
+
+
+# ---------------------------------------------------------------------------
+# Tokens stop working when the account's credentials change
+# ---------------------------------------------------------------------------
+
+def use(db, out, user_id, tenant=TENANT):
+    payload = IncrementUsageRequest(tenant_id=tenant, plugin_user_id=user_id, access_token=out["access_token"])
+    return run(increment_plugin_usage(PLUGIN, payload, db))
+
+
+def test_a_fresh_token_works_on_the_paywall(db):
+    out = signup(db)
+    assert use(db, out, out["user"]["id"]) == {"usage_count": 1}
+
+
+def test_tokens_carry_a_credential_fingerprint(db):
+    out = signup(db)
+    user = db.query(PluginUser).one()
+    assert claims(out["access_token"])["cv"] == auth.credential_stamp(user)
+
+
+def test_the_fingerprint_changes_with_the_password_and_the_active_flag(db):
+    signup(db)
+    user = db.query(PluginUser).one()
+    before = auth.credential_stamp(user)
+    user.is_active = False
+    off = auth.credential_stamp(user)
+    user.is_active = True
+    user.hashed_password = None
+    assert len({before, off, auth.credential_stamp(user)}) == 3
+
+
+def test_a_session_started_before_the_owner_linked_google_is_ended(db, monkeypatch):
+    """Someone signs up with another person's address; the owner then signs in with Google."""
+    attacker = signup(db, password="attackers-password")
+    uid = attacker["user"]["id"]
+    assert use(db, attacker, uid) == {"usage_count": 1}
+    google_callback(db, monkeypatch, {"id": "g-9", "email": "pat@example.invalid", "verified_email": True})
+    with pytest.raises(HTTPException) as exc:
+        use(db, attacker, uid)
+    assert code_of(exc) == 401
+    assert db.query(PluginUser).one().usage_count == 1  # nothing was counted
+
+
+def test_a_deactivated_account_s_token_stops_working(db):
+    out = signup(db)
+    db.query(PluginUser).update({"is_active": False})
+    db.commit()
+    with pytest.raises(HTTPException) as exc:
+        use(db, out, out["user"]["id"])
+    assert code_of(exc) == 401
+
+
+def test_the_status_endpoint_also_refuses_a_stale_token(db):
+    out = signup(db)
+    db.query(PluginUser).update({"hashed_password": None})
+    db.commit()
+    payload = CheckoutRequest(tenant_id=TENANT, plugin_user_id=out["user"]["id"], access_token=out["access_token"])
+    with pytest.raises(HTTPException) as exc:
+        run(plugin_paywall_status(PLUGIN, payload, db))
+    assert code_of(exc) == 401
+
+
+def test_a_token_without_a_fingerprint_is_refused(db):
+    signup(db)
+    user = db.query(PluginUser).one()
+    for data in ({}, {"cv": ""}, {"cv": "0" * 20}):
+        with pytest.raises(HTTPException) as exc:
+            _ensure_token_current(data, user)
+        assert code_of(exc) == 401
+    _ensure_token_current({"cv": auth.credential_stamp(user)}, user)

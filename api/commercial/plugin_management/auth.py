@@ -144,10 +144,20 @@ def _find_by_email(db: Session, tenant_id: int, plugin_id: str, email: str) -> O
     ).first()
 
 
+def credential_stamp(user: PluginUser) -> str:
+    """A short fingerprint of what a token for this account depends on.
+
+    It changes when the password is replaced or discarded and when the account is
+    deactivated or reactivated, so tokens issued before that no longer match.
+    """
+    material = f"{user.hashed_password or ''}|{'1' if user.is_active else '0'}"
+    return hmac.new(SECRET_KEY.encode(), material.encode(), hashlib.sha256).hexdigest()[:20]
+
+
 def _issue_token(user: PluginUser, plugin_id: str, tenant_id: int) -> str:
     return create_access_token(
         data={"sub": user.email, "type": "plugin", "plugin_id": plugin_id,
-              "tenant_id": tenant_id, "plugin_user_id": user.id},
+              "tenant_id": tenant_id, "plugin_user_id": user.id, "cv": credential_stamp(user)},
         expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
     )
 
