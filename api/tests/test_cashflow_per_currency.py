@@ -103,3 +103,20 @@ def test_assistant_replies_name_the_currency():
     text = format_runway_response({"currency": "EUR", "current_balance": 360.0, "is_sustainable": True})
 
     assert "360.00 EUR" in text and "$" not in text
+
+
+@pytest.mark.parametrize("bank_amount, counted", [(80.0, 0.0), (90.0, 90.0)])
+def test_a_statement_row_for_a_foreign_record(db, bank_amount, counted):
+    """Same number: the row is that record. Different: the bank converted it."""
+    statement = BankStatement(tenant_id=1, original_filename="s.pdf", stored_filename="s.pdf",
+                              file_path="/tmp/s.pdf", status="processed")
+    expense = Expense(amount=80.0, currency="EUR", category="operations", status="recorded",
+                      expense_date=datetime.now(timezone.utc) - timedelta(days=2))
+    db.add_all([statement, expense])
+    db.commit()
+    db.add(BankStatementTransaction(statement_id=statement.id, date=date.today() - timedelta(days=2),
+                                    description="Row", amount=bank_amount, transaction_type="debit",
+                                    expense_id=expense.id))
+    db.commit()
+
+    assert CashFlowService(db).get_runway().average_daily_burn == pytest.approx((100.0 + counted) / 90)

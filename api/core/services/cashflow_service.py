@@ -908,31 +908,40 @@ class CashFlowService:
         # The same window as the totals these rows are added to
         since = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
         until = datetime.now(timezone.utc)
-        paid = set()
+        paid = []
         if invoice_ids:
-            paid = {
-                row[0]
-                for row in self.db.query(Payment.invoice_id)
+            paid = (
+                self.db.query(Payment.invoice_id, Payment.amount, _currency_of(Invoice.currency, Payment.currency))
                 .join(Invoice, Invoice.id == Payment.invoice_id)
                 .filter(Invoice.is_deleted == False)  # noqa: E712
                 .filter(Payment.invoice_id.in_(invoice_ids))
                 .filter(Payment.payment_date >= since, Payment.payment_date <= until)
                 .all()
-            }
-        spent = set()
+            )
+        spent = []
         if expense_ids:
-            spent = {
-                row[0]
-                for row in self.db.query(Expense.id)
+            spent = (
+                self.db.query(Expense.id, Expense.amount, _currency_of(Expense.currency))
                 .filter(Expense.id.in_(expense_ids))
                 .filter(Expense.expense_date >= since, Expense.expense_date <= until)
                 .filter(Expense.is_deleted == False)  # noqa: E712
                 .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
                 .all()
-            }
+            )
+
+        def is_that_record(txn, record_id, rows_of_that_kind) -> bool:
+            # A record in another currency is this money only if the numbers
+            # match; otherwise the bank converted it.
+            return any(
+                found_id == record_id
+                and (currency == self.currency or abs(abs(float(txn.amount)) - float(amount or 0.0)) < 0.005)
+                for found_id, amount, currency in rows_of_that_kind
+            )
+
         return [
             txn for txn in rows
-            if txn.invoice_id not in paid and txn.expense_id not in spent
+            if not is_that_record(txn, txn.invoice_id, paid)
+            and not is_that_record(txn, txn.expense_id, spent)
         ]
 
     def _get_matching_bank_statement_transactions(
