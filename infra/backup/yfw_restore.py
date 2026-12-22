@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -12,6 +13,8 @@ from yfw_backup import (PAUSED, SOURCE, STATE, BackupError, Runner, Settings, ch
                         wait_for_database)
 
 PLUGIN_FOLDERS = ("plugins_dynamic", "ui_plugins_dynamic")
+# The same folders inside the checkout, used when no volume covers them.
+PROJECT_PLUGIN_FOLDERS = ("api/plugins_dynamic", "api/src/plugins_dynamic")
 
 
 def _apply_sql(run: Runner, env: dict, path: Path, lines: list) -> None:
@@ -25,6 +28,15 @@ def _apply_sql(run: Runner, env: dict, path: Path, lines: list) -> None:
 def _copy(run: Runner, env: dict, source: Path, target: Path) -> None:
     target.mkdir(parents=True, exist_ok=True)
     checked(run, ["cp", "-a", f"{source}/.", str(target)], env)
+
+
+def _empty(folder: Path) -> None:
+    """Remove what is in a folder, but not the folder itself (it may be a mount point)."""
+    for item in folder.iterdir() if folder.is_dir() else ():
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
 
 
 def run_restore(settings: Settings, target: Path, run: Runner, *, overwrite: bool = False,
@@ -64,9 +76,13 @@ def run_restore(settings: Settings, target: Path, run: Runner, *, overwrite: boo
             if (files / "project" / name).exists():
                 (files / "project" / name).rename(work / f"env-{number}")
                 held.append((work / f"env-{number}", target / name))
+        for folder in PROJECT_PLUGIN_FOLDERS:
+            if (files / "project" / folder).exists():
+                _empty(target / folder)
         _copy(run, env, files / "project", target)
         for folder in PLUGIN_FOLDERS:
             if (files / folder).exists():
+                _empty(plugins_target / folder)
                 _copy(run, env, files / folder, plugins_target / folder)
 
         # Our own role's password changes last, or we would lock ourselves out half way.

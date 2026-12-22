@@ -127,3 +127,27 @@ def test_waits_for_the_database_to_accept_connections(tmp_path, monkeypatch):
     server = Server(not_ready=3)
     restore(tmp_path, server)
     assert [c[0] for c in server.calls[:4]] == ["pg_isready"] * 4
+
+
+def test_plugins_are_replaced_and_other_files_are_kept(tmp_path):
+    class WithProjectPlugins(Server):
+        def __call__(self, argv, env):
+            result = super().__call__(argv, env)
+            if argv[:2] == ["restic", "restore"]:
+                root = Path(argv[argv.index("--target") + 1]) / "source" / "project" / "api"
+                (root / "plugins_dynamic").mkdir()
+            return result
+
+    volume = tmp_path / "plugins" / "plugins_dynamic"
+    newer = [volume / "added-later" / "plugin.json",
+             tmp_path / "target" / "api" / "plugins_dynamic" / "added-later" / "plugin.json",
+             tmp_path / "target" / "api" / "attachments" / "newer.txt"]
+    for path in newer:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+
+    restore(tmp_path, WithProjectPlugins(plugins=True, databases=("tenant_1",)), overwrite=True)
+
+    assert (volume / "p" / "plugin.json").exists()
+    assert not newer[0].parent.exists() and not newer[1].parent.exists()
+    assert newer[2].exists()

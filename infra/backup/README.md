@@ -60,7 +60,8 @@ and exports written outside the project (`EXPORT_LOCAL_ROOT`).
 3. If the stack is running, stop it, **including backup**: `docker compose stop`.
 4. `docker compose run --rm --build restore`. It starts only the database, and
    refuses to overwrite existing organization databases unless given
-   `--overwrite`. If it fails part way, fix the cause and run it again with
+   `--overwrite`. Installed plugins are replaced by those in the backup; other
+   files added since the backup are left in place. If it fails part way, fix the cause and run it again with
    `--overwrite`.
 5. `docker compose up -d`
 6. `docker compose exec api python scripts/reindex_search_data.py`
