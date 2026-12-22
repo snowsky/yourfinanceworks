@@ -20,6 +20,8 @@ from ..models import InvestmentPortfolio, InvestmentHolding, InvestmentTransacti
 from ..schemas import PortfolioResponse, HoldingResponse, TransactionResponse
 
 
+from .csv_safety import safe_row
+
 class PortfolioDataExporter:
     """
     Exporter for complete portfolio data.
@@ -129,7 +131,7 @@ class PortfolioDataExporter:
                 transaction.notes or "",
                 transaction.created_at.isoformat()
             ]
-            writer.writerow(row)
+            writer.writerow(safe_row(row))
 
         return output.getvalue()
 
@@ -198,7 +200,7 @@ class PortfolioDataExporter:
                 holding.created_at.isoformat(),
                 holding.updated_at.isoformat()
             ]
-            writer.writerow(row)
+            writer.writerow(safe_row(row))
 
         return output.getvalue()
 
@@ -227,7 +229,7 @@ class PortfolioDataExporter:
         # Portfolio summary section
         writer.writerow(['PORTFOLIO SUMMARY'])
         writer.writerow(['Portfolio ID', portfolio.id])
-        writer.writerow(['Portfolio Name', portfolio.name])
+        writer.writerow(safe_row(['Portfolio Name', portfolio.name]))
         writer.writerow(['Portfolio Type', portfolio.portfolio_type.value.upper()])
         writer.writerow(['Created At', portfolio.created_at.isoformat()])
         writer.writerow(['Updated At', portfolio.updated_at.isoformat()])
@@ -238,25 +240,21 @@ class PortfolioDataExporter:
             writer.writerow([])
             writer.writerow(['PERFORMANCE METRICS'])
             for key, value in performance_data.items():
-                writer.writerow([key.replace('_', ' ').title(), str(value)])
+                writer.writerow(safe_row([key.replace('_', ' ').title(), str(value)]))
 
         # Holdings section
         writer.writerow([])
         writer.writerow(['HOLDINGS'])
         holdings_csv = self.export_holdings_csv(holdings, portfolio.name)
         # Skip the header row from holdings CSV and add the data
-        holdings_lines = holdings_csv.strip().split('\n')
-        for line in holdings_lines:
-            writer.writerow(line.split(','))
+        writer.writerows(csv.reader(StringIO(holdings_csv, newline='')))
 
         # Transactions section
         writer.writerow([])
         writer.writerow(['TRANSACTIONS'])
         transactions_csv = self.export_transactions_csv(transactions, portfolio.name)
         # Skip the header row from transactions CSV and add the data
-        transactions_lines = transactions_csv.strip().split('\n')
-        for line in transactions_lines:
-            writer.writerow(line.split(','))
+        writer.writerows(csv.reader(StringIO(transactions_csv, newline='')))
 
         return output.getvalue()
 

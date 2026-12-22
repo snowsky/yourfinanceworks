@@ -37,7 +37,7 @@ class MarketDataService:
         "Referer": "https://finance.yahoo.com/",
     }
 
-    async def fetch_price_yahoo_finance(self, symbol: str) -> Optional[Decimal]:
+    async def fetch_price_yahoo_finance(self, symbol: str, currency: Optional[str] = None) -> Optional[Decimal]:
         """
         Fetch current market price for a symbol using Yahoo Finance API.
         Retries once with backoff on 429 rate-limit responses.
@@ -90,7 +90,18 @@ class MarketDataService:
                             logger.warning(f"No current price found for {symbol} (meta keys: {list(meta.keys())})")
                             return None
 
-                        return Decimal(str(current_price))
+                        price = Decimal(str(current_price))
+                        quoted = meta.get('currency')
+                        if currency and quoted:
+                            # London quotes are in pence
+                            if quoted == 'GBp' and currency.upper() == 'GBP':
+                                return price / 100
+                            if quoted.upper() != currency.upper():
+                                logger.warning(
+                                    f"{symbol} is quoted in {quoted}, the holding is in {currency}; price not applied"
+                                )
+                                return None
+                        return price
 
             except asyncio.TimeoutError:
                 logger.error(f"Timeout fetching price for {symbol} (attempt {attempt + 1})")
@@ -117,7 +128,8 @@ class MarketDataService:
             True if update successful, False otherwise
         """
         try:
-            price = await self.fetch_price_yahoo_finance(symbol)
+            holding = self.holdings_repo.get_by_id(holding_id, tenant_id)
+            price = await self.fetch_price_yahoo_finance(symbol, getattr(holding, "currency", None))
 
             if price is None:
                 logger.warning(f"Failed to fetch price for {symbol}")
@@ -168,14 +180,12 @@ class MarketDataService:
             # Group holdings by symbol to avoid duplicate API calls
             symbols_to_holdings = {}
             for holding in holdings:
-                symbol = holding.security_symbol.upper()
-                if symbol not in symbols_to_holdings:
-                    symbols_to_holdings[symbol] = []
-                symbols_to_holdings[symbol].append(holding)
+                key = (holding.security_symbol.upper(), (holding.currency or "").upper())
+                symbols_to_holdings.setdefault(key, []).append(holding)
 
             # Fetch price for each unique symbol and update all holdings
-            for symbol, holding_list in symbols_to_holdings.items():
-                price = await self.fetch_price_yahoo_finance(symbol)
+            for (symbol, currency), holding_list in symbols_to_holdings.items():
+                price = await self.fetch_price_yahoo_finance(symbol, currency or None)
 
                 if price is not None:
                     # Update all holdings with this symbol

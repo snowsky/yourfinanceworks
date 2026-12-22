@@ -20,6 +20,8 @@ from ..models import InvestmentTransaction, TransactionType
 from ..schemas import TaxExport, TransactionResponse
 
 
+from .csv_safety import safe_row
+
 class TaxDataExporter:
     """
     Exporter for tax-related investment data.
@@ -233,7 +235,7 @@ class TaxDataExporter:
                 transaction.notes or "",
                 transaction.created_at.isoformat()
             ]
-            writer.writerow(row)
+            writer.writerow(safe_row(row))
 
         return output.getvalue()
 
