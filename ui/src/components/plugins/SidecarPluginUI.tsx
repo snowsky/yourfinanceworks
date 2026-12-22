@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { apiRequest } from '@/lib/api';
-import { PLUGIN_FRAME_SANDBOX, replyOrigin } from '@/lib/plugin-frame';
+import { PLUGIN_FRAME_SANDBOX, sendPluginToken } from '@/lib/plugin-frame';
 
 interface SidecarPluginUIProps {
   pluginId: string;
@@ -30,12 +30,8 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
             method: 'POST'
           });
 
-          const target = replyOrigin(event.origin, uiEntry);
-          if (response && response.token && target) {
-            iframeRef.current.contentWindow?.postMessage(
-              { type: 'AUTH_TOKEN', token: response.token },
-              target
-            );
+          if (response && response.token) {
+            sendPluginToken(event, iframeRef.current, response.token);
           }
         } catch (err) {
           console.error(`[SidecarPluginUI] Failed to generate auth token for ${pluginId}:`, err);
@@ -45,7 +41,7 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [pluginId, uiEntry]);
+  }, [pluginId]);
 
   return (
     <div style={{ width: '100%', height: 'calc(100vh - 4rem)', overflow: 'hidden' }}>

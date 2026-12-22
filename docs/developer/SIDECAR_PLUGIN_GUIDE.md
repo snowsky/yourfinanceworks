@@ -84,6 +84,23 @@ Or, if React Router needs to match paths including the base:
 
 ---
 
+### Signing in from the frame
+
+The frame is sandboxed, so it cannot read the main app's cookies or storage. To get a
+token, send `PLUGIN_READY` **with a `MessagePort`** and read the reply on your end of it:
+
+```ts
+const channel = new MessageChannel();
+channel.port1.onmessage = (event) => {
+  if (event.data?.type === 'AUTH_TOKEN') setToken(event.data.token);
+};
+window.parent.postMessage({ type: 'PLUGIN_READY' }, '*', [channel.port2]);
+```
+
+A request without a port gets no token from a sandboxed frame.
+
+---
+
 ## 5. Frontend nginx (`frontend/nginx.conf`)
 
 This is the nginx inside the plugin UI container. It receives requests **after** the main nginx strips the `/plugins/socialhub/` prefix.

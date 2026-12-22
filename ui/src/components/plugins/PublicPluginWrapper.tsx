@@ -5,7 +5,7 @@ import { pluginApi } from '@/lib/api/plugins';
 import { PluginAuth } from '@/pages/PluginAuth';
 import { PluginPaywall } from '@/pages/PluginPaywall';
 import { apiRequest } from '@/lib/api/_base';
-import { PLUGIN_FRAME_SANDBOX, replyOrigin } from '@/lib/plugin-frame';
+import { PLUGIN_FRAME_SANDBOX, sendPluginToken } from '@/lib/plugin-frame';
 import { toast } from 'sonner';
 import { LogOut, User, Settings as SettingsIcon, Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -256,10 +256,7 @@ export function PublicPluginWrapper({ pluginId, children, iframeUrl }: Props) {
             const tokenData = JSON.parse(tokenStr);
             const token = tokenData.access_token || tokenData.token;
             if (token) {
-              const target = replyOrigin(event.origin, iframeRef.current.src);
-              if (target) {
-                iframeRef.current.contentWindow?.postMessage({ type: 'AUTH_TOKEN', token }, target);
-              }
+              sendPluginToken(event, iframeRef.current, token);
             }
           } catch (parseErr) {
             console.error('[PublicPluginWrapper] Failed to parse plugin token from localStorage:', parseErr);
