@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from typing import Optional, Dict, Any
 from datetime import datetime, timezone, timedelta
+import json
+import re
 import stripe
 import logging
 
@@ -24,6 +26,10 @@ from commercial.plugin_management.services.git_installer import (
     get_job,
     get_install_meta,
     uninstall_plugin,
+)
+from core.utils.plugin_access_guard import (
+    invalidate_enabled_plugins_cache,
+    is_plugin_enabled_for_tenant,
 )
 from config import config
 
@@ -43,6 +49,52 @@ def _valid_plugins() -> set[str]:
 
 def _normalize_plugin_id(plugin_id: str) -> str:
     return plugin_id.strip().lower().replace("_", "-")
+
+
+# Plugin settings can hold credentials (API keys, tokens).  They are returned
+# masked, and a masked value sent back unchanged keeps the stored secret.
+_SECRET_KEY_RE = re.compile(
+    r"(secret|token|password|passwd|api[_-]?key|private[_-]?key|credential)", re.IGNORECASE
+)
+_SECRET_MASK = "********"
+_MAX_PLUGIN_CONFIG_BYTES = 64 * 1024
+
+
+def _mask_secrets(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: (
+                _SECRET_MASK
+                if isinstance(k, str) and _SECRET_KEY_RE.search(k) and isinstance(v, str) and v
+                else _mask_secrets(v)
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_mask_secrets(v) for v in value]
+    return value
+
+
+def _restore_masked(incoming: Any, existing: Any) -> Any:
+    """Put back stored secrets wherever the client sent the mask unchanged."""
+    if isinstance(incoming, dict):
+        stored = existing if isinstance(existing, dict) else {}
+        restored = {}
+        for k, v in incoming.items():
+            if v == _SECRET_MASK:
+                if k in stored:
+                    restored[k] = stored[k]
+                continue  # a mask with nothing behind it is not a value
+            restored[k] = _restore_masked(v, stored.get(k))
+        return restored
+    if isinstance(incoming, list):
+        # Entries are matched with the stored ones by position.
+        stored_items = existing if isinstance(existing, list) else []
+        return [
+            _restore_masked(v, stored_items[i] if i < len(stored_items) else None)
+            for i, v in enumerate(incoming)
+        ]
+    return incoming
 
 
 def _is_admin(user: MasterUser) -> bool:
@@ -121,6 +173,12 @@ async def generate_plugin_sidecar_token(
     
     plugin_id = _validate_plugin_id(plugin_id)
 
+    if not is_plugin_enabled_for_tenant(current_user.tenant_id, plugin_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"The '{plugin_id}' plugin is not enabled for your organization.",
+        )
+
     # Resolve the per-tenant user ID so sidecars can use it directly without
     # having to do a fragile cross-DB email lookup on every API call.
     # MasterUser.id != per-tenant User.id because each tenant DB has its own
@@ -198,15 +256,13 @@ async def get_plugin_registry_full(
     Return the full plugin manifest including ``git_source``, raw
     ``load_error`` strings, and ``permitted_core_tables``.
 
-    Authenticated users only. The CRITICAL the public ``/registry`` endpoint
-    fixes was an unauthenticated leak, not authenticated-user visibility —
-    any logged-in user is already part of the platform's trust boundary, so
-    gating this further (e.g. admin-only) would force the authenticated
-    plugin sidebar to handle the stripped public payload for no real
-    security gain.
+    Administrators get the full payload.  Every other signed-in user gets the
+    same list without the sensitive fields (private git URLs, raw load errors,
+    permitted core tables), which is all the plugin sidebar needs.
     """
-    _ = current_user  # FastAPI dependency consumed; user identity not otherwise needed.
-    return {"plugins": plugin_loader.get_registry()}
+    if _is_admin(current_user) or _is_superuser(current_user):
+        return {"plugins": plugin_loader.get_registry()}
+    return {"plugins": plugin_loader.get_public_registry()}
 
 
 @router.post("/access/check")
@@ -496,6 +552,7 @@ async def update_plugin_settings(
 
     db.commit()
     db.refresh(settings)
+    invalidate_enabled_plugins_cache(tenant_id)
 
     # Trigger schema migration to ensure tables exist for enabled plugins
     if enabled_plugins:
@@ -567,6 +624,7 @@ async def enable_plugin(
 
     db.commit()
     db.refresh(settings)
+    invalidate_enabled_plugins_cache(tenant_id)
 
     # Automatically grant any required access defined in the plugin manifest
     manifest = next((p for p in plugin_loader.get_registry() if p.get("name") == plugin_id), None)
@@ -612,6 +670,9 @@ async def disable_plugin(
             detail="Only administrators can manage plugin settings"
         )
 
+    # Same spelling as enable ('foo_bar' and 'foo-bar' are one plugin).
+    plugin_id = _normalize_plugin_id(plugin_id)
+
     settings = db.query(TenantPluginSettings).filter(
         TenantPluginSettings.tenant_id == tenant_id
     ).with_for_update().first()
@@ -628,6 +689,7 @@ async def disable_plugin(
         settings.updated_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(settings)
+        invalidate_enabled_plugins_cache(tenant_id)
 
     return {
         "tenant_id": tenant_id,
@@ -644,9 +706,16 @@ async def get_plugin_config(
 ):
     """
     Get configuration for a specific plugin.
-    Returns the plugin-specific configuration object.
+    Returns the plugin-specific configuration object (administrators only;
+    values that look like credentials are masked).
     """
     tenant_id = current_user.tenant_id
+
+    if current_user.role != "admin" and not _is_superuser(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can view plugin settings",
+        )
 
     # Validate plugin ID
     # Normalize and validate. The previous bare ``plugin_id in _valid_plugins()``
@@ -668,9 +737,13 @@ async def get_plugin_config(
         }
 
     plugin_config = settings.plugin_config or {}
+    shown = dict(plugin_config.get(plugin_id, {}))
+    # Public-access settings (billing ids, the service account) are managed and
+    # read through their own admin endpoint, not through this one.
+    shown.pop(_PUBLIC_ACCESS_KEY, None)
     return {
         "plugin_id": plugin_id,
-        "config": plugin_config.get(plugin_id, {})
+        "config": _mask_secrets(shown),
     }
 
 
@@ -710,12 +783,35 @@ async def update_plugin_config(
     # same canonical form.
     plugin_id = _validate_plugin_id(plugin_id)
 
+    # Same rule as enabling: an organization can only configure plugins a
+    # super administrator granted to it.
+    if not _is_superuser(current_user):
+        if plugin_id not in _get_allowed_plugin_ids_for_tenant(db, tenant_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Plugin '{plugin_id}' has not been granted to your organization by a super administrator",
+            )
+
     config = payload.get("config", {})
     if not isinstance(config, dict):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="config must be a dictionary"
         )
+    try:
+        too_big = len(json.dumps(config)) > _MAX_PLUGIN_CONFIG_BYTES
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="config must be JSON-serializable",
+        )
+    if too_big:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="config is too large",
+        )
+    # Public access is changed only through /public-access, which validates it.
+    config = {k: v for k, v in config.items() if k != _PUBLIC_ACCESS_KEY}
 
     # Get or create settings with a lock for update to prevent concurrent modification races
     settings = db.query(TenantPluginSettings).filter(
@@ -723,6 +819,7 @@ async def update_plugin_config(
     ).with_for_update().first()
 
     if not settings:
+        config = _restore_masked(config, {})
         settings = TenantPluginSettings(
             tenant_id=tenant_id,
             enabled_plugins=[],
@@ -733,6 +830,9 @@ async def update_plugin_config(
         # Update plugin_config safely
         current_config = settings.plugin_config or {}
         existing_plugin_cfg = current_config.get(plugin_id, {})
+
+        # Secrets the client sent back as the mask keep their stored value
+        config = _restore_masked(config, existing_plugin_cfg)
 
         # Merge the new config, but preserve public_access which is managed separately
         new_plugin_cfg = dict(config)
@@ -751,7 +851,7 @@ async def update_plugin_config(
 
     return {
         "plugin_id": plugin_id,
-        "config": config,
+        "config": _mask_secrets(config),
         "message": f"Configuration for plugin '{plugin_id}' updated successfully"
     }
 
@@ -1106,6 +1206,24 @@ async def uninstall_plugin_endpoint(
 
     normalized = _normalize_plugin_id(plugin_id)
 
+    # Remove the files first and only then touch any organization's settings:
+    # an unknown or built-in id must not wipe grants and then answer 404.
+    try:
+        uninstall_plugin(normalized)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Plugin '{normalized}' is not installed",
+        )
+    except Exception as exc:
+        logger.error("Uninstall of plugin '%s' failed: %s", normalized, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Uninstall failed",
+        )
+
     # Disable the plugin for all tenants that have it enabled
     all_settings = db.query(TenantPluginSettings).all()
     for ts in all_settings:
@@ -1119,16 +1237,7 @@ async def uninstall_plugin_endpoint(
     ).delete(synchronize_session=False)
 
     db.commit()
-
-    try:
-        uninstall_plugin(normalized)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Uninstall failed: {exc}",
-        )
+    invalidate_enabled_plugins_cache()
 
     return {
         "plugin_id": normalized,
@@ -1271,6 +1380,7 @@ async def revoke_plugin_access(
         settings.updated_at = datetime.now(timezone.utc)
 
     db.commit()
+    invalidate_enabled_plugins_cache(tenant_id)
     return {"message": f"Plugin '{normalized}' revoked from tenant {tenant_id}"}
 
 

@@ -125,7 +125,9 @@ class PluginLoader:
                 plugin_dir = manifest_path.parent
                 plugin_id = plugin_dir.name.replace("_", "-")
 
-                if plugin_id.startswith("_"):
+                # Folders starting with "_" are private/scratch space.  Check the
+                # folder name: the id above has already turned "_" into "-".
+                if plugin_dir.name.startswith("_"):
                     continue
 
                 try:
@@ -280,7 +282,9 @@ class PluginLoader:
                     # it's caught by the outer try/except below.
                     filtered_kwargs = candidate_kwargs
 
+                routes_before = {id(r) for r in app.routes}
                 plugin_info = register_fn(**filtered_kwargs)
+                self._gate_new_routes(app, plugin.plugin_id, routes_before)
                 if plugin_info and "routes" in plugin_info:
                     for route in plugin_info["routes"]:
                         self._plugin_route_map[route] = plugin.plugin_id
@@ -314,10 +318,12 @@ class PluginLoader:
                     from fastapi import Depends
                     from core.routers.auth import get_current_user
 
+                    tools_routes_before = {id(r) for r in app.routes}
                     app.include_router(
                         tools_mod.router,
                         dependencies=[Depends(get_current_user)],
                     )
+                    self._gate_new_routes(app, plugin.plugin_id, tools_routes_before)
                     logger.info(
                         "Plugin '%s': tools router registered (auth required by default).",
                         plugin.plugin_id,
@@ -328,6 +334,32 @@ class PluginLoader:
                 logger.warning(
                     "Plugin '%s': tools router failed to register — %s", plugin.plugin_id, exc
                 )
+
+    @staticmethod
+    def _gate_new_routes(app: Any, plugin_id: str, routes_before: set[int]) -> None:
+        """
+        Make every route a plugin just added refuse organizations that do not
+        have that plugin enabled.
+
+        Done here, once, for all plugins (built in, installed from git, and the
+        auto-mounted tools routers) so a plugin author cannot forget it.  Routes
+        are found by comparing the app's route list before and after the
+        plugin registered itself.
+        """
+        from fastapi import Depends
+        from fastapi.dependencies.utils import get_parameterless_sub_dependant
+        from fastapi.routing import APIRoute
+
+        from core.utils.plugin_access_guard import require_plugin_enabled
+
+        dep = Depends(require_plugin_enabled(plugin_id))
+        for route in app.routes:
+            if id(route) in routes_before or not isinstance(route, APIRoute):
+                continue
+            route.dependencies.insert(0, dep)
+            route.dependant.dependencies.insert(
+                0, get_parameterless_sub_dependant(depends=dep, path=route.path_format)
+            )
 
     def get_valid_plugin_ids(self) -> set[str]:
         """Return the set of IDs of all discovered plugins (for API validation)."""

@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -70,9 +71,48 @@ _API_DIR = Path(__file__).parent.parent.parent.parent
 _API_PLUGINS_DIR = Path("/app/plugins_dynamic")
 _UI_PLUGINS_DIR = Path(os.environ.get("UI_PLUGINS_DIR", "/app/src/plugins_dynamic"))
 
+# ``file://`` is deliberately not accepted: it would let an install read any
+# git repository on the API server's own disk.
 _VALID_GIT_URL = re.compile(
-    r"^(https?://[^\s]+|git@[^\s:]+:[^\s]+|ssh://[^\s]+|file://[^\s]+)$"
+    r"^(https?://[^\s]+|git@[^\s:]+:[^\s]+|ssh://[^\s]+)$"
 )
+_SCP_STYLE_URL = re.compile(r"^git@([^\s:]+):")
+_GIT_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
+
+# A plugin id becomes a folder name under the plugin directories, so it may only
+# be a plain name: no dots, slashes or anything else that could point elsewhere.
+_PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+
+
+def normalize_plugin_id(raw: str) -> str:
+    """Canonical plugin id ('My Plugin' -> 'my-plugin'); ValueError if unusable."""
+    candidate = str(raw).strip().lower().replace(" ", "-")
+    if not _PLUGIN_ID_RE.fullmatch(candidate):
+        raise ValueError(f"Invalid plugin id: {raw!r}")
+    return candidate
+
+
+def _plugin_dir(base: Path, plugin_id: str) -> Path:
+    """The folder for ``plugin_id`` under ``base``, never outside it."""
+    folder = normalize_plugin_id(plugin_id).replace("-", "_")
+    path = base / folder
+    if path.resolve().parent != base.resolve():
+        raise ValueError(f"Plugin folder for {plugin_id!r} is outside the plugin directory")
+    return path
+
+
+def is_builtin_plugin(plugin_id: str) -> bool:
+    """True when a plugin of this name ships with the application itself."""
+    folder = normalize_plugin_id(plugin_id).replace("-", "_")
+    return (_API_DIR / "plugins" / folder).exists()
+
+
+def _redact(text: Optional[str], token: Optional[str] = None) -> str:
+    """Remove a clone token and any ``user:pass@`` part of URLs from log/error text."""
+    out = text or ""
+    if token:
+        out = out.replace(token, "***")
+    return re.sub(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@", r"\g<scheme>***@", out)
 
 # Job store — persisted to disk so jobs survive uvicorn --reload restarts
 # triggered by the file watcher when new plugin files are written.
@@ -184,6 +224,33 @@ def _validate_git_url(url: str) -> None:
         if bad in url:
             raise ValueError("Git URL contains disallowed characters")
 
+    scp = _SCP_STYLE_URL.match(url)
+    if scp:
+        host, port = scp.group(1), 22
+    else:
+        parts = urlsplit(url)
+        if parts.password or (parts.scheme in ("http", "https") and parts.username):
+            raise ValueError("Do not put credentials in the git URL; use the access token field")
+        if not parts.hostname:
+            raise ValueError("Invalid git URL")
+        default = {"https": 443, "http": 80, "ssh": 22}.get(parts.scheme, 22)
+        host, port = parts.hostname, parts.port or default
+
+    from core.utils.outbound_url import assert_public_host
+
+    try:
+        assert_public_host(host, port)
+    except ValueError:
+        raise ValueError(
+            "Git host must be a public address "
+            "(set OUTBOUND_WEBHOOKS_ALLOW_PRIVATE=true to allow your own network)"
+        )
+
+
+def _validate_git_ref(ref: str) -> None:
+    if not _GIT_REF_RE.match(ref or "") or ".." in ref:
+        raise ValueError("Invalid git ref")
+
 
 def _authenticated_url(git_url: str, token: str) -> str:
     """Embed a token into an HTTPS git URL for authenticated cloning."""
@@ -221,13 +288,13 @@ def run_install(job_id: str) -> None:
             tmp_dir = Path(td) / "repo"
             clone_url = _authenticated_url(job.git_url, token) if token else job.git_url
             result = subprocess.run(
-                ["git", "clone", "--depth", "1", "--branch", job.ref, clone_url, str(tmp_dir)],
+                ["git", "clone", "--depth", "1", "--branch", job.ref, "--", clone_url, str(tmp_dir)],
                 capture_output=True,
                 text=True,
                 timeout=120,
             )
             if result.returncode != 0:
-                _fail(step, job, result.stderr.strip())
+                _fail(step, job, _redact(result.stderr.strip(), token))
                 raise RuntimeError("git clone failed")
             _ok(step, job, f"Cloned from {job.git_url}@{job.ref}")
 
@@ -246,13 +313,20 @@ def run_install(job_id: str) -> None:
                 _fail(step, job, f"plugin.json missing required fields: {missing}")
                 raise RuntimeError("Invalid manifest")
 
-            raw_name: str = manifest["name"]
-            plugin_id = raw_name.lower().replace(" ", "-")
+            raw_name = str(manifest["name"])
+            try:
+                plugin_id = normalize_plugin_id(raw_name)
+            except ValueError:
+                _fail(step, job, "plugin.json 'name' may only use letters, digits, spaces, '-' and '_'")
+                raise RuntimeError("Invalid plugin name")
             folder_name = plugin_id.replace("-", "_")
+            if is_builtin_plugin(plugin_id):
+                _fail(step, job, f"'{plugin_id}' is the name of a built-in plugin and cannot be installed")
+                raise RuntimeError("Plugin name conflicts with a built-in plugin")
             job.plugin_id = plugin_id
             _ok(step, job, f"Plugin: {raw_name} v{manifest['version']}")
 
-            dest_api = _API_PLUGINS_DIR / folder_name
+            dest_api = _plugin_dir(_API_PLUGINS_DIR, plugin_id)
 
             # ── 3. Install Python dependencies ───────────────────────────────
             req_file = tmp_dir / "requirements.txt"
@@ -269,98 +343,135 @@ def run_install(job_id: str) -> None:
                     raise RuntimeError("pip install failed")
                 _ok(step, job, "Dependencies installed")
 
-            # ── 4. Copy backend plugin files ─────────────────────────────────
-            step = _step(job, "Installing plugin files")
-            # Standard layout (recommended): copy the whole repo root so that
-            # both plugin/ and shared/ land in dest_api together.  The root
-            # __init__.py adds dest_api to sys.path at startup so both packages
-            # are importable.
-            # Legacy layout: if the repo already mirrors the installed path
-            # (api/plugins/<name>/), copy just that subtree.
-            legacy_src = tmp_dir / "api" / "plugins" / folder_name
-            source_api = legacy_src if legacy_src.exists() else tmp_dir
+            # ── 4-6. Replace the installed files (with rollback) ─────────────
+            # Everything below changes what is installed.  If a later step
+            # fails, exactly what this run changed is put back; a failure
+            # before this point (clone, manifest, pip) leaves an existing
+            # working install untouched.  Python packages installed in step 3
+            # are not removed.
+            backups = Path(td) / "backups"
+            undo: list = []
 
-            if dest_api.exists():
-                shutil.rmtree(str(dest_api))
-            shutil.copytree(
-                str(source_api),
-                str(dest_api),
-                ignore=shutil.ignore_patterns(
-                    "ui",                       # frontend — installed separately
-                    ".git", "__pycache__", "*.pyc", ".ruff_cache",
-                    "standalone",               # standalone deployment artefacts
-                    "docs",
-                    ".env", ".env.*",
-                    "docker-compose.yml", "tsconfig.json",
-                ),
-            )
+            def _roll_back() -> None:
+                for action in reversed(undo):
+                    try:
+                        action()
+                    except Exception:
+                        logger.exception("Plugin install rollback step failed")
 
-            # Ensure plugin.json lands in dest_api so the plugin loader can discover it.
-            # For plugins whose layout puts plugin.json at the repo root rather than
-            # inside the api/ sub-directory, copy it explicitly.
-            dest_manifest = dest_api / "plugin.json"
-            if not dest_manifest.exists():
-                for candidate in (
-                    tmp_dir / "plugin.json",
-                    tmp_dir / "plugin" / "plugin.json",
-                ):
-                    if candidate.exists():
-                        shutil.copy2(str(candidate), str(dest_manifest))
-                        break
-
-            # Write install metadata so reinstall can re-use the same URL/ref
-            meta = {"git_url": job.git_url, "ref": job.ref, "installed_at": datetime.now(timezone.utc).isoformat()}
-            (dest_api / ".install_meta.json").write_text(json.dumps(meta), encoding="utf-8")
-
-            _ok(step, job, f"Backend installed to plugins/{folder_name}/")
-
-            # ── 5. Copy frontend plugin files (if present) ───────────────────
-            # Detect UI presence by checking either:
-            #   • legacy layout: ui/ dir at repo root
-            #   • standard layout: plugin/ui/ dir (e.g. yfw-surveys, yfw-plugin-template)
-            has_ui = (tmp_dir / "ui").exists() or (tmp_dir / "plugin" / "ui").exists()
-            if has_ui and _UI_PLUGINS_DIR.exists():
-                step = _step(job, "Installing frontend plugin files")
-                dest_ui = _UI_PLUGINS_DIR / folder_name
-                overwritten = dest_ui.exists()
-                if overwritten:
-                    shutil.rmtree(str(dest_ui))
-                
-                # Copy entire repo to preserve relative paths like ui/ -> ../shared/
-                shutil.copytree(
-                    str(tmp_dir),
-                    str(dest_ui),
-                    ignore=shutil.ignore_patterns(
-                        ".git", "__pycache__", "*.pyc", ".ruff_cache",
-                        "standalone", "docs", ".env", ".env.*",
-                        "docker-compose.yml", "tsconfig.json", "requirements.txt",
-                        "plugin.json", "__init__.py",
-                        # Note: "plugin/" is intentionally NOT excluded here.
-                        # plugin/ui/index.ts is the frontend entry point discovered
-                        # by the host app via import.meta.glob("../plugins_dynamic/*/plugin/ui/index.ts").
-                    )
-                )
-                
-                san_warnings = _validate_and_sanitize_ui_plugin(dest_ui)
-                suffix = " (overwritten)" if overwritten else ""
-                msg = f"Frontend (mirrored) installed to ui/src/plugins/{folder_name}/{suffix}"
-                if san_warnings:
-                    msg += "; auto-fixed: " + ", ".join(san_warnings)
-                _ok(step, job, msg)
-            else:
-                step = _step(job, "Frontend files")
-                _ok(step, job, "No frontend files found (backend-only plugin)")
-
-            # ── 6. Reset plugin loader cache ─────────────────────────────────
-            step = _step(job, "Registering plugin")
             try:
-                from plugins.loader import plugin_loader
-                plugin_loader._discovery_done = False
-                plugin_loader._discovered = []
-                plugin_loader._table_registry = {}
-                _ok(step, job, "Plugin loader cache reset — restart required to activate")
-            except Exception as exc:
-                _ok(step, job, f"Cache reset skipped: {exc}")
+                # ── 4. Copy backend plugin files ─────────────────────────────────
+                step = _step(job, "Installing plugin files")
+                # Standard layout (recommended): copy the whole repo root so that
+                # both plugin/ and shared/ land in dest_api together.  The root
+                # __init__.py adds dest_api to sys.path at startup so both packages
+                # are importable.
+                # Legacy layout: if the repo already mirrors the installed path
+                # (api/plugins/<name>/), copy just that subtree.
+                legacy_src = tmp_dir / "api" / "plugins" / folder_name
+                source_api = legacy_src if legacy_src.exists() else tmp_dir
+
+                if dest_api.exists():
+                    backup_api = backups / "api"
+                    shutil.copytree(str(dest_api), str(backup_api))
+                    undo.append(lambda: (
+                        shutil.rmtree(str(dest_api), ignore_errors=True),
+                        shutil.copytree(str(backup_api), str(dest_api)),
+                    ))
+                    shutil.rmtree(str(dest_api))
+                else:
+                    undo.append(lambda: shutil.rmtree(str(dest_api), ignore_errors=True))
+                shutil.copytree(
+                    str(source_api),
+                    str(dest_api),
+                    ignore=shutil.ignore_patterns(
+                        "ui",                       # frontend — installed separately
+                        ".git", "__pycache__", "*.pyc", ".ruff_cache",
+                        "standalone",               # standalone deployment artefacts
+                        "docs",
+                        ".env", ".env.*",
+                        "docker-compose.yml", "tsconfig.json",
+                    ),
+                )
+
+                # Ensure plugin.json lands in dest_api so the plugin loader can discover it.
+                # For plugins whose layout puts plugin.json at the repo root rather than
+                # inside the api/ sub-directory, copy it explicitly.
+                dest_manifest = dest_api / "plugin.json"
+                if not dest_manifest.exists():
+                    for candidate in (
+                        tmp_dir / "plugin.json",
+                        tmp_dir / "plugin" / "plugin.json",
+                    ):
+                        if candidate.exists():
+                            shutil.copy2(str(candidate), str(dest_manifest))
+                            break
+
+                # Write install metadata so reinstall can re-use the same URL/ref
+                meta = {"git_url": job.git_url, "ref": job.ref, "installed_at": datetime.now(timezone.utc).isoformat()}
+                (dest_api / ".install_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+                _ok(step, job, f"Backend installed to plugins/{folder_name}/")
+
+                # ── 5. Copy frontend plugin files (if present) ───────────────────
+                # Detect UI presence by checking either:
+                #   • legacy layout: ui/ dir at repo root
+                #   • standard layout: plugin/ui/ dir (e.g. yfw-surveys, yfw-plugin-template)
+                has_ui = (tmp_dir / "ui").exists() or (tmp_dir / "plugin" / "ui").exists()
+                if has_ui and _UI_PLUGINS_DIR.exists():
+                    step = _step(job, "Installing frontend plugin files")
+                    dest_ui = _plugin_dir(_UI_PLUGINS_DIR, plugin_id)
+                    overwritten = dest_ui.exists()
+                    if overwritten:
+                        backup_ui = backups / "ui"
+                        shutil.copytree(str(dest_ui), str(backup_ui))
+                        undo.append(lambda: (
+                            shutil.rmtree(str(dest_ui), ignore_errors=True),
+                            shutil.copytree(str(backup_ui), str(dest_ui)),
+                        ))
+                        shutil.rmtree(str(dest_ui))
+                    else:
+                        undo.append(lambda: shutil.rmtree(str(dest_ui), ignore_errors=True))
+                
+                    # Copy entire repo to preserve relative paths like ui/ -> ../shared/
+                    shutil.copytree(
+                        str(tmp_dir),
+                        str(dest_ui),
+                        ignore=shutil.ignore_patterns(
+                            ".git", "__pycache__", "*.pyc", ".ruff_cache",
+                            "standalone", "docs", ".env", ".env.*",
+                            "docker-compose.yml", "tsconfig.json", "requirements.txt",
+                            "plugin.json", "__init__.py",
+                            # Note: "plugin/" is intentionally NOT excluded here.
+                            # plugin/ui/index.ts is the frontend entry point discovered
+                            # by the host app via import.meta.glob("../plugins_dynamic/*/plugin/ui/index.ts").
+                        )
+                    )
+                
+                    san_warnings = _validate_and_sanitize_ui_plugin(dest_ui)
+                    suffix = " (overwritten)" if overwritten else ""
+                    msg = f"Frontend (mirrored) installed to ui/src/plugins/{folder_name}/{suffix}"
+                    if san_warnings:
+                        msg += "; auto-fixed: " + ", ".join(san_warnings)
+                    _ok(step, job, msg)
+                else:
+                    step = _step(job, "Frontend files")
+                    _ok(step, job, "No frontend files found (backend-only plugin)")
+
+                # ── 6. Reset plugin loader cache ─────────────────────────────────
+                step = _step(job, "Registering plugin")
+                try:
+                    from plugins.loader import plugin_loader
+                    plugin_loader._discovery_done = False
+                    plugin_loader._discovered = []
+                    plugin_loader._table_registry = {}
+                    _ok(step, job, "Plugin loader cache reset — restart required to activate")
+                except Exception as exc:
+                    _ok(step, job, f"Cache reset skipped: {exc}")
+
+            except BaseException:
+                _roll_back()
+                raise
 
         job.status = "done"
         _save_job(job)
@@ -368,20 +479,12 @@ def run_install(job_id: str) -> None:
 
     except Exception as exc:
         job.status = "failed"
-        job.error = str(exc)
-        logger.error("Plugin install failed (job %s): %s", job_id, exc)
+        job.error = _redact(str(exc), token)
+        logger.error("Plugin install failed (job %s): %s", job_id, job.error)
         for s in job.steps:
             if s.status == "running":
                 s.status = "failed"
         _save_job(job)
-        # Clean up partial install
-        try:
-            if job.plugin_id:
-                partial = _API_PLUGINS_DIR / job.plugin_id.replace("-", "_")
-                if partial.exists():
-                    shutil.rmtree(partial)
-        except Exception:
-            pass
 
 
 def start_install(git_url: str, ref: str = "main", github_token: Optional[str] = None) -> InstallJob:
@@ -391,6 +494,7 @@ def start_install(git_url: str, ref: str = "main", github_token: Optional[str] =
     the clone step. It is never written to disk.
     """
     _validate_git_url(git_url)
+    _validate_git_ref(ref)
     job = InstallJob(job_id=str(uuid.uuid4()), git_url=git_url, ref=ref)
     _save_job(job)
     if github_token:
@@ -405,8 +509,10 @@ def get_job(job_id: str) -> Optional[InstallJob]:
 
 def get_install_meta(plugin_id: str) -> Optional[dict]:
     """Return the install metadata written during installation, or None if not found."""
-    folder_name = plugin_id.replace("-", "_")
-    meta_file = _API_PLUGINS_DIR / folder_name / ".install_meta.json"
+    try:
+        meta_file = _plugin_dir(_API_PLUGINS_DIR, plugin_id) / ".install_meta.json"
+    except ValueError:
+        return None
     if not meta_file.exists():
         return None
     try:
@@ -419,18 +525,20 @@ def get_install_meta(plugin_id: str) -> Optional[dict]:
 def uninstall_plugin(plugin_id: str) -> None:
     """
     Remove plugin files from disk and reset the loader cache.
-    Raises FileNotFoundError if the plugin folder does not exist.
-    """
-    folder_name = plugin_id.replace("-", "_")
 
-    api_dir = _API_PLUGINS_DIR / folder_name
+    Raises ValueError for an id that is not a plain plugin name or that names a
+    built-in plugin, and FileNotFoundError if no installed plugin has this id.
+    """
+    api_dir = _plugin_dir(_API_PLUGINS_DIR, plugin_id)
+    if is_builtin_plugin(plugin_id):
+        raise ValueError(f"'{plugin_id}' is a built-in plugin and cannot be uninstalled")
     if not api_dir.exists():
         raise FileNotFoundError(f"Plugin folder not found: {api_dir}")
 
     shutil.rmtree(api_dir)
     logger.info("Removed backend plugin folder: %s", api_dir)
 
-    ui_dir = _UI_PLUGINS_DIR / folder_name
+    ui_dir = _plugin_dir(_UI_PLUGINS_DIR, plugin_id)
     if ui_dir.exists():
         shutil.rmtree(ui_dir)
         logger.info("Removed frontend plugin folder: %s", ui_dir)

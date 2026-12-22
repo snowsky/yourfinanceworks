@@ -248,5 +248,26 @@ async def resolve_public_webhook_target(url: str) -> WebhookTarget:
     return WebhookTarget(checked, host, port, addresses)
 
 
+def assert_public_host(host: str, port: int) -> None:
+    """Raise ValueError unless ``host`` can only reach public addresses.
+
+    For callers that do their own connecting and cannot pin the connection (for
+    example ``git clone``), so this is a best-effort check made just before.
+    Private targets are allowed when ``OUTBOUND_WEBHOOKS_ALLOW_PRIVATE`` is set.
+    """
+    if _allow_private():
+        return
+    host = _ascii_host(host)
+    try:
+        literal = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        literal = None
+    if literal is not None:
+        if not _is_public(str(literal)):
+            raise ValueError("Host must be a public address")
+        return
+    _resolve_public(host, port)
+
+
 async def assert_public_webhook_url(url: str) -> str:
     return (await resolve_public_webhook_target(url)).url
