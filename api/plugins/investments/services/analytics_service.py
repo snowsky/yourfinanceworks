@@ -659,6 +659,8 @@ class AnalyticsService:
                 )
                 total_return_gain += gain
                 total_invested += invested
+                bucket["return_gain"] = bucket.get("return_gain", Decimal(0)) + gain
+                bucket["invested"] = bucket.get("invested", Decimal(0)) + invested
 
                 # Get asset allocation for this portfolio
                 allocation = self.calculate_asset_allocation(tenant_id, portfolio.id)
@@ -702,7 +704,15 @@ class AnalyticsService:
             "portfolio_type_filter": portfolio_type.value if portfolio_type else "all",
             "portfolio_count": len(portfolios),
             "by_currency": {
-                code: {key: float(value) for key, value in totals.items()}
+                code: {
+                    "total_value": float(totals["total_value"]),
+                    "total_cost": float(totals["total_cost"]),
+                    "total_gain_loss": float(totals["total_gain_loss"]),
+                    "total_return_percentage": float(
+                        totals["return_gain"] / totals["invested"] * 100
+                        if totals.get("invested", 0) > 0 else 0
+                    ),
+                }
                 for code, totals in by_currency.items()
             },
             "total_value": float(total_value),

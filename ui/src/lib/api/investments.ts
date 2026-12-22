@@ -95,7 +95,7 @@ export interface InvestmentTransaction {
 
 
 export interface AggregatedAnalytics {
-  by_currency?: Record<string, { total_value: number; total_cost: number; total_gain_loss: number }>;
+  by_currency?: Record<string, { total_value: number; total_cost: number; total_gain_loss: number; total_return_percentage: number }>;
   portfolio_type_filter: string;
   portfolio_count: number;
   total_value: number;

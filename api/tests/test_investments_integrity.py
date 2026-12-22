@@ -204,8 +204,10 @@ def test_the_combined_return_counts_the_cost_of_sold_shares(db, sold):
         db.commit()
     service = AnalyticsService(db)
     alone = service.calculate_portfolio_performance(1, pid).total_return_percentage
-    combined = service.get_aggregated_analytics_by_type(1)["total_return_percentage"]
+    result = service.get_aggregated_analytics_by_type(1)
+    combined = result["total_return_percentage"]
     assert combined == pytest.approx(float(alone))
+    assert result["by_currency"]["USD"]["total_return_percentage"] == pytest.approx(float(alone))
     assert combined == pytest.approx(25.0 if sold == "5" else 50.0)
 
 
