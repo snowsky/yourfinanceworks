@@ -46,6 +46,10 @@ docker run "${source_side[@]}" -e BACKUP_PASSWORD=wrong-pass "$image" run && fai
 
 docker run "${common[@]}" -e PGHOST="$id-dst" -e PGPASSWORD=target-pw -v "$work/target:/target" \
   -v "$work/restore-state:/state" --entrypoint python3 "$image" /opt/yfw/yfw_restore.py || fail "restore"
+restored_side=("${common[@]}" -e PGHOST="$id-dst" -e PGPASSWORD=source-pw -v "$work/target:/source/project:ro" -v "$work/restore-state:/state")
+docker run "${restored_side[@]}" "$image" run && fail "a restored copy backed up into the original's repository"
+docker run "${restored_side[@]}" "$image" resume || fail "resume"
+docker run "${restored_side[@]}" "$image" run || fail "backup after resume"
 
 [ "$(sql dst tenant_1 'select number from invoices')" = INV-42 ] || fail "row missing"
 docker run --rm -v "$work/target:/t:ro" --entrypoint cat "$image" /t/api/attachments/tenant_1/receipt.txt | grep -q receipt-bytes || fail "attachment missing"

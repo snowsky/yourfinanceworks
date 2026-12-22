@@ -22,9 +22,16 @@ def tree(root: Path, *extra):
     return api
 
 
-def test_off_without_repository_or_password():
+def test_off_only_when_nothing_is_configured():
     assert b.load_settings({}) is None
-    assert b.load_settings({"BACKUP_REPOSITORY": "s3:x/y"}) is None
+    assert b.load_settings({"BACKUP_REPOSITORY": "", "BACKUP_TIME": "02:00"}) is None
+
+
+@pytest.mark.parametrize("half", [{"BACKUP_REPOSITORY": "s3:x/y"}, {"BACKUP_PASSWORD": "p"},
+                                  {"BACKUP_PING_URL": "u"}, {"BACKUP_AWS_ACCESS_KEY_ID": "k"}])
+def test_half_configured_fails_instead_of_looking_off(half):
+    with pytest.raises(b.BackupError, match="BACKUP_REPOSITORY and BACKUP_PASSWORD"):
+        b.load_settings(half)
 
 
 def test_on_requires_ping_url():
@@ -259,3 +266,57 @@ def test_command_line_when_off_or_misconfigured(tmp_path, monkeypatch):
     monkeypatch.setenv("BACKUP_REPOSITORY", "s3:x/y")
     monkeypatch.setenv("BACKUP_PASSWORD", "p")
     assert b.main(["health"]) == 1
+
+
+def test_batch_files_and_quay_plugin_folders_are_copied(tmp_path):
+    api = tree(tmp_path, "queue", "plugins_dynamic", "src/plugins_dynamic")
+    paths, _ = b.collect_sources({"BATCH_FILES_DIR": "queue"}, tmp_path)
+    for p in (api / "queue", api / "plugins_dynamic", api / "src" / "plugins_dynamic"):
+        assert p in paths
+
+
+def test_symlinked_folder_fails(tmp_path):
+    api = tree(tmp_path)
+    (tmp_path / "elsewhere").mkdir()
+    (api / "attachments").rmdir()
+    (api / "attachments").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(b.BackupError, match="symlink"):
+        b.collect_sources({}, tmp_path)
+
+
+def test_stale_repository_locks_are_cleared_before_writing(tmp_path):
+    run = FakeRunner()
+    backup(tmp_path, run)
+    assert run.index("restic", "unlock") < run.index("restic", "backup")
+
+
+def test_paused_after_a_restore_until_resumed(tmp_path, monkeypatch):
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "paused").write_text("restored")
+    run = FakeRunner()
+    _, status, pings, error = backup(tmp_path, run)
+    assert "resume" in str(error) and run.calls == [] and pings == []
+    monkeypatch.setattr(b, "STATE", tmp_path / "state")
+    for name, value in ON.items():
+        monkeypatch.setenv(name, value)
+    assert b.main(["health"]) == 1
+    assert b.main(["resume"]) == 0
+    assert not (tmp_path / "state" / "paused").exists()
+
+
+def test_backup_waits_for_the_database_to_accept_connections(tmp_path, monkeypatch):
+    monkeypatch.setattr(b.clock, "sleep", lambda seconds: None)
+
+    class Starting(FakeRunner):
+        not_ready = 3
+
+        def __call__(self, argv, env):
+            if argv[0] == "pg_isready":
+                self.calls.append(argv)
+                self.not_ready -= 1
+                return subprocess.CompletedProcess(argv, 1 if self.not_ready >= 0 else 0, "", "")
+            return super().__call__(argv, env)
+
+    run = Starting()
+    _, status, _, error = backup(tmp_path, run)
+    assert error is None and [c[0] for c in run.calls[:4]] == ["pg_isready"] * 4

@@ -508,6 +508,7 @@ services:
     build: ./infra/backup
     image: yourfinanceworks-backup
     container_name: invoice_app_backup
+    hostname: yfw-backup  # lets restic recognise its own stale locks
     init: true
     env_file:
       - ./api/.env
@@ -523,6 +524,11 @@ services:
       BACKUP_AWS_SECRET_ACCESS_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
       BACKUP_PING_URL: ${BACKUP_PING_URL:-}
       BACKUP_TIME: ${BACKUP_TIME:-02:00}
+      # So `restic` can also be run by hand in the container.
+      RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:-}
+      RESTIC_PASSWORD: ${BACKUP_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${BACKUP_AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
     volumes:
       - .:/source/project:ro
       - backup_state:/state
@@ -550,6 +556,7 @@ services:
     environment: *backup-environment
     volumes:
       - .:/target
+      - backup_state:/state
     networks:
       - invoice_app_network
     depends_on:

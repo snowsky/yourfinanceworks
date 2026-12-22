@@ -41,18 +41,41 @@ docker compose exec backup python3 /opt/yfw/yfw_backup.py run      # back up now
 docker compose exec backup python3 /opt/yfw/yfw_backup.py verify   # load the latest dumps into scratch databases
 ```
 
-The container is `unhealthy` when the last good backup is older than 36 hours.
+The container is `unhealthy` when the last good backup is older than 36 hours,
+or while backup is paused after a restore.
+
+To run `restic` by hand: `docker compose exec backup restic snapshots`.
+
+**Also not copied:** a Google Cloud credentials file (`GCP_CREDENTIALS_PATH`)
+and exports written outside the project (`EXPORT_LOCAL_ROOT`).
 
 ## Restore onto a new server
 
-1. Clone the repository and, if you know it, check out the commit the backup was
-   made with (printed at the end of the restore).
+1. Clone the repository. To use the same app version, read `commit` from the
+   backup's manifest after step 2:
+   `docker compose run --rm --build --entrypoint restic restore dump latest /state/staging/manifest.json`,
+   then check that commit out (with the quay images, use the matching image tag).
 2. Put the `BACKUP_*` lines in the project-root `.env`, and create an empty
    `api/.env`.
-3. `docker compose run --rm --build restore`. It starts only the database, and
+3. If the stack is running, stop it, **including backup**: `docker compose stop`.
+4. `docker compose run --rm --build restore`. It starts only the database, and
    refuses to overwrite existing organization databases unless given
-   `--overwrite` (stop the app first).
-4. `docker compose up -d`
-5. `docker compose exec api python scripts/reindex_search_data.py`
+   `--overwrite`. If it fails part way, fix the cause and run it again with
+   `--overwrite`.
+5. `docker compose up -d`
+6. `docker compose exec api python scripts/reindex_search_data.py`
 
-`--snapshot <id>` restores an older copy (`restic snapshots` lists them).
+A restored server has the original's backup settings, so **backup stays paused
+on it**. Only when it has replaced the original:
+`docker compose exec backup python3 /opt/yfw/yfw_backup.py resume`.
+For a practice restore, never resume, and use a separate machine or a separate
+Compose project so the live containers are untouched.
+
+`--snapshot <id>` restores an older copy.
+
+## If someone deleted or damaged the backups
+
+With versioning on, the old object versions are still in the bucket for 30
+days. From a clean machine, with credentials allowed to manage versions, remove
+the delete markers (or restore the bucket to a point before the attack), then
+run `restic check`. Change the server's bucket keys first.

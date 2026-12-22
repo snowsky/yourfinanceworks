@@ -7,8 +7,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from yfw_backup import (SOURCE, STATE, BackupError, Runner, Settings, checked, command_env,
-                        list_databases, load_settings, log, redact, run_command)
+from yfw_backup import (PAUSED, SOURCE, STATE, BackupError, Runner, Settings, checked, command_env,
+                        list_databases, load_settings, log, redact, run_command,
+                        wait_for_database)
 
 PLUGIN_FOLDERS = ("plugins_dynamic", "ui_plugins_dynamic")
 
@@ -28,8 +29,9 @@ def _copy(run: Runner, env: dict, source: Path, target: Path) -> None:
 
 def run_restore(settings: Settings, target: Path, run: Runner, *, overwrite: bool = False,
                 snapshot: str = "latest", source: Path = SOURCE, state: Path = STATE,
-                plugins_target: Path = Path("/target_plugins")) -> dict:
+                snapshot_state: Path = STATE, plugins_target: Path = Path("/target_plugins")) -> dict:
     env = command_env(settings)
+    wait_for_database(run, env)
     prefix = settings.env.get("TENANT_DATABASE_PREFIX") or "tenant_"
     existing = [n for n in list_databases(run, env) if n.startswith(prefix)]
     if existing and not overwrite:
@@ -38,9 +40,10 @@ def run_restore(settings: Settings, target: Path, run: Runner, *, overwrite: boo
 
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
+        checked(run, ["restic", "unlock"], env)
         checked(run, ["restic", "restore", snapshot, "--host", "yfw", "--target", str(work)], env)
         files = work / str(source).lstrip("/")
-        staging = work / str(state / "staging").lstrip("/")
+        staging = work / str(snapshot_state / "staging").lstrip("/")
         manifest = json.loads((staging / "manifest.json").read_text())
         dumps = [(e["name"], staging / "db" / f"{e['name']}.dump") for e in manifest["databases"]]
         absent = [name for name, dump in dumps if not dump.exists()]
@@ -50,6 +53,17 @@ def run_restore(settings: Settings, target: Path, run: Runner, *, overwrite: boo
             if (files / folder).exists() and not (plugins_target / folder).is_dir():
                 raise BackupError(f"mount the {folder} volume at {plugins_target / folder}")
 
+        # From here on this server holds real data and settings: don't let it back up by itself.
+        state.mkdir(parents=True, exist_ok=True)
+        (state / PAUSED).write_text("restored")
+
+        # The .env files go in last. They change the database password, which would
+        # stop a rerun after a failure from connecting.
+        held = []
+        for number, name in enumerate((".env", "api/.env")):
+            if (files / "project" / name).exists():
+                (files / "project" / name).rename(work / f"env-{number}")
+                held.append((work / f"env-{number}", target / name))
         _copy(run, env, files / "project", target)
         for folder in PLUGIN_FOLDERS:
             if (files / folder).exists():
@@ -67,6 +81,9 @@ def run_restore(settings: Settings, target: Path, run: Runner, *, overwrite: boo
             checked(run, ["createdb", name], env)
             checked(run, ["pg_restore", "--exit-on-error", "-d", name, str(dump)], env)
         _apply_sql(run, env, staging / "own-role.sql", [line for line in roles if line.startswith(own)])
+        for kept, destination in held:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            checked(run, ["cp", "-a", str(kept), str(destination)], env)
     return manifest
 
 
@@ -88,6 +105,7 @@ def main(argv: list) -> int:
     if manifest.get("not_covered"):
         log(f"NOT in the backup: {manifest['not_covered']}")
     log("next: docker compose up -d")
+    log("backup is paused on this server; see 'Restore' in infra/backup/README.md")
     log("then: docker compose exec api python scripts/reindex_search_data.py")
     return 0
 

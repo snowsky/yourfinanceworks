@@ -15,12 +15,18 @@ SOURCE, STATE = Path("/source"), Path("/state")
 class Server:
     """Stands in for restic and the postgres tools; `cp` really copies."""
 
-    def __init__(self, databases=("invoice_master",), psql_errors="", plugins=False):
+    def __init__(self, databases=("invoice_master",), psql_errors="", plugins=False, not_ready=0, broken_restore=False):
+        self.not_ready, self.broken_restore = not_ready, broken_restore
         self.databases, self.psql_errors, self.plugins, self.calls, self.applied = databases, psql_errors, plugins, [], []
 
     def __call__(self, argv, env):
         self.calls.append(argv)
         out = err = ""
+        if argv[0] == "pg_isready":
+            self.not_ready -= 1
+            return subprocess.CompletedProcess(argv, 1 if self.not_ready >= 0 else 0, "", "")
+        if argv[0] == "pg_restore" and self.broken_restore:
+            return subprocess.CompletedProcess(argv, 1, "", "bad dump")
         if argv[0] == "cp":
             return subprocess.run(argv, capture_output=True, text=True)
         if argv[0] == "psql" and "-tAc" in argv:
@@ -33,6 +39,8 @@ class Server:
             api = root / "source" / "project" / "api"
             (api / "keys").mkdir(parents=True)
             (api / "keys" / "master.key").write_text("k")
+            (api / ".env").write_text("OLD=1")
+            (api.parent / ".env").write_text("POSTGRES_PASSWORD=old")
             if self.plugins:
                 (root / "source" / "plugins_dynamic" / "p").mkdir(parents=True)
                 (root / "source" / "plugins_dynamic" / "p" / "plugin.json").write_text("{}")
@@ -49,7 +57,7 @@ class Server:
 
 
 def restore(tmp_path, server, **kwargs):
-    return r.run_restore(r.load_settings(ON), tmp_path / "target", server, source=SOURCE, state=STATE,
+    return r.run_restore(r.load_settings(ON), tmp_path / "target", server, source=SOURCE, state=tmp_path / "state", snapshot_state=STATE,
                          plugins_target=tmp_path / "plugins", **kwargs)
 
 
@@ -95,3 +103,27 @@ def test_plugin_files_need_their_volume(tmp_path):
     (tmp_path / "b" / "plugins" / "plugins_dynamic").mkdir(parents=True)
     restore(tmp_path / "b", Server(plugins=True))
     assert (tmp_path / "b" / "plugins" / "plugins_dynamic" / "p" / "plugin.json").exists()
+
+
+def test_backup_is_paused_from_the_moment_restore_writes(tmp_path):
+    with pytest.raises(r.BackupError):
+        restore(tmp_path, Server(broken_restore=True))
+    assert (tmp_path / "state" / "paused").exists()
+
+
+def test_failed_restore_leaves_the_env_files_alone_so_it_can_be_rerun(tmp_path):
+    (tmp_path / "target" / "api").mkdir(parents=True)
+    (tmp_path / "target" / ".env").write_text("POSTGRES_PASSWORD=temporary")
+    with pytest.raises(r.BackupError):
+        restore(tmp_path, Server(broken_restore=True))
+    assert (tmp_path / "target" / ".env").read_text() == "POSTGRES_PASSWORD=temporary"
+    restore(tmp_path, Server())
+    assert (tmp_path / "target" / ".env").read_text() == "POSTGRES_PASSWORD=old"
+    assert (tmp_path / "target" / "api" / ".env").read_text() == "OLD=1"
+
+
+def test_waits_for_the_database_to_accept_connections(tmp_path, monkeypatch):
+    monkeypatch.setattr("yfw_backup.clock.sleep", lambda seconds: None)
+    server = Server(not_ready=3)
+    restore(tmp_path, server)
+    assert [c[0] for c in server.calls[:4]] == ["pg_isready"] * 4

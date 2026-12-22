@@ -39,6 +39,10 @@ def load_settings(env: Mapping[str, str]) -> Optional[Settings]:
     """None when backup is off (no repository or password)."""
     repository, password = env.get("BACKUP_REPOSITORY"), env.get("BACKUP_PASSWORD")
     if not repository or not password:
+        # A typo in one name must not look like "off".
+        if any(env.get(f"BACKUP_{n}") for n in ("REPOSITORY", "PASSWORD", "PING_URL",
+                                                "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")):
+            raise BackupError("set both BACKUP_REPOSITORY and BACKUP_PASSWORD, or no BACKUP_ setting")
         return None
     ping_url = env.get("BACKUP_PING_URL")
     if not ping_url:
@@ -66,10 +70,12 @@ _APP_FOLDERS = (
     ("REPORT_STORAGE_ROOT", "reports"),
     ("UPLOAD_PATH", "attachments"),
     ("LOCAL_STORAGE_PATH", "attachments"),
-    (None, "api/batch_files"),
+    ("BATCH_FILES_DIR", "api/batch_files"),
     (None, "static/logos"),
     (None, "core/static/logos"),
     (None, "core/keys"),
+    (None, "plugins_dynamic"),
+    ("UI_PLUGINS_DIR", "src/plugins_dynamic"),
 )
 
 
@@ -80,6 +86,8 @@ def collect_sources(env: Mapping[str, str], source: Path) -> tuple[list[Path], l
     missing: list[str] = []
 
     def add(path: Path, required: str = "") -> None:
+        if path.is_symlink():  # restic would store the link, not what it points at
+            raise BackupError(f"{path} is a symlink; point the setting at the real folder")
         if path.exists():
             if path not in paths:
                 paths.append(path)
@@ -93,6 +101,8 @@ def collect_sources(env: Mapping[str, str], source: Path) -> tuple[list[Path], l
     add(project / "api" / "attachments", required="attachments folder")
     for setting, default in _APP_FOLDERS:
         value = env.get(setting) if setting else None
+        if setting == "UI_PLUGINS_DIR" and value == "/ui_plugins_dynamic":
+            value = None  # that path is a Compose volume, copied below
         try:
             add(host_path(source, value or default))
         except BackupError as error:
@@ -134,6 +144,15 @@ def checked(run: Runner, argv: list, env: dict) -> str:
         name = " ".join(argv[:2]) if argv[0] == "restic" else argv[0]
         raise BackupError(redact(f"{name} failed: {result.stderr.strip()[-500:]}", env))
     return result.stdout
+
+
+def wait_for_database(run: Runner, env: dict) -> None:
+    # A new postgres answers its healthcheck before it accepts network connections.
+    for _ in range(60):
+        if run(["pg_isready", "-q"], env).returncode == 0:
+            return
+        clock.sleep(2)
+    raise BackupError("the database did not accept connections")
 
 
 def list_databases(run: Runner, env: dict) -> list[str]:
@@ -182,6 +201,7 @@ def is_check_day(now: datetime) -> bool:
 
 def _snapshot(settings: Settings, source: Path, staging: Path, run: Runner, env: dict) -> dict:
     sources, missing = collect_sources(settings.env, source)
+    wait_for_database(run, env)
     (staging / "db").mkdir(parents=True)
     checked(run, ["pg_dumpall", "--globals-only", "-f", str(staging / "globals.sql")], env)
     databases = []
@@ -205,6 +225,7 @@ def _snapshot(settings: Settings, source: Path, staging: Path, run: Runner, env:
     (staging / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
     ensure_repository(run, env)
+    checked(run, ["restic", "unlock"], env)  # stale locks only, e.g. left by a reboot
     checked(run, ["restic", "backup", "--host", "yfw", "--tag", "nightly",
                   str(staging), *map(str, sources)], env)
     checked(run, ["restic", "forget", "--host", "yfw", "--group-by", "host", "--keep-daily", "7",
@@ -247,10 +268,17 @@ def _lock(state: Path):
     return lock
 
 
+PAUSED = "paused"
+PAUSED_MESSAGE = ("backup is paused after a restore, so a copy cannot write over the original's history. "
+                  "If this server is now the real one: python3 /opt/yfw/yfw_backup.py resume")
+
+
 def run_backup(settings: Settings, source: Path, state: Path, run: Runner,
                ping: Callable[[str], None]) -> dict:
     env = command_env(settings)
     with _lock(state):
+        if (state / PAUSED).exists():
+            raise BackupError(PAUSED_MESSAGE)
         staging = state / "staging"
         shutil.rmtree(staging, ignore_errors=True)
         try:
@@ -295,6 +323,7 @@ def verify(settings: Settings, state: Path, run: Runner) -> list[str]:
         staging = state / "staging"
         shutil.rmtree(work, ignore_errors=True)
         try:
+            wait_for_database(run, env)
             checked(run, ["restic", "restore", "latest", "--host", "yfw", "--target", str(work),
                           "--include", str(staging)], env)
             restored = work / str(staging.resolve()).lstrip("/")
@@ -374,16 +403,23 @@ def schedule(settings: Optional[Settings]) -> None:
 
 def main(argv: list) -> int:
     command = argv[0] if argv else "schedule"
-    if command not in ("run", "verify", "health", "schedule"):
-        print("usage: yfw_backup.py run|verify|health|schedule")
+    if command not in ("run", "verify", "health", "schedule", "resume"):
+        print("usage: yfw_backup.py run|verify|health|schedule|resume")
         return 2
+    if command == "resume":
+        (STATE / PAUSED).unlink(missing_ok=True)
+        log("backup resumed")
+        return 0
     try:
         settings = load_settings(os.environ)
         if command == "schedule":
             schedule(settings)
         if command == "health":
             now = datetime.now(timezone.utc)
-            return 0 if settings is None or is_healthy(settings, read_status(STATE), now, _started_at()) else 1
+            if settings is None:
+                return 0
+            healthy = not (STATE / PAUSED).exists() and is_healthy(settings, read_status(STATE), now, _started_at())
+            return 0 if healthy else 1
         if settings is None:
             log("backup is off")
             return 1
