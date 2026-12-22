@@ -89,13 +89,13 @@ def format_runway_response(data: dict[str, Any]) -> str:
         runway_text = f"{runway_days} days"
     return (
         "💵 **Cash Runway**\n\n"
-        f"• **Current Balance:** ${data.get('current_balance', 0):,.2f}\n"
-        f"• **Average Daily Burn:** ${data.get('average_daily_burn', 0):,.2f}\n"
-        f"• **Average Daily Income:** ${data.get('average_daily_income', 0):,.2f}\n"
-        f"• **Net Daily Burn:** ${data.get('net_daily_burn', 0):,.2f}\n"
+        f"• **Current Balance:** {data.get('current_balance', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Average Daily Burn:** {data.get('average_daily_burn', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Average Daily Income:** {data.get('average_daily_income', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Net Daily Burn:** {data.get('net_daily_burn', 0):,.2f} {data.get('currency', 'USD')}\n"
         f"• **Runway:** {runway_text}\n"
-        f"• **Monthly Burn Rate:** ${data.get('monthly_burn_rate', 0):,.2f}\n"
-        f"• **Monthly Income Rate:** ${data.get('monthly_income_rate', 0):,.2f}"
+        f"• **Monthly Burn Rate:** {data.get('monthly_burn_rate', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Monthly Income Rate:** {data.get('monthly_income_rate', 0):,.2f} {data.get('currency', 'USD')}"
     )
 
 
@@ -108,9 +108,9 @@ def format_alerts_response(data: dict[str, Any]) -> str:
     )
     return (
         "💵 **Cash Flow Alerts**\n\n"
-        f"• **Current Balance:** ${data.get('current_balance', 0):,.2f}\n"
-        f"• **Safety Threshold:** ${data.get('safety_threshold', 0):,.2f}\n"
-        f"• **Warning Threshold:** ${data.get('warning_threshold', 0):,.2f}\n\n"
+        f"• **Current Balance:** {data.get('current_balance', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Safety Threshold:** {data.get('safety_threshold', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Warning Threshold:** {data.get('warning_threshold', 0):,.2f} {data.get('currency', 'USD')}\n\n"
         f"{alert_lines}"
     )
 
@@ -123,11 +123,11 @@ def format_forecast_response(data: dict[str, Any], requested_period: str) -> str
     period = data.get("period", requested_period)
     return (
         f"💵 **Cash Flow Forecast ({period})**\n\n"
-        f"• **Current Balance:** ${data.get('current_balance', 0):,.2f}\n"
-        f"• **Projected End Balance:** ${data.get('projected_end_balance', 0):,.2f}\n"
-        f"• **Projected Inflows:** ${data.get('total_projected_inflows', 0):,.2f}\n"
-        f"• **Projected Outflows:** ${data.get('total_projected_outflows', 0):,.2f}\n"
-        f"• **Net Change:** ${data.get('net_change', 0):,.2f}\n\n"
+        f"• **Current Balance:** {data.get('current_balance', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Projected End Balance:** {data.get('projected_end_balance', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Projected Inflows:** {data.get('total_projected_inflows', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Projected Outflows:** {data.get('total_projected_outflows', 0):,.2f} {data.get('currency', 'USD')}\n"
+        f"• **Net Change:** {data.get('net_change', 0):,.2f} {data.get('currency', 'USD')}\n\n"
         f"{alert_lines}"
     )
 

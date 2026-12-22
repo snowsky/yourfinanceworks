@@ -89,15 +89,19 @@ const formatCurrency = (amount: number, currency = 'USD'): string => {
   }
 };
 
+// The currency chosen on the page; undefined means the configured one.
+const SelectedCurrency = React.createContext<string | undefined>(undefined);
+
 // Read the tenant's configured cash flow currency from the shared settings
 // query so every formatted amount is labeled with the actual currency rather
 // than a hardcoded USD default. Returns 'USD' until the settings load.
 const useCashflowCurrency = (): string => {
+  const selected = React.useContext(SelectedCurrency);
   const { data: settings } = useQuery({
     queryKey: ['cashflow-settings'],
     queryFn: () => cashflowApi.getThresholds(),
   });
-  return settings?.currency || 'USD';
+  return selected || settings?.currency || 'USD';
 };
 
 // Format date for display.
@@ -627,6 +631,7 @@ const formatLocalIsoDate = (d: Date): string => {
 
 const ScenarioBuilder: React.FC = () => {
   const currency = useCashflowCurrency();
+  const selected = React.useContext(SelectedCurrency);
   const [description, setDescription] = useState('');
   const [revenueChange, setRevenueChange] = useState('');
   const [expenseChange, setExpenseChange] = useState('');
@@ -635,7 +640,7 @@ const ScenarioBuilder: React.FC = () => {
   const [result, setResult] = useState<ScenarioResult | null>(null);
 
   const scenarioMutation = useMutation({
-    mutationFn: (scenario: ScenarioInput) => cashflowApi.runScenario(scenario, '30d'),
+    mutationFn: (scenario: ScenarioInput) => cashflowApi.runScenario(scenario, '30d', undefined, selected),
     onSuccess: (data) => {
       setResult(data);
       toast.success('Scenario analysis complete');
@@ -893,26 +898,34 @@ export const CashFlowTabContent: React.FC = () => {
   const { isFeatureEnabled } = useFeatures();
   const cashflowEnabled = isFeatureEnabled('cash_flow');
   const [period, setPeriod] = useState<ForecastPeriod>('30d');
+  const [currency, setCurrency] = useState<string>();
+  // Kept across switches so the buttons don't vanish while the next forecast loads.
+  const [currencies, setCurrencies] = useState<string[]>([]);
 
   const { data: forecast, isLoading: forecastLoading, isError: forecastFailed } = useQuery({
-    queryKey: ['cashflow-forecast', period],
-    queryFn: () => cashflowApi.getForecast(period),
+    queryKey: ['cashflow-forecast', period, currency],
+    queryFn: () => cashflowApi.getForecast(period, undefined, currency),
     enabled: cashflowEnabled,
   });
 
   const { data: runway, isLoading: runwayLoading, isError: runwayFailed } = useQuery({
-    queryKey: ['cashflow-runway'],
-    queryFn: () => cashflowApi.getRunway(),
+    queryKey: ['cashflow-runway', currency],
+    queryFn: () => cashflowApi.getRunway(undefined, currency),
     enabled: cashflowEnabled,
   });
 
   const { data: alerts } = useQuery({
-    queryKey: ['cashflow-alerts'],
-    queryFn: () => cashflowApi.getAlerts(),
+    queryKey: ['cashflow-alerts', currency],
+    queryFn: () => cashflowApi.getAlerts(undefined, currency),
     enabled: cashflowEnabled,
   });
 
+  useEffect(() => {
+    if (forecast?.currencies) setCurrencies(forecast.currencies);
+  }, [forecast]);
+
   return (
+    <SelectedCurrency.Provider value={currency}>
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
@@ -932,6 +945,24 @@ export const CashFlowTabContent: React.FC = () => {
             </Select>
           </div>
 
+          {currencies.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Currency">
+              <span className="text-sm font-medium text-muted-foreground">Currency:</span>
+              {currencies.map((code) => (
+                <ProfessionalButton
+                  key={code}
+                  size="sm"
+                  variant={code === (currency ?? currencies[0]) ? 'default' : 'outline'}
+                  aria-pressed={code === (currency ?? currencies[0])}
+                  onClick={() => setCurrency(code)}
+                >
+                  {code}
+                </ProfessionalButton>
+              ))}
+              <span className="text-xs text-muted-foreground">Amounts are not converted between currencies.</span>
+            </div>
+          )}
+
           {/* Alerts */}
           <AlertsBanner alerts={alerts} />
 
@@ -950,7 +981,7 @@ export const CashFlowTabContent: React.FC = () => {
           <InflowOutflowBreakdown forecast={forecast} isLoading={forecastLoading} />
 
           {/* Scenario builder */}
-          <ScenarioBuilder />
+          <ScenarioBuilder key={currency ?? 'default'} />
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
@@ -958,6 +989,7 @@ export const CashFlowTabContent: React.FC = () => {
         </aside>
       </div>
     </div>
+    </SelectedCurrency.Provider>
   );
 };
 

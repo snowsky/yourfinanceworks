@@ -39,7 +39,6 @@ export function CashFlowForecastCard() {
     enabled,
     staleTime: 5 * 60 * 1000,
   });
-  const currency = thresholds?.currency || 'USD';
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['cashflow', 'forecast', '30d'],
@@ -49,6 +48,8 @@ export function CashFlowForecastCard() {
   });
 
   if (!enabled || isError) return null;
+
+  const currency = data?.currency || thresholds?.currency || 'USD';
 
   const positive = (data?.net_change ?? 0) >= 0;
   const chartData = (data?.daily_balances ?? []).map((d) => ({
@@ -140,6 +141,12 @@ export function CashFlowForecastCard() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
+          )}
+
+          {(data?.currencies?.length ?? 0) > 1 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t('dashboard.cashflow.one_currency', { currency })}
+            </p>
           )}
 
           {(data?.alerts?.length ?? 0) > 0 && (
