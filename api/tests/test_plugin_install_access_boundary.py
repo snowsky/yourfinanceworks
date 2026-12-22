@@ -386,6 +386,18 @@ def test_mask_and_restore_round_trip():
     assert "api_key" not in pm._restore_masked({"api_key": pm._SECRET_MASK}, {})
 
 
+def test_masked_secrets_inside_lists_survive_an_unchanged_round_trip():
+    stored = {"accounts": [{"name": "a", "api_key": "live-1"}, {"name": "b", "api_key": "live-2"}]}
+    shown = pm._mask_secrets(stored)
+    assert shown["accounts"][0]["api_key"] == pm._SECRET_MASK
+    assert pm._restore_masked(shown, stored) == stored
+    # A new entry has nothing stored behind its mask, so the mask is not kept.
+    shown["accounts"].append({"name": "c", "api_key": pm._SECRET_MASK})
+    restored = pm._restore_masked(shown, stored)
+    assert restored["accounts"][:2] == stored["accounts"]
+    assert restored["accounts"][2] == {"name": "c"}
+
+
 def test_config_read_is_admin_only_masked_and_hides_public_access(monkeypatch):
     monkeypatch.setattr(pm, "_valid_plugins", lambda: {"investments"})
     settings = SimpleNamespace(plugin_config={"investments": {

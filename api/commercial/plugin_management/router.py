@@ -88,7 +88,12 @@ def _restore_masked(incoming: Any, existing: Any) -> Any:
             restored[k] = _restore_masked(v, stored.get(k))
         return restored
     if isinstance(incoming, list):
-        return [_restore_masked(v, None) for v in incoming]
+        # Entries are matched with the stored ones by position.
+        stored_items = existing if isinstance(existing, list) else []
+        return [
+            _restore_masked(v, stored_items[i] if i < len(stored_items) else None)
+            for i, v in enumerate(incoming)
+        ]
     return incoming
 
 
