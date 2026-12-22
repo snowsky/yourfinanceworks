@@ -11,6 +11,8 @@ from core.models.models import MasterUser
 from core.models.models_per_tenant import SupportedCurrency, CurrencyRate
 from core.schemas.currency import SupportedCurrency as SupportedCurrencySchema, SupportedCurrencyCreate, SupportedCurrencyUpdate, CurrencyRate as CurrencyRateSchema, CurrencyConversion
 from core.routers.auth import get_current_user
+from core.utils.rbac import require_admin_or_superuser
+from core.services.currency_service import CurrencyService
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 
 logger = logging.getLogger(__name__)
@@ -43,7 +45,7 @@ async def get_supported_currencies(
     except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to fetch supported currencies: {str(e)}"
+            detail="Failed to fetch supported currencies"
         )
 
 @router.get("/rates", response_model=List[CurrencyRateSchema])
@@ -90,7 +92,7 @@ async def get_currency_rates(
     except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to fetch currency rates: {str(e)}"
+            detail="Failed to fetch currency rates"
         )
 
 @router.post("/rates", response_model=CurrencyRateSchema)
@@ -100,6 +102,7 @@ async def create_or_update_exchange_rate(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Create or update an exchange rate"""
+    require_admin_or_superuser(current_user, "change exchange rates")
     try:
         # Validate currency codes
         if not db.query(SupportedCurrency).filter(SupportedCurrency.code == rate_data.from_currency.upper()).first():
@@ -166,6 +169,7 @@ async def update_exchange_rate(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Update a specific exchange rate"""
+    require_admin_or_superuser(current_user, "change exchange rates")
     try:
         from core.models.models_per_tenant import CurrencyRate as CurrencyRateModel
         
@@ -237,6 +241,7 @@ async def convert_currency(
                 detail="Invalid 'to_currency' code"
             )
         
+        from_currency, to_currency = from_currency.upper(), to_currency.upper()
         if from_currency == to_currency:
             return CurrencyConversion(
                 from_currency=from_currency,
@@ -253,27 +258,22 @@ async def convert_currency(
         else:
             effective_date = datetime.now(timezone.utc).date()
         
-        # Get the exchange rate for the specified date
-        rate = db.query(CurrencyRate).filter(
-            CurrencyRate.from_currency == from_currency.upper(),
-            CurrencyRate.to_currency == to_currency.upper(),
-            CurrencyRate.effective_date == effective_date
-        ).first()
-        
-        if not rate:
+        # The latest rate on or before that day, as used everywhere else
+        rate = CurrencyService(db).get_exchange_rate(from_currency, to_currency, effective_date)
+        if rate is None:
             raise HTTPException(
                 status_code=404,
-                detail="No exchange rate found for the specified date"
+                detail="No exchange rate found on or before that date"
             )
-        
-        converted_amount = amount * rate.rate
-        
+
+        converted_amount = amount * rate
+
         return CurrencyConversion(
             from_currency=from_currency,
             to_currency=to_currency,
             amount=amount,
             converted_amount=converted_amount,
-            exchange_rate=rate.rate,
+            exchange_rate=rate,
             conversion_date=datetime.combine(effective_date, datetime.min.time().replace(tzinfo=timezone.utc))
         )
     except HTTPException:
@@ -292,6 +292,7 @@ async def delete_exchange_rate(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Delete an exchange rate"""
+    require_admin_or_superuser(current_user, "delete exchange rates")
     try:
         from core.models.models_per_tenant import CurrencyRate as CurrencyRateModel
         
@@ -324,6 +325,7 @@ async def create_custom_currency(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Create a custom currency"""
+    require_admin_or_superuser(current_user, "add currencies")
     try:
         from core.models.models_per_tenant import SupportedCurrency as SupportedCurrencyModel
         
@@ -376,6 +378,7 @@ async def update_custom_currency(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Update a custom currency"""
+    require_admin_or_superuser(current_user, "change currencies")
     try:
         from core.models.models_per_tenant import SupportedCurrency as SupportedCurrencyModel
         
@@ -430,6 +433,7 @@ async def delete_custom_currency(
     current_user: MasterUser = Depends(get_current_user)
 ):
     """Delete a custom currency"""
+    require_admin_or_superuser(current_user, "delete currencies")
     try:
         from core.models.models_per_tenant import SupportedCurrency as SupportedCurrencyModel
         
