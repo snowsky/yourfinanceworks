@@ -281,7 +281,8 @@ class TestStockMovementService:
         mock_movement = Mock()
         mock_movement.id = 1
 
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
+        locked = self.db.query.return_value.filter.return_value.with_for_update.return_value
+        locked.populate_existing.return_value.first.return_value = mock_item
         self.db.add = Mock()
         self.db.commit = Mock()
         self.db.refresh = Mock()
@@ -306,7 +307,8 @@ class TestStockMovementService:
         mock_item.track_stock = True
         mock_item.current_stock = 25
 
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
+        locked = self.db.query.return_value.filter.return_value.with_for_update.return_value
+        locked.populate_existing.return_value.first.return_value = mock_item
 
         with pytest.raises(ValueError):
             self.service.record_movement(movement_data)
@@ -323,7 +325,8 @@ class TestStockMovementService:
         mock_item = Mock()
         mock_item.track_stock = False
 
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
+        locked = self.db.query.return_value.filter.return_value.with_for_update.return_value
+        locked.populate_existing.return_value.first.return_value = mock_item
 
         with pytest.raises(ValueError):
             self.service.record_movement(movement_data)

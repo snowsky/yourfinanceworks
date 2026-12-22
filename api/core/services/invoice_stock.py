@@ -25,6 +25,12 @@ def _changed(obj, *names) -> bool:
     return any(attrs[name].history.has_changes() for name in names)
 
 
+def _has_stock_tables(session: Session) -> bool:
+    # Databases without inventory (partial test schemas) have nothing to keep in step
+    inspector = inspect(session.connection())
+    return all(inspector.has_table(name) for name in ("invoice_items", "stock_movements", "inventory_items"))
+
+
 @event.listens_for(Session, "after_flush")
 def _note_affected_invoices(session: Session, flush_context) -> None:
     ids = set()
@@ -43,8 +49,10 @@ def _note_affected_invoices(session: Session, flush_context) -> None:
 @event.listens_for(Session, "before_commit")
 def _sync_before_commit(session: Session) -> None:
     session.flush()
-    for invoice_id in sorted(session.info.pop(_PENDING, set())):
-        sync_invoice_stock(session, invoice_id)
+    pending = session.info.pop(_PENDING, set())
+    if pending and _has_stock_tables(session):
+        for invoice_id in sorted(pending):
+            sync_invoice_stock(session, invoice_id)
 
 
 @event.listens_for(Session, "after_rollback")
