@@ -192,6 +192,35 @@ def test_searching_portfolios_by_name_matches_and_pages(db):
     assert repo.get_paginated(tenant_id=1, search="nothing")[1] == 0
 
 
+@pytest.mark.parametrize("sold", ["5", "10"])
+def test_the_combined_return_counts_the_cost_of_sold_shares(db, sold):
+    from plugins.investments.services.analytics_service import AnalyticsService
+    pid = make_portfolio(db)
+    hid = make_holding(db, pid).id                       # 10 shares for 1000
+    trade(db, pid, hid, "sell", sold, "150")
+    if sold == "5":
+        kept = row(db, hid)
+        kept.current_price = Decimal("100")
+        db.commit()
+    service = AnalyticsService(db)
+    alone = service.calculate_portfolio_performance(1, pid).total_return_percentage
+    combined = service.get_aggregated_analytics_by_type(1)["total_return_percentage"]
+    assert combined == pytest.approx(float(alone))
+    assert combined == pytest.approx(25.0 if sold == "5" else 50.0)
+
+
+def test_allocation_uses_the_same_value_as_the_totals(db):
+    from plugins.investments.services.analytics_service import AnalyticsService
+    pid = make_portfolio(db)
+    hid = make_holding(db, pid).id
+    holding_row = row(db, hid)
+    holding_row.imported_price = Decimal("120")
+    db.commit()
+    result = AnalyticsService(db).get_aggregated_analytics_by_type(1)
+    assert result["total_value"] == 1200
+    assert result["asset_allocation"]["stocks"] == {"value": 1200.0, "percentage": 100.0, "holdings_count": 1}
+
+
 # --- dates -----------------------------------------------------------------
 
 @pytest.mark.parametrize("day, months, expected", [

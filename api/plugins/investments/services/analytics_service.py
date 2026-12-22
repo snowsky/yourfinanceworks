@@ -629,6 +629,8 @@ class AnalyticsService:
         total_unrealized_gain_loss = Decimal('0')
         total_realized_gain_loss = Decimal('0')
         total_dividend_income = Decimal('0')
+        total_return_gain = Decimal('0')
+        total_invested = Decimal('0')
 
         # Asset allocation aggregation
         aggregated_allocations = {}
@@ -648,6 +650,15 @@ class AnalyticsService:
                 total_cost += performance.total_cost
                 total_unrealized_gain_loss += performance.unrealized_gain_loss
                 total_realized_gain_loss += performance.realized_gain_loss
+
+                # The return's denominator includes the cost of shares already sold,
+                # which "total cost" (what is held now) does not
+                gain, invested = self.performance_calculator.return_components(
+                    self.holdings_repo.get_by_portfolio(portfolio.id, tenant_id),
+                    self.transaction_repo.get_by_portfolio(portfolio.id, tenant_id)
+                )
+                total_return_gain += gain
+                total_invested += invested
 
                 # Get asset allocation for this portfolio
                 allocation = self.calculate_asset_allocation(tenant_id, portfolio.id)
@@ -673,7 +684,9 @@ class AnalyticsService:
 
         # Calculate aggregated return percentage
         total_gain_loss = total_unrealized_gain_loss + total_realized_gain_loss
-        total_return_percentage = (total_gain_loss / total_cost * 100) if total_cost > 0 else Decimal('0')
+        total_return_percentage = (
+            total_return_gain / total_invested * 100 if total_invested > 0 else Decimal('0')
+        )
 
         # Calculate aggregated allocation percentages
         aggregated_allocation_response = {}

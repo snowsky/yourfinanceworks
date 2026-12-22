@@ -9,7 +9,7 @@ The calculator follows the design specification for performance metrics and
 integrates with the existing holding and transaction data structures.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from decimal import Decimal
 from datetime import date
 
@@ -49,6 +49,22 @@ class PerformanceCalculator:
         Note:
             Returns 0 if no cost basis can be determined
         """
+        gain, invested = self.return_components(holdings, transactions)
+        if invested <= 0:
+            return Decimal('0')  # No cost basis to calculate return against
+        return gain / invested * Decimal('100')
+
+    def return_components(
+        self,
+        holdings: List[InvestmentHolding],
+        transactions: List[InvestmentTransaction]
+    ) -> Tuple[Decimal, Decimal]:
+        """
+        The gain and the money invested behind a total return.
+
+        Kept separate so returns over several portfolios can be combined by adding
+        both parts before dividing.
+        """
         # What is still held: its value now against what was paid for it
         open_holdings = [h for h in holdings if not h.is_closed and h.quantity > 0]
         gain = sum((h.current_value - Decimal(str(h.cost_basis)) for h in open_holdings), Decimal('0'))
@@ -70,10 +86,7 @@ class PerformanceCalculator:
             elif transaction.transaction_type == TransactionType.DIVIDEND:
                 gain += Decimal(str(transaction.total_amount))
 
-        if invested <= 0:
-            return Decimal('0')  # No cost basis to calculate return against
-
-        return gain / invested * Decimal('100')
+        return gain, invested
 
     def calculate_unrealized_gains(self, holdings: List[InvestmentHolding]) -> Decimal:
         """
