@@ -452,6 +452,17 @@ async def update_settings(
 
     return {"message": "Settings updated successfully"}
 
+# References without a declared foreign key, to data a backup doesn't include
+# (projects and inventory). Copied, they would point at unrelated records.
+_NOT_RESTORED = {
+    "project_id",
+    "is_inventory_purchase",
+    "inventory_items",
+    "is_inventory_consumption",
+    "consumption_items",
+}
+
+
 def _carry_over(target, source) -> None:
     """Copy the columns an imported row didn't set explicitly.
 
@@ -460,7 +471,7 @@ def _carry_over(target, source) -> None:
     """
     for column in target.__table__.columns:
         name = target.__mapper__.get_property_by_column(column).key
-        if column.primary_key or column.foreign_keys or name in target.__dict__:
+        if column.primary_key or column.foreign_keys or name in _NOT_RESTORED or name in target.__dict__:
             continue
         setattr(target, name, getattr(source, name))
 

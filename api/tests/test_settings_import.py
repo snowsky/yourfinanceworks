@@ -18,6 +18,17 @@ def test_columns_not_set_explicitly_are_copied():
     assert target.id is None and target.client_id is None
 
 
+def test_references_to_data_not_in_the_backup_are_dropped():
+    source = Expense(id=7, amount=5.0, project_id=4, is_inventory_purchase=True,
+                     inventory_items=[{"item_id": 9, "quantity": 1}])
+    target = Expense(amount=5.0)
+
+    _carry_over(target, source)
+
+    assert (target.project_id, target.inventory_items) == (None, None)
+    assert not target.is_inventory_purchase
+
+
 def test_client_details_survive():
     source = Client(id=1, name="Acme", company="Acme Ltd", is_sample=True)
     target = Client(name="Acme")
