@@ -66,3 +66,11 @@ def test_words_containing_an_excluded_keyword_are_kept(description):
 @pytest.mark.parametrize("description", ["Office rent", "Property taxes", "Car rental", "Wire transfer"])
 def test_excluded_words_still_excluded(description):
     assert detector._is_excluded([_charge(description)])
+
+
+def test_failed_auto_scan_leaves_the_callers_session_usable(monkeypatch):
+    monkeypatch.setattr(detector, "scan_tenant", MagicMock(side_effect=RuntimeError("duplicate key")))
+    monkeypatch.setattr(detector.FeatureConfigService, "is_enabled", lambda *a, **k: True)
+    db = MagicMock()
+    detector.scan_after_statement_import(db, user_id=1)
+    db.rollback.assert_called_once()

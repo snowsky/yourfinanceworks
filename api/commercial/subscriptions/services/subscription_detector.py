@@ -404,6 +404,8 @@ def scan_after_statement_import(
         return scan_tenant(db, user_id=user_id)
     except Exception:  # noqa: BLE001
         logger.exception("Subscription auto-scan failed after statement import")
+        # The caller keeps using this session.
+        db.rollback()
         return ScanResult()
 
 
