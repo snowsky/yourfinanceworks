@@ -646,19 +646,21 @@ Respond with ONLY valid JSON:
             logger.info(f"STEP: Processing gamification for email expense {expense.id}")
 
             # Get tenant database session for gamification
-            tenant_session = tenant_db_manager.get_tenant_session(self.tenant_id)
-
-            event_processor = create_financial_event_processor(tenant_session)
-            gamification_result = asyncio.run(event_processor.process_expense_added(
-                user_id=self.user_id,
-                expense_id=expense.id,
-                expense_data={
-                    "amount": float(expense.amount) if expense.amount else 0,
-                    "category": expense.category,
-                    "vendor": expense.vendor,
-                    "has_attachments": bool(expense.attachments)
-                }
-            ))
+            tenant_session = tenant_db_manager.get_tenant_session(self.tenant_id)()
+            try:
+                event_processor = create_financial_event_processor(tenant_session)
+                gamification_result = asyncio.run(event_processor.process_expense_added(
+                    user_id=self.user_id,
+                    expense_id=expense.id,
+                    expense_data={
+                        "amount": float(expense.amount) if expense.amount else 0,
+                        "category": expense.category,
+                        "vendor": expense.vendor,
+                        "has_attachments": bool(expense.attachments)
+                    }
+                ))
+            finally:
+                tenant_session.close()
 
             logger.info(f"✅ STEP: Gamification processed for email expense {expense.id}")
         except Exception as e:
