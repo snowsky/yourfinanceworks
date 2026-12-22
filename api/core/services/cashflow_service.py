@@ -96,8 +96,8 @@ class CashFlowService:
         # Total payments received
         total_payments = (
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
-            .join(Invoice, Invoice.id == Payment.invoice_id)
-            .filter(Invoice.is_deleted == False)  # noqa: E712
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date <= now)
             .scalar()
@@ -184,8 +184,8 @@ class CashFlowService:
         # Average daily income (payments received)
         total_income_90d = (
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
-            .join(Invoice, Invoice.id == Payment.invoice_id)
-            .filter(Invoice.is_deleted == False)  # noqa: E712
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date >= ninety_days_ago)
             .filter(Payment.payment_date <= now)
@@ -981,8 +981,8 @@ class CashFlowService:
 
         total = (
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
-            .join(Invoice, Invoice.id == Payment.invoice_id)
-            .filter(Invoice.is_deleted == False)  # noqa: E712
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date >= ninety_days_ago)
             .filter(Payment.payment_date <= now)
