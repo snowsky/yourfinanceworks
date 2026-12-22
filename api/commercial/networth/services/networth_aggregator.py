@@ -2,7 +2,8 @@
 
 Collects current balances from three sources:
 - Bank: latest non-null balance per ``BankStatement.bank_name`` and card type
-  from ``BankStatementTransaction``. A credit card balance is money owed.
+  from ``BankStatementTransaction``. A credit card balance is money owed; a
+  negative one (overpaid) is money the issuer owes back.
 - Investment: sum of ``InvestmentHolding.current_value`` per
   ``InvestmentPortfolio`` (skipped silently if the investments plugin is
   not installed).
@@ -279,7 +280,7 @@ def _bank_balances(db: Session) -> List[AccountBalance]:
                 AccountKind.LIABILITY if is_card else AccountKind.BANK
             ).value,
             label=f"{name} (credit card)" if is_card else name,
-            balance=round(abs(bal) if is_card else bal, 2),
+            balance=round(bal, 2),
             currency=currency,
         )
         for (name, is_card), bal in latest.items()

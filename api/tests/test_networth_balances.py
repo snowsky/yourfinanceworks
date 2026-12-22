@@ -30,7 +30,7 @@ def _statement(db_session, bank, balance, card_type="debit", status="processed",
 
 def test_card_balance_is_owed_and_merged_originals_are_ignored(db_session):
     _statement(db_session, "Acme", 1000.0)
-    _statement(db_session, "Acme", -300.0, card_type="credit")
+    _statement(db_session, "Acme", 300.0, card_type="credit")
     _statement(db_session, "Old Upload", 999.0, status="merged")
 
     summary = networth.capture_snapshot(db_session).summary
@@ -61,3 +61,11 @@ def test_history_has_one_point_per_month(db_session):
     points = networth.history_by_month(db_session, months=12)
 
     assert [(p.snapshot_date, p.net_worth) for p in points] == [(date(2027, 1, 20), 2.0), (date(2027, 2, 3), 3.0)]
+
+
+def test_overpaid_card_adds_to_net_worth(db_session):
+    _statement(db_session, "Acme", -100.0, card_type="credit")
+
+    summary = networth.capture_snapshot(db_session).summary
+
+    assert (summary.total_liabilities, summary.net_worth) == (-100.0, 100.0)
