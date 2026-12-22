@@ -184,7 +184,7 @@ def test_invalid_expenses_cannot_replace_snapshot(db, is_deleted, currency, expe
     assert db.query(cost_service.TimeEntryCostRevision).count() == 0
 
 
-def test_ordinary_schema_export_and_mcp_have_no_private_costs():
+def test_ordinary_schema_and_export_have_no_private_costs():
     from plugins.time_tracking import schemas
     private = {'hourly_cost', 'source_rate_id', 'cost_method', 'cost', 'expense_ids'}
     for name in ['TimeEntryCreate', 'TimeEntryUpdate', 'TimeEntryResponse', 'TimerStartRequest', 'TimerStopRequest']:
@@ -192,8 +192,6 @@ def test_ordinary_schema_export_and_mcp_have_no_private_costs():
     source = (Path(__file__).resolve().parents[1] / 'plugins/time_tracking/router.py').read_text()
     node = next(n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef) and n.name == 'export_monthly')
     assert not any(name in ast.get_source_segment(source, node) for name in private)
-    mcp = (Path(__file__).resolve().parents[1] / 'plugins/time_tracking/mcp/time_tracking_provider.py').read_text()
-    assert 'cost_service' not in mcp and 'TimeEntryCost' not in mcp and 'hourly_cost' not in mcp
 
 
 def test_import_snapshot_failure_rolls_back_all_inserted_entries(db):

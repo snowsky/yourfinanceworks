@@ -77,13 +77,11 @@ export const subscriptionsApi = {
   list: (
     params: {
       status?: SubscriptionStatus;
-      includeLowConfidence?: boolean;
       needsReview?: boolean;
     } = {},
   ) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status', params.status);
-    if (params.includeLowConfidence) qs.set('include_low_confidence', 'true');
     if (params.needsReview) qs.set('needs_review', 'true');
     const tail = qs.toString();
     return apiRequest<SubscriptionSummary>(`/subscriptions${tail ? `?${tail}` : ''}`);
