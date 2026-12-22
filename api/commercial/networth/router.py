@@ -100,6 +100,7 @@ async def history_endpoint(
                 total_assets=p.total_assets,
                 total_liabilities=p.total_liabilities,
                 net_worth=p.net_worth,
+                incomplete=p.incomplete,
             )
             for p in points
         ]

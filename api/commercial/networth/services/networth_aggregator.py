@@ -82,6 +82,8 @@ class HistoryPoint:
     total_assets: float
     total_liabilities: float
     net_worth: float
+    # An account was left out for lack of an exchange rate
+    incomplete: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -205,6 +207,7 @@ def history_by_month(db: Session, *, months: int = 12) -> List[HistoryPoint]:
                 total_assets=summary.total_assets,
                 total_liabilities=summary.total_liabilities,
                 net_worth=summary.net_worth,
+                incomplete=bool(summary.unconverted_currencies),
             )
         )
     return points

@@ -35,6 +35,7 @@ export interface HistoryPointResponse {
   total_assets: number;
   total_liabilities: number;
   net_worth: number;
+  incomplete?: boolean;
 }
 
 export interface HistoryResponse {

@@ -69,3 +69,11 @@ def test_overpaid_card_adds_to_net_worth(db_session):
     summary = networth.capture_snapshot(db_session).summary
 
     assert (summary.total_liabilities, summary.net_worth) == (-100.0, 100.0)
+
+
+def test_history_marks_months_with_a_missing_rate(db_session):
+    db_session.add(NetWorthSnapshot(snapshot_date=date(2027, 1, 20), account_kind="liability",
+                                    label="Yen", balance=5000.0, currency="JPY"))
+    db_session.commit()
+
+    assert [p.incomplete for p in networth.history_by_month(db_session)] == [True]
