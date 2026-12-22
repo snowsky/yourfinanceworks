@@ -2,7 +2,7 @@ import fcntl
 import json
 import subprocess
 import sys
-from datetime import time
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -176,3 +176,86 @@ def test_failure_keeps_last_success_and_hides_secrets(tmp_path):
     assert status["last_success_at"] == "2027-01-01T02:00:00+00:00"
     said = str(error) + json.dumps(status)
     assert "p4ssw0rd" not in said and "s3cr3t-key" not in said and "denied" in said
+
+
+def test_health():
+    now = datetime(2027, 1, 3, 12, tzinfo=timezone.utc)
+    settings = b.load_settings(ON)
+    ok = lambda h: {"last_success_at": (now - timedelta(hours=h)).isoformat()}
+    assert b.is_healthy(None, None, now, now)
+    assert b.is_healthy(settings, ok(35), now, now)
+    assert not b.is_healthy(settings, ok(37), now, now)
+    assert b.is_healthy(settings, None, now, now - timedelta(hours=1))
+    assert not b.is_healthy(settings, None, now, now - timedelta(hours=37))
+
+
+def test_next_run_and_overdue():
+    at = time(2, 0)
+    assert b.next_run(datetime(2027, 1, 3, 1, 0, tzinfo=timezone.utc), at).day == 3
+    assert b.next_run(datetime(2027, 1, 3, 2, 0, tzinfo=timezone.utc), at).day == 4
+    now = datetime(2027, 1, 3, 12, tzinfo=timezone.utc)
+    assert b.is_overdue(None, now)
+    assert b.is_overdue({"last_success_at": (now - timedelta(hours=25)).isoformat()}, now)
+    assert not b.is_overdue({"last_success_at": (now - timedelta(hours=23)).isoformat()}, now)
+
+
+def test_weekly_repository_check_failure_fails_the_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(b, "is_check_day", lambda now: True)
+    run = FakeRunner({"restic check": "pack is damaged"})
+    _, status, pings, error = backup(tmp_path, run)
+    assert error and status["ok"] is False and pings == []
+
+
+class VerifyRunner(FakeRunner):
+    """Also 'restores' the dumps and manifest."""
+
+    def __call__(self, argv, env):
+        result = super().__call__(argv, env)
+        if argv[:2] == ["restic", "restore"] and result.returncode == 0:
+            target = Path(argv[argv.index("--target") + 1])
+            staging = target / argv[argv.index("--include") + 1].lstrip("/")
+            (staging / "db").mkdir(parents=True)
+            (staging / "db" / "tenant_1.dump").write_text("dump")
+            (staging / "manifest.json").write_text(
+                json.dumps({"databases": [{"name": "tenant_1"}, {"name": "tenant_2"}]}))
+        return result
+
+
+def test_verify_reports_problems_and_always_drops_its_database(tmp_path):
+    run = VerifyRunner({"pg_restore": "corrupt archive"})
+    problems = b.verify(b.load_settings(ON), tmp_path / "state", run)
+    assert any("tenant_1" in p and "corrupt" in p for p in problems)
+    assert any("tenant_2" in p for p in problems)  # listed but has no dump
+    assert run.calls[-1] == ["dropdb", "--if-exists", "restore_check_tenant_1"]
+    assert not (tmp_path / "state" / "verify").exists()
+
+
+def test_verify_passes_on_good_dumps(tmp_path):
+    class OneGood(VerifyRunner):
+        def __call__(self, argv, env):
+            result = super().__call__(argv, env)
+            if argv[:2] == ["restic", "restore"]:
+                manifest = next((tmp_path / "state" / "verify").rglob("manifest.json"))
+                manifest.write_text(json.dumps({"databases": [{"name": "tenant_1"}]}))
+            return result
+
+    assert b.verify(b.load_settings(ON), tmp_path / "state", OneGood()) == []
+
+
+def test_leftover_verify_databases_are_not_backed_up():
+    class Leftover(FakeRunner):
+        def __call__(self, argv, env):
+            return subprocess.CompletedProcess(argv, 0, "restore_check_tenant_1\ntenant_1\n", "")
+
+    assert b.list_databases(Leftover(), {}) == ["tenant_1"]
+
+
+def test_command_line_when_off_or_misconfigured(tmp_path, monkeypatch):
+    monkeypatch.setattr(b, "STATE", tmp_path)
+    for name in ("BACKUP_REPOSITORY", "BACKUP_PASSWORD", "BACKUP_PING_URL"):
+        monkeypatch.delenv(name, raising=False)
+    assert b.main(["health"]) == 0
+    assert b.main(["run"]) == 1
+    monkeypatch.setenv("BACKUP_REPOSITORY", "s3:x/y")
+    monkeypatch.setenv("BACKUP_PASSWORD", "p")
+    assert b.main(["health"]) == 1

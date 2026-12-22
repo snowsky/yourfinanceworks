@@ -2,15 +2,24 @@
 
 import fcntl
 import json
+import os
 import posixpath
 import shutil
 import subprocess
+import sys
+import time as clock
+import urllib.request
 from dataclasses import dataclass
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Mapping, Optional
 
 Runner = Callable[[list, dict], subprocess.CompletedProcess]
+
+SOURCE = Path("/source")
+STATE = Path("/state")
+MAX_AGE = timedelta(hours=36)
+CHECK_PREFIX = "restore_check_"
 
 
 class BackupError(Exception):
@@ -129,7 +138,8 @@ def checked(run: Runner, argv: list, env: dict) -> str:
 
 def list_databases(run: Runner, env: dict) -> list[str]:
     query = "select datname from pg_database where not datistemplate and datallowconn order by 1"
-    return checked(run, ["psql", "-d", "postgres", "-tAc", query], env).split()
+    names = checked(run, ["psql", "-d", "postgres", "-tAc", query], env).split()
+    return [n for n in names if not n.startswith(CHECK_PREFIX)]
 
 
 def ensure_repository(run: Runner, env: dict) -> None:
@@ -166,6 +176,10 @@ def size_of(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
+def is_check_day(now: datetime) -> bool:
+    return now.weekday() == 6
+
+
 def _snapshot(settings: Settings, source: Path, staging: Path, run: Runner, env: dict) -> dict:
     sources, missing = collect_sources(settings.env, source)
     (staging / "db").mkdir(parents=True)
@@ -195,6 +209,8 @@ def _snapshot(settings: Settings, source: Path, staging: Path, run: Runner, env:
                   str(staging), *map(str, sources)], env)
     checked(run, ["restic", "forget", "--host", "yfw", "--group-by", "host", "--keep-daily", "7",
                   "--keep-weekly", "4", "--keep-monthly", "6", "--prune"], env)
+    if is_check_day(datetime.now(timezone.utc)):
+        checked(run, ["restic", "check"], env)
     return manifest
 
 
@@ -219,15 +235,22 @@ def _write_status(state: Path, error: Optional[str]) -> None:
     temp.replace(state / "status.json")
 
 
+def _lock(state: Path):
+    """The open lock file; only one backup or verify at a time."""
+    state.mkdir(parents=True, exist_ok=True)
+    lock = open(state / "lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.close()
+        raise BackupError("a backup is already running") from None
+    return lock
+
+
 def run_backup(settings: Settings, source: Path, state: Path, run: Runner,
                ping: Callable[[str], None]) -> dict:
-    state.mkdir(parents=True, exist_ok=True)
     env = command_env(settings)
-    with open(state / "lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise BackupError("a backup is already running") from None
+    with _lock(state):
         staging = state / "staging"
         shutil.rmtree(staging, ignore_errors=True)
         try:
@@ -244,3 +267,138 @@ def run_backup(settings: Settings, source: Path, state: Path, run: Runner,
     except Exception as error:  # the copy is safe; the outside monitor will notice the silence
         print(f"warning: ping failed ({type(error).__name__})", flush=True)
     return manifest
+
+
+def is_healthy(settings: Optional[Settings], status: Optional[dict], now: datetime,
+               started_at: datetime) -> bool:
+    if settings is None:
+        return True
+    last = (status or {}).get("last_success_at")
+    return now - (datetime.fromisoformat(last) if last else started_at) <= MAX_AGE
+
+
+def is_overdue(status: Optional[dict], now: datetime) -> bool:
+    last = (status or {}).get("last_success_at")
+    return not last or now - datetime.fromisoformat(last) > timedelta(hours=24)
+
+
+def next_run(now: datetime, at: time) -> datetime:
+    target = now.replace(hour=at.hour, minute=at.minute, second=0, microsecond=0)
+    return target if target > now else target + timedelta(days=1)
+
+
+def verify(settings: Settings, state: Path, run: Runner) -> list[str]:
+    """Load the latest dumps into temporary databases. Returns the problems found."""
+    env = command_env(settings)
+    with _lock(state):
+        work = state / "verify"
+        staging = state / "staging"
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            checked(run, ["restic", "restore", "latest", "--host", "yfw", "--target", str(work),
+                          "--include", str(staging)], env)
+            restored = work / str(staging.resolve()).lstrip("/")
+            if not (restored / "manifest.json").exists():
+                restored = work / str(staging).lstrip("/")
+            manifest = json.loads((restored / "manifest.json").read_text())
+            problems = []
+            for entry in manifest["databases"]:
+                name = entry["name"]
+                dump = restored / "db" / f"{name}.dump"
+                if not dump.exists():
+                    problems.append(f"{name}: no dump in the snapshot")
+                    continue
+                scratch = CHECK_PREFIX + name
+                checked(run, ["dropdb", "--if-exists", scratch], env)
+                try:
+                    checked(run, ["createdb", scratch], env)
+                    checked(run, ["pg_restore", "--exit-on-error", "-d", scratch, str(dump)], env)
+                except BackupError as error:
+                    problems.append(f"{name}: {error}")
+                finally:
+                    checked(run, ["dropdb", "--if-exists", scratch], env)
+            return problems
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def run_command(argv: list, env: dict) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, env=env, capture_output=True, text=True)
+
+
+def send_ping(url: str) -> None:
+    with urllib.request.urlopen(url, timeout=30):
+        pass
+
+
+def log(message: str) -> None:
+    print(f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} {message}", flush=True)
+
+
+def _run_once(settings: Settings) -> bool:
+    log("backup started")
+    try:
+        manifest = run_backup(settings, SOURCE, STATE, run_command, send_ping)
+    except BackupError as error:
+        log(f"backup FAILED: {error}")
+        return False
+    log(f"backup done: {len(manifest['databases'])} databases; "
+        f"absent: {manifest['missing'] or 'none'}; NOT covered: {manifest['not_covered'] or 'none'}")
+    return True
+
+
+def _started_at() -> datetime:
+    """When backup was first seen switched on; survives restarts."""
+    marker = STATE / "started"
+    if not marker.exists():
+        STATE.mkdir(parents=True, exist_ok=True)
+        marker.write_text(datetime.now(timezone.utc).isoformat())
+    return datetime.fromisoformat(marker.read_text())
+
+
+def schedule(settings: Optional[Settings]) -> None:
+    if settings is None:
+        log("backup is off: set BACKUP_REPOSITORY, BACKUP_PASSWORD and BACKUP_PING_URL")
+        while True:
+            clock.sleep(3600)
+    _started_at()
+    if is_overdue(read_status(STATE), datetime.now(timezone.utc)):
+        _run_once(settings)
+    while True:
+        target = next_run(datetime.now(timezone.utc), settings.time)
+        log(f"next backup at {target:%Y-%m-%d %H:%M} UTC")
+        while datetime.now(timezone.utc) < target:
+            clock.sleep(min(60, max(1, (target - datetime.now(timezone.utc)).total_seconds())))
+        _run_once(settings)
+
+
+def main(argv: list) -> int:
+    command = argv[0] if argv else "schedule"
+    if command not in ("run", "verify", "health", "schedule"):
+        print("usage: yfw_backup.py run|verify|health|schedule")
+        return 2
+    try:
+        settings = load_settings(os.environ)
+        if command == "schedule":
+            schedule(settings)
+        if command == "health":
+            now = datetime.now(timezone.utc)
+            return 0 if settings is None or is_healthy(settings, read_status(STATE), now, _started_at()) else 1
+        if settings is None:
+            log("backup is off")
+            return 1
+        if command == "run":
+            return 0 if _run_once(settings) else 1
+        problems = verify(settings, STATE, run_command)
+        for problem in problems:
+            log(f"verify FAILED: {problem}")
+        if not problems:
+            log("verify OK")
+        return 1 if problems else 0
+    except BackupError as error:
+        log(f"FAILED: {error}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
