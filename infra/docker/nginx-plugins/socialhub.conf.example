@@ -27,6 +27,9 @@ location /plugins/socialhub/ {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 
+    # The plugin frame is sandboxed (opaque origin): module scripts need CORS to load
+    add_header Access-Control-Allow-Origin "*" always;
+
     # Ensure MIME types are preserved correctly
     proxy_intercept_errors on;
 }

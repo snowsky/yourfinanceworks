@@ -161,6 +161,8 @@ location /plugins/socialhub/ {
     set $upstream_socialhub_ui plugin_socialhub_ui:80;          # ← set BEFORE rewrite
     rewrite ^/plugins/socialhub/(.*)$ /$1 break;                # ← strips prefix
     proxy_pass http://$upstream_socialhub_ui;                   # ← no trailing URI
+    # The plugin frame is sandboxed (opaque origin): module scripts need CORS to load
+    add_header Access-Control-Allow-Origin "*" always;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
