@@ -1090,9 +1090,9 @@ async def import_inventory_csv(
                 if category_name:
                     category = inventory_service.get_category_by_name(category_name)
                     if not category:
-                        category = inventory_service.create_category({"name": category_name, "is_active": True})
+                        category = inventory_service.create_category(InventoryCategoryCreate(name=category_name))
                     item_data['category_id'] = category.id
-                imported_items.append(inventory_service.create_item(item_data, current_user.id))
+                imported_items.append(inventory_service.create_item(InventoryItemCreate(**item_data), current_user.id))
             except Exception as e:
                 db.rollback()
                 logger.error(f"Error importing item on line {line_num}: {e}")
@@ -1126,13 +1126,11 @@ async def export_inventory_csv(
     """Export inventory items to CSV format"""
     try:
         # Get items based on filters
-        filters = {}
-        if not include_inactive:
-            filters['is_active'] = True
-        if category_id:
-            filters['category_id'] = category_id
-
-        items = inventory_service.get_items_with_filters(filters)
+        filters = InventorySearchFilters(
+            is_active=None if include_inactive else True,
+            category_id=category_id,
+        )
+        items = inventory_service.get_items(filters, limit=100_000)
 
         # Create CSV content
         csv_lines = []

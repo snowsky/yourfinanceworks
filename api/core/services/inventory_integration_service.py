@@ -389,6 +389,9 @@ class InventoryIntegrationService:
             delta = round(desired.get(item_id, 0) - recorded.get(item_id, 0), 6)
             if delta == 0:
                 continue
+            item = self.db.query(InventoryItem).filter(InventoryItem.id == item_id).first()
+            if item is None or not item.track_stock:
+                continue
             movements.append(self.stock_service.record_movement(StockMovementCreate(
                 item_id=item_id,
                 movement_type="adjustment",

@@ -1747,3 +1747,7 @@ try:
     )
 except ImportError:
     pass
+
+
+# Registers the session hooks that keep stock in step with invoices
+import core.services.invoice_stock  # noqa: E402,F401

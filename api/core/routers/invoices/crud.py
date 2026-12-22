@@ -1865,6 +1865,11 @@ async def update_invoice(
                     existing_item.quantity = float(getattr(item_data, 'quantity', existing_item.quantity))
                     existing_item.price = float(getattr(item_data, 'price', existing_item.price))
                     existing_item.amount = line_amount(existing_item.quantity, existing_item.price)
+                    sent = getattr(item_data, "model_fields_set", set())
+                    if "inventory_item_id" in sent:
+                        existing_item.inventory_item_id = item_data.inventory_item_id
+                    if "unit_of_measure" in sent:
+                        existing_item.unit_of_measure = item_data.unit_of_measure
                     existing_item.updated_at = get_tenant_timezone_aware_datetime(db)
                     updated_item_ids.add(item_data.id)
                 else:
@@ -1875,7 +1880,9 @@ async def update_invoice(
                         description=item_data.description,
                         quantity=float(item_data.quantity),
                         price=float(item_data.price),
-                        amount=line_amount(item_data.quantity, item_data.price)
+                        amount=line_amount(item_data.quantity, item_data.price),
+                        inventory_item_id=item_data.inventory_item_id,
+                        unit_of_measure=item_data.unit_of_measure,
                     )
                     db.add(db_item)
 
@@ -2021,36 +2028,6 @@ async def update_invoice(
                 # Fallback to IDs if names cannot be resolved
                 print(f"Error resolving client names: {e}")
                 changes.append(f"Client changed from Client ID {old_client_id} to Client ID {invoice.client_id}")
-
-        # Handle inventory stock movements for status changes
-        if "status" in update_data and old_status != invoice.status:
-            from core.services.inventory_integration_service import InventoryIntegrationService
-            integration_service = InventoryIntegrationService(db)
-
-            # Process stock movements when invoice becomes payable
-            if invoice.status in ['paid', 'completed']:
-                try:
-                    logger.info(f"Triggering stock movement processing for invoice {invoice_id} with status '{invoice.status}'")
-                    movements = integration_service.process_invoice_stock_movements(db_invoice, current_user.id)
-                    if movements:
-                        logger.info(f"Successfully processed {len(movements)} stock movements for invoice {invoice_id}")
-                        changes.append(f"Processed {len(movements)} inventory stock movements")
-                    else:
-                        logger.info(f"No stock movements were processed for invoice {invoice_id} (no inventory items found)")
-                except Exception as e:
-                    logger.error(f"Failed to process stock movements for invoice {invoice_id}: {e}")
-                    # Don't fail the invoice update, just log the error
-
-            # Reverse stock movements when invoice is cancelled/refunded
-            elif invoice.status in ['cancelled', 'refunded'] and old_status in ['paid', 'completed']:
-                try:
-                    movements = integration_service.reverse_invoice_stock_movements(db_invoice, current_user.id)
-                    if movements:
-                        logger.info(f"Reversed {len(movements)} stock movements for invoice {invoice_id}")
-                        changes.append(f"Reversed {len(movements)} inventory stock movements")
-                except Exception as e:
-                    logger.error(f"Failed to reverse stock movements for invoice {invoice_id}: {e}")
-                    # Don't fail the invoice update, just log the error
 
         # Only create history entry if there are actual changes
         if changes and len(changes) > 0:
