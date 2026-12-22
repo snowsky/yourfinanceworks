@@ -110,6 +110,9 @@ export const NetWorthWidget: React.FC = () => {
                   </div>
                   <div className="text-xs text-muted-foreground">
                     as of {summary.snapshot_date}
+                    {summary.unconverted_currencies?.length
+                      ? ` · excludes ${summary.unconverted_currencies.join(', ')} (no exchange rate)`
+                      : ''}
                   </div>
                 </div>
                 {delta.pct !== null && history.length > 1 ? (
