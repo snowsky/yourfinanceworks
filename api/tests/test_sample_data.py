@@ -90,14 +90,14 @@ def test_clear_removes_only_sample(db_session):
     db_session.commit()
     db_session.refresh(sample_client)
     sample_inv = Invoice(
-        number="SAMPLE-9", amount=5.0, subtotal=5.0, currency="USD",
+        number="SAMPLE-0006", amount=700.0, subtotal=700.0, currency="USD",
         due_date=datetime.now(timezone.utc), status="sent",
         client_id=sample_client.id, is_sample=True,
     )
     db_session.add(sample_inv)
     db_session.commit()
     db_session.refresh(sample_inv)
-    db_session.add(Payment(invoice_id=sample_inv.id, amount=5.0, currency="USD",
+    db_session.add(Payment(invoice_id=sample_inv.id, amount=700.0, currency="USD",
                            payment_date=datetime.now(timezone.utc), payment_method="card"))
     db_session.commit()
 
