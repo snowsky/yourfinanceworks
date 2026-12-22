@@ -23,7 +23,14 @@ class StockMovementService:
         """Record a new stock movement"""
         try:
             # Validate item exists
-            item = self.db.query(InventoryItem).filter(InventoryItem.id == movement_data.item_id).first()
+            # Locked until commit so concurrent movements don't overwrite each other
+            item = (
+                self.db.query(InventoryItem)
+                .filter(InventoryItem.id == movement_data.item_id)
+                .with_for_update(key_share=True)  # FOR NO KEY UPDATE: rows referencing this one don't block it
+                .populate_existing()
+                .first()
+            )
             if not item:
                 raise ValueError("Inventory item not found")
 

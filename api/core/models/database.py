@@ -17,6 +17,8 @@ SQLALCHEMY_DATABASE_URL = DATABASE_URL
 
 # Context variable to store current tenant ID
 current_tenant_id: ContextVar[int] = ContextVar('current_tenant_id', default=None)
+# Email of the signed-in user making this request, for audit trails
+current_actor_email: ContextVar[str] = ContextVar('current_actor_email', default=None)
 
 # Configure engine based on database type
 if DATABASE_URL and DATABASE_URL.startswith("postgresql"):
@@ -107,6 +109,7 @@ def set_tenant_context(tenant_id: int):
 def clear_tenant_context():
     """Clear the current tenant context"""
     current_tenant_id.set(None)
+    current_actor_email.set(None)
 
 def get_tenant_context() -> int:
     """Get the current tenant context"""

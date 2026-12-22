@@ -67,6 +67,7 @@ class _FakeStock:
 def _inventory_service(stock):
     svc = InventoryIntegrationService.__new__(InventoryIntegrationService)
     svc.stock_service = stock
+    svc.inventory_service = SimpleNamespace(get_item=lambda item_id: SimpleNamespace(track_stock=True))
     return svc
 
 

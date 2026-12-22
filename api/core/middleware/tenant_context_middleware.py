@@ -13,6 +13,7 @@ from core.models.database import (
     clear_tenant_context,
     get_master_db,
     get_tenant_context,
+    current_actor_email,
 )
 from core.models.models import MasterUser, user_tenant_association
 from core.services.tenant_database_manager import tenant_db_manager
@@ -494,6 +495,7 @@ async def tenant_context_middleware(request: Request, call_next):
                             tenant_session.close()
 
                             set_tenant_context(tenant_id)
+                            current_actor_email.set(email)
                             logger.info(
                                 f"✅ Successfully set tenant context to {tenant_id} for user {email_hash}"
                             )

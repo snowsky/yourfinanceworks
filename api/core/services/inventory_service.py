@@ -2,7 +2,8 @@ from typing import Optional, List, Dict, Any
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, func, or_, and_
 from sqlalchemy.exc import IntegrityError
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from statistics import mean
 import logging
 
 from core.models.models_per_tenant import (
@@ -96,6 +97,13 @@ class InventoryService:
     def get_category(self, category_id: int) -> Optional[InventoryCategory]:
         """Get a specific category by ID"""
         return self.db.query(InventoryCategory).filter(InventoryCategory.id == category_id).first()
+
+    def get_category_by_name(self, name: str) -> Optional[InventoryCategory]:
+        return (
+            self.db.query(InventoryCategory)
+            .filter(func.lower(InventoryCategory.name) == name.strip().lower())
+            .first()
+        )
 
     # === Item Operations ===
 
