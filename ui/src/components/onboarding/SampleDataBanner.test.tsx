@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 vi.mock('react-i18next', async () => {
   const { mockT } = await import('@/test/mockT');
@@ -35,6 +35,9 @@ describe('SampleDataBanner', () => {
     render(<SampleDataBanner />);
     const btn = await screen.findByRole('button', { name: /remove sample data/i });
     fireEvent.click(btn);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(onboardingApi.clearSampleData).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: /confirm/i }));
     await waitFor(() => expect(onboardingApi.clearSampleData).toHaveBeenCalled());
   });
 
