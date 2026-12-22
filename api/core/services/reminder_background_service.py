@@ -167,6 +167,18 @@ class ReminderBackgroundService:
         except Exception as e:
             logger.warning(f"Payment reminder pass failed for tenant {tenant_id}: {e}")
 
+        # Reminders to cancel a subscription (commercial, when licensed)
+        try:
+            from commercial.subscriptions.services.subscription_notifications import send_due_cancel_reminders
+            from core.services.feature_config_service import FeatureConfigService
+            if FeatureConfigService.is_enabled("subscription_detection", db=db):
+                send_due_cancel_reminders(db)
+        except ImportError:
+            pass
+        except Exception as e:
+            logger.warning(f"Cancel reminder pass failed for tenant {tenant_id}: {e}")
+            db.rollback()
+
         # Process expense digest schedule
         expense_digest_stats = self._process_expense_digest(db, tenant_id)
         if expense_digest_stats.get("status") not in {"skipped", "failed"}:

@@ -4,8 +4,9 @@ from sqlalchemy import desc
 from datetime import datetime, date, timezone, timedelta
 import logging
 
+from core.models.database import get_master_db, get_tenant_context
+from core.models.models import Tenant
 from core.models.models_per_tenant import SupportedCurrency, CurrencyRate, Client
-from core.models.database import get_tenant_context
 from core.schemas.currency import CurrencyConversion
 
 logger = logging.getLogger(__name__)
@@ -194,3 +195,16 @@ class CurrencyService:
         except Exception as e:
             logger.warning(f"Error validating currency {currency_code}: {e}")
             return False 
+
+
+def organization_currency() -> str:
+    """The current organization's currency (set on the tenant in the master database)."""
+    tenant_id = get_tenant_context()
+    if not tenant_id:
+        return "USD"
+    master = next(get_master_db())
+    try:
+        tenant = master.query(Tenant).filter(Tenant.id == tenant_id).first()
+        return (tenant.default_currency if tenant else None) or "USD"
+    finally:
+        master.close()

@@ -32,6 +32,7 @@ from commercial.subscriptions.services.subscription_notifications import (
 )
 from core.models.models_per_tenant import BankStatementTransaction
 from core.schemas.cashflow import CashFlowThresholdSettings
+from core.services.currency_service import organization_currency
 from core.services.feature_config_service import FeatureConfigService
 from core.services.cashflow_patterns import (
     BANK_STATEMENT_READY_STATUSES,
@@ -174,7 +175,7 @@ def scan_tenant(
                     user_id=user_id,
                     subscription=existing,
                     old_amount=old_amount,
-                    new_amount=avg_amount,
+                    new_amount=existing.amount,
                 )
 
     db.commit()
@@ -263,12 +264,17 @@ def _create_subscription(
     last_date: date,
 ) -> DetectedSubscription:
     ordered = sorted(sample, key=lambda t: t.date)
+    latest_amount = round(abs(float(ordered[-1].amount or 0.0)), 2)
     sub = DetectedSubscription(
+        # Statements carry no currency; their amounts are the organization's
+        currency=organization_currency(),
         merchant_key=merchant_key,
         label=label,
         category=_dominant_category(sample),
-        amount=round(amount, 2),
-        last_amount=round(abs(float(ordered[-1].amount or 0.0)), 2),
+        # ``amount`` is the current price and ``last_amount`` the one before
+        # the latest change; equal until the price changes.
+        amount=latest_amount,
+        last_amount=latest_amount,
         cadence_days=cadence_days,
         confidence=_score_confidence(sample, cadence_days),
         first_seen_date=ordered[0].date,
@@ -291,16 +297,19 @@ def _update_subscription(
     sample: List[BankStatementTransaction],
     last_date: date,
 ) -> Tuple[bool, bool, float]:
-    """Mutate ``sub`` in place. Return (updated, price_changed, old_amount)."""
-    old_amount = float(sub.amount or 0.0)
-    new_amount = round(amount, 2)
-    ordered = sorted(sample, key=lambda t: t.date)
-    last_amount = round(abs(float(ordered[-1].amount or 0.0)), 2)
+    """Mutate ``sub`` in place. Return (updated, price_changed, old_amount).
 
-    price_changed = (
-        old_amount > 0
-        and abs(new_amount - old_amount) / old_amount > PRICE_CHANGE_THRESHOLD
-    )
+    ``amount`` only moves when the latest charge differs from it by more than the
+    threshold, so small steps add up to a change instead of hiding one.
+    """
+    old_amount = float(sub.amount or 0.0)
+    ordered = sorted(sample, key=lambda t: t.date)
+    latest_amount = round(abs(float(ordered[-1].amount or 0.0)), 2)
+
+    def differs(a: float, b: float) -> bool:
+        return b > 0 and abs(a - b) / b > PRICE_CHANGE_THRESHOLD
+
+    price_changed = differs(latest_amount, old_amount)
 
     updated = False
     if sub.last_seen_date != last_date:
@@ -316,14 +325,18 @@ def _update_subscription(
     if sub.charge_count != len(sample):
         sub.charge_count = len(sample)
         updated = True
-    if abs(new_amount - old_amount) > 0.001:
-        sub.amount = new_amount
-        updated = True
-    if sub.last_amount != last_amount:
-        sub.last_amount = last_amount
-        updated = True
     if price_changed:
+        sub.last_amount = old_amount
+        sub.amount = latest_amount
         sub.price_change_acknowledged = False
+        updated = True
+    elif sub.last_amount != sub.amount and not differs(old_amount, float(sub.last_amount or 0.0)):
+        sub.last_amount = sub.amount  # not a change worth reporting
+        updated = True
+    currency = organization_currency()
+    if sub.currency != currency:
+        sub.currency = currency
+        updated = True
 
     new_ids = [t.id for t in ordered[-10:]]
     if sub.source_transaction_ids != new_ids:
