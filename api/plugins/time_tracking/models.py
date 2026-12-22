@@ -201,3 +201,4 @@ class TimeEntry(Base):
 
 # Register private tables whenever the plugin loader imports this module.
 from . import cost_models  # noqa: E402,F401
+from . import invoice_release  # noqa: E402,F401  (releases billed work when an invoice goes away)

@@ -11,9 +11,26 @@ Covers:
 """
 
 from __future__ import annotations
-from typing import Any, Dict, Optional, List
-from datetime import date, datetime
-from pydantic import BaseModel, Field, model_validator
+from typing import Any, Dict, Literal, Optional, List
+from datetime import date, datetime, timezone
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+# Limits for values a caller sends.  They are applied to request models only: response
+# models also carry values that were saved before these limits existed.
+MAX_HOURLY_RATE = 100_000.0
+MAX_MONEY = 1_000_000_000.0
+MAX_HOURS = 1_000_000.0
+MAX_ENTRY_MINUTES = 60 * 24 * 31          # one entry never spans more than a month
+# Statuses a person may set on a finished entry; "in_progress" belongs to the timer and
+# "invoiced" to invoicing.
+EDITABLE_ENTRY_STATUSES = ("logged", "approved")
+
+
+def _as_utc(value: Optional[datetime]) -> Optional[datetime]:
+    """A datetime without a zone is read as UTC, so it can be compared with the others."""
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
 
 
 # ---------------------------------------------------------------------------
@@ -34,6 +51,11 @@ class ProjectBase(BaseModel):
 
 
 class ProjectCreate(ProjectBase):
+    hourly_rate: Optional[float] = Field(None, ge=0, le=MAX_HOURLY_RATE)
+    fixed_amount: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
+    budget_hours: Optional[float] = Field(None, ge=0, le=MAX_HOURS)
+    budget_amount: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
+
     pass
 
 
@@ -42,10 +64,10 @@ class ProjectUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     billing_method: Optional[str] = None
-    hourly_rate: Optional[float] = None
-    fixed_amount: Optional[float] = None
-    budget_hours: Optional[float] = None
-    budget_amount: Optional[float] = None
+    hourly_rate: Optional[float] = Field(None, ge=0, le=MAX_HOURLY_RATE)
+    fixed_amount: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
+    budget_hours: Optional[float] = Field(None, ge=0, le=MAX_HOURS)
+    budget_amount: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
     status: Optional[str] = None
     currency: Optional[str] = None
 
@@ -83,13 +105,15 @@ class ProjectTaskBase(BaseModel):
 
 class ProjectTaskCreate(ProjectTaskBase):
     project_id: int
+    estimated_hours: Optional[float] = Field(None, ge=0, le=MAX_HOURS)
+    hourly_rate: Optional[float] = Field(None, ge=0, le=MAX_HOURLY_RATE)
 
 
 class ProjectTaskUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
-    estimated_hours: Optional[float] = None
-    hourly_rate: Optional[float] = None
+    estimated_hours: Optional[float] = Field(None, ge=0, le=MAX_HOURS)
+    hourly_rate: Optional[float] = Field(None, ge=0, le=MAX_HOURLY_RATE)
     status: Optional[str] = None
     kanban_status: Optional[str] = None
     kanban_position: Optional[int] = None
@@ -200,9 +224,19 @@ class TimeEntryCreate(TimeEntryBase):
     For manual log: provide started_at + ended_at OR started_at + duration_minutes.
     For timer start: provide only started_at (ended_at is None, status='in_progress').
     """
+    # Only an admin's value is used; everyone else gets the task or project rate.
+    hourly_rate: float = Field(0.0, ge=0, le=MAX_HOURLY_RATE)
     started_at: datetime
     ended_at: Optional[datetime] = None
-    duration_minutes: Optional[int] = None
+    duration_minutes: Optional[int] = Field(None, ge=0, le=MAX_ENTRY_MINUTES)
+
+    _utc = field_validator("started_at", "ended_at")(_as_utc)
+
+    @model_validator(mode="after")
+    def _end_not_before_start(self):
+        if self.ended_at is not None and self.ended_at < self.started_at:
+            raise ValueError("ended_at must not be before started_at")
+        return self
 
 
 class TimeEntryUpdate(BaseModel):
@@ -211,10 +245,12 @@ class TimeEntryUpdate(BaseModel):
     notes: Optional[str] = None
     started_at: Optional[datetime] = None
     ended_at: Optional[datetime] = None
-    duration_minutes: Optional[int] = None
-    hourly_rate: Optional[float] = None
+    duration_minutes: Optional[int] = Field(None, ge=0, le=MAX_ENTRY_MINUTES)
+    hourly_rate: Optional[float] = Field(None, ge=0, le=MAX_HOURLY_RATE)
     billable: Optional[bool] = None
-    status: Optional[str] = None
+    status: Optional[Literal["logged", "approved"]] = None
+
+    _utc = field_validator("started_at", "ended_at")(_as_utc)
 
 
 class TimeEntryResponse(TimeEntryBase):
@@ -257,14 +293,19 @@ class TimerStartRequest(BaseModel):
     project_id: int
     task_id: Optional[int] = None
     description: Optional[str] = None
-    hourly_rate: float
+    # Only an admin's value is used; everyone else gets the task or project rate.
+    hourly_rate: float = Field(0.0, ge=0, le=MAX_HOURLY_RATE)
     billable: bool = True
     started_at: Optional[datetime] = None  # defaults to now() if omitted
+
+    _utc = field_validator("started_at")(_as_utc)
 
 
 class TimerStopRequest(BaseModel):
     notes: Optional[str] = None
     ended_at: Optional[datetime] = None  # defaults to now() if omitted
+
+    _utc = field_validator("ended_at")(_as_utc)
 
 
 class TimerActiveResponse(BaseModel):
@@ -331,8 +372,8 @@ class UnbilledItemsResponse(BaseModel):
 
 class ProjectInvoiceRequest(BaseModel):
     """Request body to generate an invoice from unbilled items."""
-    time_entry_ids: List[int] = []
-    expense_ids: List[int] = []
+    time_entry_ids: List[int] = Field(default_factory=list, max_length=1000)
+    expense_ids: List[int] = Field(default_factory=list, max_length=1000)
     due_date: Optional[str] = None   # ISO date string, e.g. "2026-04-01"
     notes: Optional[str] = None
 
