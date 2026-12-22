@@ -48,6 +48,8 @@ class DailyBalance(BaseModel):
 
 class CashFlowForecastResponse(BaseModel):
     """Response for cash flow forecast endpoint."""
+    currency: str = "USD"
+    currencies: List[str] = Field(default_factory=list, description="Currencies that have data")
     period: str
     start_date: date
     end_date: date
@@ -64,6 +66,7 @@ class CashFlowForecastResponse(BaseModel):
 
 class CashRunwayResponse(BaseModel):
     """Response for cash runway calculator."""
+    currency: str = "USD"
     current_balance: float
     average_daily_burn: float
     average_daily_income: float
@@ -95,6 +98,7 @@ class ScenarioInput(BaseModel):
 
 class ScenarioResult(BaseModel):
     """Result of a what-if scenario analysis."""
+    currency: str = "USD"
     scenario_description: str
     baseline_end_balance: float
     scenario_end_balance: float
@@ -172,6 +176,7 @@ class CashFlowThresholdUpdate(BaseModel):
 
 class CashFlowAlertResponse(BaseModel):
     """Response for cash flow alerts check."""
+    currency: str = "USD"
     has_alerts: bool
     alerts: List[str]
     current_balance: float

@@ -8,7 +8,7 @@ Provides endpoints for:
 - Cash flow alerts and threshold management
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import Optional
 
@@ -29,6 +29,8 @@ from core.schemas.cashflow import (
 )
 from core.services.cashflow_service import CashFlowService
 
+CURRENCY = Query(None, pattern="^[A-Za-z]{3}$", description="Only amounts in this currency")
+
 router = APIRouter(
     prefix="/cashflow",
     tags=["cashflow"],
@@ -40,6 +42,7 @@ router = APIRouter(
 async def get_cash_flow_forecast(
     period: ForecastPeriod = ForecastPeriod.THIRTY_DAYS,
     current_balance: Optional[float] = None,
+    currency: Optional[str] = CURRENCY,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
@@ -49,7 +52,7 @@ async def get_cash_flow_forecast(
     - **period**: Forecast period - '7d', '30d', '90d', or '365d'
     - **current_balance**: Optional override for starting balance
     """
-    service = CashFlowService(db)
+    service = CashFlowService(db, currency=currency)
     return service.get_forecast(period=period.value, current_balance=current_balance)
 
 
@@ -57,6 +60,7 @@ async def get_cash_flow_forecast(
 @require_feature("cash_flow")
 async def get_cash_runway(
     current_balance: Optional[float] = None,
+    currency: Optional[str] = CURRENCY,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
@@ -65,7 +69,7 @@ async def get_cash_runway(
 
     Uses last 90 days of historical data to project burn rate.
     """
-    service = CashFlowService(db)
+    service = CashFlowService(db, currency=currency)
     return service.get_runway(current_balance=current_balance)
 
 
@@ -75,6 +79,7 @@ async def run_scenario(
     scenario: ScenarioInput,
     period: ForecastPeriod = ForecastPeriod.THIRTY_DAYS,
     current_balance: Optional[float] = None,
+    currency: Optional[str] = CURRENCY,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
@@ -86,7 +91,7 @@ async def run_scenario(
     - What if we have an unexpected expense?
     - What if revenue changes by X%?
     """
-    service = CashFlowService(db)
+    service = CashFlowService(db, currency=currency)
     return service.run_scenario(
         scenario=scenario, period=period.value, current_balance=current_balance
     )
@@ -96,6 +101,7 @@ async def run_scenario(
 @require_feature("cash_flow")
 async def get_cash_flow_alerts(
     current_balance: Optional[float] = None,
+    currency: Optional[str] = CURRENCY,
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user),
 ):
@@ -105,7 +111,7 @@ async def get_cash_flow_alerts(
     Returns alerts if current or projected balance drops below
     safety or warning thresholds.
     """
-    service = CashFlowService(db)
+    service = CashFlowService(db, currency=currency)
     return service.get_alerts(current_balance=current_balance)
 
 

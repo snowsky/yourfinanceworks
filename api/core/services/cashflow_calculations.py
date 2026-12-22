@@ -135,6 +135,7 @@ def apply_invoice_delays(
 def generate_alerts(
     daily_balances: List[DailyBalance],
     thresholds: CashFlowThresholdSettings,
+    currency: str = "",
 ) -> List[str]:
     """Generate alerts based on projected balances and thresholds."""
     alerts = []
@@ -145,18 +146,18 @@ def generate_alerts(
             break
 
     for daily in daily_balances:
-        if daily.projected_balance < thresholds.safety_threshold:
+        if thresholds.safety_threshold and daily.projected_balance < thresholds.safety_threshold:
             alerts.append(
                 f"⚠️ Balance projected to drop below safety threshold "
-                f"(${thresholds.safety_threshold:,.2f}) on {daily.date}"
+                f"({thresholds.safety_threshold:,.2f} {currency}) on {daily.date}"
             )
             break
 
     for daily in daily_balances:
-        if daily.projected_balance < thresholds.warning_threshold:
+        if thresholds.warning_threshold and daily.projected_balance < thresholds.warning_threshold:
             alerts.append(
                 f"🟡 Balance projected to approach warning level "
-                f"(${thresholds.warning_threshold:,.2f}) on {daily.date}"
+                f"({thresholds.warning_threshold:,.2f} {currency}) on {daily.date}"
             )
             break
 

@@ -609,6 +609,7 @@
       "view_all_count": "View all {{count}} flagged items"
     },
     "cashflow": {
+      "one_currency": "{{currency}} only. Other currencies are on the forecast page.",
       "title": "Cash flow forecast",
       "subtitle": "Projected over the next 30 days",
       "view": "View forecast",

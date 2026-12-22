@@ -75,15 +75,53 @@ CASHFLOW_SETTINGS_KEY = "cashflow_thresholds"
 MIN_CONCRETE_ENTRIES_FOR_PATTERN = 5
 
 
+def _currency_of(*columns):
+    """The first of these columns that is set, upper-cased."""
+    return func.upper(func.coalesce(*columns, "USD"))
+
+
 class CashFlowService:
     """Service for cash flow forecasting and analysis."""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, currency: Optional[str] = None):
+        """Every figure is in one currency; amounts are never converted or mixed.
+
+        Without ``currency``, that is the one set for the alert thresholds.
+        """
         self.db = db
+        self._requested_currency = currency.upper() if currency else None
         self._threshold_settings_cache: Optional[CashFlowThresholdSettings] = None
         self._bank_transaction_cache: Dict[
             Tuple[str, date, date], List[BankStatementTransaction]
         ] = {}
+
+    @property
+    def default_currency(self) -> str:
+        return (self._get_threshold_settings().currency or "USD").upper()
+
+    @property
+    def currency(self) -> str:
+        return self._requested_currency or self.default_currency
+
+    def available_currencies(self) -> List[str]:
+        """Currencies with money recorded or owed, the default one first."""
+        found = set()
+        for query in (
+            self.db.query(_currency_of(Invoice.currency)).filter(Invoice.is_deleted == False),  # noqa: E712
+            self.db.query(_currency_of(Expense.currency)).filter(Expense.is_deleted == False),  # noqa: E712
+            self.db.query(_currency_of(Invoice.currency, Payment.currency))
+            .select_from(Payment)
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id),
+        ):
+            found.update(row[0] for row in query.distinct().all())
+        return [self.default_currency, *sorted(found - {self.default_currency})]
+
+    def _alert_settings(self) -> CashFlowThresholdSettings:
+        """The thresholds are amounts in the default currency only."""
+        settings = self._get_threshold_settings()
+        if self.currency == self.default_currency:
+            return settings
+        return settings.model_copy(update={"safety_threshold": 0.0, "warning_threshold": 0.0})
 
     def get_current_balance(self) -> float:
         """
@@ -98,6 +136,7 @@ class CashFlowService:
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
             .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
             .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
+            .filter(_currency_of(Invoice.currency, Payment.currency) == self.currency)
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date <= now)
             .scalar()
@@ -107,6 +146,7 @@ class CashFlowService:
         total_expenses = (
             self.db.query(func.coalesce(func.sum(Expense.amount), 0.0))
             .filter(Expense.is_deleted == False)  # noqa: E712
+            .filter(_currency_of(Expense.currency) == self.currency)
             .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date <= now)
@@ -151,9 +191,11 @@ class CashFlowService:
         projected_end_balance = current_balance + net_change
 
         # Generate alerts
-        alerts = generate_alerts(daily_balances, settings)
+        alerts = generate_alerts(daily_balances, self._alert_settings(), self.currency)
 
         return CashFlowForecastResponse(
+            currency=self.currency,
+            currencies=self.available_currencies(),
             period=period,
             start_date=today,
             end_date=end_date,
@@ -186,6 +228,7 @@ class CashFlowService:
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
             .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
             .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
+            .filter(_currency_of(Invoice.currency, Payment.currency) == self.currency)
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date >= ninety_days_ago)
             .filter(Payment.payment_date <= now)
@@ -206,6 +249,7 @@ class CashFlowService:
         total_expenses_90d = (
             self.db.query(func.coalesce(func.sum(Expense.amount), 0.0))
             .filter(Expense.is_deleted == False)  # noqa: E712
+            .filter(_currency_of(Expense.currency) == self.currency)
             .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date >= ninety_days_ago)
@@ -239,6 +283,7 @@ class CashFlowService:
             runway_date = date.today() + timedelta(days=runway_days)
 
         return CashRunwayResponse(
+            currency=self.currency,
             current_balance=current_balance,
             average_daily_burn=avg_daily_burn,
             average_daily_income=avg_daily_income,
@@ -266,6 +311,7 @@ class CashFlowService:
             current_balance = self.get_current_balance()
 
         settings = self._get_threshold_settings()
+        thresholds = self._alert_settings()
 
         # Get baseline projections
         baseline_inflows = self._get_projected_inflows(today, end_date, settings)
@@ -360,23 +406,24 @@ class CashFlowService:
                 break
 
         # Count days below threshold
-        days_below = sum(1 for db_entry in daily_balances if db_entry.projected_balance < settings.safety_threshold)
+        days_below = sum(1 for db_entry in daily_balances if db_entry.projected_balance < thresholds.safety_threshold)
 
         # Generate alerts
         alerts = []
         if lowest_balance < 0:
             alerts.append(f"⚠️ Balance goes negative on {lowest_balance_date}")
-        if lowest_balance < settings.safety_threshold:
+        if thresholds.safety_threshold and lowest_balance < thresholds.safety_threshold:
             alerts.append(
-                f"⚠️ Balance drops below safety threshold (${settings.safety_threshold:,.2f}) "
+                f"⚠️ Balance drops below safety threshold ({thresholds.safety_threshold:,.2f} {self.currency}) "
                 f"on {lowest_balance_date}"
             )
-        if days_below > 0:
+        if thresholds.safety_threshold and days_below > 0:
             alerts.append(f"⚠️ Balance is below safety threshold for {days_below} days in this scenario")
 
         balance_impact = scenario_end_balance - baseline_end_balance
 
         return ScenarioResult(
+            currency=self.currency,
             scenario_description=scenario.description,
             baseline_end_balance=baseline_end_balance,
             scenario_end_balance=scenario_end_balance,
@@ -393,19 +440,20 @@ class CashFlowService:
         if current_balance is None:
             current_balance = self.get_current_balance()
 
-        thresholds = self._get_threshold_settings()
+        thresholds = self._alert_settings()
         alerts = []
 
         # Check current balance against thresholds
+        money = lambda amount: f"{amount:,.2f} {self.currency}"
         if current_balance < thresholds.safety_threshold:
             alerts.append(
-                f"🔴 CRITICAL: Current balance (${current_balance:,.2f}) is below "
-                f"safety threshold (${thresholds.safety_threshold:,.2f})"
+                f"🔴 CRITICAL: Current balance ({money(current_balance)}) is below "
+                f"safety threshold ({money(thresholds.safety_threshold)})"
             )
         elif current_balance < thresholds.warning_threshold:
             alerts.append(
-                f"🟡 WARNING: Current balance (${current_balance:,.2f}) is approaching "
-                f"safety threshold (${thresholds.safety_threshold:,.2f})"
+                f"🟡 WARNING: Current balance ({money(current_balance)}) is approaching "
+                f"safety threshold ({money(thresholds.safety_threshold)})"
             )
 
         # Project forward to find when threshold might be breached
@@ -423,6 +471,7 @@ class CashFlowService:
                 break
 
         return CashFlowAlertResponse(
+            currency=self.currency,
             has_alerts=len(alerts) > 0,
             alerts=alerts,
             current_balance=current_balance,
@@ -583,6 +632,7 @@ class CashFlowService:
                 self.db.query(Invoice)
                 .filter(Invoice.is_deleted == False)  # noqa: E712
                 .filter(Invoice.status.in_(["sent", "pending", "overdue", "partially_paid"]))
+                .filter(_currency_of(Invoice.currency) == self.currency)
                 # Invoice.due_date is a naive DateTime column; mixing tz-aware
                 # values here raises "can't compare timestamptz with timestamp"
                 # on Postgres.
@@ -619,6 +669,7 @@ class CashFlowService:
                 self.db.query(Invoice)
                 .filter(Invoice.is_deleted == False)  # noqa: E712
                 .filter(Invoice.is_recurring == True)  # noqa: E712
+                .filter(_currency_of(Invoice.currency) == self.currency)
                 # A draft (such as a fresh clone) isn't issued, so it neither
                 # bills anything nor replaces an established schedule.
                 .filter(Invoice.status.notin_(["cancelled", "draft"]))
@@ -714,6 +765,7 @@ class CashFlowService:
             upcoming_expenses = (
                 self.db.query(Expense)
                 .filter(Expense.is_deleted == False)  # noqa: E712
+                .filter(_currency_of(Expense.currency) == self.currency)
                 .filter(Expense.status.in_(["pending", "approved", "recorded"]))
                 .filter(Expense.expense_date > now)
                 .filter(Expense.expense_date <= datetime.combine(end_date, datetime.max.time(), tzinfo=timezone.utc))
@@ -856,31 +908,40 @@ class CashFlowService:
         # The same window as the totals these rows are added to
         since = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
         until = datetime.now(timezone.utc)
-        paid = set()
+        paid = []
         if invoice_ids:
-            paid = {
-                row[0]
-                for row in self.db.query(Payment.invoice_id)
+            paid = (
+                self.db.query(Payment.invoice_id, Payment.amount, _currency_of(Invoice.currency, Payment.currency))
                 .join(Invoice, Invoice.id == Payment.invoice_id)
                 .filter(Invoice.is_deleted == False)  # noqa: E712
                 .filter(Payment.invoice_id.in_(invoice_ids))
                 .filter(Payment.payment_date >= since, Payment.payment_date <= until)
                 .all()
-            }
-        spent = set()
+            )
+        spent = []
         if expense_ids:
-            spent = {
-                row[0]
-                for row in self.db.query(Expense.id)
+            spent = (
+                self.db.query(Expense.id, Expense.amount, _currency_of(Expense.currency))
                 .filter(Expense.id.in_(expense_ids))
                 .filter(Expense.expense_date >= since, Expense.expense_date <= until)
                 .filter(Expense.is_deleted == False)  # noqa: E712
                 .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
                 .all()
-            }
+            )
+
+        def is_that_record(txn, record_id, rows_of_that_kind) -> bool:
+            # A record in another currency is this money only if the numbers
+            # match; otherwise the bank converted it.
+            return any(
+                found_id == record_id
+                and (currency == self.currency or abs(abs(float(txn.amount)) - float(amount or 0.0)) < 0.005)
+                for found_id, amount, currency in rows_of_that_kind
+            )
+
         return [
             txn for txn in rows
-            if txn.invoice_id not in paid and txn.expense_id not in spent
+            if not is_that_record(txn, txn.invoice_id, paid)
+            and not is_that_record(txn, txn.expense_id, spent)
         ]
 
     def _get_matching_bank_statement_transactions(
@@ -897,6 +958,10 @@ class CashFlowService:
         historical-average paths; without caching that hits the join 4+ times
         with identical parameters.
         """
+        # Statement rows carry no currency, so they count as the default one.
+        if self.currency != self.default_currency:
+            return []
+
         cache_key = (transaction_type, start_date, end_date)
         cached = self._bank_transaction_cache.get(cache_key)
         if cached is not None:
@@ -951,6 +1016,8 @@ class CashFlowService:
         query = (
             self.db.query(Payment)
             .options(joinedload(Payment.invoice))
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(_currency_of(Invoice.currency, Payment.currency) == self.currency)
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date >= ninety_days_ago)
             .filter(Payment.payment_date <= now)
@@ -983,6 +1050,7 @@ class CashFlowService:
         query = (
             self.db.query(Expense)
             .filter(Expense.is_deleted == False)  # noqa: E712
+            .filter(_currency_of(Expense.currency) == self.currency)
             .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date >= ninety_days_ago)
@@ -1020,6 +1088,7 @@ class CashFlowService:
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
             .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
             .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
+            .filter(_currency_of(Invoice.currency, Payment.currency) == self.currency)
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date >= ninety_days_ago)
             .filter(Payment.payment_date <= now)
@@ -1050,6 +1119,7 @@ class CashFlowService:
         total = (
             self.db.query(func.coalesce(func.sum(Expense.amount), 0.0))
             .filter(Expense.is_deleted == False)  # noqa: E712
+            .filter(_currency_of(Expense.currency) == self.currency)
             .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date >= ninety_days_ago)

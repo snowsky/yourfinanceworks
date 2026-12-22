@@ -31,6 +31,8 @@ export interface DailyBalance {
 }
 
 export interface CashFlowForecastResponse {
+  currency: string;
+  currencies: string[];
   period: string;
   start_date: string;
   end_date: string;
@@ -46,6 +48,7 @@ export interface CashFlowForecastResponse {
 }
 
 export interface CashRunwayResponse {
+  currency: string;
   current_balance: number;
   average_daily_burn: number;
   average_daily_income: number;
@@ -68,6 +71,7 @@ export interface ScenarioInput {
 }
 
 export interface ScenarioResult {
+  currency: string;
   scenario_description: string;
   baseline_end_balance: number;
   scenario_end_balance: number;
@@ -96,6 +100,7 @@ export interface CashFlowThresholdSettings {
 }
 
 export interface CashFlowAlertResponse {
+  currency: string;
   has_alerts: boolean;
   alerts: string[];
   current_balance: number;
@@ -107,36 +112,31 @@ export interface CashFlowAlertResponse {
 
 export type ForecastPeriod = '7d' | '30d' | '90d' | '365d';
 
+const query = ({ period, currentBalance, currency }: { period?: string; currentBalance?: number; currency?: string }) => {
+  const params = new URLSearchParams();
+  if (period) params.set('period', period);
+  if (currentBalance !== undefined) params.set('current_balance', String(currentBalance));
+  if (currency) params.set('currency', currency);
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+};
+
 // API client
 export const cashflowApi = {
-  getForecast: (period: ForecastPeriod = '30d', currentBalance?: number) => {
-    const params = new URLSearchParams({ period });
-    if (currentBalance !== undefined) params.set('current_balance', String(currentBalance));
-    return apiRequest<CashFlowForecastResponse>(`/cashflow/forecast?${params}`);
-  },
+  getForecast: (period: ForecastPeriod = '30d', currentBalance?: number, currency?: string) =>
+    apiRequest<CashFlowForecastResponse>(`/cashflow/forecast${query({ period, currentBalance, currency })}`),
 
-  getRunway: (currentBalance?: number) => {
-    const params = new URLSearchParams();
-    if (currentBalance !== undefined) params.set('current_balance', String(currentBalance));
-    const qs = params.toString();
-    return apiRequest<CashRunwayResponse>(`/cashflow/runway${qs ? '?' + qs : ''}`);
-  },
+  getRunway: (currentBalance?: number, currency?: string) =>
+    apiRequest<CashRunwayResponse>(`/cashflow/runway${query({ currentBalance, currency })}`),
 
-  runScenario: (scenario: ScenarioInput, period: ForecastPeriod = '30d', currentBalance?: number) => {
-    const params = new URLSearchParams({ period });
-    if (currentBalance !== undefined) params.set('current_balance', String(currentBalance));
-    return apiRequest<ScenarioResult>(`/cashflow/scenario?${params}`, {
+  runScenario: (scenario: ScenarioInput, period: ForecastPeriod = '30d', currentBalance?: number, currency?: string) =>
+    apiRequest<ScenarioResult>(`/cashflow/scenario${query({ period, currentBalance, currency })}`, {
       method: 'POST',
       body: JSON.stringify(scenario),
-    });
-  },
+    }),
 
-  getAlerts: (currentBalance?: number) => {
-    const params = new URLSearchParams();
-    if (currentBalance !== undefined) params.set('current_balance', String(currentBalance));
-    const qs = params.toString();
-    return apiRequest<CashFlowAlertResponse>(`/cashflow/alerts${qs ? '?' + qs : ''}`);
-  },
+  getAlerts: (currentBalance?: number, currency?: string) =>
+    apiRequest<CashFlowAlertResponse>(`/cashflow/alerts${query({ currentBalance, currency })}`),
 
   getThresholds: () =>
     apiRequest<CashFlowThresholdSettings>('/cashflow/settings/thresholds'),
