@@ -83,3 +83,10 @@ def test_due_cancel_reminder_is_sent_to_admins_once(db_session, create_test_user
     db_session.query(ReminderNotification).delete()
     db_session.query(DetectedSubscription).delete()
     db_session.commit()
+
+
+def test_a_change_just_over_the_threshold_survives_a_rescan():
+    sub = _subscription(10.0, 10.0)
+    assert _rescan(sub, 10.0, 10.51)[1] is True
+    _rescan(sub, 10.0, 10.51)
+    assert (sub.last_amount, sub.amount) == (10.0, 10.51)

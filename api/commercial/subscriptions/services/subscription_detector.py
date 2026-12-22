@@ -330,7 +330,7 @@ def _update_subscription(
         sub.amount = latest_amount
         sub.price_change_acknowledged = False
         updated = True
-    elif sub.last_amount != sub.amount and not differs(float(sub.last_amount or 0.0), old_amount):
+    elif sub.last_amount != sub.amount and not differs(old_amount, float(sub.last_amount or 0.0)):
         sub.last_amount = sub.amount  # not a change worth reporting
         updated = True
     currency = organization_currency()
