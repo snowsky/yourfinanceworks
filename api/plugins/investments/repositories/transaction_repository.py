@@ -490,6 +490,7 @@ t_date: Start date filter (inclusive)
     def check_duplicate_transaction(
         self,
         portfolio_id: int,
+        tenant_id: int,
         transaction_type: TransactionType,
         transaction_date: date,
         total_amount: Decimal,
@@ -502,6 +503,7 @@ t_date: Start date filter (inclusive)
 
         Args:
             portfolio_id: Portfolio ID
+            tenant_id: Tenant ID for isolation
             transaction_type: Transaction type
             transaction_date: Transaction date
             total_amount: Transaction amount

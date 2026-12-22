@@ -40,7 +40,9 @@ class ConflictError(InvestmentError):
 
 class DuplicateTransactionError(ConflictError):
     """Raised when a duplicate transaction is detected (HTTP 409)"""
-    pass
+
+    def __init__(self, message: str = "Duplicate transaction detected", details=None):
+        super().__init__(message, details)
 
 
 class InsufficientQuantityError(ValidationError):

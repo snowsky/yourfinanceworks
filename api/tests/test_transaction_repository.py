@@ -313,6 +313,7 @@ class TestTransactionRepository:
         # Check for duplicate (should find it)
         is_duplicate = transaction_repo.check_duplicate_transaction(
             portfolio_id=sample_portfolio.id,
+            tenant_id=sample_portfolio.tenant_id,
             transaction_type=TransactionType.BUY,
             transaction_date=date(2024, 1, 15),
             total_amount=Decimal('5000'),
@@ -325,6 +326,7 @@ class TestTransactionRepository:
         # Check for non-duplicate (different amount)
         is_not_duplicate = transaction_repo.check_duplicate_transaction(
             portfolio_id=sample_portfolio.id,
+            tenant_id=sample_portfolio.tenant_id,
             transaction_type=TransactionType.BUY,
             transaction_date=date(2024, 1, 15),
             total_amount=Decimal('6000'),  # Different amount
