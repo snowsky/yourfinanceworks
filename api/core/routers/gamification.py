@@ -21,11 +21,7 @@ from core.schemas.gamification import (
     EnableGamificationRequest,
     DisableGamificationRequest,
     GamificationPreferences,
-    FinancialEvent,
-    ProcessFinancialEventRequest,
-    ProcessFinancialEventResponse,
     GamificationDashboard,
-    GamificationResult,
     AchievementCategory,
     AchievementResponse,
     StreakStatusResponse,
@@ -41,6 +37,8 @@ from core.schemas.gamification import (
 )
 from core.routers.auth import get_current_user
 from core.models.models_per_tenant import User
+from core.utils.rbac import require_admin
+from core.models.gamification import Achievement
 
 logger = logging.getLogger(__name__)
 
@@ -190,49 +188,6 @@ async def get_dashboard(
         )
 
 
-@router.post("/events/process", response_model=ProcessFinancialEventResponse)
-async def process_financial_event(
-    request: ProcessFinancialEventRequest,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """
-    Process a financial event for gamification.
-    This endpoint is typically called by other services when financial actions occur.
-    """
-    try:
-        # Ensure the event is for the current user
-        if request.event.user_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cannot process events for other users"
-            )
-        
-        gamification_service = GamificationService(db)
-        result = await gamification_service.process_financial_event(request.event)
-        
-        if result is None:
-            return ProcessFinancialEventResponse(
-                success=True,
-                result=None,
-                message="Gamification is disabled for this user"
-            )
-        
-        return ProcessFinancialEventResponse(
-            success=True,
-            result=result,
-            message="Event processed successfully"
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error processing financial event for user {current_user.id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to process financial event"
-        )
-
-
 @router.get("/validate")
 async def validate_module_state(
     current_user: User = Depends(get_current_user),
@@ -265,30 +220,6 @@ async def health_check():
         "module": "gamification",
         "version": "1.0.0"
     }
-
-
-# Internal endpoints for system integration
-@router.post("/internal/process-event", response_model=Optional[GamificationResult])
-async def internal_process_event(
-    event: FinancialEvent,
-    db: Session = Depends(get_db)
-):
-    """
-    Internal endpoint for processing financial events.
-    This endpoint is used by other services and doesn't require user authentication.
-    Should be protected by internal network security.
-    """
-    try:
-        gamification_service = GamificationService(db)
-        result = await gamification_service.process_financial_event(event)
-        return result
-    except Exception as e:
-        logger.error(f"Error processing internal financial event: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to process financial event"
-        )
-
 
 @router.get("/level/progress")
 async def get_level_progress(
@@ -382,28 +313,6 @@ async def get_level_curve_info(
         )
 
 
-@router.get("/internal/user/{user_id}/enabled")
-async def internal_check_enabled(
-    user_id: int,
-    db: Session = Depends(get_db)
-):
-    """
-    Internal endpoint to check if gamification is enabled for a specific user.
-    Used by other services to determine if they should send gamification events.
-    """
-    try:
-        gamification_service = GamificationService(db)
-        enabled = await gamification_service.is_enabled_for_user(user_id)
-        return {"user_id": user_id, "enabled": enabled}
-    except Exception as e:
-        logger.error(f"Error checking if gamification is enabled for user {user_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to check gamification status"
-        )
-
-
-# Achievement Management Endpoints
 @router.get("/achievements", response_model=List[Dict[str, Any]])
 async def get_user_achievements(
     category: Optional[AchievementCategory] = None,
@@ -492,10 +401,8 @@ async def initialize_achievements(
     This endpoint should be called during system setup or when adding new achievements.
     Requires admin privileges.
     """
+    require_admin(current_user, "manage gamification")
     try:
-        # TODO: Add admin privilege check
-        # For now, any authenticated user can initialize achievements
-        
         gamification_service = GamificationService(db)
         success = await gamification_service.initialize_achievements()
         
@@ -525,13 +432,15 @@ async def get_achievement_rules(
     Get all achievement definitions/rules.
     Returns the complete list of achievement rules with their requirements.
     """
+    require_admin(current_user, "manage gamification")
     try:
-        # TODO: Add admin privilege check if needed
-        # For now, any authenticated user can view achievement rules
-        
         from core.services.achievement_engine import AchievementEngine
         achievement_engine = AchievementEngine(db)
-        rules = achievement_engine._get_achievement_definitions()
+        stored = dict(db.query(Achievement.achievement_id, Achievement.is_active).all())
+        rules = [
+            {**rule, "is_active": stored.get(rule["achievement_id"], rule.get("is_active", True))}
+            for rule in achievement_engine._get_achievement_definitions()
+        ]
         
         return {
             "rules": rules,
@@ -555,11 +464,8 @@ async def toggle_achievement_rule(
     Toggle an achievement rule's active status.
     Requires admin privileges.
     """
+    require_admin(current_user, "manage gamification")
     try:
-        # TODO: Add admin privilege check if needed
-        # For now, any authenticated user can toggle achievement rules
-        
-        from core.models.gamification import Achievement
         from sqlalchemy import select
         
         # Find the achievement in the database
@@ -706,9 +612,8 @@ async def get_users_at_streak_risk(
     
     Requires admin privileges.
     """
+    require_admin(current_user, "manage gamification")
     try:
-        # TODO: Add admin privilege check
-        
         valid_risk_levels = ["safe", "low_risk", "medium_risk", "high_risk", "broken"]
         if risk_level not in valid_risk_levels:
             raise HTTPException(
@@ -928,9 +833,8 @@ async def create_challenge(
     Create a new challenge template.
     Requires admin privileges.
     """
+    require_admin(current_user, "manage gamification")
     try:
-        # TODO: Add admin privilege check
-        
         challenge_manager = ChallengeManager(db)
         challenge = await challenge_manager.create_challenge_template(challenge_data)
         return challenge
@@ -952,9 +856,8 @@ async def initialize_default_challenges(
     This endpoint should be called during system setup.
     Requires admin privileges.
     """
+    require_admin(current_user, "manage gamification")
     try:
-        # TODO: Add admin privilege check
-        
         challenge_manager = ChallengeManager(db)
         success = await challenge_manager.initialize_default_challenges()
         
@@ -1071,9 +974,8 @@ async def admin_complete_challenge(
     Manually complete a challenge for a user (admin only).
     Useful for testing or resolving issues.
     """
+    require_admin(current_user, "manage gamification")
     try:
-        # TODO: Add admin privilege check
-        
         challenge_manager = ChallengeManager(db)
         result = await challenge_manager.complete_challenge(user_id, challenge_id)
         

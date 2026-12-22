@@ -74,7 +74,7 @@ class AchievementEngine:
                     existing.reward_xp = definition["reward_xp"]
                     existing.reward_badge_url = definition.get("reward_badge_url")
                     existing.is_hidden = definition.get("is_hidden", False)
-                    existing.is_active = definition.get("is_active", True)
+                    # is_active is an admin's choice; re-seeding leaves it alone
                     existing.updated_at = datetime.now(timezone.utc)
                 else:
                     # Create new achievement

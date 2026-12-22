@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '@/hooks/useAuth';
 
 const categoryIcons = {
   expense_tracking: Target,
@@ -57,6 +58,7 @@ interface AchievementRuleCardProps {
 }
 
 function AchievementRuleCard({ rule, onToggle, isToggling = false }: AchievementRuleCardProps) {
+  const { isAdmin } = useAuth();
   const IconComponent = categoryIcons[rule.category as keyof typeof categoryIcons] || Award;
   const iconColor = categoryColors[rule.category as keyof typeof categoryColors] || 'text-muted-foreground';
   const difficultyColor = difficultyColors[rule.difficulty as keyof typeof difficultyColors] || 'bg-muted text-muted-foreground';
@@ -116,7 +118,7 @@ function AchievementRuleCard({ rule, onToggle, isToggling = false }: Achievement
                       <Switch
                         checked={rule.is_active}
                         onCheckedChange={handleToggle}
-                        disabled={isToggling}
+                        disabled={!isAdmin || isToggling}
                       />
                     </div>
                   </div>

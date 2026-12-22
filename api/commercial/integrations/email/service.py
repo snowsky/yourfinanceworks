@@ -646,7 +646,7 @@ Respond with ONLY valid JSON:
             logger.info(f"STEP: Processing gamification for email expense {expense.id}")
 
             # Get tenant database session for gamification
-            tenant_session = tenant_db_manager.get_tenant_session(self.tenant_id)
+            tenant_session = tenant_db_manager.get_tenant_session(self.tenant_id)()
 
             event_processor = create_financial_event_processor(tenant_session)
             gamification_result = asyncio.run(event_processor.process_expense_added(
