@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { apiRequest } from '@/lib/api';
+import { PLUGIN_FRAME_SANDBOX, replyOrigin } from '@/lib/plugin-frame';
 
 interface SidecarPluginUIProps {
   pluginId: string;
@@ -18,10 +19,6 @@ interface SidecarPluginUIProps {
 export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  const iframeOrigin = uiEntry.startsWith('http')
-    ? new URL(uiEntry).origin
-    : window.location.origin;
-
   useEffect(() => {
     const handleMessage = async (event: MessageEvent) => {
       // Only respond to messages from our own iframe, not arbitrary origins
@@ -33,10 +30,11 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
             method: 'POST'
           });
 
-          if (response && response.token) {
+          const target = replyOrigin(event.origin, uiEntry);
+          if (response && response.token && target) {
             iframeRef.current.contentWindow?.postMessage(
               { type: 'AUTH_TOKEN', token: response.token },
-              iframeOrigin
+              target
             );
           }
         } catch (err) {
@@ -47,7 +45,7 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [pluginId, iframeOrigin]);
+  }, [pluginId, uiEntry]);
 
   return (
     <div style={{ width: '100%', height: 'calc(100vh - 4rem)', overflow: 'hidden' }}>
@@ -64,7 +62,7 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
         // ``allow-forms`` and ``allow-popups`` cover the realistic interaction
         // surface. A compromised sidecar can no longer navigate the top frame
         // or open arbitrary windows with ``window.opener``.
-        sandbox="allow-scripts allow-forms allow-popups"
+        sandbox={PLUGIN_FRAME_SANDBOX}
       />
     </div>
   );

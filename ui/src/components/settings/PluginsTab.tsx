@@ -47,6 +47,11 @@ interface PluginCardProps {
   isExpired?: boolean;
 }
 
+/** Open a link taken from a plugin manifest: web addresses only, with no handle back. */
+const openExternal = (url?: string) => {
+  if (url && /^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+};
+
 const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, onReinstall, canToggle, licenseMessage, isAdmin, isExpired }) => {
   const [isToggling, setIsToggling] = useState(false);
   const [isUninstalling, setIsUninstalling] = useState(false);
@@ -589,7 +594,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                   variant="outline"
                   size="sm"
                   className="text-xs h-7"
-                  onClick={() => window.open(plugin.homepage, '_blank')}
+                  onClick={() => openExternal(plugin.homepage)}
                 >
                   <ExternalLink className="w-3 h-3 mr-1" />
                   {t('plugins.homepage')}
@@ -600,7 +605,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                   variant="outline"
                   size="sm"
                   className="text-xs h-7"
-                  onClick={() => window.open(plugin.repository, '_blank')}
+                  onClick={() => openExternal(plugin.repository)}
                 >
                   <ExternalLink className="w-3 h-3 mr-1" />
                   {t('plugins.repository')}
