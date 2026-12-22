@@ -62,22 +62,30 @@ def _forget_after_rollback(session: Session) -> None:
 
 def sync_invoice_stock(session: Session, invoice_id: int) -> None:
     """Record the stock movements that make stock match the invoice as it is now."""
-    lines = (
+    lines_query = (
         session.query(InvoiceItem.inventory_item_id, InvoiceItem.quantity)
         .filter(InvoiceItem.invoice_id == invoice_id, InvoiceItem.inventory_item_id.isnot(None))
-        .all()
     )
     recorded_rows = (
         session.query(StockMovement.item_id, func.sum(StockMovement.quantity))
         .filter(StockMovement.reference_type == "invoice", StockMovement.reference_id == invoice_id)
     )
-    if not lines and not recorded_rows.group_by(StockMovement.item_id).first():
+    if not lines_query.first() and not recorded_rows.group_by(StockMovement.item_id).first():
         return
 
     # Two changes to one invoice at once must not both take the stock.
-    invoice = session.query(Invoice).filter(Invoice.id == invoice_id).with_for_update().first()
+    # Re-read under the lock: this session may hold a status from before
+    # another transaction committed. (Its own changes are already flushed.)
+    invoice = (
+        session.query(Invoice)
+        .filter(Invoice.id == invoice_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
     if invoice is None:
         return
+    lines = lines_query.all()
     desired = {}
     if not invoice.is_deleted and invoice.status in SOLD_STATUSES:
         for item_id, quantity in lines:

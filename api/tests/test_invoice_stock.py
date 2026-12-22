@@ -99,3 +99,22 @@ def test_csv_import_creates_items(db_session, stock):
     ))
 
     assert (result["successful_imports"], result["failed_rows"]) == (1, [])
+
+
+def test_a_stale_session_does_not_undo_another_payment(db_session, stock):
+    from conftest import TestingSessionLocal
+
+    invoice = stock.invoice()
+    editor = TestingSessionLocal()
+    try:
+        held = editor.query(Invoice).filter(Invoice.id == invoice.id).one()
+        assert held.status == "sent"
+        line = held.items[0]
+
+        _set(db_session, invoice, status="paid")  # paid elsewhere
+        line.quantity = 4.0
+        editor.commit()
+    finally:
+        editor.close()
+
+    assert stock.level() == 6.0
