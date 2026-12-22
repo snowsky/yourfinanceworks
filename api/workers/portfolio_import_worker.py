@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from core.models.database import set_tenant_context
+from core.utils.advisory_lock import HOLDINGS_IMPORT_NAMESPACE, advisory_lock
 from core.services.tenant_database_manager import tenant_db_manager
 from core.models.models import TenantPluginSettings
 from plugins.investments.services.portfolio_import_service import PortfolioImportService
@@ -59,6 +60,8 @@ class HoldingsImportWorkerConfig:
 
 class HoldingsImportWorker:
     """Worker for processing holdings import tasks from Kafka"""
+
+    LOCK_ATTEMPTS = 120  # two seconds apart: well inside Kafka's poll interval
 
     def __init__(self):
         self.config = HoldingsImportWorkerConfig()
@@ -151,38 +154,32 @@ class HoldingsImportWorker:
             SessionLocal_tenant = tenant_db_manager.get_tenant_session(tenant_id)
 
             with SessionLocal_tenant() as session:
-                # Try to acquire advisory lock for this tenant
-                # This prevents multiple workers from processing the same tenant simultaneously
-                lock_acquired = self._try_acquire_tenant_lock(session, tenant_id)
+                # One import per tenant at a time. Wait for it: returning without
+                # committing would not redeliver, so the file would stay pending.
+                for _ in range(self.LOCK_ATTEMPTS):
+                    with advisory_lock(session.get_bind(), HOLDINGS_IMPORT_NAMESPACE, tenant_id) as held:
+                        if held:
+                            try:
+                                await self._process_portfolio_file(session, attachment_id, tenant_id)
+                            except Exception as e:
+                                logger.error(
+                                    f"Error processing holdings file {attachment_id}: {e}",
+                                    exc_info=True
+                                )
+                            # Commit even on error to avoid infinite loops
+                            self.consumer.commit(asynchronous=False)
+                            return
+                    await asyncio.sleep(2)
 
-                if not lock_acquired:
-                    logger.debug(
-                        f"Tenant {tenant_id} is being processed by another worker, "
-                        f"requeuing message..."
-                    )
-                    # Don't commit - let the message be reprocessed
-                    return
-
-                try:
-                    # Process the file
-                    await self._process_portfolio_file(
-                        session, attachment_id, tenant_id
-                    )
-
-                    # Commit the message after successful processing
-                    self.consumer.commit(asynchronous=False)
-
-                except Exception as e:
-                    logger.error(
-                        f"Error processing holdings file {attachment_id}: {e}",
-                        exc_info=True
-                    )
-                    # Commit even on error to avoid infinite loops
-                    self.consumer.commit(asynchronous=False)
-
-                finally:
-                    # Release the advisory lock
-                    self._release_tenant_lock(session, tenant_id)
+                logger.error(f"Gave up waiting to import attachment {attachment_id} of tenant {tenant_id}")
+                FileAttachmentRepository(session).update(
+                    attachment_id,
+                    tenant_id,
+                    status=AttachmentStatus.FAILED,
+                    extraction_error="Another import was still running. Reprocess this file."
+                )
+                session.commit()
+                self.consumer.commit(asynchronous=False)
 
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse message JSON: {e}")
@@ -360,30 +357,6 @@ class HoldingsImportWorker:
                 exc_info=True
             )
             raise
-
-    def _try_acquire_tenant_lock(self, session: Session, tenant_id: int) -> bool:
-        """
-        Try to acquire a PostgreSQL advisory lock for a tenant.
-        Returns True if lock acquired, False if another worker has it.
-        """
-        try:
-            # Use tenant_id as the lock ID
-            result = session.execute(
-                text("SELECT pg_try_advisory_lock(:lock_key)"),
-                {"lock_key": tenant_id}
-            )
-            lock_acquired = result.scalar()
-            return lock_acquired
-        except Exception as e:
-            logger.error(f"Error acquiring advisory lock: {e}")
-            return False
-
-    def _release_tenant_lock(self, session: Session, tenant_id: int):
-        """Release a PostgreSQL advisory lock for a tenant"""
-        try:
-            session.execute(text("SELECT pg_advisory_unlock(:lock_key)"), {"lock_key": tenant_id})
-        except Exception as e:
-            logger.error(f"Error releasing advisory lock: {e}")
 
 
 def main():

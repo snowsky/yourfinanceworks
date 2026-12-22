@@ -137,8 +137,8 @@ class RedditCommunitySource(CommunitySource):
                     )
                 payload = await response.json()
         except Exception as exc:
-            logger.warning("Reddit community fetch failed for %s: %s", symbol, exc)
-            return SourceResult(source=self.source_name, warning=str(exc))
+            logger.warning("Reddit community fetch failed for %s: %s", symbol, type(exc).__name__)
+            return SourceResult(source=self.source_name, warning=f"{self.source_name} could not be reached")
 
         cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
         posts: list[CommunityPost] = []
@@ -196,8 +196,8 @@ class StocktwitsCommunitySource(CommunitySource):
                     )
                 payload = await response.json()
         except Exception as exc:
-            logger.warning("Stocktwits fetch failed for %s: %s", symbol, exc)
-            return SourceResult(source=self.source_name, warning=str(exc))
+            logger.warning("Stocktwits fetch failed for %s: %s", symbol, type(exc).__name__)
+            return SourceResult(source=self.source_name, warning=f"{self.source_name} could not be reached")
 
         cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
         posts: list[CommunityPost] = []
@@ -285,8 +285,8 @@ class SerpApiCommunitySource(CommunitySource):
                     )
                 payload = await response.json()
         except Exception as exc:
-            logger.warning("Search sentiment fetch failed for %s: %s", symbol, exc)
-            return SourceResult(source=self.source_name, warning=str(exc))
+            logger.warning("Search sentiment fetch failed for %s: %s", symbol, type(exc).__name__)
+            return SourceResult(source=self.source_name, warning=f"{self.source_name} could not be reached")
 
         posts: list[CommunityPost] = []
         for item in payload.get("organic_results") or []:
@@ -409,8 +409,8 @@ class CommunitySentimentService:
         warnings: list[str] = []
         for provider, result in zip(self.providers, results):
             if isinstance(result, Exception):
-                warning = f"{provider.source_name} fetch failed: {result}"
-                logger.warning("%s for %s", warning, symbol)
+                warning = f"{provider.source_name} fetch failed"
+                logger.warning("%s for %s: %s", warning, symbol, type(result).__name__)
                 source_results.append(SourceResult(source=provider.source_name, warning=warning))
                 warnings.append(warning)
                 continue

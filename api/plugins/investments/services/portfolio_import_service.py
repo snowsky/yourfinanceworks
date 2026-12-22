@@ -1195,7 +1195,23 @@ class PortfolioImportService:
             logger.error(f"Unexpected error downloading file: {e}")
             raise FileStorageError(f"Unexpected error downloading file: {str(e)}")
 
-    def delete_file_attachment(
+    def stored_filenames(self, tenant_id: int, portfolio_ids: List[int]) -> List[str]:
+        """Files on record for these portfolios; read before the portfolios are deleted."""
+        return [
+            attachment.stored_filename
+            for portfolio_id in portfolio_ids
+            for attachment in self.file_attachment_repo.get_by_portfolio(portfolio_id, tenant_id)
+        ]
+
+    async def remove_stored_files(self, filenames: List[str], tenant_id: int, user_id: int) -> None:
+        """Delete files from storage. A failure is logged and does not stop the others."""
+        for filename in filenames:
+            try:
+                await self.file_storage_service.delete_file(filename, tenant_id, user_id)
+            except Exception as e:
+                logger.error(f"Stored file {filename} of tenant {tenant_id} was not deleted: {e}")
+
+    async def delete_file_attachment(
         self,
         attachment_id: int,
         tenant_id: int,
@@ -1227,18 +1243,8 @@ class PortfolioImportService:
                 raise NotFoundError(f"Attachment {attachment_id} not found")
 
             # Delete file from storage (graceful degradation for cloud storage failures)
-            try:
-                import asyncio
-                asyncio.run(self.file_storage_service.delete_file(
-                    attachment.stored_filename,
-                    tenant_id,
-                    user_id
-                ))
-                logger.info(f"File deleted from storage: {attachment.stored_filename}")
-            except Exception as e:
-                logger.warning(f"Failed to delete file from storage: {e}")
-                # Continue with database deletion even if file deletion fails
-                # This implements graceful degradation for cloud storage failures
+            # A storage failure is logged and does not keep the record alive
+            await self.remove_stored_files([attachment.stored_filename], tenant_id, user_id)
 
             # Delete attachment record
             try:

@@ -5,6 +5,7 @@ This module tests the PortfolioImportService class to ensure proper file upload,
 extraction, holdings creation, and error handling for portfolio holdings import.
 """
 
+import asyncio
 import pytest
 import json
 from unittest.mock import Mock, AsyncMock, patch
@@ -370,7 +371,7 @@ class TestPortfolioImportService:
         investment_db_session.refresh(attachment)
 
         # Act
-        result = portfolio_import_service.delete_file_attachment(attachment.id, 1, 100)
+        result = asyncio.run(portfolio_import_service.delete_file_attachment(attachment.id, 1, 100))
 
         # Assert
         assert result is True
@@ -380,7 +381,7 @@ class TestPortfolioImportService:
         """Test that deleting nonexistent attachment raises error"""
         # Act & Assert
         with pytest.raises(NotFoundError, match="Attachment"):
-            portfolio_import_service.delete_file_attachment(999, 1, 100)
+            asyncio.run(portfolio_import_service.delete_file_attachment(999, 1, 100))
 
     def test_validate_extracted_holding_success(self, portfolio_import_service):
         """Test validation of valid extracted holding"""

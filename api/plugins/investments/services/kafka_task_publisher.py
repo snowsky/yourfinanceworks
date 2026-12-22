@@ -74,15 +74,24 @@ class KafkaTaskPublisher:
             value = message_json.encode('utf-8')
 
             # Publish with callback
+            delivery = []
+
+            def report(err, msg):
+                delivery.append(err)
+                self._delivery_report(err, msg)
+
             producer.produce(
                 self.topic,
                 key=key,
                 value=value,
-                callback=self._delivery_report
+                callback=report
             )
 
             # Flush to ensure message is sent
             producer.flush(timeout=10)
+            if delivery != [None]:
+                logger.error(f"Holdings import task for attachment {attachment_id} was not delivered")
+                return False
 
             logger.info(
                 f"Published holdings import task: "

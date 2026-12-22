@@ -8,6 +8,7 @@ and graceful degradation for cloud storage failures.
 Requirements: 8.1, 8.2, 8.3, 8.4, 8.5
 """
 
+import asyncio
 import pytest
 import json
 from unittest.mock import Mock, AsyncMock, patch, MagicMock
@@ -289,11 +290,11 @@ class TestNotFoundErrors:
         """Test that deleting non-existent attachment returns 404"""
         # Execute & Assert
         with pytest.raises(NotFoundError) as exc_info:
-            portfolio_import_service.delete_file_attachment(
+            asyncio.run(portfolio_import_service.delete_file_attachment(
                 attachment_id=999,
                 tenant_id=1,
                 user_id=1
-            )
+            ))
 
         assert "not found" in str(exc_info.value).lower()
 
@@ -547,11 +548,11 @@ class TestCloudStorageGracefulDegradation:
         )
 
         # Execute - should not raise exception
-        result = portfolio_import_service.delete_file_attachment(
+        result = asyncio.run(portfolio_import_service.delete_file_attachment(
             attachment_id=attachment.id,
             tenant_id=1,
             user_id=1
-        )
+        ))
 
         # Assert - deletion succeeded despite storage failure
         assert result is True

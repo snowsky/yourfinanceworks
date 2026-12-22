@@ -53,6 +53,8 @@ from .services.rebalance_service import RebalanceService
 from .services.portfolio_import_service import PortfolioImportService
 from .services.cross_portfolio_service import CrossPortfolioService
 from .services.community_sentiment_service import CommunitySentimentService
+from core.utils.rate_limiter import record_and_check
+from .services.file_storage_service import FileStorageService
 
 
 # Import error handling
@@ -235,7 +237,16 @@ async def empty_recycle_bin(
     """Permanently delete all archived portfolios for a tenant"""
     require_admin(current_user, "empty the recycle bin")
     service = PortfolioService(db)
+    files = PortfolioImportService(db)
+    archived = [
+        row.id for row in db.query(InvestmentPortfolio.id).filter(
+            InvestmentPortfolio.tenant_id == current_user.tenant_id,
+            InvestmentPortfolio.is_archived == True
+        )
+    ]
+    filenames = files.stored_filenames(current_user.tenant_id, archived)
     count = service.empty_recycle_bin(tenant_id=current_user.tenant_id)
+    await files.remove_stored_files(filenames, current_user.tenant_id, current_user.id)
     return count
 
 @investment_router.get("/portfolios/{portfolio_id}", response_model=PortfolioResponse)
@@ -347,12 +358,15 @@ async def permanent_delete_portfolio(
     """Permanently delete a portfolio"""
     require_admin(current_user, "permanently delete portfolios")
     service = PortfolioService(db)
+    files = PortfolioImportService(db)
+    filenames = files.stored_filenames(current_user.tenant_id, [portfolio_id])
     success = service.permanently_delete_portfolio(
         portfolio_id=portfolio_id,
         tenant_id=current_user.tenant_id
     )
     if not success:
         raise_not_found_error("Portfolio", portfolio_id)
+    await files.remove_stored_files(filenames, current_user.tenant_id, current_user.id)
     return success
 
 # Holdings endpoints
@@ -988,6 +1002,12 @@ async def get_portfolio_community_sentiment(
         include_closed=False,
     )
 
+    if record_and_check(f"investment-sentiment:{current_user.tenant_id}", 5, 60):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many community research requests; try again in a minute"
+        )
+
     sentiment_service = CommunitySentimentService()
     return await sentiment_service.build_portfolio_report(
         portfolio_id=portfolio_id,
@@ -1038,7 +1058,8 @@ async def upload_portfolio_files(
         # Convert UploadFile objects to tuples (file_content, filename, content_type)
         file_tuples = []
         for file in files:
-            content = await file.read()
+            # One byte over the limit is enough for validation to refuse it
+            content = await file.read(FileStorageService.MAX_FILE_SIZE + 1)
             file_tuples.append((content, file.filename, file.content_type))
 
         # Upload files using PortfolioImportService
@@ -1255,7 +1276,7 @@ async def delete_portfolio_file(
     try:
         # Delete file attachment with tenant verification
         import_service = PortfolioImportService(db)
-        success = import_service.delete_file_attachment(
+        success = await import_service.delete_file_attachment(
             attachment_id=attachment_id,
             tenant_id=current_user.tenant_id,
             user_id=current_user.id
