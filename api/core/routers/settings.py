@@ -452,6 +452,33 @@ async def update_settings(
 
     return {"message": "Settings updated successfully"}
 
+# References without a declared foreign key, to data a backup doesn't include
+# (projects and inventory). Copied, they would point at unrelated records. The
+# audit markers go too: anomaly findings aren't in the backup, so audit again.
+_NOT_RESTORED = {
+    "project_id",
+    "is_inventory_purchase",
+    "inventory_items",
+    "is_inventory_consumption",
+    "consumption_items",
+    "is_audited",
+    "last_audited_at",
+}
+
+
+def _carry_over(target, source) -> None:
+    """Copy the columns an imported row didn't set explicitly.
+
+    Keys are left out: ids are new in this database, and references are mapped by
+    the caller (an unmapped one stays empty rather than pointing somewhere else).
+    """
+    for column in target.__table__.columns:
+        name = target.__mapper__.get_property_by_column(column).key
+        if column.primary_key or column.foreign_keys or name in _NOT_RESTORED or name in target.__dict__:
+            continue
+        setattr(target, name, getattr(source, name))
+
+
 @router.get("/export-data")
 async def export_tenant_data(
     current_user: MasterUser = Depends(get_current_user),
@@ -666,6 +693,7 @@ async def import_tenant_data(
                             created_at=user.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_user, user)
                         db.add(new_user)
                         db.flush()
                         old_to_new_user_ids[user.id] = new_user.id
@@ -686,6 +714,7 @@ async def import_tenant_data(
                             created_at=client.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_client, client)
                         db.add(new_client)
                         db.flush()
                         old_to_new_client_ids[client.id] = new_client.id
@@ -702,6 +731,7 @@ async def import_tenant_data(
                             status=invoice.status,
                             notes=invoice.notes,
                             client_id=old_to_new_client_ids.get(invoice.client_id),
+                            created_by_user_id=old_to_new_user_ids.get(invoice.created_by_user_id),
                             created_at=invoice.created_at,
                             updated_at=datetime.now(timezone.utc),
                             is_recurring=getattr(invoice, 'is_recurring', False),
@@ -713,6 +743,7 @@ async def import_tenant_data(
                             deleted_at=getattr(invoice, 'deleted_at', None),
                             deleted_by=None
                         )
+                        _carry_over(new_invoice, invoice)
                         db.add(new_invoice)
                         db.flush()
                         old_to_new_invoice_ids[invoice.id] = new_invoice.id
@@ -737,6 +768,7 @@ async def import_tenant_data(
                                 updated_at=datetime.now(timezone.utc),
                                 user_id=new_user_id
                             )
+                            _carry_over(new_payment, payment)
                             db.add(new_payment)
                             payment_count += 1
                     imported_counts['payments'] = payment_count
@@ -770,6 +802,7 @@ async def import_tenant_data(
                             daily_summary=row.daily_summary,
                             weekly_summary=row.weekly_summary,
                         )
+                        _carry_over(new_row, row)
                         db.add(new_row)
                     imported_counts['email_notification_settings'] = len(notif_rows)
 
@@ -789,6 +822,7 @@ async def import_tenant_data(
                                 created_at=item.created_at,
                                 updated_at=datetime.now(timezone.utc)
                             )
+                            _carry_over(new_item, item)
                             db.add(new_item)
                             item_count += 1
                     imported_counts['invoice_items'] = item_count
@@ -807,6 +841,7 @@ async def import_tenant_data(
                                 created_at=note.created_at,
                                 updated_at=datetime.now(timezone.utc)
                             )
+                            _carry_over(new_note, note)
                             db.add(new_note)
                             note_count += 1
                     imported_counts['client_notes'] = note_count
@@ -820,6 +855,7 @@ async def import_tenant_data(
                             created_at=setting.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_setting, setting)
                         db.add(new_setting)
                     imported_counts['settings'] = len(settings)
                 # 8. DiscountRules
@@ -837,6 +873,7 @@ async def import_tenant_data(
                             created_at=rule.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_rule, rule)
                         db.add(new_rule)
                     imported_counts['discount_rules'] = len(rules)
                 # 9. SupportedCurrencies
@@ -852,6 +889,7 @@ async def import_tenant_data(
                             created_at=currency.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_currency, currency)
                         db.add(new_currency)
                     imported_counts['supported_currencies'] = len(currencies)
                 # 10. CurrencyRates
@@ -866,6 +904,7 @@ async def import_tenant_data(
                             created_at=rate.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_rate, rate)
                         db.add(new_rate)
                     imported_counts['currency_rates'] = len(rates)
                 # 11. InvoiceHistory
@@ -884,6 +923,7 @@ async def import_tenant_data(
                                 current_values=hist.current_values,
                                 created_at=hist.created_at
                             )
+                            _carry_over(new_hist, hist)
                             db.add(new_hist)
                     imported_counts['invoice_history'] = len(histories)
                 # 12. AIConfig
@@ -901,6 +941,7 @@ async def import_tenant_data(
                             created_at=config.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_config, config)
                         db.add(new_config)
                     imported_counts['ai_configs'] = len(configs)
 
@@ -929,6 +970,8 @@ async def import_tenant_data(
                             receipt_filename=expense.receipt_filename,
                             user_id=new_user_id,
                             invoice_id=new_invoice_id,
+                            client_id=old_to_new_client_ids.get(expense.client_id),
+                            created_by_user_id=old_to_new_user_ids.get(expense.created_by_user_id),
                             imported_from_attachment=getattr(expense, 'imported_from_attachment', False),
                             analysis_status=getattr(expense, 'analysis_status', 'not_started'),
                             analysis_result=getattr(expense, 'analysis_result', None),
@@ -938,6 +981,7 @@ async def import_tenant_data(
                             created_at=expense.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_expense, expense)
                         db.add(new_expense)
                         db.flush()
                         old_to_new_expense_ids[expense.id] = new_expense.id
@@ -960,6 +1004,7 @@ async def import_tenant_data(
                                 uploaded_at=attachment.uploaded_at,
                                 uploaded_by=new_user_id
                             )
+                            _carry_over(new_attachment, attachment)
                             db.add(new_attachment)
                             attachment_count += 1
                     imported_counts['expense_attachments'] = attachment_count
@@ -980,6 +1025,7 @@ async def import_tenant_data(
                             created_at=statement.created_at,
                             updated_at=datetime.now(timezone.utc)
                         )
+                        _carry_over(new_statement, statement)
                         db.add(new_statement)
                         db.flush()
                         old_to_new_statement_ids[statement.id] = new_statement.id
@@ -1007,6 +1053,7 @@ async def import_tenant_data(
                                 created_at=transaction.created_at,
                                 updated_at=datetime.now(timezone.utc)
                             )
+                            _carry_over(new_transaction, transaction)
                             db.add(new_transaction)
                             transaction_count += 1
                     imported_counts['bank_statement_transactions'] = transaction_count
@@ -1029,6 +1076,7 @@ async def import_tenant_data(
                             error_message=log.error_message,
                             created_at=log.created_at
                         )
+                        _carry_over(new_log, log)
                         db.add(new_log)
                     imported_counts['audit_logs'] = len(audit_logs)
 
@@ -1045,6 +1093,7 @@ async def import_tenant_data(
                                 sender=chat.sender,
                                 created_at=chat.created_at
                             )
+                            _carry_over(new_chat, chat)
                             db.add(new_chat)
                     imported_counts['ai_chat_history'] = len(chat_history)
 
