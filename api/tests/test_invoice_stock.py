@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import (
     Client, InventoryCategory, InventoryItem, Invoice, InvoiceItem, StockMovement,
@@ -102,10 +103,8 @@ def test_csv_import_creates_items(db_session, stock):
 
 
 def test_a_stale_session_does_not_undo_another_payment(db_session, stock):
-    from conftest import TestingSessionLocal
-
     invoice = stock.invoice()
-    editor = TestingSessionLocal()
+    editor = Session(bind=db_session.get_bind(), autoflush=False)
     try:
         held = editor.query(Invoice).filter(Invoice.id == invoice.id).one()
         assert held.status == "sent"
