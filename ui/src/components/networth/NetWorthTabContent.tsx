@@ -51,15 +51,19 @@ const AccountGroup: React.FC<{
 }> = ({ title, rows, negative }) => {
   if (rows.length === 0) return null;
   const subtotal = rows.reduce((s, r) => s + r.balance, 0);
+  // Amounts in different currencies can't be added here
+  const oneCurrency = rows.every((r) => r.currency === rows[0].currency);
   const sign = negative ? '−' : '';
   return (
     <div>
       <div className="mb-1 flex items-center justify-between font-medium">
         <span>{title}</span>
-        <span className={negative ? 'text-destructive' : undefined}>
-          {sign}
-          {formatCurrency(subtotal, rows[0].currency)}
-        </span>
+        {oneCurrency && (
+          <span className={negative ? 'text-destructive' : undefined}>
+            {sign}
+            {formatCurrency(subtotal, rows[0].currency)}
+          </span>
+        )}
       </div>
       {rows.map((r, i) => (
         <div
@@ -134,10 +138,13 @@ export const NetWorthTabContent: React.FC = () => {
           <div>
             <div className="text-sm text-muted-foreground">Net worth</div>
             <div className="text-3xl font-semibold">
-              {summary ? formatCurrency(summary.net_worth) : '—'}
+              {summary ? formatCurrency(summary.net_worth, summary.currency) : '—'}
             </div>
             <div className="text-xs text-muted-foreground">
               {summary?.snapshot_date ? `as of ${summary.snapshot_date}` : 'No snapshot yet'}
+              {summary?.unconverted_currencies?.length
+                ? ` · totals exclude ${summary.unconverted_currencies.join(', ')} (no exchange rate)`
+                : ''}
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -157,7 +164,7 @@ export const NetWorthTabContent: React.FC = () => {
                   <ArrowDownRight className="mr-1 h-3 w-3" />
                 ) : null}
                 {delta.delta >= 0 ? '+' : ''}
-                {formatCurrency(delta.delta)} ({delta.pct.toFixed(1)}%)
+                {formatCurrency(delta.delta, summary?.currency)} ({delta.pct.toFixed(1)}%)
               </Badge>
             ) : null}
             <ProfessionalButton
@@ -196,7 +203,7 @@ export const NetWorthTabContent: React.FC = () => {
                   <XAxis dataKey="snapshot_date" />
                   <YAxis domain={['dataMin', 'dataMax']} />
                   <Tooltip
-                    formatter={(value: number) => formatCurrency(value)}
+                    formatter={(value: number) => formatCurrency(value, summary?.currency)}
                     labelFormatter={(label) => `Date: ${label}`}
                   />
                   <Line
@@ -243,7 +250,7 @@ export const NetWorthTabContent: React.FC = () => {
               />
               <div className="flex items-center justify-between border-t pt-3 font-semibold">
                 <span>Net worth</span>
-                <span>{summary ? formatCurrency(summary.net_worth) : '—'}</span>
+                <span>{summary ? formatCurrency(summary.net_worth, summary.currency) : '—'}</span>
               </div>
             </div>
           )}

@@ -20,6 +20,8 @@ export interface NetWorthSummaryResponse {
   investment_total: number;
   liability_total: number;
   accounts: AccountBalanceResponse[];
+  currency?: string;
+  unconverted_currencies?: string[];
 }
 
 export interface SnapshotResponse {

@@ -1,16 +1,18 @@
 """Net-worth aggregation service.
 
 Collects current balances from three sources:
-- Bank: latest non-null balance per ``BankStatement.bank_name`` from
-  ``BankStatementTransaction``.
+- Bank: latest non-null balance per ``BankStatement.bank_name`` and card type
+  from ``BankStatementTransaction``. A credit card balance is money owed.
 - Investment: sum of ``InvestmentHolding.current_value`` per
   ``InvestmentPortfolio`` (skipped silently if the investments plugin is
   not installed).
 - Liability: the stored balance on each ``FinancialLiability``.
 
 A snapshot run writes one row per account into ``net_worth_snapshots`` keyed
-by today's date. The summary endpoint reads the most recent snapshot date;
-the history endpoint reads one row per month-end.
+by today's date. Rows keep their own currency; totals are converted to the
+organization's currency, and accounts with no exchange rate are left out of the
+totals and reported. The summary endpoint reads the most recent snapshot date;
+the history endpoint reads the last snapshot of each month.
 """
 
 import logging
@@ -26,7 +28,11 @@ from commercial.networth.models import (
     FinancialLiability,
     NetWorthSnapshot,
 )
+from core.models.database import get_master_db, get_tenant_context
+from core.models.models import Tenant
 from core.models.models_per_tenant import BankStatement, BankStatementTransaction
+from core.services.cashflow_patterns import BANK_STATEMENT_READY_STATUSES
+from core.services.currency_service import CurrencyService
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +60,8 @@ class NetWorthSummary:
     investment_total: float = 0.0
     liability_total: float = 0.0
     accounts: List[AccountBalance] = field(default_factory=list)
+    currency: str = "USD"
+    unconverted_currencies: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -106,7 +114,7 @@ def capture_snapshot(
         )
 
     db.commit()
-    summary = _summarize(today, balances)
+    summary = _summarize(db, today, balances)
     return SnapshotResult(
         snapshot_date=today, rows_written=len(balances), summary=summary
     )
@@ -141,7 +149,7 @@ def build_summary(db: Session) -> NetWorthSummary:
         .scalar()
     )
     if latest_date is None:
-        return NetWorthSummary(snapshot_date=None)
+        return NetWorthSummary(snapshot_date=None, currency=base_currency())
 
     rows = (
         db.query(NetWorthSnapshot)
@@ -158,12 +166,12 @@ def build_summary(db: Session) -> NetWorthSummary:
         )
         for r in rows
     ]
-    return _summarize(latest_date, balances)
+    return _summarize(db, latest_date, balances)
 
 
 def history_by_month(db: Session, *, months: int = 12) -> List[HistoryPoint]:
-    """Return one HistoryPoint per snapshot_date, newest last, capped at
-    ``months`` most-recent distinct dates."""
+    """Return the last snapshot of each month, newest last, for at most the
+    ``months`` most recent months that have one."""
     rows = (
         db.query(NetWorthSnapshot)
         .order_by(NetWorthSnapshot.snapshot_date.asc())
@@ -172,31 +180,32 @@ def history_by_month(db: Session, *, months: int = 12) -> List[HistoryPoint]:
     by_date: dict[date, list[NetWorthSnapshot]] = {}
     for r in rows:
         by_date.setdefault(r.snapshot_date, []).append(r)
+    month_ends = {(d.year, d.month): d for d in sorted(by_date)}
+    snap_dates = sorted(month_ends.values())
+    if months > 0:
+        snap_dates = snap_dates[-months:]
 
+    base = base_currency()
     points: List[HistoryPoint] = []
-    for snap_date in sorted(by_date.keys()):
-        rs = by_date[snap_date]
-        assets = sum(
-            float(r.balance or 0.0)
-            for r in rs
-            if r.account_kind in (AccountKind.BANK.value, AccountKind.INVESTMENT.value)
-        )
-        liabilities = sum(
-            float(r.balance or 0.0)
-            for r in rs
-            if r.account_kind == AccountKind.LIABILITY.value
-        )
+    for snap_date in snap_dates:
+        balances = [
+            AccountBalance(
+                account_kind=r.account_kind,
+                label=r.label,
+                balance=float(r.balance or 0.0),
+                currency=r.currency or base,
+            )
+            for r in by_date[snap_date]
+        ]
+        summary = _summarize(db, snap_date, balances, base=base)
         points.append(
             HistoryPoint(
                 snapshot_date=snap_date,
-                total_assets=round(assets, 2),
-                total_liabilities=round(liabilities, 2),
-                net_worth=round(assets - liabilities, 2),
+                total_assets=summary.total_assets,
+                total_liabilities=summary.total_liabilities,
+                net_worth=summary.net_worth,
             )
         )
-
-    if months > 0:
-        points = points[-months:]
     return points
 
 
@@ -213,18 +222,32 @@ def _collect_current_balances(db: Session) -> List[AccountBalance]:
     return out
 
 
+def base_currency() -> str:
+    """The current organization's currency."""
+    tenant_id = get_tenant_context()
+    if not tenant_id:
+        return "USD"
+    master = next(get_master_db())
+    try:
+        tenant = master.query(Tenant).filter(Tenant.id == tenant_id).first()
+        return (tenant.default_currency if tenant else None) or "USD"
+    finally:
+        master.close()
+
+
 def _bank_balances(db: Session) -> List[AccountBalance]:
-    """Latest non-null balance per ``BankStatement.bank_name``.
+    """Latest non-null balance per bank and card type.
 
     Why bank_name and not statement_id: BankStatement is one upload, but a
     user has many statements from the same physical account over time. The
     bank_name string is the closest stable handle we have for "an account".
+    Statements carry no currency, so balances are in the organization's.
     """
     rows = (
         db.query(
             BankStatement.bank_name,
+            BankStatement.card_type,
             BankStatementTransaction.balance,
-            BankStatementTransaction.date,
         )
         .join(
             BankStatementTransaction,
@@ -232,27 +255,34 @@ def _bank_balances(db: Session) -> List[AccountBalance]:
         )
         .filter(
             BankStatement.is_deleted.is_(False),
+            # Excludes merged originals, which the merged statement repeats
+            BankStatement.status.in_(BANK_STATEMENT_READY_STATUSES),
             BankStatementTransaction.balance.isnot(None),
         )
-        .order_by(BankStatementTransaction.date.desc())
+        .order_by(
+            BankStatementTransaction.date.desc(),
+            BankStatement.id.desc(),
+            BankStatementTransaction.id.desc(),
+        )
         .all()
     )
 
-    latest: dict[str, float] = {}
-    for bank_name, balance, _txn_date in rows:
-        key = (bank_name or "Unknown Bank").strip() or "Unknown Bank"
-        if key in latest:
-            continue
-        latest[key] = float(balance or 0.0)
+    latest: dict[tuple[str, bool], float] = {}
+    for bank_name, card_type, balance in rows:
+        name = (bank_name or "Unknown Bank").strip() or "Unknown Bank"
+        latest.setdefault((name, card_type == "credit"), float(balance or 0.0))
 
+    currency = base_currency()
     return [
         AccountBalance(
-            account_kind=AccountKind.BANK.value,
-            label=label,
-            balance=round(bal, 2),
-            currency="USD",
+            account_kind=(
+                AccountKind.LIABILITY if is_card else AccountKind.BANK
+            ).value,
+            label=f"{name} (credit card)" if is_card else name,
+            balance=round(abs(bal) if is_card else bal, 2),
+            currency=currency,
         )
-        for label, bal in latest.items()
+        for (name, is_card), bal in latest.items()
     ]
 
 
@@ -305,20 +335,27 @@ def _liability_balances(db: Session) -> List[AccountBalance]:
     ]
 
 
-def _summarize(snap_date: date, balances: List[AccountBalance]) -> NetWorthSummary:
-    bank_total = sum(
-        b.balance for b in balances if b.account_kind == AccountKind.BANK.value
-    )
-    investment_total = sum(
-        b.balance
-        for b in balances
-        if b.account_kind == AccountKind.INVESTMENT.value
-    )
-    liability_total = sum(
-        b.balance
-        for b in balances
-        if b.account_kind == AccountKind.LIABILITY.value
-    )
+def _summarize(
+    db: Session,
+    snap_date: date,
+    balances: List[AccountBalance],
+    *,
+    base: Optional[str] = None,
+) -> NetWorthSummary:
+    base = base or base_currency()
+    currencies = CurrencyService(db)
+    rates: dict[str, Optional[float]] = {}
+    totals = {kind.value: 0.0 for kind in AccountKind}
+    for b in balances:
+        if b.currency not in rates:
+            rates[b.currency] = currencies.get_exchange_rate(b.currency, base, snap_date)
+        rate = rates[b.currency]
+        if rate is not None:
+            totals[b.account_kind] += b.balance * rate
+
+    bank_total = totals[AccountKind.BANK.value]
+    investment_total = totals[AccountKind.INVESTMENT.value]
+    liability_total = totals[AccountKind.LIABILITY.value]
     total_assets = bank_total + investment_total
     return NetWorthSummary(
         snapshot_date=snap_date,
@@ -329,6 +366,8 @@ def _summarize(snap_date: date, balances: List[AccountBalance]) -> NetWorthSumma
         investment_total=round(investment_total, 2),
         liability_total=round(liability_total, 2),
         accounts=balances,
+        currency=base,
+        unconverted_currencies=sorted(c for c, r in rates.items() if r is None),
     )
 
 

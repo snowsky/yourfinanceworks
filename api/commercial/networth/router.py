@@ -55,6 +55,8 @@ def _to_summary_response(summary) -> NetWorthSummaryResponse:
         bank_total=summary.bank_total,
         investment_total=summary.investment_total,
         liability_total=summary.liability_total,
+        currency=summary.currency,
+        unconverted_currencies=summary.unconverted_currencies,
         accounts=[
             AccountBalanceResponse(
                 account_kind=a.account_kind,
@@ -186,9 +188,10 @@ async def update_liability(
         row.balance = payload.balance
     if payload.currency is not None:
         row.currency = payload.currency
-    if payload.interest_rate is not None:
+    # An explicit null clears these optional fields
+    if "interest_rate" in payload.model_fields_set:
         row.interest_rate = payload.interest_rate
-    if payload.notes is not None:
+    if "notes" in payload.model_fields_set:
         row.notes = payload.notes
     tenant_db.commit()
     tenant_db.refresh(row)
