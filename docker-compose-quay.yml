@@ -515,7 +515,7 @@ services:
     environment: &backup-environment
       PGHOST: postgres-master
       PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:-password}
+      PGPASSWORD: password  # the same fixed value postgres-master and the app use in this file
       TENANT_DATABASE_PREFIX: tenant_
       SIDECAR_PLUGINS: ${SIDECAR_PLUGINS:-}
       BACKUP_REPOSITORY: ${BACKUP_REPOSITORY:-}
