@@ -10,13 +10,16 @@ import { PluginRouteErrorBoundary } from '../PluginRouteErrorBoundary';
 const URL_ = 'https://sidecar.example.test/ui';
 
 /** Say "ready" as if from the given window and origin, and record what is sent back. */
-const ready = (origin: string, { fromFrame = true, withPort = false } = {}) => {
+const ready = (origin: string, { fromFrame = true, withPort = false, nonce = 'own' } = {}) => {
   const { container } = render(<SidecarPluginUI pluginId="p" uiEntry={URL_} />);
   const frame = container.querySelector('iframe')!;
   const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
   const port = { postMessage: vi.fn() };
   const event = new MessageEvent('message', {
-    data: { type: 'PLUGIN_READY' }, origin, source: fromFrame ? frame.contentWindow : window,
+    data: {
+      type: 'PLUGIN_READY',
+      nonce: nonce === 'own' ? frame.src.split('#yfw_nonce=')[1] : nonce,
+    }, origin, source: fromFrame ? frame.contentWindow : window,
   });
   Object.defineProperty(event, 'ports', { value: withPort ? [port] : [] });
   window.dispatchEvent(event);
@@ -42,6 +45,20 @@ describe('plugin frame sign-in', () => {
   it('sends nothing to an opaque frame that gave no port', async () => {
     const { post } = ready('null');
     await settle();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'guessed'])('refuses an opaque frame that does not know the nonce (%j)', async (nonce) => {
+    const { post, port } = ready('null', { withPort: true, nonce });
+    await settle();
+    expect(port.postMessage).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('refuses a page from another site, port or not', async () => {
+    const { post, port } = ready('https://other.example.test', { withPort: true });
+    await settle();
+    expect(port.postMessage).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
   });
 

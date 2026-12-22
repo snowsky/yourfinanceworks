@@ -86,18 +86,22 @@ Or, if React Router needs to match paths including the base:
 
 ### Signing in from the frame
 
-The frame is sandboxed, so it cannot read the main app's cookies or storage. To get a
-token, send `PLUGIN_READY` **with a `MessagePort`** and read the reply on your end of it:
+The frame is sandboxed, so it cannot read the main app's cookies or storage. The main
+app loads it with a one-time value in the address fragment (`#yfw_nonce=...`). To get a
+token, send `PLUGIN_READY` with that value **and a `MessagePort`**, and read the reply on
+your end of the port. Read the value before your router changes the address.
 
 ```ts
+const nonce = new URLSearchParams(window.location.hash.slice(1)).get('yfw_nonce');
 const channel = new MessageChannel();
 channel.port1.onmessage = (event) => {
   if (event.data?.type === 'AUTH_TOKEN') setToken(event.data.token);
 };
-window.parent.postMessage({ type: 'PLUGIN_READY' }, '*', [channel.port2]);
+window.parent.postMessage({ type: 'PLUGIN_READY', nonce }, '*', [channel.port2]);
 ```
 
-A request without a port gets no token from a sandboxed frame.
+A sandboxed frame that omits either gets no token. A page with a real origin (the public
+plugin page) is answered only when that origin matches the frame's address.
 
 ---
 

@@ -1,6 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
-import { PLUGIN_FRAME_SANDBOX, sendPluginToken } from '@/lib/plugin-frame';
+import { PLUGIN_FRAME_SANDBOX, frameNonce, sendPluginToken, withNonce } from '@/lib/plugin-frame';
 
 interface SidecarPluginUIProps {
   pluginId: string;
@@ -18,6 +18,7 @@ interface SidecarPluginUIProps {
  */
 export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [nonce] = useState(frameNonce);
 
   useEffect(() => {
     const handleMessage = async (event: MessageEvent) => {
@@ -31,7 +32,7 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
           });
 
           if (response && response.token) {
-            sendPluginToken(event, iframeRef.current, response.token);
+            sendPluginToken(event, iframeRef.current, response.token, nonce);
           }
         } catch (err) {
           console.error(`[SidecarPluginUI] Failed to generate auth token for ${pluginId}:`, err);
@@ -41,13 +42,13 @@ export function SidecarPluginUI({ pluginId, uiEntry, title }: SidecarPluginUIPro
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [pluginId]);
+  }, [pluginId, nonce]);
 
   return (
     <div style={{ width: '100%', height: 'calc(100vh - 4rem)', overflow: 'hidden' }}>
       <iframe
         ref={iframeRef}
-        src={uiEntry}
+        src={withNonce(uiEntry, nonce)}
         style={{ width: '100%', height: '100%', border: 'none' }}
         title={title || pluginId}
         // Sandbox restricts a sidecar to a small, well-understood capability
