@@ -44,8 +44,25 @@ const renderWrapper = () =>
     </MemoryRouter>,
   );
 
+// The shared test setup stubs localStorage so it always reads as empty; this test needs a real one.
+function useRealLocalStorage() {
+  const data = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: {
+      getItem: (k: string) => (data.has(k) ? data.get(k)! : null),
+      setItem: (k: string, v: string) => void data.set(k, String(v)),
+      removeItem: (k: string) => void data.delete(k),
+      clear: () => data.clear(),
+      key: () => null,
+      length: 0,
+    },
+  });
+}
+
 beforeEach(() => {
-  localStorage.clear();
+  useRealLocalStorage();
   mocks.getPluginPublicConfig.mockReset().mockResolvedValue(config);
   mocks.apiRequest.mockReset();
   localStorage.setItem(
