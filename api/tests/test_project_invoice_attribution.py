@@ -116,6 +116,9 @@ def invoice_route():
     from datetime import timezone
     from types import SimpleNamespace
     from plugins.time_tracking.schemas import ProjectInvoiceResponse
+    from core.utils.rbac import require_non_viewer
+    from core.utils.advisory_lock import LockTimeout, lock_until_commit
+    from core.utils.invoice import generate_invoice_number
     tree = ast.parse((Path(__file__).resolve().parents[1] / 'plugins/time_tracking/router.py').read_text())
     node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'create_invoice_from_project')
     node.decorator_list = []
@@ -124,7 +127,9 @@ def invoice_route():
               Invoice=Invoice, InvoiceItem=InvoiceItem, ProjectInvoiceSource=ProjectInvoiceSource,
               record_project_invoice_sources=record_project_invoice_sources, datetime=datetime,
               timezone=timezone, log_audit_event=lambda **kwargs: None,
-              ProjectInvoiceResponse=ProjectInvoiceResponse)
+              ProjectInvoiceResponse=ProjectInvoiceResponse,
+              require_non_viewer=require_non_viewer, lock_until_commit=lock_until_commit, LockTimeout=LockTimeout,
+              generate_invoice_number=generate_invoice_number, BILLABLE_ENTRY_STATUSES=('logged', 'approved'))
     module = ast.Module(body=[ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0), node], type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), '<actual-project-invoice-body>', 'exec'), ns)
     return ns['create_invoice_from_project']
@@ -137,7 +142,7 @@ def test_actual_generation_records_provenance(db, expense_only):
     if expense_only:
         db.add(Expense(id=1, project_id=1, amount=200, currency='USD', category='other', status='recorded'))
         db.flush()
-    result = invoice_route()(1, ProjectInvoiceRequest(time_entry_ids=[] if expense_only else [1], expense_ids=[1] if expense_only else []), db, SimpleNamespace(id=1, email='admin'))
+    result = invoice_route()(1, ProjectInvoiceRequest(time_entry_ids=[] if expense_only else [1], expense_ids=[1] if expense_only else []), db, SimpleNamespace(id=1, email='admin', role='admin', is_superuser=False))
     billing = get_project_billing_summary(db,1)
     assert billing.attributed_invoice_ids == [result.invoice_id]
     assert billing.invoicing_complete
@@ -151,7 +156,7 @@ def test_actual_generation_rolls_back_source_insert_failure(db):
     event.listen(ProjectInvoiceSource,'before_insert',fail)
     try:
         with pytest.raises(RuntimeError):
-            invoice_route()(1, ProjectInvoiceRequest(time_entry_ids=[1]),db,SimpleNamespace(id=1,email='admin'))
+            invoice_route()(1, ProjectInvoiceRequest(time_entry_ids=[1]),db,SimpleNamespace(id=1, email='admin', role='admin', is_superuser=False))
         # Route, not test, must already have rolled the unit of work back.
         assert db.query(Invoice).count() == 0
         assert db.get(TimeEntry,1).invoice_id is None
@@ -163,7 +168,7 @@ def test_generation_rejects_missing_selected_source(db):
     from types import SimpleNamespace
     from plugins.time_tracking.schemas import ProjectInvoiceRequest
     with pytest.raises(HTTPException):
-        invoice_route()(1, ProjectInvoiceRequest(time_entry_ids=[1,999]), db, SimpleNamespace(id=1,email='admin'))
+        invoice_route()(1, ProjectInvoiceRequest(time_entry_ids=[1,999]), db, SimpleNamespace(id=1, email='admin', role='admin', is_superuser=False))
     assert db.query(Invoice).count() == 0
 
 
