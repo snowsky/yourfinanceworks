@@ -145,3 +145,6 @@ def test_linked_rows_without_a_counted_record_still_count(db_session, client):
 
     assert runway.average_daily_income == pytest.approx(1.0, abs=0.01)
     assert runway.average_daily_burn == pytest.approx(0.5, abs=0.01)
+    # These rows reference the invoice; remove them before the fixture teardown does.
+    db_session.query(BankStatementTransaction).delete()
+    db_session.commit()
