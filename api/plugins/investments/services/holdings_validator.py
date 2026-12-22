@@ -91,7 +91,7 @@ class HoldingsValidator:
         # Validate quantity is positive
         try:
             quantity = Decimal(str(holding_data.get("quantity")))
-            if quantity <= 0:
+            if not quantity.is_finite() or quantity <= 0:
                 error_msg = f"Quantity must be positive (got {quantity})"
                 logger.warning(f"Validation failed: {error_msg}")
                 return False, error_msg
@@ -103,7 +103,7 @@ class HoldingsValidator:
         # Validate cost basis is positive
         try:
             cost_basis = Decimal(str(holding_data.get("cost_basis")))
-            if cost_basis <= 0:
+            if not cost_basis.is_finite() or cost_basis <= 0:
                 error_msg = f"Cost basis must be positive (got {cost_basis})"
                 logger.warning(f"Validation failed: {error_msg}")
                 return False, error_msg
