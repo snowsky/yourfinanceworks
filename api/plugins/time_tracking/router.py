@@ -794,6 +794,9 @@ def update_project(
 
     changes = payload.model_dump(exclude_unset=True)
     _guard_rates(current_user, changes, project)
+    # Archiving is admin-only here just as it is on the DELETE route (which archives too).
+    if changes.get("status") == "archived" and project.status != "archived":
+        require_admin(current_user, "archive projects")
     for field, value in changes.items():
         if field == "client_id" and value is not None:
             client = db.query(Client).filter(Client.id == value).first()

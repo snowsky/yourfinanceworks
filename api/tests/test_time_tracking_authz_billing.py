@@ -302,6 +302,16 @@ def test_a_member_cannot_clear_a_task_rate(db):
     assert db.get(ProjectTask, task.id).hourly_rate == 175.0
 
 
+def test_archiving_a_project_through_the_update_route_is_admin_only(db):
+    from plugins.time_tracking.schemas import ProjectUpdate
+    pid = project(db).id
+    with pytest.raises(HTTPException) as exc:
+        tt.update_project(pid, ProjectUpdate(status="archived"), db, ALICE)
+    assert code(exc) in (401, 403) and project(db).status != "archived"
+    tt.update_project(pid, ProjectUpdate(status="active", name="Renamed"), db, ALICE)   # other changes are fine
+    assert tt.update_project(pid, ProjectUpdate(status="archived"), db, ADMIN)["status"] == "archived"
+
+
 def test_a_member_cannot_set_a_task_rate_but_an_admin_can(db):
     from plugins.time_tracking.schemas import ProjectTaskCreate, ProjectTaskUpdate
     pid = project(db).id
