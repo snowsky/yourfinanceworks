@@ -358,7 +358,16 @@ def test_google_links_a_verified_email_to_the_existing_account(db, monkeypatch):
     signup(db)
     google_callback(db, monkeypatch, {"id": "g-9", "email": "pat@example.invalid", "verified_email": True})
     user = db.query(PluginUser).one()
-    assert user.google_id == "g-9" and user.hashed_password
+    assert user.google_id == "g-9"
+    assert user.hashed_password is None  # a password set before the mailbox was proven is discarded
+
+
+def test_a_password_set_by_someone_else_stops_working_once_the_owner_signs_in_with_google(db, monkeypatch):
+    signup(db, password="attackers-password")
+    google_callback(db, monkeypatch, {"id": "g-9", "email": "pat@example.invalid", "verified_email": True})
+    with pytest.raises(HTTPException) as exc:
+        login(db, password="attackers-password")
+    assert code_of(exc) == 401
 
 
 def test_google_never_relinks_an_account_to_a_different_google_identity(db, monkeypatch):
@@ -465,7 +474,7 @@ def test_azure_links_a_trusted_email_to_an_unlinked_account(db, monkeypatch):
     signup(db)
     azure_callback(db, monkeypatch, {"oid": "o-1", "tid": "t-1", "email": "pat@example.invalid"})
     user = db.query(PluginUser).one()
-    assert user.azure_ad_id == "t-1:o-1" and user.hashed_password
+    assert user.azure_ad_id == "t-1:o-1" and user.hashed_password is None
 
 
 @pytest.mark.parametrize("token_claims", [{"tid": "t-1", "email": "a@example.invalid"},

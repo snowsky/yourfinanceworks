@@ -160,6 +160,17 @@ def _lock_account(db: Session, tenant_id: int, plugin_id: str, email: str) -> No
         raise HTTPException(status_code=503, detail="Please try again")
 
 
+def _drop_unproven_password(user: PluginUser) -> None:
+    """Linking an SSO identity to an account that already has a password.
+
+    Sign-up does not check that the person owns the mailbox, so that password may have
+    been set by someone else (they sign up with a victim's address first, the victim
+    later signs in with Google).  The mailbox owner has just proven the address through
+    the provider, so the earlier password is discarded; they can keep using SSO.
+    """
+    user.hashed_password = None
+
+
 def _require_active(user: PluginUser) -> None:
     if not user.is_active:
         raise HTTPException(status_code=403, detail="This account is disabled")
@@ -406,6 +417,7 @@ async def plugin_google_callback(plugin_id: str, request: Request, code: Optiona
         if user and user.google_id and user.google_id != google_id:
             raise HTTPException(status_code=403, detail="This email is already linked to a different Google account")
         if user:
+            _drop_unproven_password(user)
             user.google_id = google_id
         else:
             user = PluginUser(tenant_id=tenant_id, plugin_id=plugin_id, email=email,
@@ -492,6 +504,7 @@ async def plugin_azure_callback(plugin_id: str, request: Request, code: Optional
         if user and user.azure_ad_id and user.azure_ad_id not in (azure_id, str(oid)):
             raise HTTPException(status_code=403, detail="This email is already linked to a different Microsoft account")
         if user:
+            _drop_unproven_password(user)
             user.azure_ad_id = azure_id
         else:
             user = PluginUser(tenant_id=tenant_id, plugin_id=plugin_id, email=email,
