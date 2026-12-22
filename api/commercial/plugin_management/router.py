@@ -3,7 +3,7 @@ Plugin management router for handling plugin settings and configuration.
 Commercial feature - requires plugin_management license.
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from typing import Optional, Dict, Any
@@ -1448,7 +1448,9 @@ class IncrementUsageRequest(BaseModel):
     tenant_id: int
     plugin_user_id: int
     access_token: str
-    amount: int = 1
+    # Positive and small: the counter only goes up, and one call cannot jump it
+    # past a plan's limit (or, as a negative number, undo earlier use).
+    amount: int = Field(default=1, ge=1, le=100)
 
 # --- Plugin Payment & Paywall Endpoints ---
 
