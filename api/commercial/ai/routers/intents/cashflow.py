@@ -81,7 +81,12 @@ def period_from_message(lower_message: str) -> str:
 
 def format_runway_response(data: dict[str, Any]) -> str:
     runway_days = data.get("runway_days")
-    runway_text = "net positive" if runway_days is None else f"{runway_days} days"
+    if data.get("is_sustainable"):
+        runway_text = "net positive"
+    elif runway_days is None:
+        runway_text = "no cash left at the current burn rate"
+    else:
+        runway_text = f"{runway_days} days"
     return (
         "💵 **Cash Runway**\n\n"
         f"• **Current Balance:** ${data.get('current_balance', 0):,.2f}\n"
