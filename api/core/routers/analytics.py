@@ -14,7 +14,7 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 @router.get("/page-views")
 async def get_page_views(
-    days: int = Query(7, description="Number of days to look back"),
+    days: int = Query(7, ge=1, le=365, description="Number of days to look back"),
     path_filter: Optional[str] = Query(None, description="Filter by path"),
     current_user: MasterUser = Depends(get_current_user),
     master_db: Session = Depends(get_master_db)
@@ -60,14 +60,13 @@ async def get_page_views(
             # 3. Exclude broad patterns
             q = q.filter(~PageView.path.contains('/unread-count'))
             q = q.filter(~PageView.path.endswith('/status'))
+            if path_filter:
+                q = q.filter(PageView.path.contains(path_filter))
             
             return q
 
         # Apply filters to all queries
         query = apply_analytics_filters(master_db.query(PageView))
-        
-        if path_filter:
-            query = query.filter(PageView.path.contains(path_filter))
         
         # Get page views by path
         path_query = apply_analytics_filters(master_db.query(

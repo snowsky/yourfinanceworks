@@ -362,6 +362,9 @@ async def update_user(
             setattr(user, field, user_data[field])
 
     if 'password' in user_data and user_data['password']:
+        is_strong, errors = validate_password_strength(user_data['password'])
+        if not is_strong:
+            raise HTTPException(status_code=400, detail="; ".join(errors))
         user.hashed_password = get_password_hash(user_data['password'])
         mark_password_changed(user)
 

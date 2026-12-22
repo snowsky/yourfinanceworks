@@ -134,3 +134,14 @@ def test_removal_keeps_sample_records_that_real_data_uses(db_session):
     assert client.id in {c.id for c in db_session.query(Client).all()}
     assert [p.amount for p in db_session.query(Payment).all()] == [10.0]
     assert service.sample_data_status()["has_sample_data"] is False
+
+
+def test_sample_records_do_not_complete_onboarding_steps(db_session):
+    from core.services.onboarding_checklist import OnboardingChecklistService
+
+    _service(db_session).seed(user_id=None)
+
+    steps = OnboardingChecklistService(db_session).checklist_status()["steps"]
+
+    done = {s["key"] for s in steps if s["done"]}
+    assert done.isdisjoint({"add_client", "create_invoice", "record_expense", "send_invoice"})

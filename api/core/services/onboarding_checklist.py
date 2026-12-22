@@ -35,23 +35,19 @@ class OnboardingChecklistService:
     def checklist_status(self) -> dict:
         from core.models.models_per_tenant import Client, Expense, Invoice
 
+        # Sample records are not steps the user has done
+        real_invoices = self.db.query(Invoice.id).filter(
+            Invoice.is_deleted == False, Invoice.is_sample == False  # noqa: E712
+        )
         done = {
-            "add_client": self.db.query(Client.id).first() is not None,
-            "create_invoice": self.db.query(Invoice.id)
-            .filter(Invoice.is_deleted == False)  # noqa: E712
-            .first()
-            is not None,
+            "add_client": self.db.query(Client.id).filter(Client.is_sample == False).first() is not None,  # noqa: E712
+            "create_invoice": real_invoices.first() is not None,
             "record_expense": self.db.query(Expense.id)
-            .filter(Expense.is_deleted == False)  # noqa: E712
+            .filter(Expense.is_deleted == False, Expense.is_sample == False)  # noqa: E712
             .first()
             is not None,
             "customize_branding": self._has_branding(),
-            "send_invoice": self.db.query(Invoice.id)
-            .filter(
-                Invoice.is_deleted == False,  # noqa: E712
-                Invoice.status.in_(_SENT_STATUSES),
-            )
-            .first()
+            "send_invoice": real_invoices.filter(Invoice.status.in_(_SENT_STATUSES)).first()
             is not None,
         }
         steps = [{"key": key, "done": done[key]} for key in _STEP_KEYS]
