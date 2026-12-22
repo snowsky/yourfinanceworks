@@ -1,0 +1,97 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import yfw_restore as r
+
+ON = {"BACKUP_REPOSITORY": "s3:x/y", "BACKUP_PASSWORD": "l0ng-t3st-pass", "BACKUP_PING_URL": "https://ping.example", "PGUSER": "postgres"}
+SOURCE, STATE = Path("/source"), Path("/state")
+
+
+class Server:
+    """Stands in for restic and the postgres tools; `cp` really copies."""
+
+    def __init__(self, databases=("invoice_master",), psql_errors="", plugins=False):
+        self.databases, self.psql_errors, self.plugins, self.calls, self.applied = databases, psql_errors, plugins, [], []
+
+    def __call__(self, argv, env):
+        self.calls.append(argv)
+        out = err = ""
+        if argv[0] == "cp":
+            return subprocess.run(argv, capture_output=True, text=True)
+        if argv[0] == "psql" and "-tAc" in argv:
+            out = "\n".join(self.databases)
+        elif argv[0] == "psql":
+            self.applied.append(Path(argv[-1]).read_text())
+            err = self.psql_errors
+        if argv[:2] == ["restic", "restore"]:
+            root = Path(argv[argv.index("--target") + 1])
+            api = root / "source" / "project" / "api"
+            (api / "keys").mkdir(parents=True)
+            (api / "keys" / "master.key").write_text("k")
+            if self.plugins:
+                (root / "source" / "plugins_dynamic" / "p").mkdir(parents=True)
+                (root / "source" / "plugins_dynamic" / "p" / "plugin.json").write_text("{}")
+            staging = root / "state" / "staging"
+            (staging / "db").mkdir(parents=True)
+            (staging / "globals.sql").write_text("CREATE ROLE postgres;\nALTER ROLE postgres WITH PASSWORD 'old';\nCREATE ROLE other;\n")
+            for name in ("invoice_master", "tenant_1"):
+                (staging / "db" / f"{name}.dump").write_text("dump")
+            (staging / "manifest.json").write_text(json.dumps({"databases": [{"name": "invoice_master"}, {"name": "tenant_1"}]}))
+        return subprocess.CompletedProcess(argv, 0, out, err)
+
+    def restored(self):
+        return [Path(c[-1]).stem for c in self.calls if c[0] == "pg_restore"]
+
+
+def restore(tmp_path, server, **kwargs):
+    return r.run_restore(r.load_settings(ON), tmp_path / "target", server, source=SOURCE, state=STATE,
+                         plugins_target=tmp_path / "plugins", **kwargs)
+
+
+def test_refuses_when_organization_databases_exist(tmp_path):
+    server = Server(databases=("invoice_master", "tenant_1"))
+    with pytest.raises(r.BackupError, match="--overwrite"):
+        restore(tmp_path, server)
+    assert not any(c[:2] == ["restic", "restore"] or c[0] == "dropdb" for c in server.calls)
+
+
+def test_fresh_server_restores_files_and_every_database(tmp_path):
+    server = Server()
+    restore(tmp_path, server)
+    assert (tmp_path / "target" / "api" / "keys" / "master.key").read_text() == "k"
+    assert server.restored() == ["invoice_master", "tenant_1"]
+    assert ["createdb", "tenant_1"] in server.calls
+
+
+def test_overwrite_replaces_existing_databases(tmp_path):
+    server = Server(databases=("invoice_master", "tenant_1"))
+    restore(tmp_path, server, overwrite=True)
+    assert ["dropdb", "--if-exists", "--force", "tenant_1"] in server.calls
+
+
+def test_own_password_changes_only_after_the_databases(tmp_path):
+    server = Server()
+    restore(tmp_path, server)
+    assert "ALTER ROLE postgres" not in server.applied[0] and "CREATE ROLE other" in server.applied[0]
+    assert "ALTER ROLE postgres" in server.applied[-1]
+    order = [c[0] for c in server.calls]
+    assert order.index("pg_restore") < len(order) - 1 - order[::-1].index("psql")
+
+
+def test_role_already_exists_is_tolerated_other_errors_are_not(tmp_path):
+    restore(tmp_path, Server(psql_errors='psql:g:1: ERROR:  role "postgres" already exists'))
+    with pytest.raises(r.BackupError, match="permission denied"):
+        restore(tmp_path / "b", Server(psql_errors="psql:g:1: ERROR:  permission denied"))
+
+
+def test_plugin_files_need_their_volume(tmp_path):
+    with pytest.raises(r.BackupError, match="plugins_dynamic"):
+        restore(tmp_path, Server(plugins=True))
+    (tmp_path / "b" / "plugins" / "plugins_dynamic").mkdir(parents=True)
+    restore(tmp_path / "b", Server(plugins=True))
+    assert (tmp_path / "b" / "plugins" / "plugins_dynamic" / "p" / "plugin.json").exists()
