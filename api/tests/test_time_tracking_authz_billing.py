@@ -52,6 +52,7 @@ def db():
     client = Client(name="Acme")
     session.add(client)
     session.flush()
+    db_client_id[0] = client.id
     session.add(Project(client_id=client.id, name="Site", hourly_rate=100.0, currency="USD", status="active",
                         billing_method="hourly", created_at=NOW, updated_at=NOW))
     session.commit()
@@ -61,7 +62,7 @@ def db():
 
 
 def project(db):
-    return db.query(Project).one()
+    return db.query(Project).order_by(Project.id).first()
 
 
 def log_time(db, user=ALICE, at=None, **kw):
@@ -212,6 +213,54 @@ def test_rates_in_an_imported_file_are_bounded():
     assert tt._parse_rate("85") == 85.0
     for bad in ("-1", "99999999", "abc", None, ""):
         assert tt._parse_rate(bad) is None
+
+
+def project_body(**kw):
+    from plugins.time_tracking.schemas import ProjectCreate
+    return ProjectCreate(client_id=db_client_id[0], name="New", **kw)
+
+
+db_client_id = [1]
+
+
+def test_a_member_cannot_set_a_project_rate_but_an_admin_can(db):
+    from plugins.time_tracking.schemas import ProjectUpdate
+    with pytest.raises(HTTPException) as exc:
+        tt.create_project(project_body(hourly_rate=900.0), db, ALICE)
+    assert code(exc) == 403
+    with pytest.raises(HTTPException) as exc:
+        tt.create_project(project_body(fixed_amount=5000.0), db, ALICE)
+    assert code(exc) == 403
+    assert db.query(Project).count() == 1
+    tt.create_project(project_body(), db, ALICE)                          # a project without a rate is fine
+    assert tt.create_project(project_body(hourly_rate=250.0), db, ADMIN)["hourly_rate"] == 250.0
+
+    pid = project(db).id
+    with pytest.raises(HTTPException) as exc:
+        tt.update_project(pid, ProjectUpdate(hourly_rate=900.0), db, ALICE)
+    assert code(exc) == 403 and project(db).hourly_rate == 100.0
+    tt.update_project(pid, ProjectUpdate(hourly_rate=100.0, name="Renamed"), db, ALICE)  # unchanged value is no change
+    assert tt.update_project(pid, ProjectUpdate(hourly_rate=120.0), db, ADMIN)["hourly_rate"] == 120.0
+
+
+def test_a_member_cannot_set_a_task_rate_but_an_admin_can(db):
+    from plugins.time_tracking.schemas import ProjectTaskCreate, ProjectTaskUpdate
+    pid = project(db).id
+    with pytest.raises(HTTPException) as exc:
+        tt.create_task(pid, ProjectTaskCreate(project_id=pid, name="T", hourly_rate=900.0), db, ALICE)
+    assert code(exc) == 403 and db.query(ProjectTask).count() == 0
+    task = tt.create_task(pid, ProjectTaskCreate(project_id=pid, name="T"), db, ALICE)
+    with pytest.raises(HTTPException) as exc:
+        tt.update_task(pid, task.id, ProjectTaskUpdate(hourly_rate=900.0), db, ALICE)
+    assert code(exc) == 403
+    assert tt.update_task(pid, task.id, ProjectTaskUpdate(hourly_rate=175.0), db, ADMIN).hourly_rate == 175.0
+    tt.update_task(pid, task.id, ProjectTaskUpdate(hourly_rate=175.0, name="Renamed"), db, ALICE)
+
+
+def test_rates_in_an_imported_file_only_count_when_an_admin_imports_it():
+    assert tt._import_rate("85", ADMIN) == 85.0
+    assert tt._import_rate("85", ALICE) is None
+    assert tt._import_rate("99999999", ADMIN) is None
 
 
 # ---------------------------------------------------------------------------

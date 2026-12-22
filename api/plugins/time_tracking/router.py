@@ -229,6 +229,27 @@ def _entry_rate(requested: Optional[float], task: Optional[ProjectTask], project
     return _resolve_hourly_rate(None, task, project)
 
 
+def _guard_rates(user: MasterUser, requested: Dict[str, Any], current: Any = None) -> None:
+    """Billing rates and fixed prices are set by admins.
+
+    Entries are billed at the task's or project's rate, so letting anyone set those
+    would let them choose their own rate one step removed.  Sending back the value that
+    is already there is not a change.
+    """
+    if _sees_all_entries(user):
+        return
+    for field in ("hourly_rate", "fixed_amount"):
+        value = requested.get(field)
+        if value is None or (current is not None and getattr(current, field, None) == value):
+            continue
+        raise HTTPException(status_code=403, detail="Only an admin can set billing rates")
+
+
+def _import_rate(value: Any, user: MasterUser) -> Optional[float]:
+    """A rate from an imported file: bounded, and only used when an admin imports it."""
+    return _parse_rate(value) if _sees_all_entries(user) else None
+
+
 def _parse_rate(value: Any) -> Optional[float]:
     """A rate from an imported file, or None when it is missing or out of range."""
     rate = _parse_float(value)
@@ -613,7 +634,7 @@ def _get_or_create_import_project(
         client_id=client_id,
         name=project_name,
         billing_method=str(row.get("billing_method") or "hourly").strip() or "hourly",
-        hourly_rate=_parse_rate(row.get("hourly_rate")),
+        hourly_rate=_import_rate(row.get("hourly_rate"), current_user),
         status="active",
         currency=currency,
         created_by=current_user.id,
@@ -686,6 +707,7 @@ def create_project(
 ):
     """Create a new project linked to a client."""
     require_non_viewer(current_user, "create projects")
+    _guard_rates(current_user, payload.model_dump())
     client = db.query(Client).filter(Client.id == payload.client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
@@ -760,6 +782,7 @@ def update_project(
         raise HTTPException(status_code=404, detail="Project not found")
 
     changes = payload.model_dump(exclude_unset=True)
+    _guard_rates(current_user, changes, project)
     for field, value in changes.items():
         if field == "client_id" and value is not None:
             client = db.query(Client).filter(Client.id == value).first()
@@ -1152,6 +1175,7 @@ def create_task(
     current_user: MasterUser = Depends(get_current_user),
 ):
     require_non_viewer(current_user, "create tasks")
+    _guard_rates(current_user, {"hourly_rate": payload.hourly_rate})
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1441,6 +1465,7 @@ def update_task(
         raise HTTPException(status_code=404, detail="Task not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    _guard_rates(current_user, updates, task)
     if updates.get("status") == "completed" and "kanban_status" not in updates:
         updates["kanban_status"] = "done"
     elif updates.get("status") == "active" and task.kanban_status == "done" and "kanban_status" not in updates:
@@ -1927,7 +1952,7 @@ async def import_time_entries_csv(
                     reused_project_ids.add(project.id)
                 else:
                     currency = str(row.get("currency") or "USD").strip().upper()[:3] or "USD"
-                    project_hourly_rate = _parse_rate(row.get("hourly_rate"))
+                    project_hourly_rate = _import_rate(row.get("hourly_rate"), current_user)
                     project = Project(
                         client_id=client_id,
                         name=project_name,
@@ -1954,7 +1979,7 @@ async def import_time_entries_csv(
                     task = ProjectTask(
                         project_id=project.id,
                         name=task_name,
-                        hourly_rate=_parse_rate(row.get("hourly_rate")),
+                        hourly_rate=_import_rate(row.get("hourly_rate"), current_user),
                         status="active",
                         created_at=now,
                         updated_at=now,
@@ -1964,7 +1989,7 @@ async def import_time_entries_csv(
                     created_task_ids.add(task.id)
                 task_id = task.id
 
-            hourly_rate = _entry_rate(_parse_rate(row.get("hourly_rate")), task, project, current_user)
+            hourly_rate = _entry_rate(_parse_rate(row.get("hourly_rate")), task, project, current_user)  # only an admin's value counts
             entry = TimeEntry(
                 project_id=project.id,
                 task_id=task_id,
