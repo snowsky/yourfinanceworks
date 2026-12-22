@@ -619,7 +619,9 @@ class CashFlowService:
                 self.db.query(Invoice)
                 .filter(Invoice.is_deleted == False)  # noqa: E712
                 .filter(Invoice.is_recurring == True)  # noqa: E712
-                .filter(Invoice.status != "cancelled")
+                # A draft (such as a fresh clone) isn't issued, so it neither
+                # bills anything nor replaces an established schedule.
+                .filter(Invoice.status.notin_(["cancelled", "draft"]))
                 .all()
             )
 

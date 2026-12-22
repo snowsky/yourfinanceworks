@@ -148,3 +148,12 @@ def test_linked_rows_without_a_counted_record_still_count(db_session, client):
     # These rows reference the invoice; remove them before the fixture teardown does.
     db_session.query(BankStatementTransaction).delete()
     db_session.commit()
+
+
+def test_draft_clone_does_not_replace_the_schedule(db_session, client):
+    _invoice(db_session, client, "SENT", date.today() - timedelta(days=20),
+             status="paid", is_recurring=True, recurring_frequency="monthly")
+    _invoice(db_session, client, "DRAFT", date.today() + timedelta(days=31),
+             status="draft", is_recurring=True, recurring_frequency="monthly")
+    entries = CashFlowService(db_session).get_forecast("30d").inflow_entries
+    assert len([e for e in entries if e.category == "recurring_invoice"]) == 1
