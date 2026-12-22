@@ -52,7 +52,8 @@ class TransactionRepository:
         dividend_type: Optional[DividendType] = None,
         payment_date: Optional[date] = None,
         ex_dividend_date: Optional[date] = None,
-        notes: Optional[str] = None
+        notes: Optional[str] = None,
+        commit: bool = True
     ) -> InvestmentTransaction:
         """
         Create a new transaction.
@@ -96,8 +97,11 @@ class TransactionRepository:
         )
 
         self.db.add(transaction)
-        self.db.commit()
-        self.db.refresh(transaction)
+        if commit:
+            self.db.commit()
+            self.db.refresh(transaction)
+        else:
+            self.db.flush()
 
         return transaction
 

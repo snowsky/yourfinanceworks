@@ -104,7 +104,7 @@ class AssetAllocationAnalyzer:
         """
         Calculate the current value of a holding.
 
-        Uses current price if available, otherwise falls back to cost basis per share.
+        Uses the holding's one valuation rule (see ``InvestmentHolding.current_value``).
 
         Args:
             holding: Investment holding
@@ -112,12 +112,7 @@ class AssetAllocationAnalyzer:
         Returns:
             Current value of the holding
         """
-        if holding.current_price and holding.current_price > 0:
-            # Use current market price
-            return Decimal(str(holding.quantity)) * Decimal(str(holding.current_price))
-        else:
-            # Fallback to cost basis (original purchase value)
-            return Decimal(str(holding.cost_basis))
+        return holding.current_value
 
     def get_asset_class_summary(self, holdings: List[InvestmentHolding]) -> Dict[AssetClass, Dict[str, any]]:
         """

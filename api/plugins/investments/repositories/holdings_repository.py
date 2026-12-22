@@ -90,13 +90,16 @@ class HoldingsRepository:
 
         return holding
 
-    def get_by_id(self, holding_id: int, tenant_id: Optional[int] = None) -> Optional[InvestmentHolding]:
+    def get_by_id(
+        self, holding_id: int, tenant_id: Optional[int] = None, for_update: bool = False
+    ) -> Optional[InvestmentHolding]:
         """
         Get a holding by ID with tenant isolation through portfolio ownership.
 
         Args:
             holding_id: Holding ID
             tenant_id: Tenant ID for isolation (optional)
+            for_update: Lock the row until the transaction ends and re-read it
 
         Returns:
             Holding instance if found and accessible, None otherwise
@@ -110,7 +113,10 @@ class HoldingsRepository:
         
         if tenant_id is not None:
             query = query.filter(InvestmentPortfolio.tenant_id == tenant_id)
-            
+
+        if for_update:
+            query = query.with_for_update(of=InvestmentHolding).populate_existing()
+
         return query.first()
 
     def get_by_portfolio(
@@ -155,7 +161,9 @@ class HoldingsRepository:
         """
         return self.get_by_portfolio(portfolio_id, tenant_id, include_closed=False)
 
-    def update(self, holding_id: int, tenant_id: int, **updates) -> Optional[InvestmentHolding]:
+    def update(
+        self, holding_id: int, tenant_id: int, commit: bool = True, **updates
+    ) -> Optional[InvestmentHolding]:
         """
         Update a holding.
 
@@ -192,8 +200,11 @@ class HoldingsRepository:
         if hasattr(holding, 'quantity') and holding.quantity <= Decimal('0.00000001'):
             holding.is_closed = True
 
-        self.db.commit()
-        self.db.refresh(holding)
+        if commit:
+            self.db.commit()
+            self.db.refresh(holding)
+        else:
+            self.db.flush()
 
         return holding
 
@@ -254,7 +265,8 @@ class HoldingsRepository:
         holding_id: int,
         tenant_id: int,
         quantity_delta: Decimal,
-        cost_delta: Decimal
+        cost_delta: Decimal,
+        commit: bool = True
     ) -> Optional[InvestmentHolding]:
         """
         Adjust the quantity and cost basis of a holding.
@@ -274,37 +286,41 @@ class HoldingsRepository:
         Raises:
             ValueError: If resulting quantity would be negative
         """
-        holding = self.get_by_id(holding_id, tenant_id)
+        holding = self.get_by_id(holding_id, tenant_id, for_update=True)
         if not holding:
             return None
 
-        new_quantity = holding.quantity + quantity_delta
-        new_cost_basis = holding.cost_basis + cost_delta
+        # A closed holding starts again from nothing.  (Holdings closed before this
+        # was fixed still carry placeholder values of 0.00000001 shares / 0.01.)
+        held_quantity = Decimal('0') if holding.is_closed else holding.quantity
+        held_cost = Decimal('0') if holding.is_closed else holding.cost_basis
+
+        new_quantity = held_quantity + quantity_delta
+        new_cost_basis = held_cost + cost_delta
 
         # Validate that quantity doesn't go negative
         if new_quantity < 0:
-            raise ValueError(f"Insufficient quantity. Current: {holding.quantity}, Requested: {abs(quantity_delta)}")
+            raise ValueError(f"Insufficient quantity. Current: {held_quantity}, Requested: {abs(quantity_delta)}")
 
         # Validate that cost basis doesn't go negative (with small tolerance for rounding)
-        if new_cost_basis < -0.01:  # Allow small negative values due to rounding
-            raise ValueError(f"Cost basis cannot be negative. Current: {holding.cost_basis}, Delta: {cost_delta}")
+        if new_cost_basis < Decimal('-0.01'):
+            raise ValueError(f"Cost basis cannot be negative. Current: {held_cost}, Delta: {cost_delta}")
 
-        # Handle closing holdings: when quantity becomes 0, keep minimal values
-        # to satisfy database constraints until we can fix the constraints
         if new_quantity == 0:
-            # For closed holdings, set minimal positive values to satisfy constraints
-            # This is a temporary workaround until the database constraints are fixed
-            new_quantity = Decimal('0.00000001')  # Minimal positive quantity
-            new_cost_basis = Decimal('0.01')      # Minimal positive cost basis
-        elif new_cost_basis <= 0:
-            # For active holdings, ensure cost basis is positive
-            new_cost_basis = Decimal('0.01')
+            # Sold out: the database allows zero on a closed holding.
+            return self.update(
+                holding_id, tenant_id, commit=commit,
+                quantity=Decimal('0'), cost_basis=Decimal('0'), is_closed=True
+            )
 
         return self.update(
             holding_id,
             tenant_id,
+            commit=commit,
             quantity=new_quantity,
-            cost_basis=new_cost_basis
+            # An open holding must have a positive cost basis
+            cost_basis=max(new_cost_basis, Decimal('0.01')),
+            is_closed=False
         )
 
     def close(self, holding_id: int, tenant_id: int) -> Optional[InvestmentHolding]:

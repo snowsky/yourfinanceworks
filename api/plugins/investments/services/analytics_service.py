@@ -9,6 +9,7 @@ The service provides high-level operations with proper validation, tenant isolat
 and integration with the existing repository layer.
 """
 
+import logging
 from typing import List, Optional, Dict, Any
 from decimal import Decimal
 from datetime import date
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 from ..repositories.portfolio_repository import PortfolioRepository
 from ..repositories.holdings_repository import HoldingsRepository
 from ..repositories.transaction_repository import TransactionRepository
+from ..calculators.dates import months_before
 from ..calculators.performance_calculator import PerformanceCalculator
 from ..calculators.asset_allocation_analyzer import AssetAllocationAnalyzer
 from ..calculators.tax_data_exporter import TaxDataExporter
@@ -27,6 +29,9 @@ from ..schemas import (
 )
 from ..models import PortfolioType
 from core.exceptions.base import NotFoundError, ValidationError
+
+
+logger = logging.getLogger(__name__)
 
 
 class AnalyticsService:
@@ -87,7 +92,7 @@ class AnalyticsService:
         unrealized_gain_loss = self.performance_calculator.calculate_unrealized_gains(holdings)
         realized_gain_loss = self.performance_calculator.calculate_realized_gains(transactions)
         total_value = self.performance_calculator.calculate_total_value(holdings)
-        total_cost = self.performance_calculator.calculate_total_cost(transactions, holdings)
+        total_cost = self.performance_calculator.calculate_total_cost(holdings)
 
         # Calculate total gain/loss
         total_gain_loss = unrealized_gain_loss + realized_gain_loss
@@ -225,11 +230,7 @@ class AnalyticsService:
 
         # Calculate date range for dividend lookup
         end_date = date.today()
-        start_date = date(end_date.year - (period_months // 12),
-                         end_date.month - (period_months % 12),
-                         end_date.day)
-        if start_date.month <= 0:
-            start_date = date(start_date.year - 1, start_date.month + 12, start_date.day)
+        start_date = months_before(end_date, period_months)
 
         dividend_yields = {}
 
@@ -291,11 +292,7 @@ class AnalyticsService:
 
         # Calculate date range
         end_date = date.today()
-        start_date = date(end_date.year - (lookback_months // 12),
-                         end_date.month - (lookback_months % 12),
-                         end_date.day)
-        if start_date.month <= 0:
-            start_date = date(start_date.year - 1, start_date.month + 12, start_date.day)
+        start_date = months_before(end_date, lookback_months)
 
         # Get all dividend transactions in the period
         from ..models import TransactionType
@@ -542,9 +539,7 @@ class AnalyticsService:
 
         # Get recent dividend income (last 12 months)
         end_date = date.today()
-        start_date = date(end_date.year - 1, end_date.month, end_date.day)
-        if start_date.month <= 0:
-            start_date = date(start_date.year - 1, start_date.month + 12, start_date.day)
+        start_date = months_before(end_date, 12)
         dividend_summary = self.calculate_dividend_income(tenant_id, portfolio_id, start_date, end_date)
 
         return {
@@ -634,6 +629,8 @@ class AnalyticsService:
         total_unrealized_gain_loss = Decimal('0')
         total_realized_gain_loss = Decimal('0')
         total_dividend_income = Decimal('0')
+        total_return_gain = Decimal('0')
+        total_invested = Decimal('0')
 
         # Asset allocation aggregation
         aggregated_allocations = {}
@@ -654,6 +651,17 @@ class AnalyticsService:
                 total_unrealized_gain_loss += performance.unrealized_gain_loss
                 total_realized_gain_loss += performance.realized_gain_loss
 
+                # The return's denominator includes the cost of shares already sold,
+                # which "total cost" (what is held now) does not
+                gain, invested = self.performance_calculator.return_components(
+                    self.holdings_repo.get_by_portfolio(portfolio.id, tenant_id),
+                    self.transaction_repo.get_by_portfolio(portfolio.id, tenant_id)
+                )
+                total_return_gain += gain
+                total_invested += invested
+                bucket["return_gain"] = bucket.get("return_gain", Decimal(0)) + gain
+                bucket["invested"] = bucket.get("invested", Decimal(0)) + invested
+
                 # Get asset allocation for this portfolio
                 allocation = self.calculate_asset_allocation(tenant_id, portfolio.id)
                 for asset_class, detail in allocation.allocations.items():
@@ -667,17 +675,20 @@ class AnalyticsService:
 
                 # Get dividend income (last 12 months)
                 end_date = date.today()
-                start_date = date(end_date.year - 1, end_date.month, end_date.day)
+                start_date = months_before(end_date, 12)
                 dividend_summary = self.calculate_dividend_income(tenant_id, portfolio.id, start_date, end_date)
                 total_dividend_income += dividend_summary.total_dividends
 
             except Exception:
-                # Skip portfolios with calculation errors
+                # Leave this portfolio out, but say so: its totals are now incomplete
+                logger.error("Portfolio %s left out of aggregated analytics", portfolio.id, exc_info=True)
                 continue
 
         # Calculate aggregated return percentage
         total_gain_loss = total_unrealized_gain_loss + total_realized_gain_loss
-        total_return_percentage = (total_gain_loss / total_cost * 100) if total_cost > 0 else Decimal('0')
+        total_return_percentage = (
+            total_return_gain / total_invested * 100 if total_invested > 0 else Decimal('0')
+        )
 
         # Calculate aggregated allocation percentages
         aggregated_allocation_response = {}
@@ -693,7 +704,15 @@ class AnalyticsService:
             "portfolio_type_filter": portfolio_type.value if portfolio_type else "all",
             "portfolio_count": len(portfolios),
             "by_currency": {
-                code: {key: float(value) for key, value in totals.items()}
+                code: {
+                    "total_value": float(totals["total_value"]),
+                    "total_cost": float(totals["total_cost"]),
+                    "total_gain_loss": float(totals["total_gain_loss"]),
+                    "total_return_percentage": float(
+                        totals["return_gain"] / totals["invested"] * 100
+                        if totals.get("invested", 0) > 0 else 0
+                    ),
+                }
                 for code, totals in by_currency.items()
             },
             "total_value": float(total_value),

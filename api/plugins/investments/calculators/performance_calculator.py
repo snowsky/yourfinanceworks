@@ -9,7 +9,7 @@ The calculator follows the design specification for performance metrics and
 integrates with the existing holding and transaction data structures.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from decimal import Decimal
 from datetime import date
 
@@ -33,10 +33,11 @@ class PerformanceCalculator:
         """
         Calculate total return percentage for a portfolio (inception-to-date only).
 
-        Formula: ((Current Value + Total Sell Proceeds + Dividends - Total Buy Cost) / Total Buy Cost) * 100
+        Formula: (unrealized gain + realized gains + dividends)
+                 / (cost of what is held + cost of what was sold) * 100
 
-        When no BUY transactions exist (e.g., PDF-imported holdings), falls back to
-        using the sum of holdings.cost_basis as the cost denominator.
+        Works the same whether a holding was built from BUY transactions or imported
+        from a statement with no transactions.
 
         Args:
             holdings: List of portfolio holdings
@@ -48,58 +49,44 @@ class PerformanceCalculator:
         Note:
             Returns 0 if no cost basis can be determined
         """
-        # Calculate current value of all holdings
-        current_value = Decimal('0')
-        for holding in holdings:
-            if not holding.is_closed and holding.quantity > 0:
-                # Use current price if available, otherwise fall back to cost basis per share
-                if holding.current_price and holding.current_price > 0:
-                    holding_value = Decimal(str(holding.quantity)) * Decimal(str(holding.current_price))
-                else:
-                    # Fallback to cost basis per share
-                    cost_per_share = Decimal(str(holding.cost_basis)) / Decimal(str(holding.quantity))
-                    holding_value = Decimal(str(holding.quantity)) * cost_per_share
-                current_value += holding_value
-
-        # Calculate total buy cost (sum of all BUY transactions)
-        total_buy_cost = Decimal('0')
-        for transaction in transactions:
-            if transaction.transaction_type == TransactionType.BUY:
-                total_buy_cost += Decimal(str(transaction.total_amount))
-                # Include fees in the cost basis
-                if transaction.fees:
-                    total_buy_cost += Decimal(str(transaction.fees))
-
-        # Fallback: when no BUY transactions exist (e.g. PDF-imported holdings),
-        # use the sum of holdings cost_basis as the denominator
-        if total_buy_cost == 0:
-            for holding in holdings:
-                if not holding.is_closed and holding.cost_basis:
-                    total_buy_cost += Decimal(str(holding.cost_basis))
-
-        if total_buy_cost == 0:
+        gain, invested = self.return_components(holdings, transactions)
+        if invested <= 0:
             return Decimal('0')  # No cost basis to calculate return against
+        return gain / invested * Decimal('100')
 
-        # Calculate total sell proceeds (sum of all SELL transactions)
-        total_sell_proceeds = Decimal('0')
+    def return_components(
+        self,
+        holdings: List[InvestmentHolding],
+        transactions: List[InvestmentTransaction]
+    ) -> Tuple[Decimal, Decimal]:
+        """
+        The gain and the money invested behind a total return.
+
+        Kept separate so returns over several portfolios can be combined by adding
+        both parts before dividing.
+        """
+        # What is still held: its value now against what was paid for it
+        open_holdings = [h for h in holdings if not h.is_closed and h.quantity > 0]
+        gain = sum((h.current_value - Decimal(str(h.cost_basis)) for h in open_holdings), Decimal('0'))
+        invested = sum((Decimal(str(h.cost_basis)) for h in open_holdings), Decimal('0'))
+
         for transaction in transactions:
             if transaction.transaction_type == TransactionType.SELL:
-                # Use net proceeds (total amount minus fees)
-                sell_proceeds = Decimal(str(transaction.total_amount))
-                if transaction.fees:
-                    sell_proceeds -= Decimal(str(transaction.fees))
-                total_sell_proceeds += sell_proceeds
+                # A sale with no recorded gain (no known cost) is left out on both sides
+                if transaction.realized_gain is None:
+                    continue
+                realized = Decimal(str(transaction.realized_gain))
+                if transaction.quantity and transaction.price_per_share:
+                    gross = Decimal(str(transaction.quantity)) * Decimal(str(transaction.price_per_share))
+                else:
+                    gross = Decimal(str(transaction.total_amount))
+                gain += realized
+                # The cost of the shares sold: net proceeds less the gain
+                invested += gross - Decimal(str(transaction.fees or 0)) - realized
+            elif transaction.transaction_type == TransactionType.DIVIDEND:
+                gain += Decimal(str(transaction.total_amount))
 
-        # Calculate total dividends
-        total_dividends = Decimal('0')
-        for transaction in transactions:
-            if transaction.transaction_type == TransactionType.DIVIDEND:
-                total_dividends += Decimal(str(transaction.total_amount))
-
-        total_gain = current_value + total_sell_proceeds + total_dividends - total_buy_cost
-        total_return_percentage = (total_gain / total_buy_cost) * Decimal('100')
-
-        return total_return_percentage
+        return gain, invested
 
     def calculate_unrealized_gains(self, holdings: List[InvestmentHolding]) -> Decimal:
         """
@@ -113,23 +100,11 @@ class PerformanceCalculator:
         Returns:
             Total unrealized gains (can be negative for losses)
         """
-        total_unrealized_gains = Decimal('0')
-
-        for holding in holdings:
-            if not holding.is_closed and holding.quantity > 0:
-                # Calculate current value
-                if holding.current_price and holding.current_price > 0:
-                    current_value = Decimal(str(holding.quantity)) * Decimal(str(holding.current_price))
-                else:
-                    # If no current price, unrealized gain is zero (using cost basis as current value)
-                    current_value = Decimal(str(holding.cost_basis))
-
-                # Calculate unrealized gain for this holding
-                cost_basis = Decimal(str(holding.cost_basis))
-                unrealized_gain = current_value - cost_basis
-                total_unrealized_gains += unrealized_gain
-
-        return total_unrealized_gains
+        return sum(
+            (h.current_value - Decimal(str(h.cost_basis))
+             for h in holdings if not h.is_closed and h.quantity > 0),
+            Decimal('0')
+        )
 
     def calculate_realized_gains(self, transactions: List[InvestmentTransaction]) -> Decimal:
         """
@@ -159,56 +134,26 @@ class PerformanceCalculator:
         Returns:
             Total portfolio value
         """
-        total_value = Decimal('0')
+        return sum(
+            (h.current_value for h in holdings if not h.is_closed and h.quantity > 0),
+            Decimal('0')
+        )
 
-        for holding in holdings:
-            if not holding.is_closed and holding.quantity > 0:
-                # Use current price if available, otherwise fall back to cost basis per share
-                if holding.current_price and holding.current_price > 0:
-                    holding_value = Decimal(str(holding.quantity)) * Decimal(str(holding.current_price))
-                else:
-                    # Fallback to cost basis per share
-                    cost_per_share = Decimal(str(holding.cost_basis)) / Decimal(str(holding.quantity))
-                    holding_value = Decimal(str(holding.quantity)) * cost_per_share
-                total_value += holding_value
-
-        return total_value
-
-    def calculate_total_cost(
-        self,
-        transactions: List[InvestmentTransaction],
-        holdings: Optional[List[InvestmentHolding]] = None
-    ) -> Decimal:
+    def calculate_total_cost(self, holdings: List[InvestmentHolding]) -> Decimal:
         """
-        Calculate total cost basis from all buy transactions.
-
-        When no BUY transactions exist (e.g., PDF-imported holdings without transaction
-        records), falls back to summing cost_basis from the provided holdings list.
+        Cost basis of what is currently held, so that value minus cost is the
+        unrealized gain.
 
         Args:
-            transactions: List of portfolio transactions
-            holdings: Optional list of holdings used as fallback when no BUY transactions exist
+            holdings: List of portfolio holdings
 
         Returns:
-            Total cost basis
+            Total cost basis of the open holdings
         """
-        total_cost = Decimal('0')
-
-        for transaction in transactions:
-            if transaction.transaction_type == TransactionType.BUY:
-                total_cost += Decimal(str(transaction.total_amount))
-                # Include fees in the cost basis
-                if transaction.fees:
-                    total_cost += Decimal(str(transaction.fees))
-
-        # Fallback: when no BUY transactions exist (e.g. PDF-imported holdings),
-        # use the sum of holdings cost_basis
-        if total_cost == 0 and holdings:
-            for holding in holdings:
-                if not holding.is_closed and holding.cost_basis:
-                    total_cost += Decimal(str(holding.cost_basis))
-
-        return total_cost
+        return sum(
+            (Decimal(str(h.cost_basis)) for h in holdings if not h.is_closed and h.quantity > 0),
+            Decimal('0')
+        )
 
     def calculate_dividend_income(
         self,

@@ -175,11 +175,15 @@ class InvestmentHolding(Base):
 
     @property
     def current_value(self) -> Decimal:
-        """Calculate current market value of the holding"""
+        """Market value of the holding.
+
+        The one valuation rule: quantity times the best known price (live, else the price
+        from the imported statement); with no price at all, what was paid for it.
+        """
         price = self.effective_price
         if price and self.quantity:
             return price * Decimal(str(self.quantity))
-        return Decimal('0')
+        return Decimal(str(self.cost_basis or 0))
 
     @property
     def unrealized_gain_loss(self) -> Decimal:

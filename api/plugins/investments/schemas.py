@@ -155,6 +155,15 @@ class HoldingResponse(HoldingBase, TimestampMixin):
     """Schema for holding responses"""
     id: int
     portfolio_id: int
+    # A sold-out (closed) holding has nothing left in it.
+    quantity: Decimal = Field(..., ge=0, description="Quantity of shares")
+    cost_basis: Decimal = Field(..., ge=0, description="Total cost basis")
+
+    @validator('quantity', 'cost_basis')
+    def validate_positive_numbers(cls, v):
+        if v < 0:
+            raise ValueError('Must not be negative')
+        return v
     current_price: Optional[Decimal] = Field(None, description="Live market price per share (from Yahoo Finance)")
     price_updated_at: Optional[datetime] = Field(None, description="When live price was last updated")
     imported_price: Optional[Decimal] = Field(None, description="Price extracted from uploaded file (PDF or CSV)")

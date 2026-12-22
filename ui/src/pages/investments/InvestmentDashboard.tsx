@@ -224,7 +224,7 @@ const InvestmentDashboard: React.FC = () => {
     return formatTotals({ [portfolios[0].currency]: aggregatedData[field] });
   };
   const returns = groups.length
-    ? groups.map(([code, group]) => [code, formatPercentage(group.total_cost > 0 ? group.total_gain_loss / group.total_cost * 100 : 0)].join(' ')).join(' · ')
+    ? groups.map(([code, group]) => [code, formatPercentage(group.total_return_percentage)].join(' ')).join(' · ')
     : aggregatedData && metric('total_value') !== '—' ? formatPercentage(aggregatedData.total_return_percentage) : '—';
 
   const totalPages = Math.max(1, Math.ceil(totalPortfolios / pageSize));
