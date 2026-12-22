@@ -59,6 +59,8 @@ class NetWorthSummaryResponse(BaseModel):
     investment_total: float
     liability_total: float
     accounts: List[AccountBalanceResponse] = Field(default_factory=list)
+    currency: str = "USD"
+    unconverted_currencies: List[str] = Field(default_factory=list)
 
 
 class SnapshotResponse(BaseModel):
@@ -72,6 +74,7 @@ class HistoryPointResponse(BaseModel):
     total_assets: float
     total_liabilities: float
     net_worth: float
+    incomplete: bool = False
 
 
 class HistoryResponse(BaseModel):

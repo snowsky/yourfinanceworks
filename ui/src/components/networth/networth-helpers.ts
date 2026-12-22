@@ -27,6 +27,10 @@ export const monthOverMonthDelta = (
   if (points.length < 2) {
     return { delta: 0, pct: null, direction: 'flat' };
   }
+  // A total that left an account out can't be compared with one that didn't
+  if (points[points.length - 1].incomplete || points[points.length - 2].incomplete) {
+    return { delta: 0, pct: null, direction: 'flat' };
+  }
   const latest = points[points.length - 1].net_worth;
   const previous = points[points.length - 2].net_worth;
   const delta = latest - previous;

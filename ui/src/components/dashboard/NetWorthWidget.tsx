@@ -106,10 +106,13 @@ export const NetWorthWidget: React.FC = () => {
               <div className="flex items-baseline justify-between flex-wrap gap-2">
                 <div>
                   <div className="text-3xl font-semibold">
-                    {formatCurrency(summary.net_worth)}
+                    {formatCurrency(summary.net_worth, summary.currency)}
                   </div>
                   <div className="text-xs text-muted-foreground">
                     as of {summary.snapshot_date}
+                    {summary.unconverted_currencies?.length
+                      ? ` · excludes ${summary.unconverted_currencies.join(', ')} (no exchange rate)`
+                      : ''}
                   </div>
                 </div>
                 {delta.pct !== null && history.length > 1 ? (
@@ -128,7 +131,7 @@ export const NetWorthWidget: React.FC = () => {
                       <ArrowDownRight className="h-3 w-3 mr-1" />
                     ) : null}
                     {delta.delta >= 0 ? '+' : ''}
-                    {formatCurrency(delta.delta)} ({delta.pct.toFixed(1)}%)
+                    {formatCurrency(delta.delta, summary.currency)} ({delta.pct.toFixed(1)}%)
                   </Badge>
                 ) : null}
               </div>
@@ -140,7 +143,7 @@ export const NetWorthWidget: React.FC = () => {
                       <XAxis dataKey="snapshot_date" hide />
                       <YAxis hide domain={['dataMin', 'dataMax']} />
                       <Tooltip
-                        formatter={(value: number) => formatCurrency(value)}
+                        formatter={(value: number) => formatCurrency(value, summary.currency)}
                         labelFormatter={(label) => `Date: ${label}`}
                       />
                       <Line
@@ -159,19 +162,19 @@ export const NetWorthWidget: React.FC = () => {
                 <div>
                   <div className="text-muted-foreground">Bank</div>
                   <div className="font-medium">
-                    {formatCurrency(summary.bank_total)}
+                    {formatCurrency(summary.bank_total, summary.currency)}
                   </div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">Investments</div>
                   <div className="font-medium">
-                    {formatCurrency(summary.investment_total)}
+                    {formatCurrency(summary.investment_total, summary.currency)}
                   </div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">Liabilities</div>
                   <div className="font-medium text-destructive">
-                    -{formatCurrency(summary.liability_total)}
+                    -{formatCurrency(summary.liability_total, summary.currency)}
                   </div>
                 </div>
               </div>
