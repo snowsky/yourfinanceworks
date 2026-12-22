@@ -585,7 +585,16 @@ async def export_tenant_data(
         db.close()  # Close tenant database session
 
 @router.post("/import-data")
-async def import_tenant_data(
+async def import_data_disabled():
+    """Import is off: it deleted everything, then restored only part of it."""
+    raise HTTPException(
+        status_code=410,
+        detail="Import is disabled because it could not restore all of your data. Nothing was changed.",
+    )
+
+
+# Not routed. Kept, with its tests, for the rebuild of moving an organization.
+async def _restore_from_export(
     file: UploadFile = File(...),
     current_user: MasterUser = Depends(get_current_user),
     db: Session = Depends(get_db),

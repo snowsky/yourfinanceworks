@@ -293,25 +293,6 @@ export const settingsApi = {
 
     saveBlob(await response.blob(), filename);
   },
-  importData: async (file: File) => {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    // Restore into the organization being worked in, never the user's primary one.
-    const response = await fetch(`${API_BASE_URL}/settings/import-data`, {
-      method: 'POST',
-      headers: tenantHeaders(),
-      body: formData,
-      credentials: 'include',
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.detail || 'Failed to import data');
-    }
-
-    return await response.json();
-  },
 };
 
 // AI Configuration API methods
