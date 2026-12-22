@@ -677,6 +677,7 @@ class PortfolioImportService:
         # A statement lists what is held, sometimes as several lines (lots) of one
         # security. Validate the lines and add them up before touching any holding.
         positions: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        incomplete = set()
         for holding_data in extracted_holdings:
             try:
                 self._validate_extracted_holding(holding_data)
@@ -691,6 +692,21 @@ class PortfolioImportService:
                     "error_type": "validation_error"
                 })
                 logger.warning(f"Validation failed for holding: {e}")
+                if symbol:
+                    currency = holding_data.get("currency") or portfolio_currency
+                    incomplete.add((str(symbol).upper(), str(currency).upper()))
+
+        # A position with a line missing would replace a correct holding with a smaller one
+        for symbol, currency in incomplete & positions.keys():
+            del positions[(symbol, currency)]
+            failed_count += 1
+            error_msg = "Not imported: another line for this security could not be read"
+            failed_holdings.append({"security_symbol": symbol, "error": error_msg})
+            process_log["holdings"]["failed"].append({
+                "security_symbol": symbol,
+                "error": error_msg,
+                "error_type": "incomplete_position"
+            })
 
         for (symbol, holding_currency), holding_data in positions.items():
             try:
@@ -864,8 +880,12 @@ class PortfolioImportService:
 
             # How many of each identical transaction are already recorded. A file may
             # legitimately list the same trade twice, so count rather than just match.
+            symbols = {
+                h.id: h.security_symbol.upper()
+                for h in self.holdings_repo.get_by_portfolio(portfolio_id, tenant_id, include_closed=True)
+            }
             recorded = Counter(
-                self._transaction_key(t)
+                self._transaction_key(t, symbols.get(t.holding_id) if t.holding_id else t.notes)
                 for t in self.transaction_repo.get_by_portfolio(portfolio_id, tenant_id)
             )
 
@@ -953,7 +973,15 @@ class PortfolioImportService:
                         fees=fees
                     )
 
-                    key = self._transaction_key(transaction)
+                    symbol = str(security_symbol).upper() if security_symbol else None
+                    if holding_id is None:
+                        # Nothing else says which security this was (dividends, closed positions)
+                        transaction.notes = symbol
+
+                    key = self._transaction_key(transaction, symbol)
+                    if recorded[key] <= 0:
+                        # Earlier imports did not keep the security of an unlinked transaction
+                        key = self._transaction_key(transaction, None)
                     if recorded[key] > 0:
                         recorded[key] -= 1
                         process_log["transactions"].setdefault("already_recorded", []).append({
@@ -1351,13 +1379,13 @@ class PortfolioImportService:
         position["market_price"] = price or position["market_price"]
 
     @staticmethod
-    def _transaction_key(transaction: InvestmentTransaction) -> tuple:
+    def _transaction_key(transaction: InvestmentTransaction, symbol: Optional[str]) -> tuple:
         """What makes two statement lines the same transaction."""
         def amount(value):
             return None if value is None else Decimal(str(value))
 
         return (
-            transaction.holding_id,
+            symbol.upper() if symbol else None,
             transaction.transaction_type,
             transaction.transaction_date,
             amount(transaction.quantity),

@@ -61,6 +61,34 @@ def test_lots_on_one_statement_are_added_up(db):
     assert holdings(db) == [("ACME", 10, 1100, 120)]
 
 
+def test_the_same_dividend_from_two_securities_is_two_dividends(db):
+    pid = make_portfolio(db)
+    def dividend(symbol):
+        return tx("DIVIDEND", quantity=None, price=None, amount="5", symbol=symbol)
+
+    load(db, pid, [], [dividend("AAA")])
+    load(db, pid, [], [dividend("BBB")])
+    load(db, pid, [], [dividend("AAA"), dividend("BBB")])
+    assert sorted(t.notes for t in db.query(InvestmentTransaction)) == ["AAA", "BBB"]
+
+
+def test_a_dividend_imported_before_securities_were_kept_is_not_repeated(db):
+    pid = make_portfolio(db)
+    db.add(InvestmentTransaction(portfolio_id=pid, transaction_type=TransactionType.DIVIDEND,
+                                 transaction_date=date(2026, 2, 1), total_amount=Decimal("5")))
+    db.commit()
+    load(db, pid, [], [tx("DIVIDEND", quantity=None, price=None, amount="5")])
+    assert db.query(InvestmentTransaction).count() == 1
+
+
+def test_one_unreadable_lot_leaves_the_holding_as_it_was(db):
+    pid = make_portfolio(db)
+    make_holding(db, pid)                                  # 10 shares for 1000
+    result = load(db, pid, [line(quantity="3", cost="300"), line(quantity="abc", cost="700")])
+    assert holdings(db) == [("ACME", 10, 1000, None)]
+    assert result["holdings_failed"] == 2
+
+
 def test_identical_trades_in_one_file_are_both_kept(db):
     pid = make_portfolio(db)
     load(db, pid, [line()], [tx(), tx()])
