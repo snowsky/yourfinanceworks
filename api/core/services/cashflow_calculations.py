@@ -81,8 +81,12 @@ def predict_recurring_dates(
 
     dates: List[date] = []
     current = ref_date
+    occurrence = 0
     while current <= period_end:
-        current = current + offset
+        occurrence += 1
+        # From the anchor each time: adding to the previous date would turn
+        # Jan 31 into Feb 28, Mar 28, Apr 28...
+        current = ref_date + offset * occurrence
         if period_start <= current <= period_end:
             dates.append(current)
 

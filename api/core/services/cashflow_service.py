@@ -12,10 +12,12 @@ from typing import Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import func
+from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.orm import Session, joinedload
 
+from core.constants.expense_status import ExpenseStatus
 from core.models.models_per_tenant import (
+    TransactionLink,
     Invoice,
     Expense,
     Payment,
@@ -57,6 +59,15 @@ from core.services.cashflow_references import (
 
 logger = logging.getLogger(__name__)
 
+# Expenses that haven't (or won't) leave the account
+NOT_SPENT_EXPENSE_STATUSES = [
+    "cancelled",
+    ExpenseStatus.DRAFT.value,
+    ExpenseStatus.PENDING_APPROVAL.value,
+    ExpenseStatus.REJECTED.value,
+    ExpenseStatus.RESUBMITTED.value,
+]
+
 # Settings key for cash flow thresholds
 CASHFLOW_SETTINGS_KEY = "cashflow_thresholds"
 
@@ -85,6 +96,8 @@ class CashFlowService:
         # Total payments received
         total_payments = (
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date <= now)
             .scalar()
@@ -94,7 +107,7 @@ class CashFlowService:
         total_expenses = (
             self.db.query(func.coalesce(func.sum(Expense.amount), 0.0))
             .filter(Expense.is_deleted == False)  # noqa: E712
-            .filter(Expense.status != "cancelled")
+            .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date <= now)
             .scalar()
@@ -171,6 +184,8 @@ class CashFlowService:
         # Average daily income (payments received)
         total_income_90d = (
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date >= ninety_days_ago)
             .filter(Payment.payment_date <= now)
@@ -179,7 +194,7 @@ class CashFlowService:
         if settings.include_bank_statement_patterns:
             total_income_90d += sum(
                 abs(float(txn.amount or 0.0))
-                for txn in self._get_matching_bank_statement_transactions(
+                for txn in self._get_unrecorded_bank_transactions(
                     "credit",
                     settings,
                     ninety_days_ago.date(),
@@ -191,7 +206,7 @@ class CashFlowService:
         total_expenses_90d = (
             self.db.query(func.coalesce(func.sum(Expense.amount), 0.0))
             .filter(Expense.is_deleted == False)  # noqa: E712
-            .filter(Expense.status != "cancelled")
+            .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date >= ninety_days_ago)
             .filter(Expense.expense_date <= now)
@@ -200,7 +215,7 @@ class CashFlowService:
         if settings.include_bank_statement_patterns:
             total_expenses_90d += sum(
                 abs(float(txn.amount or 0.0))
-                for txn in self._get_matching_bank_statement_transactions(
+                for txn in self._get_unrecorded_bank_transactions(
                     "debit",
                     settings,
                     ninety_days_ago.date(),
@@ -571,7 +586,6 @@ class CashFlowService:
                 # Invoice.due_date is a naive DateTime column; mixing tz-aware
                 # values here raises "can't compare timestamptz with timestamp"
                 # on Postgres.
-                .filter(Invoice.due_date >= datetime.combine(start_date, datetime.min.time()))
                 .filter(Invoice.due_date <= datetime.combine(end_date, datetime.max.time()))
                 .all()
             )
@@ -584,7 +598,8 @@ class CashFlowService:
                     inv_due_date = inv.due_date.date() if isinstance(inv.due_date, datetime) else inv.due_date
                     entries.append(
                         CashFlowEntry(
-                            date=inv_due_date,
+                            # Overdue amounts are expected now, not in the past
+                            date=max(inv_due_date, start_date),
                             amount=remaining,
                             type="inflow",
                             category="invoice",
@@ -604,15 +619,24 @@ class CashFlowService:
                 self.db.query(Invoice)
                 .filter(Invoice.is_deleted == False)  # noqa: E712
                 .filter(Invoice.is_recurring == True)  # noqa: E712
-                .filter(Invoice.status != "cancelled")
+                # A draft (such as a fresh clone) isn't issued, so it neither
+                # bills anything nor replaces an established schedule.
+                .filter(Invoice.status.notin_(["cancelled", "draft"]))
                 .all()
             )
 
-            for inv in recurring_invoices:
-                # Skip invoices already projected as outstanding to avoid
-                # double-counting the same expected payment.
-                if inv.id in outstanding_invoice_ids:
-                    continue
+            # Cloned invoices keep the recurring flag: project each schedule
+            # once, from its latest invoice. Predicted dates fall after that
+            # invoice's due date, so its own balance isn't counted twice.
+            latest_by_series = {}
+            for inv in sorted(recurring_invoices, key=lambda i: (i.due_date is not None, i.due_date or datetime.min, i.id)):
+                # A clone copies the line items; different services billed at
+                # the same price stay separate schedules.
+                lines = tuple(sorted(item.description or "" for item in inv.items))
+                key = (inv.client_id, inv.recurring_frequency, inv.amount, inv.currency, lines)
+                latest_by_series[key] = inv
+
+            for inv in latest_by_series.values():
                 predicted_dates = predict_recurring_dates(
                     inv.recurring_frequency, inv.due_date, start_date, end_date
                 )
@@ -812,6 +836,53 @@ class CashFlowService:
 
         return sorted(entries, key=lambda e: e.date)
 
+    def _get_unrecorded_bank_transactions(
+        self,
+        transaction_type: str,
+        settings: CashFlowThresholdSettings,
+        start_date: date,
+        end_date: date,
+    ) -> List[BankStatementTransaction]:
+        """Matching statement rows whose money isn't already in the totals.
+
+        A link alone isn't enough: a row can point at an invoice with no
+        payment, or at an expense that the totals leave out.
+        """
+        rows = self._get_matching_bank_statement_transactions(
+            transaction_type, settings, start_date, end_date
+        )
+        invoice_ids = {txn.invoice_id for txn in rows if txn.invoice_id is not None}
+        expense_ids = {txn.expense_id for txn in rows if txn.expense_id is not None}
+        # The same window as the totals these rows are added to
+        since = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+        until = datetime.now(timezone.utc)
+        paid = set()
+        if invoice_ids:
+            paid = {
+                row[0]
+                for row in self.db.query(Payment.invoice_id)
+                .join(Invoice, Invoice.id == Payment.invoice_id)
+                .filter(Invoice.is_deleted == False)  # noqa: E712
+                .filter(Payment.invoice_id.in_(invoice_ids))
+                .filter(Payment.payment_date >= since, Payment.payment_date <= until)
+                .all()
+            }
+        spent = set()
+        if expense_ids:
+            spent = {
+                row[0]
+                for row in self.db.query(Expense.id)
+                .filter(Expense.id.in_(expense_ids))
+                .filter(Expense.expense_date >= since, Expense.expense_date <= until)
+                .filter(Expense.is_deleted == False)  # noqa: E712
+                .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
+                .all()
+            }
+        return [
+            txn for txn in rows
+            if txn.invoice_id not in paid and txn.expense_id not in spent
+        ]
+
     def _get_matching_bank_statement_transactions(
         self,
         transaction_type: str,
@@ -845,6 +916,13 @@ class CashFlowService:
             .join(BankStatement, BankStatement.id == BankStatementTransaction.statement_id)
             .filter(BankStatement.is_deleted == False)  # noqa: E712
             .filter(BankStatement.status.in_(BANK_STATEMENT_READY_STATUSES))
+            .filter(~exists().where(and_(
+                TransactionLink.link_type == "transfer",
+                or_(
+                    TransactionLink.transaction_a_id == BankStatementTransaction.id,
+                    TransactionLink.transaction_b_id == BankStatementTransaction.id,
+                ),
+            )))
             .filter(BankStatementTransaction.transaction_type == transaction_type)
             .filter(BankStatementTransaction.date >= start_date)
             .filter(BankStatementTransaction.date <= end_date)
@@ -880,7 +958,7 @@ class CashFlowService:
         count = query.count()
         payments = query.order_by(Payment.payment_date.desc()).limit(5).all()
         bank_transactions = (
-            self._get_matching_bank_statement_transactions(
+            self._get_unrecorded_bank_transactions(
                 "credit",
                 settings,
                 ninety_days_ago.date(),
@@ -905,7 +983,7 @@ class CashFlowService:
         query = (
             self.db.query(Expense)
             .filter(Expense.is_deleted == False)  # noqa: E712
-            .filter(Expense.status != "cancelled")
+            .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date >= ninety_days_ago)
             .filter(Expense.expense_date <= now)
@@ -913,7 +991,7 @@ class CashFlowService:
         count = query.count()
         expenses = query.order_by(Expense.expense_date.desc()).limit(5).all()
         bank_transactions = (
-            self._get_matching_bank_statement_transactions(
+            self._get_unrecorded_bank_transactions(
                 "debit",
                 settings,
                 ninety_days_ago.date(),
@@ -940,6 +1018,8 @@ class CashFlowService:
 
         total = (
             self.db.query(func.coalesce(func.sum(Payment.amount), 0.0))
+            .outerjoin(Invoice, Invoice.id == Payment.invoice_id)
+            .filter(or_(Invoice.id.is_(None), Invoice.is_deleted == False))  # noqa: E712
             .filter(Payment.payment_date != None)  # noqa: E711
             .filter(Payment.payment_date >= ninety_days_ago)
             .filter(Payment.payment_date <= now)
@@ -948,7 +1028,7 @@ class CashFlowService:
         if settings.include_bank_statement_patterns:
             total += sum(
                 abs(float(txn.amount or 0.0))
-                for txn in self._get_matching_bank_statement_transactions(
+                for txn in self._get_unrecorded_bank_transactions(
                     "credit",
                     settings,
                     ninety_days_ago.date(),
@@ -970,7 +1050,7 @@ class CashFlowService:
         total = (
             self.db.query(func.coalesce(func.sum(Expense.amount), 0.0))
             .filter(Expense.is_deleted == False)  # noqa: E712
-            .filter(Expense.status != "cancelled")
+            .filter(Expense.status.notin_(NOT_SPENT_EXPENSE_STATUSES))
             .filter(Expense.expense_date != None)  # noqa: E711
             .filter(Expense.expense_date >= ninety_days_ago)
             .filter(Expense.expense_date <= now)
@@ -979,7 +1059,7 @@ class CashFlowService:
         if settings.include_bank_statement_patterns:
             total += sum(
                 abs(float(txn.amount or 0.0))
-                for txn in self._get_matching_bank_statement_transactions(
+                for txn in self._get_unrecorded_bank_transactions(
                     "debit",
                     settings,
                     ninety_days_ago.date(),
