@@ -230,19 +230,30 @@ def _entry_rate(requested: Optional[float], task: Optional[ProjectTask], project
 
 
 def _guard_rates(user: MasterUser, requested: Dict[str, Any], current: Any = None) -> None:
-    """Billing rates and fixed prices are set by admins.
+    """Billing terms are set by admins.
 
     Entries are billed at the task's or project's rate, so letting anyone set those
-    would let them choose their own rate one step removed.  Sending back the value that
-    is already there is not a change.
+    would let them choose their own rate one step removed.  The same goes for clearing a
+    rate, and for changing the currency or billing method an existing rate is read in.
+    Sending back the value that is already there is not a change.
+
+    A new project or task has nothing to compare with: a rate or fixed price on it is
+    admin-only, while its currency and billing method are the creator's to choose.
     """
     if _sees_all_entries(user):
         return
-    for field in ("hourly_rate", "fixed_amount"):
-        value = requested.get(field)
-        if value is None or (current is not None and getattr(current, field, None) == value):
+    fields = ("hourly_rate", "fixed_amount") if current is None else (
+        "hourly_rate", "fixed_amount", "currency", "billing_method")
+    for field in fields:
+        if field not in requested:
             continue
-        raise HTTPException(status_code=403, detail="Only an admin can set billing rates")
+        value = requested[field]
+        if current is None:
+            if value is None:
+                continue
+        elif getattr(current, field, None) == value:
+            continue
+        raise HTTPException(status_code=403, detail="Only an admin can change billing rates and terms")
 
 
 def _import_rate(value: Any, user: MasterUser) -> Optional[float]:

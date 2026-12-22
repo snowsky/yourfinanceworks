@@ -243,6 +243,40 @@ def test_a_member_cannot_set_a_project_rate_but_an_admin_can(db):
     assert tt.update_project(pid, ProjectUpdate(hourly_rate=120.0), db, ADMIN)["hourly_rate"] == 120.0
 
 
+def test_a_member_cannot_clear_a_rate_or_change_the_terms_it_is_read_in(db):
+    from plugins.time_tracking.schemas import ProjectUpdate
+    pid = project(db).id
+    for change in (dict(hourly_rate=None), dict(currency="JPY"), dict(billing_method="fixed_cost"),
+                   dict(fixed_amount=10.0)):
+        with pytest.raises(HTTPException) as exc:
+            tt.update_project(pid, ProjectUpdate(**change), db, ALICE)
+        assert code(exc) == 403
+    row = project(db)
+    assert (row.hourly_rate, row.currency, row.billing_method) == (100.0, "USD", "hourly")
+    # the same values sent back, or fields that are not billing terms, are fine
+    tt.update_project(pid, ProjectUpdate(currency="USD", billing_method="hourly", hourly_rate=100.0,
+                                         description="notes"), db, ALICE)
+    tt.update_project(pid, ProjectUpdate(currency="EUR", hourly_rate=None), db, ADMIN)
+    row = project(db)
+    assert (row.hourly_rate, row.currency) == (None, "EUR")
+
+
+def test_a_member_chooses_the_currency_of_a_project_they_create_but_not_its_rate(db):
+    created = tt.create_project(project_body(currency="EUR"), db, ALICE)
+    assert created["currency"] == "EUR" and created["hourly_rate"] is None
+
+
+def test_a_member_cannot_clear_a_task_rate(db):
+    from plugins.time_tracking.schemas import ProjectTaskCreate, ProjectTaskUpdate
+    pid = project(db).id
+    task = tt.create_task(pid, ProjectTaskCreate(project_id=pid, name="T", hourly_rate=None), db, ALICE)
+    tt.update_task(pid, task.id, ProjectTaskUpdate(hourly_rate=175.0), db, ADMIN)
+    with pytest.raises(HTTPException) as exc:
+        tt.update_task(pid, task.id, ProjectTaskUpdate(hourly_rate=None), db, ALICE)
+    assert code(exc) == 403
+    assert db.get(ProjectTask, task.id).hourly_rate == 175.0
+
+
 def test_a_member_cannot_set_a_task_rate_but_an_admin_can(db):
     from plugins.time_tracking.schemas import ProjectTaskCreate, ProjectTaskUpdate
     pid = project(db).id
