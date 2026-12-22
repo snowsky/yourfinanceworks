@@ -13,7 +13,6 @@ Features:
 - Asset allocation analysis
 - Dividend tracking
 - Tax data export
-- MCP assistant integration
 
 License: Commercial tier required
 """
@@ -89,21 +88,12 @@ def register_investment_plugin(app, mcp_registry=None, feature_gate=None):
             dependencies=[Depends(require_plugin_access("investments"))],
         )
 
-    # Register MCP provider for AI assistant (if available)
-    if mcp_registry:
-        try:
-            from .mcp.investment_provider import InvestmentMCPProvider
-            mcp_registry.register_provider("investments", InvestmentMCPProvider())
-        except ImportError:
-            # MCP provider is optional
-            pass
-
     return {
         "name": "investment-management",
         "version": "1.0.0",
         "license_tier": "commercial",
         "routes": ["/api/v1/investments"],
-        "mcp_providers": ["investments"] if mcp_registry else [],
+        "mcp_providers": [],
         "description": "Investment portfolio tracking and analytics"
     }
 

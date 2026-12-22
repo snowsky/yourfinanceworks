@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 
 EVENT_SUBSCRIPTION_DETECTED = "subscription_detected"
 EVENT_SUBSCRIPTION_PRICE_CHANGED = "subscription_price_changed"
-EVENT_SUBSCRIPTION_CHARGE_UPCOMING = "subscription_charge_upcoming"
 EVENT_SUBSCRIPTION_CANCEL_REMINDER = "subscription_cancel_reminder"
 
 
@@ -66,27 +65,6 @@ def notify_price_change(
         db,
         user_id=user_id,
         notification_type=EVENT_SUBSCRIPTION_PRICE_CHANGED,
-        subject=subject,
-        message=message,
-    )
-
-
-def notify_charge_upcoming(
-    db: Session, *, user_id: int, subscription: "DetectedSubscription"
-) -> None:
-    """Optional reminder a few days before the next expected charge."""
-    if not subscription.next_expected_date:
-        return
-    amount = _format_amount(subscription.amount, subscription.currency)
-    subject = f"Upcoming charge: {subscription.label}"
-    message = (
-        f"{subscription.label} is expected to charge {amount} on "
-        f"{subscription.next_expected_date.isoformat()}."
-    )
-    _record(
-        db,
-        user_id=user_id,
-        notification_type=EVENT_SUBSCRIPTION_CHARGE_UPCOMING,
         subject=subject,
         message=message,
     )
