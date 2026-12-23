@@ -120,6 +120,11 @@ def client():
     return create_test_client()
 
 @pytest.fixture
+def test_user_registry():
+    """Emails a test registered; test_auth and test_clients append to it."""
+    return []
+
+@pytest.fixture
 def create_test_user(db_session):
     """Factory for creating test users"""
     from core.models.models_per_tenant import User
