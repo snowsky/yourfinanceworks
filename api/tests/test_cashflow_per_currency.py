@@ -139,3 +139,13 @@ def test_a_negative_balance_is_never_sustainable(db):
     runway = CashFlowService(db).get_runway(current_balance=-1.0)
 
     assert (runway.is_sustainable, runway.runway_days) == (False, 0)
+
+
+def test_a_warning_level_works_without_a_safety_threshold(db):
+    db.add(Settings(key="cashflow_thresholds", value={"safety_threshold": 0, "warning_threshold": 25000}))
+    db.commit()
+
+    low = CashFlowService(db).get_alerts(current_balance=1000.0)
+
+    assert low.alerts[0] == "🟡 WARNING: Current balance (1,000.00 USD) is below the warning level (25,000.00 USD)"
+    assert "is negative" in CashFlowService(db).get_alerts(current_balance=-5.0).alerts[0]

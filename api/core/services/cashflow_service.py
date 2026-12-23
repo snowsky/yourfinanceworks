@@ -448,11 +448,10 @@ class CashFlowService:
 
         # Check current balance against thresholds
         money = lambda amount: f"{amount:,.2f} {self.currency}"
-        # Without a threshold (another currency, or set to 0) only going negative matters.
+        # A safety threshold of 0 (or another currency) leaves only going negative.
         has_threshold = thresholds.safety_threshold > 0
-        if not has_threshold:
-            if current_balance < 0:
-                alerts.append(f"🔴 CRITICAL: Current balance ({money(current_balance)}) is negative")
+        if not has_threshold and current_balance < 0:
+            alerts.append(f"🔴 CRITICAL: Current balance ({money(current_balance)}) is negative")
         elif current_balance < thresholds.safety_threshold:
             alerts.append(
                 f"🔴 CRITICAL: Current balance ({money(current_balance)}) is below "
@@ -460,8 +459,8 @@ class CashFlowService:
             )
         elif current_balance < thresholds.warning_threshold:
             alerts.append(
-                f"🟡 WARNING: Current balance ({money(current_balance)}) is approaching "
-                f"safety threshold ({money(thresholds.safety_threshold)})"
+                f"🟡 WARNING: Current balance ({money(current_balance)}) is below "
+                f"the warning level ({money(thresholds.warning_threshold)})"
             )
 
         # Project forward to find when threshold might be breached
