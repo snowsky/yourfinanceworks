@@ -120,3 +120,22 @@ def test_a_statement_row_for_a_foreign_record(db, bank_amount, counted):
     db.commit()
 
     assert CashFlowService(db).get_runway().average_daily_burn == pytest.approx((100.0 + counted) / 90)
+
+
+def test_without_a_threshold_only_a_negative_balance_is_reported(db):
+    negative = CashFlowService(db, currency="EUR").get_alerts(current_balance=-50.0)
+
+    assert negative.alerts == ["🔴 CRITICAL: Current balance (-50.00 EUR) is negative"]
+
+    db.add(Expense(amount=500.0, currency="EUR", category="operations", status="recorded",
+                   expense_date=datetime.now(timezone.utc) + timedelta(days=3)))
+    db.commit()
+    later = CashFlowService(db, currency="EUR").get_alerts(current_balance=1.0).alerts
+
+    assert len(later) == 1 and "go negative" in later[0] and "threshold" not in later[0]
+
+
+def test_a_negative_balance_is_never_sustainable(db):
+    runway = CashFlowService(db).get_runway(current_balance=-1.0)
+
+    assert (runway.is_sustainable, runway.runway_days) == (False, 0)

@@ -62,3 +62,15 @@ describe('CashFlow currencies', () => {
     expect(screen.queryByRole('button', { name: 'USD' })).toBeNull();
   });
 });
+
+describe('CashFlow labels', () => {
+  it('names the chosen currency in the scenario form', async () => {
+    api.getRunway.mockReturnValue(new Promise(() => {}));
+    api.getAlerts.mockReturnValue(new Promise(() => {}));
+    api.getThresholds.mockResolvedValue({ currency: 'CAD', bank_statement_lookback_days: 120 });
+    api.getForecast.mockResolvedValue(forecast('CAD', ['CAD']));
+    renderPage();
+
+    expect(await screen.findByLabelText('Additional One-Time Outflow (CAD)')).toBeInTheDocument();
+  });
+});

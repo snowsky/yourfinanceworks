@@ -92,6 +92,16 @@ const formatCurrency = (amount: number, currency = 'USD'): string => {
 // The currency chosen on the page; undefined means the configured one.
 const SelectedCurrency = React.createContext<string | undefined>(undefined);
 
+// Short axis labels in the shown currency, e.g. "CA$12K" or "-CA$359".
+const formatAxisAmount = (amount: number, currency: string): string => {
+  const options = { notation: 'compact', maximumFractionDigits: 1 } as const;
+  try {
+    return new Intl.NumberFormat(undefined, { ...options, style: 'currency', currency }).format(amount);
+  } catch {
+    return new Intl.NumberFormat(undefined, options).format(amount);
+  }
+};
+
 // Read the tenant's configured cash flow currency from the shared settings
 // query so every formatted amount is labeled with the actual currency rather
 // than a hardcoded USD default. Returns 'USD' until the settings load.
@@ -436,7 +446,7 @@ const ForecastChart: React.FC<{ forecast: CashFlowForecastResponse | undefined; 
             <AreaChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="date" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatAxisAmount(v, currency)} />
               <Tooltip
                 formatter={(value: number) => formatCurrency(value, currency)}
                 labelFormatter={(label) => `Date: ${label}`}
@@ -744,7 +754,7 @@ const ScenarioBuilder: React.FC = () => {
             />
           </div>
           <div>
-            <label htmlFor="scenario-additional-outflow" className="text-sm font-medium">Additional One-Time Outflow ($)</label>
+            <label htmlFor="scenario-additional-outflow" className="text-sm font-medium">Additional One-Time Outflow ({currency})</label>
             <ProfessionalInput
               id="scenario-additional-outflow"
               type="number"

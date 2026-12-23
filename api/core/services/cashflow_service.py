@@ -274,11 +274,14 @@ class CashFlowService:
         monthly_burn_rate = avg_daily_burn * 30
         monthly_income_rate = avg_daily_income * 30
 
-        is_sustainable = avg_daily_income >= avg_daily_burn
+        # Money already owed is not sustainable, however quiet the last 90 days were.
+        is_sustainable = current_balance >= 0 and avg_daily_income >= avg_daily_burn
         runway_days = None
         runway_date = None
 
-        if net_daily_burn > 0 and current_balance > 0:
+        if current_balance < 0:
+            runway_days, runway_date = 0, date.today()
+        elif net_daily_burn > 0 and current_balance > 0:
             runway_days = int(current_balance / net_daily_burn)
             runway_date = date.today() + timedelta(days=runway_days)
 
@@ -445,7 +448,12 @@ class CashFlowService:
 
         # Check current balance against thresholds
         money = lambda amount: f"{amount:,.2f} {self.currency}"
-        if current_balance < thresholds.safety_threshold:
+        # Without a threshold (another currency, or set to 0) only going negative matters.
+        has_threshold = thresholds.safety_threshold > 0
+        if not has_threshold:
+            if current_balance < 0:
+                alerts.append(f"🔴 CRITICAL: Current balance ({money(current_balance)}) is negative")
+        elif current_balance < thresholds.safety_threshold:
             alerts.append(
                 f"🔴 CRITICAL: Current balance ({money(current_balance)}) is below "
                 f"safety threshold ({money(thresholds.safety_threshold)})"
@@ -461,13 +469,13 @@ class CashFlowService:
         days_until_breach = None
         breach_date = None
 
+        already_negative = not has_threshold and current_balance < 0
         for daily in forecast.daily_balances:
-            if daily.projected_balance < thresholds.safety_threshold:
+            if not already_negative and daily.projected_balance < thresholds.safety_threshold:
                 days_until_breach = (daily.date - date.today()).days
                 breach_date = daily.date
-                alerts.append(
-                    f"⚠️ Projected to breach safety threshold in {days_until_breach} days ({breach_date})"
-                )
+                event = "breach safety threshold" if has_threshold else "go negative"
+                alerts.append(f"⚠️ Projected to {event} in {days_until_breach} days ({breach_date})")
                 break
 
         return CashFlowAlertResponse(
