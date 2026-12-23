@@ -181,7 +181,7 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
           <Button
             variant="outline"
             size="sm"
-            aria-label={t('approvalDashboard.sort_direction', { defaultValue: `Sort ${filters.sort_order === 'asc' ? 'ascending' : 'descending'}`, direction: filters.sort_order })}
+            aria-label={t('approvalDashboard.sort_direction', { defaultValue: 'Sort {{direction}}', direction: filters.sort_order === 'asc' ? 'ascending' : 'descending' })}
             onClick={() => handleSortChange(filters.sort_by)}
             className="px-2"
           >

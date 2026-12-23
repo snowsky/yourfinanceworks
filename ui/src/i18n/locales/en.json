@@ -1051,6 +1051,8 @@
     "clone_success": "Cloned as {{number}}"
   },
   "clients": {
+    "adjust_filters": "Try a different search or label.",
+    "no_search_results": "No matching clients",
     "title": "Clients",
     "description": "Manage your client information and balances",
     "manage_clients_description": "Manage and track all your clients in one place",
@@ -1112,6 +1114,8 @@
     "bulk_delete_partial": "{{deleted}} deleted. {{failed}} could not be deleted: {{reason}}",
     "bulk_label_placeholder": "Add or remove label",
     "labels": {
+      "add": "Add label",
+      "limit_reached": "A client can have at most 10 labels.",
       "added": "Labels added",
       "add_failed": "Failed to add label",
       "removed": "Labels removed",
@@ -4193,6 +4197,7 @@
     "labelRemoved": "Labels removed"
   },
   "auditLog": {
+    "view_details_for": "View audit log {{id}}",
     "title": "Audit Log",
     "description": "View and filter system audit logs",
     "total_logs": "Total {{count}} logs",
@@ -4272,6 +4277,7 @@
     }
   },
   "inventory": {
+    "match_count": "Matching items: {{count}}",
     "title": "Inventory",
     "delete_attachment_title": "Delete attachment?",
     "confirm_delete_attachment": "Are you sure you want to delete \"{{filename}}\"?",
@@ -4474,6 +4480,7 @@
     "last_updated": "Last Updated"
   },
   "approvalDashboard": {
+    "sort_direction": "Sort {{direction}}",
     "invoice_number": "Invoice number",
     "client": "Client",
     "submitted": "Submitted",
@@ -5098,6 +5105,7 @@
     }
   },
   "anomalies": {
+    "view_details_for": "View details for anomaly {{id}}",
     "title": "Fraud & anomaly checks",
     "empty_title": "No flagged items",
     "col_risk": "Risk",
