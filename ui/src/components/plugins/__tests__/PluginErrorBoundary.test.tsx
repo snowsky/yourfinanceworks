@@ -24,7 +24,7 @@ describe('PluginErrorBoundary', () => {
 
   it('renders children when there is no error', () => {
     render(
-      <PluginErrorBoundary pluginId="test-plugin" pluginName="Test Plugin">
+      <PluginErrorBoundary name="Test Plugin">
         <ThrowError shouldThrow={false} />
       </PluginErrorBoundary>
     );
@@ -32,31 +32,15 @@ describe('PluginErrorBoundary', () => {
     expect(screen.getByText('No error')).toBeInTheDocument();
   });
 
-  it('renders error UI when child component throws', () => {
+  it('shows the unavailable card when a child throws', () => {
     render(
-      <PluginErrorBoundary pluginId="test-plugin" pluginName="Test Plugin">
+      <PluginErrorBoundary name="Test Plugin">
         <ThrowError shouldThrow={true} />
       </PluginErrorBoundary>
     );
 
-    expect(screen.getByText('Test Plugin Error')).toBeInTheDocument();
-    expect(screen.getByText(/The Test Plugin plugin encountered an error/)).toBeInTheDocument();
-  });
-
-  it('renders custom fallback component when provided', () => {
-    const CustomFallback = <div>Custom error fallback</div>;
-
-    render(
-      <PluginErrorBoundary
-        pluginId="test-plugin"
-        pluginName="Test Plugin"
-        fallbackComponent={CustomFallback}
-      >
-        <ThrowError shouldThrow={true} />
-      </PluginErrorBoundary>
-    );
-
-    expect(screen.getByText('Custom error fallback')).toBeInTheDocument();
+    expect(screen.getByText('Test Plugin Module Unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Retry Loading/ })).toBeInTheDocument();
   });
 });
 
@@ -80,14 +64,13 @@ describe('PluginMenuErrorBoundary', () => {
     expect(screen.getByText('Menu item content')).toBeInTheDocument();
   });
 
-  it('renders compact error UI when child component throws', () => {
-    render(
+  it('renders nothing when the menu item throws, so the sidebar survives', () => {
+    const { container } = render(
       <PluginMenuErrorBoundary pluginId="test-plugin" pluginName="Test Plugin">
         <ThrowError shouldThrow={true} />
       </PluginMenuErrorBoundary>
     );
 
-    expect(screen.getByText('Test Plugin Error')).toBeInTheDocument();
-    expect(screen.getByText('Plugin failed to load')).toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 });

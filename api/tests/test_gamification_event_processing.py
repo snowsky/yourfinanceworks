@@ -6,6 +6,7 @@ through the gamification system.
 """
 
 import pytest
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from unittest.mock import Mock, patch, AsyncMock
@@ -241,11 +242,7 @@ class TestGamificationEventInterceptor:
         
         event_interceptor.gamification_service.is_enabled_for_user = AsyncMock(return_value=True)
         
-        expected_result = {
-            "points_awarded": 10,
-            "achievements_unlocked": [],
-            "celebration_triggered": False
-        }
+        expected_result = SimpleNamespace(points_awarded=10)
         
         event_interceptor.gamification_service.process_financial_event = AsyncMock(
             return_value=expected_result
@@ -289,11 +286,7 @@ class TestGamificationEventInterceptor:
         
         event_interceptor.gamification_service.is_enabled_for_user = AsyncMock(return_value=True)
         
-        expected_result = {
-            "points_awarded": 15,
-            "achievements_unlocked": [],
-            "celebration_triggered": False
-        }
+        expected_result = SimpleNamespace(points_awarded=15)
         
         event_interceptor.gamification_service.process_financial_event = AsyncMock(
             return_value=expected_result
@@ -317,11 +310,7 @@ class TestGamificationEventInterceptor:
         
         event_interceptor.gamification_service.is_enabled_for_user = AsyncMock(return_value=True)
         
-        expected_result = {
-            "points_awarded": 20,
-            "achievements_unlocked": [],
-            "celebration_triggered": False
-        }
+        expected_result = SimpleNamespace(points_awarded=20)
         
         event_interceptor.gamification_service.process_financial_event = AsyncMock(
             return_value=expected_result
