@@ -193,11 +193,11 @@ def _patch_payment_core(monkeypatch, invoice, locked=False, currency_ok=True):
     monkeypatch.setattr(core_payments, "_recompute_invoice_status", lambda db, i: i.status)
     monkeypatch.setattr(core_payments, "_after_status_commit", lambda *a: None)
     if locked:
-        def _refuse(i):
+        def _refuse(db, i):
             raise HTTPException(status_code=409, detail="locked")
         monkeypatch.setattr(core_payments, "_ensure_payments_allowed", _refuse)
     else:
-        monkeypatch.setattr(core_payments, "_ensure_payments_allowed", lambda i: None)
+        monkeypatch.setattr(core_payments, "_ensure_payments_allowed", lambda db, i: None)
 
 
 def _pay(db, **body):

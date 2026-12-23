@@ -34,7 +34,7 @@ from core.utils.timezone import get_tenant_timezone_aware_datetime
 from types import SimpleNamespace
 
 from ._shared import get_attachment_info, BulkDeleteRequest, normalize_to_midnight_naive, normalize_to_midnight_utc
-from core.services.invoice_approval_policy import client_initial_status_error, client_status_change_error
+from core.services.invoice_approval_policy import client_initial_status_error, client_status_change_error, payment_block_reason
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -169,6 +169,14 @@ async def create_invoice(
             )
         else:
             db_invoice.amount = round_money(invoice.amount)
+
+        # The approval threshold applies to the total computed above, not to the
+        # amount the client sent.
+        status_error = client_initial_status_error(db, db_invoice, invoice.status)
+        if not status_error and float(invoice.paid_amount or 0) > 0:
+            status_error = payment_block_reason(db, db_invoice, invoice.status)
+        if status_error:
+            raise HTTPException(status_code=400, detail=status_error)
 
         # Ensure due_date default if not provided
         if db_invoice.due_date is None:
@@ -1617,6 +1625,25 @@ async def update_invoice(
                     detail="This invoice is awaiting approval and can't be edited; withdraw it from approval first",
                 )
             needs_reapproval = True
+
+        # A larger paid amount records a payment, which would set the status to
+        # (partially) paid without the status check above ever seeing it.
+        new_paid = update_data.get("paid_amount")
+        if new_paid is not None:
+            current_paid = sum_money(
+                p.amount for p in db.query(Payment).filter(Payment.invoice_id == invoice_id).all()
+            )
+            if round_money(float(new_paid) - current_paid) > 0:
+                reason = payment_block_reason(
+                    db,
+                    SimpleNamespace(
+                        status=db_invoice.status,
+                        amount=_projected_amount(db_invoice, invoice, update_data.get("amount", db_invoice.amount)),
+                    ),
+                    "draft" if needs_reapproval else update_data.get("status"),
+                )
+                if reason:
+                    raise HTTPException(status_code=400, detail=reason)
 
         # Initialize currency service for validation
         currency_service = CurrencyService(db)

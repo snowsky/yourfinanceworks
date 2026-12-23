@@ -9,10 +9,16 @@ import { FormValues } from "@/hooks/useInvoiceForm";
 import { ProfessionalCard } from "@/components/ui/professional-card";
 import { Wallet, CheckCircle2, AlertCircle, Coins } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { isSendBlockedByApproval } from "@/lib/invoiceSendPolicy";
+import type { InvoiceSettings } from "@/lib/api/settings";
 
 interface InvoicePaymentSectionProps {
   form: UseFormReturn<FormValues>;
   canEditPayment: boolean;
+  /** Status stored on the server, not the one currently picked in the form. */
+  savedStatus?: string;
+  /** Omit when the Approvals feature is off: the server ignores the rule then. */
+  approvalSettings?: Pick<InvoiceSettings, "require_approval_before_send" | "approval_threshold_amount">;
 }
 
 // Statuses a user may set directly from this form. Workflow-managed statuses
@@ -20,9 +26,14 @@ interface InvoicePaymentSectionProps {
 // set by dedicated flows (approval submission, send-invoice) elsewhere.
 const MANUALLY_SETTABLE_STATUSES = ["draft", "pending", "partially_paid", "paid", "overdue", "cancelled"] as const;
 
+// The server refuses these until a required approval is granted.
+const NEEDS_APPROVAL_STATUSES = new Set<string>(["pending", "partially_paid", "paid", "overdue"]);
+
 export function InvoicePaymentSection({
   form,
-  canEditPayment
+  canEditPayment,
+  savedStatus,
+  approvalSettings
 }: InvoicePaymentSectionProps) {
   const { t } = useTranslation();
 
@@ -54,6 +65,10 @@ export function InvoicePaymentSection({
   const totalAmount = calculateTotalAmount();
   const paidAmount = form.watch("paidAmount") || 0;
   const outstandingAmount = totalAmount - paidAmount;
+  const needsApproval = isSendBlockedByApproval(
+    { status: savedStatus ?? "", amount: totalAmount },
+    approvalSettings,
+  );
 
   return (
     <ProfessionalCard variant="elevated" className="overflow-hidden border-0">
@@ -104,12 +119,22 @@ export function InvoicePaymentSection({
                 </FormControl>
                 <SelectContent>
                   {MANUALLY_SETTABLE_STATUSES.map((status) => (
-                    <SelectItem key={status} value={status}>
+                    <SelectItem
+                      key={status}
+                      value={status}
+                      disabled={needsApproval && status !== savedStatus && NEEDS_APPROVAL_STATUSES.has(status)}
+                    >
                       {t(`invoices.status.${status}`)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {needsApproval && (
+                <p className="flex items-center gap-2 text-sm text-warning">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  {t('invoices.status_needs_approval')}
+                </p>
+              )}
               <FormMessage />
             </FormItem>
           )}

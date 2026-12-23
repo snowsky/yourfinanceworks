@@ -19,6 +19,7 @@ from core.services.tenant_database_manager import tenant_db_manager
 from core.services.currency_service import CurrencyService
 from core.utils.audit import log_audit_event
 from core.utils.payment_status import PAYMENT_LOCKED_STATUSES, resolve_invoice_status
+from core.services.invoice_approval_policy import payment_block_reason
 from core.constants.error_codes import FAILED_TO_CREATE_PAYMENT, FAILED_TO_FETCH_PAYMENTS
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 
@@ -158,12 +159,10 @@ def _payment_currency(requested: Optional[str], invoice: Invoice) -> str:
     return invoice_currency
 
 
-def _ensure_payments_allowed(invoice: Invoice) -> None:
-    if invoice.status in PAYMENT_LOCKED_STATUSES:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Payments can't be recorded on an invoice with status '{invoice.status}'.",
-        )
+def _ensure_payments_allowed(db: Session, invoice: Invoice) -> None:
+    reason = payment_block_reason(db, invoice)
+    if reason:
+        raise HTTPException(status_code=409, detail=reason)
 
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -386,7 +385,7 @@ async def create_payment(
                 status_code=404,
                 detail="Invoice not found"
             )
-        _ensure_payments_allowed(invoice)
+        _ensure_payments_allowed(db, invoice)
 
         payment_currency = _payment_currency(payment.currency, invoice)
         if not CurrencyService(db).validate_currency_code(payment_currency):
@@ -499,8 +498,11 @@ async def update_payment(
         invoice = _lock_invoice(db, db_payment.invoice_id, include_deleted=True)
         if invoice is None:
             raise HTTPException(status_code=404, detail="Invoice not found")
-        if "amount" in update_data:
-            _ensure_payments_allowed(invoice)
+        if "amount" in update_data and (
+            invoice.status in PAYMENT_LOCKED_STATUSES
+            or float(update_data["amount"]) > float(db_payment.amount)
+        ):
+            _ensure_payments_allowed(db, invoice)
         if "currency" in update_data:
             update_data["currency"] = _payment_currency(update_data["currency"], invoice)
 

@@ -1000,6 +1000,7 @@
     "clone": "Clone",
     "move_to_recycle_bin": "Move to Recycle Bin",
     "send_blocked_pending_approval": "This invoice must be approved before it can be sent.",
+    "status_needs_approval": "This invoice needs approval before it can take payments or be marked as pending, paid or overdue. Submit it for approval first.",
     "client_help_content": "Select an existing client or create a new one. Client information will be used for billing and contact details.",
     "client_help_title": "Client Selection",
     "invoice_number_placeholder": "Leave empty to auto-generate",

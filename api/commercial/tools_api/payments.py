@@ -112,7 +112,7 @@ async def create_payment(
     invoice = _lock_invoice(tenant_db, body.invoice_id)
     if not invoice:
         raise HTTPException(status_code=404, detail=f"Invoice {body.invoice_id} not found")
-    _ensure_payments_allowed(invoice)
+    _ensure_payments_allowed(tenant_db, invoice)
     currency = _payment_currency(body.currency, invoice)
 
     # A retry with the same reference number returns the payment already recorded
