@@ -9,6 +9,8 @@ Tests cover:
 """
 
 import pytest
+from dateutil.relativedelta import relativedelta
+from fastapi import HTTPException
 from datetime import datetime, date, timedelta, timezone
 from pydantic import ValidationError
 
@@ -282,11 +284,12 @@ class TestCashFlowService:
 
     def test_update_threshold_settings_rejects_invalid_order(self, service):
         """Invalid threshold updates should not be persisted."""
-        with pytest.raises(ValidationError):
+        with pytest.raises(HTTPException) as refused:
             service.update_threshold_settings(
                 safety_threshold=20000.0,
                 warning_threshold=10000.0,
             )
+        assert refused.value.status_code == 422
 
         reloaded = service.get_threshold_settings()
         assert reloaded.safety_threshold == 10000.0
@@ -388,7 +391,7 @@ class TestCashFlowService:
         recurring_entries = [entry for entry in entries if entry.category == "recurring_invoice"]
 
         assert len(recurring_entries) == 1
-        assert recurring_entries[0].date == (now - timedelta(days=15)).date() + timedelta(days=30)
+        assert recurring_entries[0].date == (now - timedelta(days=15)).date() + relativedelta(months=1)
         assert recurring_entries[0].source_label == "Recurring invoice"
 
     def test_bank_statement_recurring_patterns_create_forecast_entries(self, db_session):
