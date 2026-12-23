@@ -65,3 +65,26 @@ describe('InvoicePaymentSection approval rule', () => {
     expect(screen.queryByText(WARNING)).toBeNull()
   })
 })
+
+describe('InvoicePaymentSection paid amount', () => {
+  const NOTE = en.invoices.payment_update_note
+
+  it('gives up focus on mouse wheel so scrolling cannot change the value', () => {
+    render(<Harness savedStatus="approved" price={5475} />)
+    const input = screen.getByRole('spinbutton')
+    input.focus()
+
+    fireEvent.wheel(input, { deltaY: -100 })
+
+    expect(input).not.toHaveFocus()
+  })
+
+  it('says the invoice is approved only when it is', () => {
+    const { unmount } = render(<Harness savedStatus="approved" price={5475} />)
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+    unmount()
+
+    render(<Harness savedStatus="draft" price={5475} />)
+    expect(screen.queryByText(NOTE)).toBeNull()
+  })
+})

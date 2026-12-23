@@ -165,6 +165,8 @@ export function InvoicePaymentSection({
                       placeholder="0.00"
                       disabled={!canEditPayment}
                       {...field}
+                      // A focused number input steps its value on mouse wheel.
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => {
                         const value = parseFloat(e.target.value) || 0;
                         field.onChange(value);
@@ -196,7 +198,7 @@ export function InvoicePaymentSection({
           </div>
         </div>
 
-        {canEditPayment && (
+        {canEditPayment && savedStatus === "approved" && (
           <div className="flex items-start gap-4 p-5 rounded-2xl bg-primary/10 border border-primary/30 italic">
             <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />
             <p className="text-sm text-primary/70">
