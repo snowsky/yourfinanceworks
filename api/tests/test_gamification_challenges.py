@@ -129,3 +129,14 @@ def test_recording_a_payment_in_the_app_awards_points(db):
 
     assert saved.amount == 40.0
     assert db.query(PointHistory).filter_by(action_type="payment_recorded").count() == 1
+
+
+def test_an_unrelated_action_does_not_restart_an_expired_challenge(db):
+    challenge = join(db, "weekly_expense_tracker")
+    age(db, challenge, 8)
+    old_start = challenge.started_at
+
+    pay(db, 1)
+    db.refresh(challenge)
+
+    assert challenge.started_at == old_start

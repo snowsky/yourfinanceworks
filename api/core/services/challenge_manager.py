@@ -378,7 +378,11 @@ class ChallengeManager:
 
                 # Not finished in time: this action starts a new attempt.
                 last_day = _aware(user_challenge.started_at).date() + timedelta(days=challenge.duration_days)
-                if _aware(event.timestamp).date() >= last_day:
+                qualifies = any(
+                    self._event_matches_requirement(event, requirement.get("type"))
+                    for requirement in challenge.requirements
+                )
+                if qualifies and _aware(event.timestamp).date() >= last_day:
                     user_challenge.progress = 0.0
                     user_challenge.milestones = []
                     user_challenge.started_at = event.timestamp
