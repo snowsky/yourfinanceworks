@@ -145,16 +145,12 @@ completeness.
 ## Clients
 
 ### Client activity timeline
-- **Removed:** #538 (timeline UI component). The `GET /clients/{id}/timeline`
-  endpoint is still there.
-- **Rebuild:** a timeline tab on the client page using that endpoint, with
-  paging and filters by activity type. The removed component
-  (`git show ae0ada5f^:ui/src/components/clients/ClientTimeline.tsx`) was
-  never shown, but it used the design system and the real endpoint, so it's a
-  reasonable starting point. Check its API calls against the current response
-  shape before reusing it.
-
----
+- **Removed:** #538 (timeline UI component), then the `GET /clients/{id}/timeline`
+  endpoint with its service and schema. No screen used them; the client page
+  already has an Activity tab (notes, tasks, invoices, payments, record changes).
+- **Worth adding to that tab instead:** expenses linked to the client's invoices.
+  Do not match expense vendors to client names: both are encrypted, so a
+  database comparison never matches.
 
 ## Workflows
 

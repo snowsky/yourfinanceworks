@@ -145,10 +145,6 @@ The codebase already has strong reminder support (assignee, due date, priority, 
 - Tasks need richer workflow-specific ownership rules.
 - Tasks need boards, statuses, or team queues beyond the reminder UX.
 
-### Why the timeline is an aggregator
-
-`get_client_timeline()` synthesizes events on the fly from Invoice / Payment / Expense / BankStatementTransaction / ClientNote rather than maintaining a dedicated `client_timeline_event` table. The `add_client_note` workflow action therefore automatically surfaces in the timeline via the existing notes bucket — a separate `create_client_timeline_event` action would be redundant unless and until workflow events need to render distinctly from manual notes in the UI.
-
 ## API reference
 
 | Method | Path | Notes |
