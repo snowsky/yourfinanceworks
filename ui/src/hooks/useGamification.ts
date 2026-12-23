@@ -7,8 +7,6 @@ import type {
   GamificationPreferences,
   EnableGamificationRequest,
   DisableGamificationRequest,
-  FinancialEvent,
-  GamificationResult
 } from '@/types/gamification';
 
 export interface UseGamificationReturn {
@@ -22,7 +20,6 @@ export interface UseGamificationReturn {
   enable: (request: EnableGamificationRequest) => Promise<void>;
   disable: (request: DisableGamificationRequest) => Promise<void>;
   updatePreferences: (preferences: GamificationPreferences) => Promise<void>;
-  processEvent: (event: FinancialEvent) => Promise<GamificationResult | null>;
   refresh: () => Promise<void>;
   refreshDashboard: () => Promise<void>;
 }
@@ -140,24 +137,6 @@ export function useGamification(): UseGamificationReturn {
     }
   }, []);
 
-  const processEvent = useCallback(async (event: FinancialEvent): Promise<GamificationResult | null> => {
-    try {
-      const response = await gamificationApi.processEvent(event);
-      
-      if (response.success && response.result) {
-        // Refresh dashboard to show updated progress
-        await refreshDashboard();
-        return response.result;
-      }
-      
-      return null;
-    } catch (err) {
-      console.error('Error processing financial event:', err);
-      // Don't throw here as this is often called in background
-      return null;
-    }
-  }, [refreshDashboard]);
-
   const refresh = useCallback(async () => {
     await fetchData();
   }, [fetchData]);
@@ -178,7 +157,6 @@ export function useGamification(): UseGamificationReturn {
     enable,
     disable,
     updatePreferences,
-    processEvent,
     refresh,
     refreshDashboard
   };
