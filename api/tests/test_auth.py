@@ -12,7 +12,7 @@ def test_signup(client: TestClient, test_user_registry):
         "/api/v1/auth/register",
         json={
             "email": email,
-            "password": "testpass123",
+            "password": "Test-Only-Passw0rd!",
             "first_name": "Test",
             "last_name": "User"
         }
@@ -30,7 +30,7 @@ def test_login(client: TestClient, test_user_registry):
         "/api/v1/auth/register",
         json={
             "email": email,
-            "password": "testpass123",
+            "password": "Test-Only-Passw0rd!",
             "first_name": "Test",
             "last_name": "User"
         }
@@ -40,7 +40,7 @@ def test_login(client: TestClient, test_user_registry):
     # Then login
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": email, "password": "testpass123"}
+        json={"email": email, "password": "Test-Only-Passw0rd!"}
     )
     assert response.status_code == 200
     data = response.json()

@@ -14,7 +14,7 @@ def auth_headers(client: TestClient, test_user_registry):
         "/api/v1/auth/register",
         json={
             "email": unique_email,
-            "password": "testpass123",
+            "password": "Test-Only-Passw0rd!",
             "first_name": "Test",
             "last_name": "User"
         }
@@ -23,7 +23,7 @@ def auth_headers(client: TestClient, test_user_registry):
     
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": unique_email, "password": "testpass123"}
+        json={"email": unique_email, "password": "Test-Only-Passw0rd!"}
     )
     token = response.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
