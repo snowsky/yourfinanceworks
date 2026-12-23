@@ -6,6 +6,17 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
 
+@pytest.fixture(autouse=True)
+def open_signup(monkeypatch):
+    """Without a licence only the first user may sign up; these tests need their own."""
+    monkeypatch.setattr(
+        "core.services.license_service.LicenseService.get_license_status",
+        lambda self: {"allow_password_signup": True},
+    )
+    monkeypatch.setattr(
+        "core.services.license_service.LicenseService.get_max_tenants", lambda self: 1000
+    )
+
 @pytest.fixture
 def auth_headers(client: TestClient, test_user_registry):
     # Create and login user
