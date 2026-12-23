@@ -340,16 +340,6 @@ export interface DisableGamificationRequest {
   data_retention_policy: DataRetentionPolicy;
 }
 
-export interface ProcessFinancialEventRequest {
-  event: FinancialEvent;
-}
-
-export interface ProcessFinancialEventResponse {
-  success: boolean;
-  result?: GamificationResult;
-  message: string;
-}
-
 export interface ValidationResult {
   user_id: number;
   profile_exists: boolean;
@@ -416,7 +406,6 @@ export interface GamificationApiClient {
   getProfile(): Promise<UserGamificationProfile | null>;
   updatePreferences(preferences: GamificationPreferences): Promise<UserGamificationProfile>;
   getDashboard(): Promise<GamificationDashboard | null>;
-  processEvent(request: ProcessFinancialEventRequest): Promise<ProcessFinancialEventResponse>;
   validate(): Promise<ValidationResult>;
 }
 
@@ -430,7 +419,6 @@ export interface UseGamificationReturn {
   enable: (request: EnableGamificationRequest) => Promise<void>;
   disable: (request: DisableGamificationRequest) => Promise<void>;
   updatePreferences: (preferences: GamificationPreferences) => Promise<void>;
-  processEvent: (event: FinancialEvent) => Promise<GamificationResult | null>;
   refresh: () => Promise<void>;
 }
 

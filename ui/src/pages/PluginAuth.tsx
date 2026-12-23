@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useLocation } from 'react-i18next'
 import { apiRequest } from '@/lib/api/_base';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

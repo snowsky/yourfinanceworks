@@ -251,3 +251,13 @@ completeness.
   and a gamification cache/background processor (never mounted or imported).
 - Celebration popups, toasts and a dashboard widget for points (never mounted).
 - A retention job for investment statement files (never scheduled).
+
+### Gamification dashboard widget (wanted)
+- **Removed:** #616. It was never shown on any page, so points and settings were unaffected.
+- **Old code:** `git show 0fb0c663^:ui/src/components/gamification/GamificationWidget.tsx`.
+  It shows a collapsible card with points and streaks, reads `useGamification`, and renders
+  `GamificationNotifications.tsx` from the same commit.
+- **Rebuild:** restore both files, check them against the current `useGamification` hook and
+  API responses, mount the widget in `ProfessionalDashboard.tsx` (not `Index.tsx`, whose
+  inline render is dead code), add its translation strings, test it, and check it in a browser.
+  Hide it when gamification is off.

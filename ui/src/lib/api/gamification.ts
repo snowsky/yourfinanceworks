@@ -12,8 +12,6 @@ import type {
   UserStreak,
   Challenge,
   UserChallenge,
-  FinancialEvent,
-  ProcessFinancialEventResponse,
 } from '@/types/gamification';
 
 // Gamification API methods
@@ -133,13 +131,6 @@ export const gamificationApi = {
   recalculateHealthScore: () =>
     apiRequest<{ message: string; new_score: number }>('/gamification/health-score/recalculate', {
       method: 'POST',
-    }),
-
-  // Event processing
-  processEvent: (event: FinancialEvent) =>
-    apiRequest<ProcessFinancialEventResponse>('/gamification/events/process', {
-      method: 'POST',
-      body: JSON.stringify({ event }),
     }),
 
   // Validation
