@@ -172,6 +172,7 @@ class TestFinancialEventProcessor:
         event_processor.event_interceptor.process_invoice_event = AsyncMock(
             return_value=expected_result
         )
+        event_processor._payment_already_rewarded = Mock(return_value=False)
         
         # Execute
         result = await event_processor.process_payment_recorded(user_id, invoice_id, payment_data)

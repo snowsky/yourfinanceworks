@@ -275,7 +275,7 @@ export function GamificationDashboard() {
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {achievement.unlocked_at ?
                             new Date(achievement.unlocked_at).toLocaleDateString() :
-                            `${Math.round(achievement.progress * 100)}% ${t('settings.gamification.achievements.progress')}`
+                            `${Math.round(achievement.progress)}% ${t('settings.gamification.achievements.progress')}`
                           }
                         </p>
                       </div>

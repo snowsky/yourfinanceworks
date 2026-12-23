@@ -30,6 +30,11 @@ from core.schemas.gamification import (
 logger = logging.getLogger(__name__)
 
 
+def _aware(moment: datetime) -> datetime:
+    """Stored times are UTC, but not every database returns the zone."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
 class ChallengeManager:
     """
     Service for managing challenges in the gamification system.
@@ -82,6 +87,7 @@ class ChallengeManager:
         organization_id: Optional[int] = None
     ) -> List[ChallengeResponse]:
         """Get all available challenges for a user"""
+        await self.initialize_default_challenges()
         try:
             now = datetime.now(timezone.utc)
             
@@ -369,6 +375,13 @@ class ChallengeManager:
             
             for user_challenge in active_challenges:
                 challenge = user_challenge.challenge
+
+                # Not finished in time: this action starts a new attempt.
+                last_day = _aware(user_challenge.started_at).date() + timedelta(days=challenge.duration_days)
+                if _aware(event.timestamp).date() >= last_day:
+                    user_challenge.progress = 0.0
+                    user_challenge.milestones = []
+                    user_challenge.started_at = event.timestamp
                 
                 # Check if this event contributes to the challenge
                 progress_made = await self._calculate_progress_from_event(
@@ -378,6 +391,9 @@ class ChallengeManager:
                 if progress_made > 0:
                     old_progress = user_challenge.progress
                     user_challenge.progress = min(user_challenge.progress + progress_made, 100.0)
+                    # Ten steps of 10.0 or seven of 100/7 must reach 100 exactly.
+                    if user_challenge.progress > 100.0 - 1e-6:
+                        user_challenge.progress = 100.0
                     user_challenge.updated_at = datetime.now(timezone.utc)
                     
                     # Check for completion
@@ -539,13 +555,12 @@ class ChallengeManager:
                     if req_period == "total":
                         # Simple increment towards total target
                         progress_made += (100.0 / req_target)
-                    elif req_period == "daily":
-                        # Check if this is the first qualifying event today
-                        if await self._is_first_event_today(user_challenge, event, req_type):
-                            progress_made += (100.0 / req_target)
-                    elif req_period == "weekly":
-                        # Check if this is the first qualifying event this week
-                        if await self._is_first_event_this_week(user_challenge, event, req_type):
+                    elif req_period in ("daily", "weekly"):
+                        # Only the first qualifying action of the day or week counts.
+                        since = _aware(event.timestamp).replace(hour=0, minute=0, second=0, microsecond=0)
+                        if req_period == "weekly":
+                            since -= timedelta(days=since.weekday())
+                        if not self._already_counted(user_challenge, since, req_type):
                             progress_made += (100.0 / req_target)
             
             return min(progress_made, 100.0 - user_challenge.progress)
@@ -556,6 +571,9 @@ class ChallengeManager:
 
     def _event_matches_requirement(self, event: FinancialEvent, req_type: str) -> bool:
         """Check if an event matches a challenge requirement type"""
+        return self._matches_type(event.action_type, req_type)
+
+    def _matches_type(self, action: ActionType, req_type: str) -> bool:
         event_type_mapping = {
             "track_expenses": [ActionType.EXPENSE_ADDED],
             "create_invoices": [ActionType.INVOICE_CREATED],
@@ -574,65 +592,24 @@ class ChallengeManager:
         }
         
         matching_actions = event_type_mapping.get(req_type, [])
-        return event.action_type in matching_actions
+        return action in matching_actions
 
-    async def _is_first_event_today(
-        self, 
-        user_challenge: UserChallenge, 
-        event: FinancialEvent, 
-        req_type: str
+    def _already_counted(
+        self, user_challenge: UserChallenge, since: datetime, req_type: str
     ) -> bool:
-        """Check if this is the first qualifying event today for this challenge"""
-        try:
-            today = event.timestamp.date()
-            
-            # Check point history for today
-            from core.models.gamification import PointHistory
-            
-            existing_today = self.db.query(PointHistory).filter(
-                and_(
-                    PointHistory.profile_id == user_challenge.profile_id,
-                    func.date(PointHistory.created_at) == today,
-                    PointHistory.action_metadata.contains(f'"challenge_id": {user_challenge.challenge_id}'),
-                    PointHistory.action_metadata.contains(f'"requirement_type": "{req_type}"')
-                )
-            ).first()
-            
-            return existing_today is None
-            
-        except Exception as e:
-            logger.error(f"Error checking first event today: {str(e)}")
-            return False
+        """Whether a qualifying action was already recorded since `since`.
 
-    async def _is_first_event_this_week(
-        self, 
-        user_challenge: UserChallenge, 
-        event: FinancialEvent, 
-        req_type: str
-    ) -> bool:
-        """Check if this is the first qualifying event this week for this challenge"""
-        try:
-            # Get start of week (Monday)
-            event_date = event.timestamp.date()
-            week_start = event_date - timedelta(days=event_date.weekday())
-            
-            # Check point history for this week
-            from core.models.gamification import PointHistory
-            
-            existing_this_week = self.db.query(PointHistory).filter(
-                and_(
-                    PointHistory.profile_id == user_challenge.profile_id,
-                    func.date(PointHistory.created_at) >= week_start,
-                    PointHistory.action_metadata.contains(f'"challenge_id": {user_challenge.challenge_id}'),
-                    PointHistory.action_metadata.contains(f'"requirement_type": "{req_type}"')
-                )
-            ).first()
-            
-            return existing_this_week is None
-            
-        except Exception as e:
-            logger.error(f"Error checking first event this week: {str(e)}")
-            return False
+        The current action is not in the history yet: it is written afterwards.
+        """
+        from core.models.gamification import PointHistory
+
+        since = max(since, _aware(user_challenge.started_at))
+        actions = [a.value for a in ActionType if self._matches_type(a, req_type)]
+        return self.db.query(PointHistory.id).filter(
+            PointHistory.profile_id == user_challenge.profile_id,
+            PointHistory.action_type.in_(actions),
+            PointHistory.created_at >= since,
+        ).first() is not None
 
     async def _complete_challenge(
         self, 
@@ -849,7 +826,7 @@ class ChallengeManager:
             {
                 "challenge_id": "invoice_master",
                 "name": "Invoice Master",
-                "description": "Create 10 invoices this month",
+                "description": "Create 10 invoices within 30 days",
                 "challenge_type": ChallengeType.PERSONAL,
                 "duration_days": 30,
                 "requirements": [
@@ -864,43 +841,9 @@ class ChallengeManager:
                 "is_active": True
             },
             {
-                "challenge_id": "receipt_collector",
-                "name": "Receipt Collector",
-                "description": "Upload receipts for 20 expenses",
-                "challenge_type": ChallengeType.PERSONAL,
-                "duration_days": 14,
-                "requirements": [
-                    {
-                        "type": "upload_receipts",
-                        "target": 20,
-                        "period": "total"
-                    }
-                ],
-                "reward_xp": 150,
-                "reward_badge_url": "/badges/receipt_collector.png",
-                "is_active": True
-            },
-            {
-                "challenge_id": "budget_reviewer",
-                "name": "Budget Reviewer",
-                "description": "Review your budget every week for a month",
-                "challenge_type": ChallengeType.PERSONAL,
-                "duration_days": 30,
-                "requirements": [
-                    {
-                        "type": "review_budget",
-                        "target": 4,
-                        "period": "weekly"
-                    }
-                ],
-                "reward_xp": 250,
-                "reward_badge_url": "/badges/budget_reviewer.png",
-                "is_active": True
-            },
-            {
                 "challenge_id": "financial_organizer",
                 "name": "Financial Organizer",
-                "description": "Complete 50 financial actions this month",
+                "description": "Complete 50 financial actions within 30 days",
                 "challenge_type": ChallengeType.PERSONAL,
                 "duration_days": 30,
                 "requirements": [
@@ -915,20 +858,13 @@ class ChallengeManager:
                 "is_active": True
             },
             {
-                "challenge_id": "monthly_consistency",
-                "name": "Monthly Consistency",
-                "description": "Track expenses every day for 30 days",
-                "challenge_type": ChallengeType.COMMUNITY,
+                "challenge_id": "payment_collector",
+                "name": "Payment Collector",
+                "description": "Record 10 payments within 30 days",
+                "challenge_type": ChallengeType.PERSONAL,
                 "duration_days": 30,
-                "requirements": [
-                    {
-                        "type": "track_expenses",
-                        "target": 30,
-                        "period": "daily"
-                    }
-                ],
-                "reward_xp": 500,
-                "reward_badge_url": "/badges/monthly_consistency.png",
+                "requirements": [{"type": "record_payments", "target": 10, "period": "total"}],
+                "reward_xp": 150,
                 "is_active": True
             }
         ]
