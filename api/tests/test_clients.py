@@ -6,6 +6,15 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
 
+# The database is shared between tests, and client emails must be unique.
+CLIENT_EMAIL = None
+
+
+@pytest.fixture(autouse=True)
+def client_email():
+    global CLIENT_EMAIL
+    CLIENT_EMAIL = f"client_{uuid4().hex}@example.com"
+
 @pytest.fixture(autouse=True)
 def open_signup(monkeypatch):
     """Without a licence only the first user may sign up; these tests need their own."""
@@ -44,7 +53,7 @@ def test_create_client(client: TestClient, auth_headers):
         "/api/v1/clients/",
         json={
             "name": "Test Client",
-            "email": "client@example.com",
+            "email": CLIENT_EMAIL,
             "phone": "123-456-7890"
         },
         headers=auth_headers
@@ -52,7 +61,7 @@ def test_create_client(client: TestClient, auth_headers):
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == "Test Client"
-    assert data["email"] == "client@example.com"
+    assert data["email"] == CLIENT_EMAIL
 
 def test_get_clients(client: TestClient, auth_headers):
     # Create a client first
@@ -60,7 +69,7 @@ def test_get_clients(client: TestClient, auth_headers):
         "/api/v1/clients/",
         json={
             "name": "Test Client",
-            "email": "client@example.com"
+            "email": CLIENT_EMAIL
         },
         headers=auth_headers
     )
@@ -68,8 +77,7 @@ def test_get_clients(client: TestClient, auth_headers):
     response = client.get("/api/v1/clients/", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 1
-    assert data[0]["name"] == "Test Client"
+    assert CLIENT_EMAIL in [item["email"] for item in data["items"]]
 
 def test_delete_client_with_invoices(client: TestClient, auth_headers):
     # Create a client
@@ -77,7 +85,7 @@ def test_delete_client_with_invoices(client: TestClient, auth_headers):
         "/api/v1/clients/",
         json={
             "name": "Test Client",
-            "email": "client@example.com"
+            "email": CLIENT_EMAIL
         },
         headers=auth_headers
     )
@@ -106,7 +114,7 @@ def test_delete_client_without_invoices(client: TestClient, auth_headers):
         "/api/v1/clients/",
         json={
             "name": "Test Client",
-            "email": "client@example.com"
+            "email": CLIENT_EMAIL
         },
         headers=auth_headers
     )
