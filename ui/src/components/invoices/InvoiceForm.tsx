@@ -27,9 +27,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CurrencySelector } from "@/components/ui/currency-selector";
-import { invoiceApi, Invoice, approvalApi } from "@/lib/api";
+import { invoiceApi, Invoice, approvalApi, getErrorMessage } from "@/lib/api";
 import { canEditInvoice } from "@/utils/auth";
 import { useQueryClient } from "@tanstack/react-query";
+import { useFeatures } from "@/contexts/FeatureContext";
 
 interface InvoiceFormProps {
   invoice?: Invoice;
@@ -71,6 +72,7 @@ export function InvoiceForm({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
+  const { isFeatureEnabled } = useFeatures();
 
   // Form state
   // Monotonic counter for stable React keys on new (non-persisted) line items
@@ -336,7 +338,7 @@ export function InvoiceForm({
       }
     } catch (error) {
       console.error(`Failed to ${isEdit ? 'update' : 'create'} invoice:`, error);
-      toast.error(`Failed to ${isEdit ? 'update' : 'save'} invoice`);
+      toast.error(getErrorMessage(error, t));
       invoiceForm.setSubmitting(false);
       onSubmitStateChange?.(false);
     }
@@ -543,6 +545,8 @@ export function InvoiceForm({
             <InvoicePaymentSection
               form={invoiceForm.form}
               canEditPayment={canEditPayment}
+              savedStatus={invoice?.status}
+              approvalSettings={isFeatureEnabled('approvals') ? invoiceForm.settings?.invoice_settings : undefined}
             />
           )}
 

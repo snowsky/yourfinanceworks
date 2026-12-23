@@ -3,6 +3,8 @@ assignments are final, approver validation, invoice decision parity,
 who may withdraw, active-organization scoping and the per-currency summary."""
 from __future__ import annotations
 
+import asyncio
+
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -82,7 +84,8 @@ def _plain_columns(monkeypatch):
 @pytest.fixture
 def world(db_session, sample_user):
     from core.models.models_per_tenant import (
-        ApprovalRule, Client, Expense, ExpenseApproval, Invoice, InvoiceApproval, User,
+        ApprovalRule, Client, Expense, ExpenseApproval, Invoice, InvoiceApproval,
+        InvoiceHistory, InvoiceItem, Payment, User,
     )
 
     def user(email, role="user", active=True):
@@ -126,7 +129,8 @@ def world(db_session, sample_user):
     w.expense, w.invoice = expense, invoice
     yield w
     db_session.rollback()
-    for model in (ExpenseApproval, InvoiceApproval, ApprovalRule, Expense, Invoice, Client):
+    for model in (Payment, InvoiceItem, InvoiceHistory, ExpenseApproval, InvoiceApproval, ApprovalRule,
+                  Expense, Invoice, Client):
         db_session.query(model).delete()
     db_session.query(User).filter(User.id != sample_user.id).delete()
     db_session.commit()
@@ -323,3 +327,112 @@ def test_refused_send_deletes_no_attachment(world, threshold_500, tmp_path):
         _put(world, inv.id, status="sent", attachment_filename=None)
     assert exc.value.status_code == 400
     assert f.exists()
+
+
+# ── payments can't get around approval ───────────────────────────────────────
+
+
+def _admin(world):
+    return SimpleNamespace(id=world.owner.id, email=world.owner.email, role="admin",
+                           is_superuser=True, tenant_id=1)
+
+
+def _payments_of(world, invoice_id):
+    from core.models.models_per_tenant import Payment
+
+    return world.db.query(Payment).filter(Payment.invoice_id == invoice_id).all()
+
+
+@pytest.fixture
+def quiet_payments(monkeypatch):
+    from core.routers import payments
+
+    monkeypatch.setattr(payments, "require_component_permission", lambda *a, **k: None)
+    monkeypatch.setattr(payments, "log_audit_event", lambda **k: None)
+    return payments
+
+
+def _pay(world, payments, invoice_id, amount):
+    from core.schemas.payment import PaymentCreate
+
+    body = PaymentCreate(invoice_id=invoice_id, amount=amount, payment_method="bank",
+                         payment_date=datetime.now().date())
+    return asyncio.run(payments.create_payment(body, db=world.db, current_user=_admin(world)))
+
+
+def _create_invoice(world, **fields):
+    from core.routers.invoices import crud
+    from core.schemas.invoice import InvoiceCreate
+
+    body = InvoiceCreate(**{"client_id": world.client.id, "currency": "USD", "status": "draft",
+                            "number": "INV-NEW", **fields})
+    return asyncio.run(crud.create_invoice(body, db=world.db, current_user=_admin(world)))
+
+
+@pytest.mark.parametrize("status", ["draft", "rejected"])
+def test_payments_api_refuses_unapproved_invoice(world, threshold_500, quiet_payments, status):
+    from fastapi import HTTPException
+
+    inv = world.invoice(status=status)
+    inv.amount = 900.0
+    world.db.commit()
+    with pytest.raises(HTTPException) as exc:
+        _pay(world, quiet_payments, inv.id, 900)
+    assert exc.value.status_code == 409
+    assert _payments_of(world, inv.id) == []
+
+
+def test_payments_api_still_takes_deposit_when_no_approval_needed(world, threshold_500, quiet_payments):
+    inv = world.invoice()  # 100, below the threshold
+    _pay(world, quiet_payments, inv.id, 30)
+    assert len(_payments_of(world, inv.id)) == 1
+
+
+def test_editing_paid_amount_cannot_skip_approval(world, threshold_500):
+    from fastapi import HTTPException
+
+    inv = world.invoice()
+    _put(world, inv.id, items=[{"description": "Work", "quantity": 1, "price": 900}], discount_value=0)
+    with pytest.raises(HTTPException) as exc:
+        _put(world, inv.id, status="draft", paid_amount=900)
+    assert exc.value.status_code == 400
+    world.db.refresh(inv)
+    assert inv.status == "draft" and _payments_of(world, inv.id) == []
+
+
+def test_saving_an_unapproved_invoice_with_no_payment_still_works(world, threshold_500):
+    inv = world.invoice()
+    _put(world, inv.id, items=[{"description": "Work", "quantity": 1, "price": 900}], discount_value=0)
+    _put(world, inv.id, notes="x", status="draft", paid_amount=0)
+    world.db.refresh(inv)
+    assert inv.notes == "x"
+
+
+def test_approved_invoice_takes_a_payment_on_save(world, threshold_500):
+    inv = world.invoice(status="approved")
+    inv.amount = inv.subtotal = 900.0
+    world.db.commit()
+    _put(world, inv.id, status="approved", paid_amount=900)
+    world.db.refresh(inv)
+    assert inv.status == "paid"
+
+
+def test_create_with_paid_amount_cannot_skip_approval(world, threshold_500):
+    from fastapi import HTTPException
+    from core.models.models_per_tenant import Invoice
+
+    with pytest.raises(HTTPException) as exc:
+        _create_invoice(world, amount=900, paid_amount=900)
+    assert exc.value.status_code == 400
+    assert world.db.query(Invoice).count() == 0
+
+
+@pytest.mark.parametrize("fields", [{"status": "sent"}, {"paid_amount": 50}])
+def test_create_checks_threshold_against_the_line_items(world, threshold_500, fields):
+    from fastapi import HTTPException
+    from core.models.models_per_tenant import Invoice
+
+    with pytest.raises(HTTPException) as exc:
+        _create_invoice(world, amount=1, items=[{"description": "Work", "quantity": 1, "price": 900}], **fields)
+    assert exc.value.status_code == 400
+    assert world.db.query(Invoice).count() == 0

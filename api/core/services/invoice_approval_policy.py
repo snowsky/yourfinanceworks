@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from core.models.models_per_tenant import Settings
 from core.utils.feature_gate import feature_enabled
+from core.utils.payment_status import PAYMENT_LOCKED_STATUSES
 
 # Statuses meaning the invoice has not yet cleared approval.
 _UNAPPROVED_STATUSES = frozenset({"draft", "pending_approval", "rejected"})
@@ -95,3 +96,15 @@ def client_initial_status_error(db: Session, invoice, status) -> "str | None":
     """Why a create/restore status is refused, or None. ``invoice`` only needs
     an ``amount`` for the policy threshold."""
     return client_status_change_error(db, invoice, "draft", status)
+
+
+def payment_block_reason(db: Session, invoice, status=None) -> "str | None":
+    """Why a new or larger payment is refused, or None. A payment moves an
+    invoice to (partially) paid, so it must not get ahead of approval.
+    ``status`` overrides the invoice's own, for a save that changes it."""
+    status = status or invoice.status
+    if status in PAYMENT_LOCKED_STATUSES:
+        return f"Payments can't be recorded on an invoice with status '{status}'."
+    if status in _UNAPPROVED_STATUSES and invoice_requires_approval(db, invoice):
+        return "This invoice requires approval before a payment can be recorded"
+    return None
