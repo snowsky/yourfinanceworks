@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from core.schemas.gamification import ActionType, FinancialEvent
+from core.models.gamification import PointHistory, UserGamificationProfile
 from core.services.gamification_service import GamificationService
 from core.middleware.gamification_middleware import GamificationEventInterceptor
 
@@ -247,6 +248,9 @@ class FinancialEventProcessor:
             Gamification result if gamification is enabled, None otherwise
         """
         try:
+            if self._payment_already_rewarded(user_id, invoice_id):
+                return None
+
             metadata = {
                 "invoice_id": invoice_id,
                 "payment_id": payment_data.get("id"),
@@ -267,6 +271,18 @@ class FinancialEventProcessor:
         except Exception as e:
             logger.error(f"Error processing payment recorded event: {str(e)}", exc_info=True)
             return None
+
+    def _payment_already_rewarded(self, user_id: int, invoice_id: int) -> bool:
+        """One award per invoice, so deleting and re-adding a payment earns nothing."""
+        rows = (
+            self.db.query(PointHistory.action_metadata)
+            .join(UserGamificationProfile, PointHistory.profile_id == UserGamificationProfile.id)
+            .filter(
+                UserGamificationProfile.user_id == user_id,
+                PointHistory.action_type == ActionType.PAYMENT_RECORDED.value,
+            )
+        )
+        return any((row.action_metadata or {}).get("invoice_id") == invoice_id for row in rows)
 
     async def process_budget_reviewed(
         self,

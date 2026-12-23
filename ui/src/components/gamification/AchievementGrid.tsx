@@ -49,7 +49,7 @@ function AchievementCard({ achievement, t }: AchievementCardProps) {
   const difficultyColor = difficultyColors[achievement.achievement.difficulty as keyof typeof difficultyColors] || 'bg-muted text-muted-foreground';
 
   const isCompleted = achievement.is_completed;
-  const progress = Math.round(achievement.progress * 100);
+  const progress = Math.round(achievement.progress);
 
   return (
     <ProfessionalCard className={`transition-all duration-200 hover:shadow-md ${isCompleted ? 'ring-2 ring-success/30 bg-success/5' : ''}`}>

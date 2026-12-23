@@ -64,7 +64,7 @@ export function LevelProgressCard({ profile, levelProgress }: LevelProgressCardP
           <div className="text-center">
             <div className="flex items-center justify-center space-x-1 text-success mb-1">
               <TrendingUp className="h-4 w-4" />
-              <span className="text-lg font-bold">{Math.round(profile.current_level_progress * 100)}%</span>
+              <span className="text-lg font-bold">{Math.round(profile.current_level_progress)}%</span>
             </div>
             <p className="text-xs text-muted-foreground">{t('settings.gamification.level_progress.level_progress')}</p>
           </div>

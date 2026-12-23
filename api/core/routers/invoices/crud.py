@@ -451,6 +451,12 @@ async def create_invoice(
                     f"Gamification event processed for invoice {invoice.id}: "
                     f"points={gamification_result.points_awarded}"
                 )
+
+            # An invoice created as paid records a payment too.
+            if should_create_payment and payment_amount > 0:
+                await event_processor.process_payment_recorded(
+                    current_user.id, invoice.id, {"amount": payment_amount}
+                )
         except Exception as e:
             logger.warning(f"Failed to process gamification event for invoice {invoice.id}: {e}")
             # Don't fail the invoice creation if gamification processing fails

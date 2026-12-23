@@ -431,7 +431,19 @@ async def create_payment(
             details=payment.model_dump(),
             status="success"
         )
-        
+
+        # Points are a bonus: never fail a saved payment over them.
+        try:
+            from core.services.financial_event_processor import create_financial_event_processor
+            await create_financial_event_processor(db).process_payment_recorded(
+                current_user.id,
+                invoice.id,
+                {"id": db_payment.id, "amount": db_payment.amount, "payment_date": db_payment.payment_date},
+            )
+            db.refresh(db_payment)
+        except Exception as e:
+            logger.warning(f"Failed to process gamification event for payment {db_payment.id}: {e}")
+
         return db_payment
     except HTTPException:
         raise

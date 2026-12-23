@@ -33,7 +33,7 @@ function ChallengeCard({ challenge, onOptIn, onOptOut }: ChallengeCardProps) {
   const IconComponent = challengeTypeIcons[challenge.challenge.challenge_type as keyof typeof challengeTypeIcons] || Target;
   const typeColor = challengeTypeColors[challenge.challenge.challenge_type as keyof typeof challengeTypeColors] || 'text-muted-foreground bg-muted border-border';
 
-  const progress = Math.round(challenge.progress * 100);
+  const progress = Math.round(challenge.progress);
   const isCompleted = challenge.is_completed;
   const isOptedIn = challenge.opted_in;
 
