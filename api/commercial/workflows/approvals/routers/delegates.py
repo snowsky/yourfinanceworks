@@ -67,6 +67,8 @@ async def create_approval_delegation(
         raise HTTPException(status_code=400, detail=str(e))
     except ApprovalServiceError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error creating delegation: %s", e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -96,6 +98,8 @@ async def get_approval_delegations(
         logger.info("Retrieved %d delegations for user %s", len(delegations), current_user.id)
         return delegations
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving delegations for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -165,6 +169,8 @@ async def update_approval_delegation(
 
     except ValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error updating delegation %s: %s", delegation_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -204,6 +210,8 @@ async def deactivate_approval_delegation(
 
     except ValidationError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error deactivating delegation %s: %s", delegation_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")

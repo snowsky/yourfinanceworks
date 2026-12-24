@@ -87,6 +87,8 @@ async def get_available_approvers(
         logger.info("Retrieved %d available approvers for user %s", len(approver_list), current_user.id)
         return approver_list
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving available approvers for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -225,6 +227,8 @@ async def submit_expense_for_approval(
         raise HTTPException(status_code=422, detail=error_message)
     except ApprovalServiceError as e:
         raise HTTPException(status_code=500, detail=e.to_dict())
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error submitting expense %s: %s", expense_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -313,6 +317,8 @@ async def get_pending_approvals_summary(
         summary = approval_service.get_pending_approvals_summary(current_user.id)
         logger.info("Retrieved approval summary for user %s: %d pending", current_user.id, summary.total_pending)
         return summary
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving approval summary for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -445,6 +451,8 @@ async def approve_expense(
         raise HTTPException(status_code=400, detail=str(e))
     except ApprovalServiceError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error approving %s: %s", approval_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -575,6 +583,8 @@ async def reject_expense(
         raise HTTPException(status_code=400, detail=str(e))
     except ApprovalServiceError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error rejecting %s: %s", approval_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -597,6 +607,8 @@ async def get_approval_history(
         return history
     except ValidationError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving approval history for expense %s: %s", expense_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -638,6 +650,8 @@ async def unsubmit_expense_approval(
         raise HTTPException(status_code=403, detail="Only the expense's owner or an admin can withdraw it from approval")
     except ValidationError:
         raise HTTPException(status_code=404, detail="Expense not found")
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error unsubmitting expense %s: %s", expense_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
