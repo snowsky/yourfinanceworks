@@ -37,6 +37,8 @@ async def get_approval_metrics(
         metrics = approval_service.get_approval_metrics(approver_id=target_approver_id)
         logger.info("Retrieved approval metrics for approver %s by user %s", target_approver_id, current_user.id)
         return metrics
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving approval metrics: %s", e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -97,6 +99,8 @@ async def get_dashboard_stats(
         logger.info("Retrieved dashboard stats for user %s: %s", current_user.id, stats)
         return stats
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving dashboard stats for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -155,6 +159,8 @@ async def get_approved_expenses(
         logger.info("Retrieved %d approved expenses for user %s", len(expenses), current_user.id)
         return {"expenses": [_expense_to_dict(e) for e in expenses], "total": total_count}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving approved expenses for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -188,6 +194,8 @@ async def get_processed_expenses(
         logger.info("Retrieved %d processed expenses for user %s", len(expenses), current_user.id)
         return {"expenses": [_expense_to_dict(e) for e in expenses], "total": total_count}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving processed expenses for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -248,6 +256,8 @@ async def get_processed_invoices(
         logger.info("Retrieved %d processed invoices for user %s", len(result_list), current_user.id)
         return {"invoices": result_list, "total": total_count}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving processed invoices for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")

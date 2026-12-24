@@ -95,6 +95,8 @@ async def get_approval_analytics_dashboard(
 
         return dashboard
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error generating approval analytics dashboard: {e}")
         raise HTTPException(
@@ -163,6 +165,8 @@ async def get_approval_dashboard_summary(
 
         return summary
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error generating approval dashboard summary: {e}")
         raise HTTPException(
@@ -280,6 +284,8 @@ async def get_approval_metrics(
         # Convert to Pydantic model
         return _convert_metrics_to_response(metrics)
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error calculating approval metrics: {e}")
         raise HTTPException(
@@ -317,6 +323,8 @@ async def get_approval_patterns(
         # Convert to Pydantic model
         return _convert_patterns_to_response(patterns)
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error analyzing approval patterns: {e}")
         raise HTTPException(
@@ -354,6 +362,8 @@ async def get_approval_compliance(
         # Convert to Pydantic model
         return _convert_compliance_to_response(compliance)
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error generating compliance report: {e}")
         raise HTTPException(

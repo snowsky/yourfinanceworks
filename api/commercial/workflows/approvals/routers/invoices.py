@@ -144,6 +144,8 @@ async def submit_invoice_for_approval(
         raise HTTPException(status_code=400, detail=str(e))
     except ApprovalWorkflowError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error submitting invoice %s: %s", invoice_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -185,6 +187,8 @@ async def unsubmit_invoice_approval(
         raise HTTPException(status_code=403, detail="Only the invoice's owner or an admin can withdraw it from approval")
     except ValidationError:
         raise HTTPException(status_code=404, detail="Invoice not found")
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error unsubmitting invoice %s: %s", invoice_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -259,6 +263,8 @@ async def get_pending_invoice_approvals(
         logger.info("Retrieved %d pending invoice approvals (total: %d) for user %s", len(approvals), total, current_user.id)
         return {"approvals": approvals, "total": total}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving pending invoice approvals for user %s: %s", current_user.id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -357,6 +363,8 @@ async def approve_invoice(
         raise HTTPException(status_code=403, detail=str(e))
     except InvalidApprovalState as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error approving invoice %s: %s", approval_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -464,6 +472,8 @@ async def reject_invoice(
         raise HTTPException(status_code=403, detail=str(e))
     except InvalidApprovalState as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error rejecting invoice %s: %s", approval_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -517,6 +527,8 @@ async def get_invoice_approval_history(
 
     except ValidationError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error retrieving approval history for invoice %s: %s", invoice_id, e)
         raise HTTPException(status_code=500, detail="Internal server error")
