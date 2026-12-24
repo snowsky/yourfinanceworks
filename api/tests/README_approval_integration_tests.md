@@ -1,5 +1,8 @@
 # Approval Workflow Integration Tests
 
+> **Out of date:** the test runner and performance tests described below have been removed.
+> For current endpoint coverage see `test_approval_endpoints.py`.
+
 This directory contains comprehensive integration tests for the expense approval workflow feature. These tests validate end-to-end approval workflows, multi-level approval scenarios, delegation functionality, performance characteristics, and error handling.
 
 ## Test Structure
