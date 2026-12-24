@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 # api/tests/test_inprocess_clients.py
 import pytest
 from types import SimpleNamespace
@@ -16,6 +17,15 @@ def _tenant_ctx():
     set_tenant_context(1)
     yield
     clear_tenant_context()
+
+
+def _owe(db_session, client_id, amount):
+    from core.models.models_per_tenant import Invoice
+    invoice = Invoice(number=f"IP-{client_id}", client_id=client_id, amount=amount, subtotal=amount,
+                      currency="USD", status="sent", due_date=datetime.now(timezone.utc))
+    db_session.add(invoice)
+    db_session.commit()
+    return invoice
 
 
 @pytest.mark.asyncio
@@ -80,7 +90,28 @@ async def test_list_clients_returns_items_shape(db_session, monkeypatch):
     assert result["total"] == 1
     assert isinstance(result["items"], list)
     assert result["items"][0]["name"] == "Acme"
-    assert "outstanding_balance" in result["items"][0]   # aggregate shape preserved
+    assert result["items"][0]["outstanding_balance"] == 0
+
+
+@pytest.mark.asyncio
+async def test_list_clients_reports_what_each_client_owes_and_paid(db_session, monkeypatch):
+    monkeypatch.setattr(cd, "require_component_permission", lambda *a, **k: None)
+    monkeypatch.setattr(cd, "log_audit_event", lambda **k: None)
+    monkeypatch.setattr(cd, "maybe_send_operation_notification", lambda *a, **k: None)
+    client = InProcessAPIClient(db=db_session, current_user=_admin())
+    created = await client.create_client({"name": "Owes", "email": "owes@x.com"})
+    invoice = _owe(db_session, created["id"], 150.0)
+    # Two payments must not count the invoice amount twice.
+    from core.models.models_per_tenant import Payment
+    for amount in (20.0, 30.0):
+        db_session.add(Payment(invoice_id=invoice.id, amount=amount, currency="USD",
+                               payment_date=datetime.now(timezone.utc), payment_method="cash"))
+    db_session.commit()
+
+    item = (await client.list_clients())["items"][0]
+
+    assert item["outstanding_balance"] == 100.0
+    assert item["paid_amount"] == 50.0
 
 
 @pytest.mark.asyncio
@@ -91,11 +122,7 @@ async def test_outstanding_balance_lists_clients_with_positive_balance(db_sessio
     client = InProcessAPIClient(db=db_session, current_user=_admin())
     created = await client.create_client({"name": "Owes", "email": "owes@x.com"})
 
-    from core.models.models_per_tenant import Client
-    # Client.name is an EncryptedColumn — never filter it by plaintext; query by id.
-    row = db_session.query(Client).filter(Client.id == created["id"]).first()
-    row.balance = 150.0
-    db_session.commit()
+    _owe(db_session, created["id"], 150.0)
 
     result = await client.get_clients_with_outstanding_balance()
     assert isinstance(result, list)
