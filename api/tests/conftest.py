@@ -2,7 +2,7 @@
 Pytest configuration and fixtures for inventory and investment testing
 """
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 from unittest.mock import Mock
@@ -160,11 +160,11 @@ def db_session():
         yield session
     finally:
         session.close()
-        # Clean up data but keep tables
-        for base in [MasterBase, TenantBase, AnalyticsBase, GamificationBase]:
-            for table in reversed(base.metadata.sorted_tables):
-                session.execute(table.delete())
-        session.commit()
+        # Empty every table in one statement. Deleting table by table breaks on
+        # foreign keys across the model bases, leaving rows for the next test.
+        tables = ", ".join(f'"{name}"' for name in inspect(engine).get_table_names())
+        with engine.begin() as connection:
+            connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
 
         # Re-seed tenant after cleanup
         db = TestingSessionLocal()
