@@ -23,7 +23,6 @@ from core.services.notification_service import NotificationService
 from core.utils.rbac import can_approve_expenses
 from commercial.workflows.approvals.services.approval_permission_service import ApprovalPermissionService
 from commercial.workflows.approvals.services.approval_validation_service import ApprovalValidationService
-from commercial.workflows.approvals.services.approval_notification_retry_service import ApprovalNotificationRetryService
 from core.exceptions.approval_exceptions import (
     ValidationError, InsufficientApprovalPermissions,
     ExpenseAlreadyApproved, NoApprovalRuleFound,
@@ -61,7 +60,6 @@ class ApprovalService:
         self.notification_service = notification_service
         self.permission_service = ApprovalPermissionService(db)
         self.validation_service = ApprovalValidationService(db)
-        self.retry_service = ApprovalNotificationRetryService(db, notification_service) if notification_service else None
 
     def submit_for_approval(
         self,
@@ -155,10 +153,10 @@ class ApprovalService:
             for approval in created_approvals:
                 self.db.refresh(approval)
 
-            # Send notifications for first level approvers with retry logic
+            # Send notifications for first level approvers
             first_level_approvals = [a for a in created_approvals if a.approval_level == 1]
             for approval in first_level_approvals:
-                self._send_approval_notification_with_retry(approval, "expense_submitted_for_approval")
+                self._send_approval_notification(approval, "expense_submitted_for_approval")
 
             return created_approvals
 
@@ -1339,8 +1337,8 @@ class ApprovalService:
             "is_read": True
         }, synchronize_session=False)
 
-    def _send_approval_notification_with_retry(self, approval: ExpenseApproval, event_type: str) -> None:
-        """Send notification for approval events with retry logic."""
+    def _send_approval_notification(self, approval: ExpenseApproval, event_type: str) -> None:
+        """Send notification for approval events. A failure never affects the decision."""
         if not self.notification_service:
             return
 
@@ -1375,48 +1373,17 @@ class ApprovalService:
             if approval.rejection_reason:
                 details["rejection_reason"] = approval.rejection_reason
 
-            # Attempt to send notification
-            try:
-                self.notification_service.send_operation_notification(
-                    event_type=event_type,
-                    user_id=recipient_id,
-                    resource_type="expense_approval",
-                    resource_id=str(approval.id),
-                    resource_name=resource_name,
-                    details=details
-                )
-            except Exception as notify_error:
-                logger.error(f"Failed to send operation notification: {str(notify_error)}")
-                # Log detailed operation failure for retry service if available
-                if self.retry_service:
-                    self.retry_service.schedule_notification_retry(
-                        notification_type=event_type,
-                        recipient_id=recipient_id,
-                        approval_id=approval.id,
-                        payload=details,
-                        error_message="Initial notification delivery failed"
-                    )
+            self.notification_service.send_operation_notification(
+                event_type=event_type,
+                user_id=recipient_id,
+                resource_type="expense_approval",
+                resource_id=str(approval.id),
+                resource_name=resource_name,
+                details=details
+            )
 
         except Exception as e:
             logger.error(f"Error sending approval notification: {str(e)}")
-
-            # Schedule retry if retry service is available
-            if self.retry_service:
-                try:
-                    self.retry_service.schedule_notification_retry(
-                        notification_type=event_type,
-                        recipient_id=recipient_id,
-                        approval_id=approval.id,
-                        payload=details,
-                        error_message=str(e)
-                    )
-                except Exception as retry_error:
-                    logger.error(f"Failed to schedule notification retry: {str(retry_error)}")
-
-    def _send_approval_notification(self, approval: ExpenseApproval, event_type: str) -> None:
-        """Send notification for approval events (legacy method)."""
-        # Delegate to the new retry-enabled method
-        self._send_approval_notification_with_retry(approval, event_type)
 
     def _send_invoice_approval_notification(self, approval: 'InvoiceApproval', event_type: str) -> None:
         """Send notification for invoice approval events."""
@@ -1432,9 +1399,8 @@ class ApprovalService:
                 recipient_id = approver.id
                 resource_name = f"Invoice #{invoice.id} - {invoice.number}"
             else:
-                # For approval/rejection notifications, notify invoice creator
-                # For now, we'll notify the approver
-                recipient_id = approver.id
+                # The decision goes to the person who created the invoice
+                recipient_id = invoice.created_by_user_id
                 resource_name = f"Invoice #{invoice.id} - {invoice.number}"
 
             if not recipient_id:

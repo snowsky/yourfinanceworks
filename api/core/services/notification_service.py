@@ -20,7 +20,7 @@ from config import APP_NAME
 logger = logging.getLogger(__name__)
 
 # Events that follow the approval channel / frequency preferences. Everything else, including
-# ordinary expense events such as expense_created, only follows its own on/off toggle.
+# ordinary events such as expense_created and invoice_created, only follows its own on/off toggle.
 APPROVAL_EVENT_TYPES = frozenset({
     "expense_submitted_for_approval",
     "expense_approved",
@@ -28,10 +28,18 @@ APPROVAL_EVENT_TYPES = frozenset({
     "expense_level_approved",
     "expense_fully_approved",
     "expense_auto_approved",
+    "invoice_submitted_for_approval",
+    "invoice_fully_approved",
+    "invoice_rejected",
     "approval_reminder",
     "approval_escalation",
     "approval_daily_digest",
 })
+
+
+def _display_name(user: User) -> str:
+    """The person's name, or their email address when no name is on file."""
+    return " ".join(part for part in (user.first_name, user.last_name) if part) or user.email
 
 
 class NotificationService:
@@ -122,7 +130,7 @@ class NotificationService:
             settings = self.get_user_notification_settings(user_id)
             notification_email = settings.notification_email if settings else None
             recipient_email = notification_email or user.email
-            recipient_name = f"{user.first_name} {user.last_name}".strip() or user.email
+            recipient_name = _display_name(user)
             
             # Create email message
             message = self._create_notification_message(
@@ -224,7 +232,7 @@ class NotificationService:
             settings = self.get_user_notification_settings(user_id)
             notification_email = settings.notification_email if settings else None
             recipient_email = notification_email or user.email
-            recipient_name = f"{user.first_name} {user.last_name}".strip() or user.email
+            recipient_name = _display_name(user)
             
             # Create digest message
             message = self._create_approval_digest_message(
@@ -271,7 +279,7 @@ class NotificationService:
             settings = self.get_user_notification_settings(approver_id)
             notification_email = settings.notification_email if settings else None
             recipient_email = notification_email or user.email
-            recipient_name = f"{user.first_name} {user.last_name}".strip() or user.email
+            recipient_name = _display_name(user)
             
             # Create reminder details
             total_amount = sum(approval.get('amount', 0) for approval in pending_approvals)
@@ -335,13 +343,13 @@ class NotificationService:
             
             # Get approver info
             approver = self.db.query(User).filter(User.id == approver_id).first()
-            approver_name = f"{approver.first_name} {approver.last_name}".strip() if approver else f"User {approver_id}"
+            approver_name = _display_name(approver) if approver else f"User {approver_id}"
             
             # Get notification settings
             settings = self.get_user_notification_settings(escalation_recipient_id)
             notification_email = settings.notification_email if settings else None
             recipient_email = notification_email or user.email
-            recipient_name = f"{user.first_name} {user.last_name}".strip() or user.email
+            recipient_name = _display_name(user)
             
             # Create escalation details
             total_amount = sum(approval.get('amount', 0) for approval in overdue_approvals)

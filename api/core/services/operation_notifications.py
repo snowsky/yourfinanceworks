@@ -2,7 +2,9 @@
 in-process AI client, so the notification orchestration lives in exactly one place."""
 
 import logging
+from contextlib import contextmanager
 
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from core.services.notification_service import NotificationService
@@ -56,7 +58,7 @@ def maybe_send_operation_notification(
             mailgun_domain=ecd.get("mailgun_domain"),
         )
         notification_service = NotificationService(db, EmailService(config))
-        notification_service.send_operation_notification(
+        sent = notification_service.send_operation_notification(
             event_type=event_type,
             user_id=user_id,
             resource_type=resource_type,
@@ -65,5 +67,46 @@ def maybe_send_operation_notification(
             details=details,
             company_name=_tenant_company_name(tenant_id),
         )
+        if not sent:
+            logger.warning("%s notification for user %s was not delivered", event_type, user_id)
     except Exception as e:  # noqa: BLE001 - notifications must never break the operation
         logger.warning("Failed to send %s notification: %s", event_type, e)
+
+
+@contextmanager
+def _tenant_session(tenant_id: int):
+    """A session of its own: the request's session is closed once the response is sent."""
+    from core.models.database import clear_tenant_context, set_tenant_context
+    from core.services.tenant_database_manager import tenant_db_manager
+
+    set_tenant_context(tenant_id)
+    db = None
+    try:
+        db = tenant_db_manager.get_tenant_session(tenant_id)()
+        yield db
+    finally:
+        clear_tenant_context()
+        if db is not None:
+            db.close()
+
+
+def deliver_operation_notification(tenant_id: int, **event) -> None:
+    """Background task: send one notification. Never raises."""
+    try:
+        with _tenant_session(tenant_id) as db:
+            maybe_send_operation_notification(db, tenant_id=tenant_id, **event)
+    except Exception as e:  # noqa: BLE001 - the operation it reports on is already done
+        logger.warning("Failed to deliver %s notification: %s", event.get("event_type"), e)
+
+
+class QueuedNotifications:
+    """Stands in for NotificationService in a request: notifications go out after the
+    response, so a slow mail server delays nobody and a failed request sends nothing."""
+
+    def __init__(self, background_tasks: BackgroundTasks, tenant_id: int):
+        self._tasks = background_tasks
+        self._tenant_id = tenant_id
+
+    def send_operation_notification(self, **event) -> bool:
+        self._tasks.add_task(deliver_operation_notification, self._tenant_id, **event)
+        return True
