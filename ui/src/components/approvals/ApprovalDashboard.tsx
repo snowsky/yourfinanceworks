@@ -21,6 +21,7 @@ import {
   Search
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { canPerformActions } from '@/utils/auth';
 import ApprovalHelpTooltips, { HelpTooltip, QuickHelp } from '@/components/help/ApprovalHelpTooltips';
 import { useTranslation } from 'react-i18next';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -187,7 +188,12 @@ export function ApprovalDashboard() {
               <h1 className="text-3xl md:text-4xl font-bold tracking-tight leading-tight">{t('approvalDashboard.title')}</h1>
               <p className="text-muted-foreground text-sm md:text-base">{t('approvalDashboard.description')}</p>
             </div>
-            <div className="flex-shrink-0">
+            <div className="flex flex-shrink-0 flex-wrap items-center gap-4">
+              {canPerformActions() && (
+                <Button asChild variant="outline">
+                  <Link to="/approvals/reports">{t('approvalReports.title')}</Link>
+                </Button>
+              )}
               <QuickHelp context="dashboard" />
             </div>
           </div>
