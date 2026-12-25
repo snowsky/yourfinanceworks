@@ -36,8 +36,6 @@ describe('inline defaultValue fallbacks', () => {
 const PLAIN_CALL = /(?<![\w.])t\(\s*(['"])([A-Za-z_]\w*(?:\.\w+)+)\1\s*[,)]\s*([^\n]{0,120})/g;
 // Plugin screens read their own locale files through a namespace.
 const NAMESPACED = /useTranslation\(\s*['"]/;
-// Not opened from anywhere in the app, and its text was never written.
-const UNUSED = ['components/notifications/ApprovalNotificationPreferences.tsx'];
 
 describe('translation keys without a fallback', () => {
   it('all exist in en.json', () => {
@@ -45,7 +43,7 @@ describe('translation keys without a fallback', () => {
     for (const file of files(SRC)) {
       const name = file.slice(SRC.length + 1);
       const source = readFileSync(file, 'utf8');
-      if (NAMESPACED.test(source) || UNUSED.includes(name)) continue;
+      if (NAMESPACED.test(source)) continue;
       for (const m of source.matchAll(PLAIN_CALL)) {
         const hasFallback = m[0].slice(0, m[0].length - m[3].length).trimEnd().endsWith(',') && /^['"`]|defaultValue/.test(m[3]);
         const exists = ['', '_one', '_other'].some((suffix) => typeof lookup(m[2] + suffix) === 'string');

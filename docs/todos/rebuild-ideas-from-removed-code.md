@@ -194,11 +194,12 @@ completeness.
 ## Notifications
 
 ### Approval digest, in-app channel, reminders and escalations
-- **Left unfinished (not removed):** the approval notification preferences screen
-  (`ui/src/components/notifications/ApprovalNotificationPreferences.tsx`) and its two
-  endpoints. The screen is not mounted anywhere, and the server now refuses the values it
-  can't honour (daily digest, in-app-only) so nobody can silence their approvals.
-- **Why it isn't mounted:** nothing sends the daily digest (it only runs from the manual
+- **Removed:** the approval notification preferences screen
+  (`ui/src/components/notifications/ApprovalNotificationPreferences.tsx`), which was never
+  mounted and had no text. Its last version is in git at `c180f1f0`. Its two endpoints stay;
+  the server refuses the values it can't honour (daily digest, in-app-only) so nobody can
+  silence their approvals.
+- **Why it was never mounted:** nothing sends the daily digest (it only runs from the manual
   `/notifications/send-digest` endpoint), nothing delivers an in-app approval notification,
   and `ApprovalNotificationScheduler` (pending-approval reminders and overdue escalations)
   is never called, so the reminder/escalation switches do nothing.
@@ -206,7 +207,7 @@ completeness.
   `core/utils/advisory_lock.py`, marking what it has sent; (2) an in-app channel that writes
   to the same table the bell reads (`reminder_notifications`); (3) call the approval
   scheduler from the background loop; (4) then relax `SUPPORTED_APPROVAL_FREQUENCIES` in
-  `core/routers/notifications.py`, fix the screen's `response.data` reads (the API client
+  `core/routers/notifications.py`, restore the screen, fix its `response.data` reads (the API client
   returns the body directly) and its missing translation keys, and mount it.
 
 ### Switches for events nothing sends
