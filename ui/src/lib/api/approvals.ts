@@ -10,7 +10,7 @@ interface RawApprovalHistoryItem {
   approver_email: string;
   decided_by_user_id?: number | null;
   decided_by_name?: string | null;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   approval_level: number;
   submitted_at: string;
   decided_at?: string | null;

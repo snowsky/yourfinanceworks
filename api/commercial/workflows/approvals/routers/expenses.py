@@ -32,6 +32,7 @@ from core.exceptions.approval_exceptions import (
     ApprovalWorkflowError,
     ExpenseAlreadyApproved,
     ExpenseValidationError,
+    ApprovalLevelMismatch,
     InsufficientApprovalPermissions,
     InvalidApprovalState,
     NoApprovalRuleFound,
@@ -134,7 +135,8 @@ async def submit_expense_for_approval(
         expense = db.query(Expense).filter(Expense.id == expense_id).first()
 
         for approval in approvals:
-            if approval.approver_id:
+            # An auto-approved expense has nothing left to decide.
+            if approval.approver_id and approval.status == "pending":
                 db.add(
                     ReminderNotification(
                         reminder_id=None,
@@ -447,7 +449,7 @@ async def approve_expense(
         raise HTTPException(status_code=400, detail=str(e))
     except InsufficientApprovalPermissions as e:
         raise HTTPException(status_code=403, detail=str(e))
-    except InvalidApprovalState as e:
+    except (InvalidApprovalState, ApprovalLevelMismatch) as e:
         raise HTTPException(status_code=400, detail=str(e))
     except ApprovalServiceError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -579,7 +581,7 @@ async def reject_expense(
         raise HTTPException(status_code=400, detail=str(e))
     except InsufficientApprovalPermissions as e:
         raise HTTPException(status_code=403, detail=str(e))
-    except InvalidApprovalState as e:
+    except (InvalidApprovalState, ApprovalLevelMismatch) as e:
         raise HTTPException(status_code=400, detail=str(e))
     except ApprovalServiceError as e:
         raise HTTPException(status_code=422, detail=str(e))

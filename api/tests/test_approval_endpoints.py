@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from commercial.workflows.approvals.router import router as approvals_router
 from core.models.database import get_db
 from core.models.models_per_tenant import (
-    Client, Expense, ExpenseApproval, Invoice, InvoiceApproval, Reminder,
+    ApprovalRule, Client, Expense, ExpenseApproval, Invoice, InvoiceApproval, Reminder,
     ReminderNotification, ReminderStatus, User,
 )
 from core.routers.auth import get_current_user
@@ -358,3 +358,311 @@ def test_a_custom_report_range_without_dates_says_what_is_missing(world, monkeyp
 
     assert response.status_code == 400, response.text
     assert "custom_date_from" in response.json()["detail"]
+
+
+# ── submitting: what is refused, and trying again ────────────────────────────
+
+
+@pytest.mark.parametrize("fields,reason", [
+    ({"amount": 0}, "greater than 0"),
+    ({"amount": -5}, "greater than 0"),
+    ({"vendor": None}, "Vendor is required"),
+    ({"category": "  "}, "Category is required"),
+    ({"currency": "ZZZZ"}, "Invalid currency code"),
+    ({"amount": 250.0}, "Receipt attachment is required"),
+    ({"expense_date": datetime.now(timezone.utc) + timedelta(days=3)}, "in the future"),
+])
+def test_an_incomplete_expense_is_refused_with_the_reason(world, fields, reason):
+    expense = world.expense(**fields)
+
+    response = submit_expense(world, expense)
+
+    assert response.status_code == 422, response.text
+    assert reason in response.json()["detail"]
+    assert status_of(world, expense) == "recorded"
+
+
+def test_the_expense_in_the_address_and_body_must_match(world):
+    first, second = world.expense(), world.expense()
+
+    response = world.call(world.owner, "POST", f"/expenses/{first.id}/submit-approval",
+                          json={"expense_id": second.id, "approver_id": world.approver.id})
+
+    assert response.status_code == 400
+    assert world.db.query(ExpenseApproval).count() == 0
+
+
+def test_a_rejected_expense_can_be_submitted_again(world):
+    expense, first_id = pending_expense(world)
+    reject(world, world.approver, first_id)
+
+    response = submit_expense(world, expense)
+
+    assert response.status_code == 200, response.text
+    assert approve(world, world.approver, response.json()[0]["id"]).status_code == 200
+    assert status_of(world, expense) == "approved"
+    history = world.call(world.owner, "GET", f"/history/{expense.id}").json()["approval_history"]
+    assert sorted(item["status"] for item in history) == ["approved", "rejected"]
+
+
+def test_an_approved_expense_cannot_be_submitted_again(world):
+    expense, approval_id = pending_expense(world)
+    approve(world, world.approver, approval_id)
+
+    assert submit_expense(world, expense).status_code in (400, 409, 422)
+    assert status_of(world, expense) == "approved"
+
+
+def test_a_failed_notification_does_not_block_the_submission(world, monkeypatch):
+    from core.services.notification_service import NotificationService
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("mail server down")
+
+    monkeypatch.setattr(NotificationService, "send_operation_notification", broken)
+
+    expense, _ = pending_expense(world)
+
+    assert status_of(world, expense) == "pending_approval"
+
+
+def test_unknown_records_are_not_found(world):
+    missing = world.call(world.owner, "POST", "/expenses/999/submit-approval",
+                         json={"expense_id": 999, "approver_id": world.approver.id})
+
+    assert missing.status_code == 422, missing.text
+    assert "not found" in missing.json()["detail"]
+    assert world.call(world.owner, "GET", "/history/999").status_code == 404
+    assert world.call(world.owner, "POST", "/expenses/999/unsubmit").status_code == 404
+    assert approve(world, world.approver, 999).status_code in (400, 404)
+
+
+def test_sign_in_is_required(world):
+    app = FastAPI()
+    app.include_router(approvals_router, prefix="/api/v1")
+    app.dependency_overrides[get_db] = lambda: world.db
+    client = TestClient(app)
+
+    assert client.get("/api/v1/approvals/pending").status_code == 401
+    assert client.post("/api/v1/approvals/1/approve", json={"status": "approved"}).status_code == 401
+
+
+# ── more than one level ──────────────────────────────────────────────────────
+
+
+def two_level_expense(w):
+    expense = w.expense(status="pending_approval")
+    rows = [
+        ExpenseApproval(expense_id=expense.id, approver_id=who.id, status="pending",
+                        submitted_at=datetime.now(timezone.utc), approval_level=level,
+                        is_current_level=level == 1)
+        for level, who in ((1, w.approver), (2, w.other))
+    ]
+    w.db.add_all(rows)
+    w.db.commit()
+    return expense, rows[0].id, rows[1].id
+
+
+def test_every_level_must_approve_in_order(world):
+    expense, first, second = two_level_expense(world)
+
+    early = approve(world, world.other, second)
+    assert 400 <= early.status_code < 500, early.text
+
+    assert approve(world, world.approver, first).status_code == 200
+    assert status_of(world, expense) == "pending_approval"
+    assert approve(world, world.other, second).status_code == 200
+    assert status_of(world, expense) == "approved"
+
+
+def test_a_rejection_at_the_first_level_cancels_the_rest(world):
+    expense, first, second = two_level_expense(world)
+
+    assert reject(world, world.approver, first).status_code == 200
+
+    assert status_of(world, expense) == "rejected"
+    assert approve(world, world.other, second).status_code == 400
+
+
+def test_history_of_a_withdrawn_expense_can_be_read(world):
+    expense, _ = pending_expense(world)
+    world.call(world.owner, "POST", f"/expenses/{expense.id}/unsubmit")
+
+    response = world.call(world.owner, "GET", f"/history/{expense.id}")
+
+    assert response.status_code == 200, response.text
+    assert [item["status"] for item in response.json()["approval_history"]] == ["cancelled"]
+
+
+def test_history_of_a_withdrawn_invoice_can_be_read(world):
+    invoice, _ = pending_invoice(world)
+    world.call(world.owner, "POST", f"/invoices/{invoice.id}/unsubmit")
+
+    response = world.call(world.owner, "GET", f"/invoices/history/{invoice.id}")
+
+    assert response.status_code == 200, response.text
+    assert [item["status"] for item in response.json()["approval_history"]] == ["cancelled"]
+
+
+def test_a_rejected_invoice_can_be_submitted_again(world):
+    invoice, approval_id = pending_invoice(world)
+    reject(world, world.approver, approval_id, kind="/invoices")
+
+    response = world.call(world.owner, "POST", f"/invoices/{invoice.id}/submit-approval",
+                          json={"approver_id": world.approver.id})
+
+    assert response.status_code == 200, response.text
+    assert status_of(world, invoice) == "pending_approval"
+
+
+def test_a_small_expense_is_approved_by_rule(world):
+    world.db.add(ApprovalRule(name="Small", min_amount=0, max_amount=1000, currency="USD",
+                              approval_level=1, approver_id=world.approver.id, is_active=True,
+                              priority=1, auto_approve_below=50))
+    world.db.commit()
+    expense = world.expense(amount=20.0)
+
+    response = submit_expense(world, expense)
+
+    assert response.status_code == 200, response.text
+    assert status_of(world, expense) == "approved"
+    # Nothing is left to decide, so nobody should be asked to.
+    assert notices(world, world.approver, "expense_approval") == []
+    assert world.db.query(Reminder).count() == 0
+
+
+# ── delegation limits ────────────────────────────────────────────────────────
+
+
+def test_a_delegation_cannot_point_to_yourself(world):
+    assert delegate(world, world.approver, world.approver).status_code in (400, 422)
+
+
+def test_a_delegation_must_end_after_it_starts(world):
+    assert delegate(world, world.approver, world.other, days_from=1, days_to=-1).status_code in (400, 422)
+
+
+def test_overlapping_delegations_are_refused(world):
+    assert delegate(world, world.approver, world.other).status_code == 200
+    assert delegate(world, world.approver, world.admin).status_code == 400
+
+
+def test_delegation_does_not_let_the_owner_approve_their_own_expense(world):
+    expense, approval_id = pending_expense(world)
+    assert delegate(world, world.approver, world.owner).status_code == 200
+
+    assert approve(world, world.owner, approval_id).status_code == 403
+    assert status_of(world, expense) == "pending_approval"
+
+
+def test_only_the_approver_can_change_their_delegation(world):
+    delegation_id = delegate(world, world.approver, world.other).json()["id"]
+
+    assert world.call(world.admin, "PUT", f"/delegates/{delegation_id}",
+                      json={"is_active": False}).status_code == 404
+    assert world.call(world.admin, "DELETE", f"/delegates/{delegation_id}").status_code == 404
+    changed = world.call(world.approver, "PUT", f"/delegates/{delegation_id}", json={"is_active": False})
+    assert changed.status_code == 200, changed.text
+    assert world.call(world.approver, "GET", "/delegates").json() == []
+    assert len(world.call(world.approver, "GET", "/delegates?include_inactive=true").json()) == 1
+
+
+# ── lists and figures ────────────────────────────────────────────────────────
+
+
+def test_the_queue_is_paged_and_checks_its_limits(world):
+    ids = [pending_expense(world)[1] for _ in range(3)]
+
+    page = world.call(world.approver, "GET", "/pending?limit=2&offset=2").json()
+
+    assert page["total"] == 3
+    assert len(page["approvals"]) == 1
+    assert page["approvals"][0]["id"] in ids
+    assert world.call(world.approver, "GET", "/pending?limit=0").status_code == 422
+    assert world.call(world.approver, "GET", "/pending?offset=-1").status_code == 422
+
+
+def test_figures_and_lists_after_decisions(world):
+    (kept, first), (dropped, second), _ = (pending_expense(world) for _ in range(3))
+    invoice, invoice_approval = pending_invoice(world)
+    response = approve(world, world.approver, first)
+    assert response.json()["approved_by_username"]
+    assert reject(world, world.approver, second).json()["rejected_by_username"]
+    approve(world, world.approver, invoice_approval, kind="/invoices")
+
+    def get(path):
+        result = world.call(world.approver, "GET", path)
+        assert result.status_code == 200, f"{path}: {result.text}"
+        return result.json()
+
+    metrics = get("/metrics")
+    assert (metrics["approved_count"], metrics["rejected_count"], metrics["pending_count"]) == (1, 1, 1)
+    assert metrics["approval_rate"] == 50
+    stats = get("/dashboard-stats")
+    assert (stats["pending_count"], stats["approved_today"], stats["rejected_today"]) == (1, 2, 1)
+    assert get("/pending/summary")["total_pending"] == 1
+    assert [e["id"] for e in get("/approved-expenses")["expenses"]] == [kept.id]
+    assert {e["id"] for e in get("/processed-expenses")["expenses"]} == {kept.id, dropped.id}
+    processed = get("/invoices/processed")
+    assert [i["id"] for i in processed["invoices"]] == [invoice.id]
+
+
+# ── reports ──────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def report(world, monkeypatch):
+    from commercial.routers import approval_reports
+
+    monkeypatch.setattr(approval_reports, "check_feature", lambda *args: None)
+    app = FastAPI()
+    app.include_router(approval_reports.router, prefix="/api/v1")
+    app.dependency_overrides[get_db] = lambda: world.db
+    client = TestClient(app)
+    _, first = pending_expense(world)
+    _, second = pending_expense(world)
+    pending_expense(world)
+    approve(world, world.approver, first)
+    reject(world, world.approver, second)
+
+    def call(who, method, path, **kwargs):
+        app.dependency_overrides[get_current_user] = lambda: who
+        return client.request(method, f"/api/v1/approval-reports{path}", **kwargs)
+
+    return call
+
+
+@pytest.mark.parametrize("path", ["/dashboard", "/summary", "/metrics", "/patterns", "/compliance"])
+def test_reports_open_with_real_decisions(world, report, path):
+    response = report(world.admin, "GET", path)
+
+    assert response.status_code == 200, response.text
+
+
+def test_the_metrics_report_counts_decisions(world, report):
+    body = report(world.admin, "GET", "/metrics").json()
+
+    assert (body["total_approvals"], body["approved_count"], body["rejected_count"],
+            body["pending_approvals"]) == (3, 1, 1, 1)
+
+
+@pytest.mark.parametrize("kind", ["metrics", "patterns", "compliance"])
+def test_reports_can_be_generated(world, report, kind):
+    response = report(world.admin, "POST", "/generate", json={"report_type": kind})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["success"] is True, response.text
+    assert response.json()["data"]
+
+
+def test_an_unsupported_report_is_refused(world, report):
+    response = report(world.admin, "POST", "/generate", json={"report_type": "performance"})
+
+    assert response.status_code == 400
+
+
+def test_compliance_is_for_admins_and_viewers_see_no_reports(world, report):
+    assert report(world.owner, "GET", "/compliance").status_code == 403
+    assert report(world.owner, "POST", "/generate", json={"report_type": "compliance"}).status_code == 403
+    for path in ("/dashboard", "/summary", "/metrics", "/patterns", "/compliance"):
+        assert report(world.viewer, "GET", path).status_code == 403
