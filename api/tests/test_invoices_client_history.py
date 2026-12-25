@@ -9,20 +9,20 @@ from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def auth_headers(client: TestClient):
+def auth_headers(client: TestClient, open_signup):
     unique_email = f"hist_{uuid4().hex}@example.com"
     client.post(
         "/api/v1/auth/register",
         json={
             "email": unique_email,
-            "password": "testpass123",
+            "password": "Test-Only-Passw0rd!",
             "first_name": "Test",
             "last_name": "User"
         }
     )
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": unique_email, "password": "testpass123"}
+        json={"email": unique_email, "password": "Test-Only-Passw0rd!"}
     )
     token = response.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}

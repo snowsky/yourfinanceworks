@@ -231,7 +231,7 @@ def test_get_public_registry_strips_sensitive_fields(tmp_path, loader):
     that help an attacker map the install surface (private git URLs, raw
     load-error text, permitted-core-tables capability lists) must not appear
     in the response."""
-    make_plugin(tmp_path, "leaky-plugin", VALID_MANIFEST)
+    make_plugin(tmp_path, "leaky-plugin", {**VALID_MANIFEST, "name": "leaky-plugin"})
 
     with patch("plugins.loader._PLUGINS_DIR", tmp_path):
         # Simulate a load error and a permitted_core_tables manifest field —
@@ -316,6 +316,7 @@ def test_registry_readers_tolerate_concurrent_retry_thread_writes(tmp_path, load
             with loader._mutation_lock:
                 loader._discovered.append(plugin)
             i += 1
+            stop.wait(0.001)  # keep the list small enough to read quickly
 
     def reader() -> None:
         try:

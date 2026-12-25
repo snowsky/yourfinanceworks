@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from decimal import Decimal
 import logging
 
-from ..models import InvestmentPortfolio, PortfolioType
+from ..models import AssetClass, InvestmentPortfolio, PortfolioType
 from ..exceptions import PortfolioHasHoldingsError
 from ..repositories.portfolio_repository import PortfolioRepository
 from ..repositories.holdings_repository import HoldingsRepository
@@ -191,7 +191,11 @@ class PortfolioService:
 
         # Add target allocations if provided
         if updates.target_allocations is not None:
-            update_dict['target_allocations'] = updates.target_allocations
+            # Stored as JSON, which has no enum keys or decimals
+            update_dict['target_allocations'] = {
+                AssetClass(asset_class).value: float(weight)
+                for asset_class, weight in updates.target_allocations.items()
+            }
 
         # If no updates provided, return current portfolio
         if not update_dict:
@@ -552,10 +556,6 @@ class PortfolioService:
         return self.portfolio_repo.empty_recycle_bin(tenant_id)
 
     def close(self):
-        """Close database connections and clean up resources."""
-        if hasattr(self, 'portfolio_repo'):
-            self.portfolio_repo.close()
-        if hasattr(self, 'holdings_repo'):
-            self.holdings_repo.close_session()
+        """Close the database session, which the repositories share."""
         if hasattr(self, 'db'):
             self.db.close()

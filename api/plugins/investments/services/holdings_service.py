@@ -412,7 +412,7 @@ class HoldingsService:
             raise NotFoundError(f"Portfolio {portfolio_id} not found")
 
         # Get holdings by asset class
-        holdings = self.holdings_repo.get_by_asset_class(portfolio_id, tenant_id, asset_class)
+        holdings = self.holdings_repo.get_by_asset_class(portfolio_id, asset_class, tenant_id)
 
         return [HoldingResponse.from_orm(holding) for holding in holdings]
 

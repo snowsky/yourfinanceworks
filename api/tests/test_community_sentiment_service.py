@@ -43,7 +43,7 @@ def test_summarize_posts_builds_negative_summary():
 
 def test_extract_top_signals_prioritizes_themes():
     posts = [
-        CommunityPost(source="reddit", text="AI demand and earnings momentum", url="", score=0.4, matched_terms=("bullish",)),
+        CommunityPost(source="reddit", text="AI momentum", url="", score=0.4, matched_terms=("bullish",)),
         CommunityPost(source="reddit", text="AI valuation still looks expensive", url="", score=-0.2, matched_terms=("expensive",)),
     ]
 

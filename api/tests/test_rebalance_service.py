@@ -1,6 +1,8 @@
 import pytest
 from decimal import Decimal
 from datetime import date
+from plugins.investments.services.holdings_service import HoldingsService
+from plugins.investments.services.portfolio_service import PortfolioService
 from plugins.investments.services.rebalance_service import RebalanceService
 from plugins.investments.models import AssetClass, SecurityType
 from plugins.investments.schemas import PortfolioUpdate, PortfolioCreate, PortfolioType, HoldingCreate
@@ -12,6 +14,14 @@ def tenant_id():
 @pytest.fixture
 def rebalance_service(db_session):
     return RebalanceService(db_session)
+
+@pytest.fixture
+def investment_portfolio_service(db_session):
+    return PortfolioService(db_session)
+
+@pytest.fixture
+def investment_holdings_service(db_session):
+    return HoldingsService(db_session)
 
 def test_generate_rebalance_report_no_targets(rebalance_service, investment_portfolio_service, tenant_id):
     # Setup: Create a portfolio without targets

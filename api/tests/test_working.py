@@ -22,7 +22,7 @@ def test_schema_validation():
     # Test valid user creation
     user_data = {
         "email": "test@example.com",
-        "password": "testpass123",
+        "password": "Test-Only-Passw0rd!",
         "first_name": "Test",
         "last_name": "User"
     }

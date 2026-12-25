@@ -229,7 +229,8 @@ class TestReportValidationService:
         with pytest.raises(ReportValidationException) as exc_info:
             validation_service._validate_client_ids([1, 0, -1])
         
-        assert "positive integers" in exc_info.value.message
+        assert exc_info.value.message == "Invalid client ID: 0"
+        assert exc_info.value.suggestions == ["Client IDs must be positive integers"]
     
     def test_validate_currency_case_insensitive(self, validation_service):
         """Test currency validation is case insensitive"""

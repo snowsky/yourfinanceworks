@@ -3,6 +3,7 @@ from uuid import uuid4
 import sys
 import os
 from datetime import datetime, timedelta, timezone
+from dateutil.relativedelta import relativedelta
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def auth_headers(client: TestClient):
+def auth_headers(client: TestClient, open_signup):
     unique_email = f"clone_{uuid4().hex}@example.com"
     client.post(
         "/api/v1/auth/register",
@@ -36,7 +37,7 @@ def test_client_id(client: TestClient, auth_headers):
         "/api/v1/clients/",
         json={
             "name": "Clone Test Client",
-            "email": "client_clone@example.com"
+            "email": f"client_clone_{uuid4().hex}@example.com"
         },
         headers=auth_headers
     )
@@ -71,6 +72,7 @@ def test_clone_invoice_success(client: TestClient, auth_headers, test_client_id)
     original = create_resp.json()
 
     # Clone it
+    cloned_on = datetime.now(timezone.utc)
     clone_resp = client.post(f"/api/v1/invoices/{original['id']}/clone", headers=auth_headers)
     assert clone_resp.status_code == 201, clone_resp.text
     cloned = clone_resp.json()
@@ -81,7 +83,8 @@ def test_clone_invoice_success(client: TestClient, auth_headers, test_client_id)
     assert cloned["status"] == "draft"
     assert cloned["client_id"] == original["client_id"]
     assert cloned["currency"] == "USD"
-    assert cloned["due_date"] == original["due_date"]
+    # A clone is due one calendar month from today, not on the original's date
+    assert cloned["due_date"][:10] == (cloned_on + relativedelta(months=1)).date().isoformat()
     assert cloned["custom_fields"] == {"po": "PO-123"}
     assert cloned["show_discount_in_pdf"] is True
     # Optional fields may be filtered by response schema

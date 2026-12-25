@@ -201,7 +201,7 @@ def test_api_router_registration():
     assert len(routes) > 0
 
     # Check for key routes
-    route_paths = [route.replace("/api/inventory/{item_id}/attachments", "") for route in routes]
+    route_paths = [route.replace(router.prefix, "") for route in routes]
     expected_routes = ["", "/{attachment_id}", "/{attachment_id}/set-primary", "/reorder"]
 
     for expected in expected_routes:

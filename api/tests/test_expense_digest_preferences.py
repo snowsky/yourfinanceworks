@@ -149,6 +149,7 @@ def test_due_user_digests_skip_when_org_disables_overrides(db_session, digest_au
 def test_personal_digest_includes_only_user_expenses(db_session, digest_auth_headers):
     user_id, _ = digest_auth_headers
     other_user = TenantUser(
+        id=user_id + 1,
         email=f"other_{uuid4().hex}@example.com",
         hashed_password="hashed",
         is_active=True,

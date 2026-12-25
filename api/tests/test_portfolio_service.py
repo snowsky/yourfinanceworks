@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 # Import investment models and service
+from plugins.investments.exceptions import PortfolioHasHoldingsError
 from plugins.investments.models import (
     InvestmentPortfolio,
     InvestmentHolding,
@@ -95,9 +96,11 @@ class TestPortfolioService:
         """Test that creating portfolio with name too long raises ValueError"""
         # Arrange
         tenant_id = 1
-        portfolio_data = PortfolioCreate(
+        # Skips the schema's own length check, to reach the service's
+        portfolio_data = PortfolioCreate.model_construct(
             name="x" * 101,  # 101 characters
-            portfolio_type=PortfolioType.TAXABLE
+            portfolio_type=PortfolioType.TAXABLE,
+            currency="USD"
         )
 
         # Act & Assert
@@ -235,7 +238,7 @@ class TestPortfolioService:
         investment_db_session.commit()
 
         # Act & Assert
-        with pytest.raises(ValueError, match="Cannot delete portfolio with 1 active holdings"):
+        with pytest.raises(PortfolioHasHoldingsError, match="Cannot delete portfolio with 1 active holdings"):
             portfolio_service.delete_portfolio(portfolio.id, tenant_id)
 
     def test_delete_nonexistent_portfolio_returns_false(self, portfolio_service):
