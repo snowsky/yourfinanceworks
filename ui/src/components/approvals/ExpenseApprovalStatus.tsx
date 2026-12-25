@@ -26,7 +26,7 @@ interface ExpenseApprovalStatusProps {
 
 export function ExpenseApprovalStatus({ expense, approvals = [], className }: ExpenseApprovalStatusProps) {
   // If expense is not in approval workflow, don't show approval status
-  if (!expense.status.includes('approval') && !expense.status.includes('pending_approval') && !expense.status.includes('approved') && !expense.status.includes('rejected')) {
+  if (!expense.status.includes('approval') && !expense.status.includes('pending_approval') && !expense.status.includes('approved') && !expense.status.includes('rejected') && expense.status !== 'resubmitted') {
     return null;
   }
 

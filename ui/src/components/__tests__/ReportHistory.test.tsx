@@ -1,3 +1,4 @@
+import en from '@/i18n/locales/en.json';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
@@ -115,7 +116,7 @@ describe('ReportHistory', () => {
       expect(screen.getByText('Client Reports')).toBeInTheDocument();
     });
 
-    const searchInput = screen.getByPlaceholderText('reports.search_placeholder');
+    const searchInput = screen.getByPlaceholderText(en.reports.search_placeholder);
     fireEvent.change(searchInput, { target: { value: 'client' } });
 
     // Should show only client reports

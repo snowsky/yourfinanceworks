@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { ExpenseApprovalStatus } from '../approvals/ExpenseApprovalStatus';
 import type { ExpenseApproval } from '@/types';
@@ -15,6 +16,11 @@ vi.mock('date-fns', () => ({
     return 'Jan 15, 2024';
   }),
 }));
+
+async function hover(badge: string) {
+  await userEvent.hover(screen.getByText(badge));
+  return screen.findByRole('tooltip');
+}
 
 describe('ExpenseApprovalStatus', () => {
   const mockExpense = {
@@ -60,7 +66,7 @@ describe('ExpenseApprovalStatus', () => {
     );
     
     expect(screen.getByText('Pending Approval')).toBeInTheDocument();
-    expect(screen.getByRole('button')).toHaveAttribute('data-state', 'closed');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('renders approved badge', () => {
@@ -139,13 +145,10 @@ describe('ExpenseApprovalStatus', () => {
       />
     );
     
-    const trigger = screen.getByRole('button');
-    fireEvent.mouseEnter(trigger);
-    
-    await waitFor(() => {
-      expect(screen.getByText('Current approver: John Manager')).toBeInTheDocument();
-      expect(screen.getByText('Submitted: Jan 15, 2024 10:30')).toBeInTheDocument();
-    });
+    const tooltip = await hover('Pending Approval');
+
+    expect(tooltip).toHaveTextContent('Current approver: John Manager');
+    expect(tooltip).toHaveTextContent('Submitted: Jan 15, 2024 10:30');
   });
 
   it('shows rejection reason in tooltip for rejected expenses', async () => {
@@ -171,13 +174,10 @@ describe('ExpenseApprovalStatus', () => {
       />
     );
     
-    const trigger = screen.getByRole('button');
-    fireEvent.mouseEnter(trigger);
-    
-    await waitFor(() => {
-      expect(screen.getByText('Rejection reason:')).toBeInTheDocument();
-      expect(screen.getByText('Missing receipt')).toBeInTheDocument();
-    });
+    const tooltip = await hover('Rejected');
+
+    expect(tooltip).toHaveTextContent('Rejection reason:');
+    expect(tooltip).toHaveTextContent('Missing receipt');
   });
 
   it('shows approval history for multi-level approvals in tooltip', async () => {
@@ -212,14 +212,11 @@ describe('ExpenseApprovalStatus', () => {
       />
     );
     
-    const trigger = screen.getByRole('button');
-    fireEvent.mouseEnter(trigger);
-    
-    await waitFor(() => {
-      expect(screen.getByText('Approval History:')).toBeInTheDocument();
-      expect(screen.getByText(/Level 1: approved by John Manager/)).toBeInTheDocument();
-      expect(screen.getByText(/Level 2: pending by Jane Director/)).toBeInTheDocument();
-    });
+    const tooltip = await hover('Pending Approval');
+
+    expect(tooltip).toHaveTextContent('Approval History:');
+    expect(tooltip).toHaveTextContent(/Level 1: approved by John Manager/);
+    expect(tooltip).toHaveTextContent(/Level 2: pending by Jane Director/);
   });
 
   it('applies custom className', () => {
