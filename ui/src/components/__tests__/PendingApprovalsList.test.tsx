@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { PendingApprovalsList } from '../approvals/PendingApprovalsList';
@@ -92,10 +92,10 @@ describe('PendingApprovalsList', () => {
   it('renders loading state initially', () => {
     vi.mocked(approvalApi.getPendingApprovals).mockImplementation(() => new Promise(() => {}));
     
-    render(<PendingApprovalsList />);
+    const { container } = render(<PendingApprovalsList />);
     
-    // Should show skeleton loading
-    expect(screen.getAllByRole('generic')).toHaveLength(3); // 3 skeleton cards
+    expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+    expect(screen.queryByText('No pending approvals')).not.toBeInTheDocument();
   });
 
   it('displays approvals when loaded successfully', async () => {
@@ -125,12 +125,17 @@ describe('PendingApprovalsList', () => {
       expect(screen.getByText('Restaurant ABC')).toBeInTheDocument();
     });
 
-    const searchInput = screen.getByPlaceholderText('expenses.search_placeholder');
-    await userEvent.type(searchInput, 'Uber');
+    vi.mocked(approvalApi.getPendingApprovals).mockResolvedValue({ approvals: [mockApprovals[0]], total: 1 });
+    await userEvent.type(screen.getByRole('textbox', { name: /search/i }), 'Uber');
 
-    // Should filter to show only Uber expense
+    // The server does the matching.
+    await waitFor(() => {
+      expect(vi.mocked(approvalApi.getPendingApprovals)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'Uber', offset: 0 })
+      );
+      expect(screen.queryByText('Restaurant ABC')).not.toBeInTheDocument();
+    });
     expect(screen.getByText('Uber')).toBeInTheDocument();
-    expect(screen.queryByText('Restaurant ABC')).not.toBeInTheDocument();
   });
 
   it('handles sorting functionality', async () => {
@@ -138,14 +143,12 @@ describe('PendingApprovalsList', () => {
     
     render(<PendingApprovalsList />);
     
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('Date Submitted')).toBeInTheDocument();
-    });
-
-    // Change sort to amount
-    const sortSelect = screen.getByDisplayValue('Date Submitted');
-    await userEvent.click(sortSelect);
-    await userEvent.click(screen.getByText('Amount'));
+    const sortSelect = await screen.findByRole('combobox', { name: /sort by/i });
+    expect(sortSelect).toHaveTextContent('Date Submitted');
+    sortSelect.focus();
+    await userEvent.keyboard('{Enter}');
+    screen.getByRole('option', { name: 'Amount' }).focus();
+    await userEvent.keyboard('{Enter}');
 
     await waitFor(() => {
       expect(vi.mocked(approvalApi.getPendingApprovals)).toHaveBeenCalledWith(
@@ -225,8 +228,7 @@ describe('PendingApprovalsList', () => {
     
     render(<PendingApprovalsList />);
     
-    await waitFor(() => {
-      expect(screen.getByText('No pending approvals')).toBeInTheDocument();
-    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load pending expenses');
+    expect(screen.queryByText('No pending approvals')).not.toBeInTheDocument();
   });
 });

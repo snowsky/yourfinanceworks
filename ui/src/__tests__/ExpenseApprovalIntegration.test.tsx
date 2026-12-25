@@ -1,10 +1,11 @@
-import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, expect, it, beforeEach, describe } from 'vitest';
 import { render } from '../test/test-utils';
 import ExpensesNew from '../pages/ExpensesNew';
 import ExpensesEdit from '../pages/ExpensesEdit';
 import * as api from '../lib/api';
+import { toast } from 'sonner';
 
 // Mock the API
 vi.mock('../lib/api', () => ({
@@ -72,6 +73,28 @@ vi.mock('../components/inventory/InventoryConsumptionForm', () => ({
   ),
 }));
 
+type User = ReturnType<typeof userEvent.setup>;
+
+async function chooseApprover(user: User, name: RegExp) {
+  (await screen.findByRole('combobox', { name: /select approver/i })).focus();
+  await user.keyboard('{Enter}');
+  (await screen.findByRole('option', { name })).focus();
+  await user.keyboard('{Enter}');
+}
+
+// Fill in a new expense, ask for approval and save it; returns the dialog that follows.
+async function createForApproval(user: User, amount: string) {
+  const amountInput = await screen.findByDisplayValue('0');
+  await user.clear(amountInput);
+  await user.type(amountInput, amount);
+  await user.click(screen.getByLabelText('Submit this expense for approval after creation'));
+  await chooseApprover(user, /John Doe/);
+  await user.click(screen.getByRole('button', { name: 'Create & Submit for Approval' }));
+  return within(await screen.findByRole('dialog', { name: 'Submit for Approval' }));
+}
+
+const saveButtons = () => screen.getAllByRole('button', { name: 'Save & Submit for Approval' });
+
 const renderWithRouter = (component: React.ReactElement) => {
   return render(component);
 };
@@ -117,37 +140,12 @@ describe('Expense Approval Integration', () => {
       const user = userEvent.setup();
       renderWithRouter(<ExpensesNew />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Approval Workflow')).toBeInTheDocument();
-      });
+      const dialog = await createForApproval(user, '150');
 
-      // Fill in required fields
-      const amountInput = screen.getByDisplayValue('0');
-      await user.clear(amountInput);
-      await user.type(amountInput, '150');
-
-      // Select approval option
-      const approvalCheckbox = screen.getByLabelText('Submit this expense for approval after creation');
-      await user.click(approvalCheckbox);
-
-      // Submit form
-      const submitButton = screen.getByText('Create & Submit for Approval');
-      await user.click(submitButton);
-
-      // Wait for expense creation
-      await waitFor(() => {
-        expect(api.expenseApi.createExpense).toHaveBeenCalledWith(
-          expect.objectContaining({
-            amount: 150,
-            status: 'draft'
-          })
-        );
-      });
-
-      // Check that approval dialog appears
-      await waitFor(() => {
-        expect(screen.getByText('Submit for Approval')).toBeInTheDocument();
-      });
+      expect(api.expenseApi.createExpense).toHaveBeenCalledWith(expect.objectContaining({ amount: 150, status: 'recorded' }));
+      expect(dialog.getByText('John Doe')).toBeInTheDocument();
+      // Nothing is sent for approval until the dialog is confirmed.
+      expect(api.approvalApi.submitForApproval).not.toHaveBeenCalled();
     });
 
     it('validates required fields before showing approval dialog', async () => {
@@ -174,38 +172,11 @@ describe('Expense Approval Integration', () => {
     it('submits expense for approval with notes', async () => {
       const user = userEvent.setup();
       renderWithRouter(<ExpensesNew />);
+      const dialog = await createForApproval(user, '200');
 
-      await waitFor(() => {
-        expect(screen.getByText('Approval Workflow')).toBeInTheDocument();
-      });
+      await user.type(dialog.getByLabelText(/Additional Notes/), 'Urgent client meeting expense');
+      await user.click(dialog.getByRole('button', { name: 'Submit for Approval' }));
 
-      // Fill in required fields
-      const amountInput = screen.getByDisplayValue('0');
-      await user.clear(amountInput);
-      await user.type(amountInput, '200');
-
-      // Select approval option
-      const approvalCheckbox = screen.getByLabelText('Submit this expense for approval after creation');
-      await user.click(approvalCheckbox);
-
-      // Submit form
-      const submitButton = screen.getByText('Create & Submit for Approval');
-      await user.click(submitButton);
-
-      // Wait for approval dialog
-      await waitFor(() => {
-        expect(screen.getByText('Submit for Approval')).toBeInTheDocument();
-      });
-
-      // Add notes in dialog
-      const notesTextarea = screen.getByPlaceholderText('Add any additional context for the approver...');
-      await user.type(notesTextarea, 'Urgent client meeting expense');
-
-      // Submit for approval
-      const approvalSubmitButton = screen.getByText('Submit for Approval');
-      await user.click(approvalSubmitButton);
-
-      // Check API calls
       await waitFor(() => {
         expect(api.approvalApi.submitForApproval).toHaveBeenCalledWith(123, 456, 'Urgent client meeting expense');
       });
@@ -244,57 +215,28 @@ describe('Expense Approval Integration', () => {
       const user = userEvent.setup();
       renderWithRouter(<ExpensesEdit />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Approval Workflow')).toBeInTheDocument();
-      });
+      await user.click(await screen.findByLabelText('Submit this expense for approval after saving changes'));
+      saveButtons().forEach((button) => expect(button).toBeDisabled());
+      await chooseApprover(user, /Jane Smith/);
+      await user.click(saveButtons()[0]);
 
-      // Select approval option
-      const approvalCheckbox = screen.getByLabelText('Submit this expense for approval after saving changes');
-      await user.click(approvalCheckbox);
-
-      // Save changes
-      const saveButton = screen.getByText('Save & Submit for Approval');
-      await user.click(saveButton);
-
-      // Wait for expense update
-      await waitFor(() => {
-        expect(api.expenseApi.updateExpense).toHaveBeenCalledWith(
-          123,
-          expect.objectContaining({
-            status: 'draft'
-          })
-        );
-      });
-
-      // Check that approval dialog appears
-      await waitFor(() => {
-        expect(screen.getByText('Submit for Approval')).toBeInTheDocument();
-      });
+      const dialog = within(await screen.findByRole('dialog', { name: 'Submit for Approval' }));
+      expect(api.expenseApi.updateExpense).toHaveBeenCalledWith(123, expect.objectContaining({ amount: 100, status: 'recorded' }));
+      expect(dialog.getByText('Jane Smith')).toBeInTheDocument();
     });
 
     it('validates inventory consumption items before approval submission', async () => {
       const user = userEvent.setup();
       renderWithRouter(<ExpensesEdit />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Approval Workflow')).toBeInTheDocument();
-      });
+      await user.click(await screen.findByLabelText('This expense is for consuming inventory items'));
+      await user.click(screen.getByLabelText('Submit this expense for approval after saving changes'));
+      await chooseApprover(user, /John Doe/);
+      await user.click(saveButtons()[0]);
 
-      // Enable inventory consumption
-      const consumptionCheckbox = screen.getByLabelText('This expense is for consuming inventory items');
-      await user.click(consumptionCheckbox);
-
-      // Select approval option
-      const approvalCheckbox = screen.getByLabelText('Submit this expense for approval after saving changes');
-      await user.click(approvalCheckbox);
-
-      // Try to save without consumption items
-      const saveButton = screen.getByText('Save & Submit for Approval');
-      await user.click(saveButton);
-
-      // Should not update expense due to validation
+      expect(toast.error).toHaveBeenCalledWith('Inventory consumption must include at least one item');
       expect(api.expenseApi.updateExpense).not.toHaveBeenCalled();
-      expect(screen.queryByText('Submit for Approval')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 
@@ -302,79 +244,26 @@ describe('Expense Approval Integration', () => {
     it('handles approval submission errors gracefully', async () => {
       const user = userEvent.setup();
       (api.approvalApi.submitForApproval as any).mockRejectedValue(new Error('Network error'));
-
       renderWithRouter(<ExpensesNew />);
+      const dialog = await createForApproval(user, '100');
 
-      await waitFor(() => {
-        expect(screen.getByText('Approval Workflow')).toBeInTheDocument();
-      });
+      await user.click(dialog.getByRole('button', { name: 'Submit for Approval' }));
 
-      // Fill form and trigger approval dialog
-      const amountInput = screen.getByDisplayValue('0');
-      await user.clear(amountInput);
-      await user.type(amountInput, '100');
-
-      const approvalCheckbox = screen.getByLabelText('Submit this expense for approval after creation');
-      await user.click(approvalCheckbox);
-
-      const submitButton = screen.getByText('Create & Submit for Approval');
-      await user.click(submitButton);
-
-      // Wait for approval dialog
-      await waitFor(() => {
-        expect(screen.getByText('Submit for Approval')).toBeInTheDocument();
-      });
-
-      // Submit for approval
-      const approvalSubmitButton = screen.getByText('Submit for Approval');
-      await user.click(approvalSubmitButton);
-
-      // Dialog should remain open on error
-      await waitFor(() => {
-        expect(screen.getByText('Submit for Approval')).toBeInTheDocument();
-      });
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Network error'));
+      expect(screen.getByRole('dialog', { name: 'Submit for Approval' })).toBeInTheDocument();
     });
 
     it('closes dialog and navigates on successful approval submission', async () => {
       const user = userEvent.setup();
-      const mockNavigate = vi.fn();
-      
-      // Mock window.history.back for ExpensesNew
-      Object.defineProperty(window, 'history', {
-        value: { back: vi.fn() },
-        writable: true
-      });
-
+      const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
       renderWithRouter(<ExpensesNew />);
+      const dialog = await createForApproval(user, '100');
+      expect(back).not.toHaveBeenCalled();
 
-      await waitFor(() => {
-        expect(screen.getByText('Approval Workflow')).toBeInTheDocument();
-      });
+      await user.click(dialog.getByRole('button', { name: 'Submit for Approval' }));
 
-      // Fill form and trigger approval dialog
-      const amountInput = screen.getByDisplayValue('0');
-      await user.clear(amountInput);
-      await user.type(amountInput, '100');
-
-      const approvalCheckbox = screen.getByLabelText('Submit this expense for approval after creation');
-      await user.click(approvalCheckbox);
-
-      const submitButton = screen.getByText('Create & Submit for Approval');
-      await user.click(submitButton);
-
-      // Wait for approval dialog
-      await waitFor(() => {
-        expect(screen.getByText('Submit for Approval')).toBeInTheDocument();
-      });
-
-      // Submit for approval
-      const approvalSubmitButton = screen.getByText('Submit for Approval');
-      await user.click(approvalSubmitButton);
-
-      // Check that navigation occurs
-      await waitFor(() => {
-        expect(window.history.back).toHaveBeenCalled();
-      });
+      await waitFor(() => expect(back).toHaveBeenCalled());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 });

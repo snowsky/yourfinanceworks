@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, it, expect } from 'vitest';
 import ApprovalHelpTooltips, { HelpTooltip, QuickHelp } from '../ApprovalHelpTooltips';
 
 describe('ApprovalHelpTooltips', () => {
@@ -49,7 +50,7 @@ describe('ApprovalHelpTooltips', () => {
     fireEvent.click(nextButton);
 
     await waitFor(() => {
-      expect(screen.getByText('Filter & Sort')).toBeInTheDocument();
+      expect(screen.getByText('Filter & Sort Options')).toBeInTheDocument();
       expect(screen.getByText('2 of 4')).toBeInTheDocument();
     });
   });
@@ -96,7 +97,7 @@ describe('ApprovalHelpTooltips', () => {
     fireEvent.click(nextButton);
 
     await waitFor(() => {
-      expect(screen.getByText('Filter & Sort')).toBeInTheDocument();
+      expect(screen.getByText('Filter & Sort Options')).toBeInTheDocument();
     });
 
     const prevButton = screen.getByText('Previous');
@@ -112,7 +113,7 @@ describe('ApprovalHelpTooltips', () => {
 describe('HelpTooltip', () => {
   it('shows tooltip on hover', async () => {
     render(
-      <HelpTooltip id="pending-count" context="dashboard">
+      <HelpTooltip id="pending_count" context="dashboard">
         <button>Test Button</button>
       </HelpTooltip>
     );
@@ -128,7 +129,7 @@ describe('HelpTooltip', () => {
 
   it('hides tooltip on mouse leave', async () => {
     render(
-      <HelpTooltip id="pending-count" context="dashboard">
+      <HelpTooltip id="pending_count" context="dashboard">
         <button>Test Button</button>
       </HelpTooltip>
     );
@@ -281,7 +282,7 @@ describe('Accessibility', () => {
 
     const helpButton = screen.getByTitle('Show Help');
     helpButton.focus();
-    fireEvent.keyDown(helpButton, { key: 'Enter' });
+    await userEvent.keyboard('{Enter}');
 
     await waitFor(() => {
       expect(screen.getByText('Pending Approvals')).toBeInTheDocument();

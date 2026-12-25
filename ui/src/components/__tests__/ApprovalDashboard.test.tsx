@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render as renderPlain, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { ApprovalDashboard } from '../approvals/ApprovalDashboard';
 import { approvalApi } from '@/lib/api';
@@ -7,6 +8,7 @@ import { approvalApi } from '@/lib/api';
 vi.mock('@/lib/api', () => ({
   approvalApi: {
     getDashboardStats: vi.fn(),
+    getPendingInvoiceApprovals: vi.fn(),
   },
 }));
 
@@ -19,12 +21,21 @@ vi.mock('../approvals/PendingApprovalsList', () => ({
   ),
 }));
 
+vi.mock('../approvals/ProcessedExpensesList', () => ({ ProcessedExpensesList: () => null }));
+vi.mock('../approvals/ProcessedInvoicesList', () => ({ ProcessedInvoicesList: () => null }));
+
 // Mock toast
 vi.mock('sonner', () => ({
   toast: {
     error: vi.fn(),
   },
 }));
+
+const render = (ui: React.ReactElement) => renderPlain(<MemoryRouter>{ui}</MemoryRouter>);
+
+// The number shown on the statistics card with this title.
+const card = (title: string) =>
+  within(screen.getAllByText(title).map((el) => el.closest('.rounded-xl, .rounded-lg, .rounded-2xl') as HTMLElement)[0]);
 
 describe('ApprovalDashboard', () => {
   const mockStats = {
@@ -37,18 +48,17 @@ describe('ApprovalDashboard', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(approvalApi.getPendingInvoiceApprovals).mockResolvedValue({ approvals: [], total: 0 });
   });
 
   it('renders loading state initially', () => {
     vi.mocked(approvalApi.getDashboardStats).mockImplementation(() => new Promise(() => {}));
     
-    render(<ApprovalDashboard />);
+    const { container } = render(<ApprovalDashboard />);
     
-    expect(screen.getByText('Pending Approvals')).toBeInTheDocument();
-    expect(screen.getByText('Approved Today')).toBeInTheDocument();
-    expect(screen.getByText('Rejected Today')).toBeInTheDocument();
-    expect(screen.getByText('Overdue')).toBeInTheDocument();
-    expect(screen.getByText('Avg. Approval Time')).toBeInTheDocument();
+    // Placeholders, not zeros that look like real figures.
+    expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Approved Today')).not.toBeInTheDocument();
   });
 
   it('displays stats when loaded successfully', async () => {
@@ -56,13 +66,12 @@ describe('ApprovalDashboard', () => {
     
     render(<ApprovalDashboard />);
     
-    await waitFor(() => {
-      expect(screen.getByText('5')).toBeInTheDocument(); // pending_count
-      expect(screen.getByText('3')).toBeInTheDocument(); // approved_today
-      expect(screen.getByText('1')).toBeInTheDocument(); // rejected_today
-      expect(screen.getByText('2')).toBeInTheDocument(); // overdue_count
-      expect(screen.getByText('24h')).toBeInTheDocument(); // average_approval_time_hours
-    });
+    await screen.findByText('Approved Today');
+    expect(card('Pending Approvals').getByText('5')).toBeInTheDocument();
+    expect(card('Approved Today').getByText('3')).toBeInTheDocument();
+    expect(card('Rejected Today').getByText('1')).toBeInTheDocument();
+    expect(card('Overdue').getByText('2')).toBeInTheDocument();
+    expect(card('Avg. Approval Time').getByText('24h')).toBeInTheDocument();
   });
 
   it('handles API error gracefully', async () => {
@@ -70,9 +79,9 @@ describe('ApprovalDashboard', () => {
     
     render(<ApprovalDashboard />);
     
-    await waitFor(() => {
-      expect(screen.getByText('0')).toBeInTheDocument(); // Should show 0 for all stats
-    });
+    // It says so rather than showing zeros as if they were real figures.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load approval statistics');
+    expect(screen.queryByText('Approved Today')).not.toBeInTheDocument();
   });
 
   it('renders pending approvals list', () => {
@@ -81,7 +90,7 @@ describe('ApprovalDashboard', () => {
     render(<ApprovalDashboard />);
     
     expect(screen.getByTestId('pending-approvals-list')).toBeInTheDocument();
-    expect(screen.getByText('Pending Approvals')).toBeInTheDocument();
+    expect(screen.getAllByText('Pending Approvals').length).toBeGreaterThan(0);
   });
 
   it('refreshes stats when approval action is triggered', async () => {
@@ -99,23 +108,6 @@ describe('ApprovalDashboard', () => {
 
     await waitFor(() => {
       expect(vi.mocked(approvalApi.getDashboardStats)).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  it('applies correct variant styles based on stats', async () => {
-    const statsWithWarnings = {
-      ...mockStats,
-      pending_count: 10,
-      overdue_count: 5,
-    };
-    
-    vi.mocked(approvalApi.getDashboardStats).mockResolvedValue(statsWithWarnings);
-    
-    render(<ApprovalDashboard />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('10')).toBeInTheDocument();
-      expect(screen.getByText('5')).toBeInTheDocument();
     });
   });
 });

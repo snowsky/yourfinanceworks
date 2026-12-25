@@ -71,7 +71,7 @@ describe.each(['dropdown', 'context'] as const)('useConfirm opened from a %s men
     // so the assertions below are not vacuous.
     expect(document.body.style.pointerEvents).toBe('none');
 
-    fireEvent.click(within(dialog).getByRole('button', { name: outcome === 'cancel' ? 'common.cancel' : 'Delete' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: outcome === 'cancel' ? 'Cancel' : 'Delete' }));
 
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(outcome === 'confirm'));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -105,7 +105,7 @@ describe('useConfirm', () => {
     fireEvent.click(screen.getByText('trigger'));
 
     const dialog = await screen.findByRole('alertdialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'common.cancel' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(false));
     expect(onResult).toHaveBeenCalledTimes(1);
