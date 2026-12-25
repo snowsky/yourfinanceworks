@@ -95,7 +95,7 @@ class ApprovalValidationService:
             validation_errors.append(f"Vendor is required for {expense.category} expenses")
         
         # Receipt validation for high amounts
-        if expense.amount > 100 and not self._has_receipt_attachment(expense):
+        if expense.amount and expense.amount > 100 and not self._has_receipt_attachment(expense):
             validation_errors.append("Receipt attachment is required for expenses over $100")
         
         if missing_fields or validation_errors:
