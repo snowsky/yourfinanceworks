@@ -11,7 +11,10 @@ from sqlalchemy.orm import Session
 
 from commercial.workflows.approvals.services.approval_service import ApprovalService, InsufficientApprovalPermissions
 from commercial.workflows.approvals.services.approval_permission_service import ApprovalPermissionService
-from core.models.models_per_tenant import User, ApprovalRule, ApprovalDelegate, Expense, ExpenseApproval
+from core.exceptions.approval_exceptions import ValidationError
+from core.models.models_per_tenant import (
+    User, ApprovalRule, ApprovalDelegate, Expense, ExpenseApproval, ExpenseAttachment
+)
 from core.schemas.approval import ApprovalStatus
 
 
@@ -154,36 +157,32 @@ class TestApprovalPermissionIntegration:
 
 class TestSubmissionPermissions(TestApprovalPermissionIntegration):
     """Test submission permission integration."""
-    
-    def test_admin_can_submit_for_approval(
-        self, approval_service, admin_user, test_expense, approval_rule
+
+    @pytest.fixture(autouse=True)
+    def receipt(self, db_session, test_expense):
+        """Expenses over $100 need a receipt before they can be submitted."""
+        db_session.add(ExpenseAttachment(
+            expense_id=test_expense.id, filename="receipt.pdf", file_path="receipts/receipt.pdf"
+        ))
+        db_session.commit()
+
+    @pytest.mark.parametrize("submitter", ["admin_user", "regular_user"])
+    def test_admin_and_owner_can_submit(
+        self, request, approval_service, approver_user, test_expense, submitter
     ):
-        """Test that admin users can submit expenses for approval."""
-        # Should not raise exception
-        approvals = approval_service.submit_for_approval(
-            test_expense.id, admin_user.id, "Admin submission"
-        )
-        assert len(approvals) > 0
-    
-    def test_regular_user_can_submit_for_approval(
-        self, approval_service, regular_user, test_expense, approval_rule
+        user = request.getfixturevalue(submitter)
+
+        approvals = approval_service.submit_for_approval(test_expense.id, user.id, approver_user.id, "Notes")
+
+        assert [(a.approver_id, a.status) for a in approvals] == [(approver_user.id, ApprovalStatus.PENDING)]
+        assert test_expense.status == "pending_approval"
+
+    def test_viewer_cannot_submit_someone_elses_expense(
+        self, approval_service, approver_user, viewer_user, test_expense
     ):
-        """Test that regular users can submit expenses for approval."""
-        # Should not raise exception
-        approvals = approval_service.submit_for_approval(
-            test_expense.id, regular_user.id, "User submission"
-        )
-        assert len(approvals) > 0
-    
-    def test_viewer_cannot_submit_for_approval(
-        self, approval_service, viewer_user, test_expense, approval_rule
-    ):
-        """Test that viewer users cannot submit expenses for approval."""
-        with pytest.raises(HTTPException) as exc_info:
-            approval_service.submit_for_approval(
-                test_expense.id, viewer_user.id, "Viewer submission"
-            )
-        assert exc_info.value.status_code == 403
+        with pytest.raises(ValidationError, match="cannot submit"):
+            approval_service.submit_for_approval(test_expense.id, viewer_user.id, approver_user.id)
+        assert test_expense.status == "draft"
 
 
 class TestApprovalPermissions(TestApprovalPermissionIntegration):
@@ -199,16 +198,13 @@ class TestApprovalPermissions(TestApprovalPermissionIntegration):
         )
         assert updated_approval.status == ApprovalStatus.APPROVED
     
-    def test_admin_can_approve_any_expense(
+    def test_admin_cannot_decide_what_was_assigned_to_someone_else(
         self, approval_service, admin_user, pending_approval
     ):
-        """Test that admin users can approve any expense."""
-        # Admin should be able to approve even if not designated approver
-        updated_approval = approval_service.approve_expense(
-            pending_approval.id, admin_user.id, "Approved by admin"
-        )
-        assert updated_approval.status == ApprovalStatus.APPROVED
-    
+        """Only the assigned approver, or their active stand-in, decides."""
+        with pytest.raises(InsufficientApprovalPermissions):
+            approval_service.approve_expense(pending_approval.id, admin_user.id, "Approved by admin")
+
     def test_regular_user_cannot_approve_without_permission(
         self, approval_service, regular_user, pending_approval
     ):
@@ -326,6 +322,32 @@ class TestApprovalLimitIntegration(TestApprovalPermissionIntegration):
             approval_service.approve_expense(
                 high_approval.id, approver_user.id, "Above limits"
             )
+
+
+    def test_a_stand_in_is_held_to_the_same_limit(
+        self, db_session, approval_service, approver_user, delegate_user, pending_approval, test_expense
+    ):
+        """A stand-in has no rule of their own, so the rule on the approval applies."""
+        now = datetime.now(timezone.utc)
+        db_session.add(ApprovalDelegate(
+            approver_id=approver_user.id, delegate_id=delegate_user.id, is_active=True,
+            start_date=now - timedelta(days=1), end_date=now + timedelta(days=7),
+        ))
+        test_expense.amount = 1500.0
+        db_session.commit()
+
+        with pytest.raises(InsufficientApprovalPermissions):
+            approval_service.approve_expense(pending_approval.id, delegate_user.id)
+
+    def test_switching_a_rule_off_does_not_strand_its_pending_approvals(
+        self, db_session, approval_service, approver_user, approval_rule, pending_approval
+    ):
+        approval_rule.is_active = False
+        db_session.commit()
+
+        approval = approval_service.approve_expense(pending_approval.id, approver_user.id)
+
+        assert approval.status == ApprovalStatus.APPROVED
 
 
 class TestPermissionServiceIntegration(TestApprovalPermissionIntegration):

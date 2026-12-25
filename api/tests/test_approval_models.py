@@ -121,29 +121,12 @@ def test_approval_delegate_model(db_session: Session):
 
 
 def test_approval_rule_schema_validation():
-    """Test ApprovalRule schema validation"""
-    # Valid rule
-    rule_data = {
-        "name": "Test Rule",
-        "min_amount": 100.0,
-        "max_amount": 1000.0,
-        "currency": "USD",
-        "approval_level": 1,
-        "approver_id": 1,
-        "is_active": True,
-        "priority": 0
-    }
-    rule = ApprovalRuleCreate(**rule_data)
-    assert rule.name == "Test Rule"
-    
-    # Invalid rule - max_amount <= min_amount
+    """A rule needs a name and an amount threshold"""
+    rule = ApprovalRuleCreate(name="Test Rule", amount_threshold=100.0)
+    assert (rule.currency, rule.is_active) == ("USD", True)
+
     with pytest.raises(ValueError):
-        ApprovalRuleCreate(
-            name="Invalid Rule",
-            min_amount=1000.0,
-            max_amount=500.0,  # Less than min_amount
-            approver_id=1
-        )
+        ApprovalRuleCreate(name="No threshold")
 
 
 def test_approval_delegate_schema_validation():

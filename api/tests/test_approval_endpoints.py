@@ -364,6 +364,7 @@ def test_a_custom_report_range_without_dates_says_what_is_missing(world, monkeyp
 
 
 @pytest.mark.parametrize("fields,reason", [
+    ({"amount": None}, "greater than 0"),
     ({"amount": 0}, "greater than 0"),
     ({"amount": -5}, "greater than 0"),
     ({"vendor": None}, "Vendor is required"),

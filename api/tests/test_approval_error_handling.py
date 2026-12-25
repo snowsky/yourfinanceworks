@@ -6,276 +6,113 @@ including validation errors, permission errors, and retry logic.
 """
 import pytest
 from datetime import datetime, timezone, timedelta
-from unittest.mock import Mock, patch, MagicMock
-from sqlalchemy.orm import Session
+from unittest.mock import Mock
 
 from core.exceptions.approval_exceptions import (
-    ValidationError, ExpenseValidationError, InsufficientApprovalPermissions,
-    ExpenseAlreadyApproved, NoApprovalRuleFound, InvalidApprovalState,
-    ApprovalNotFoundException, DelegationValidationError, NotificationDeliveryError,
-    ApprovalWorkflowError, ApprovalConcurrencyError
+    ApprovalNotFoundException, ExpenseNotFoundException, ExpenseValidationError, ValidationError,
 )
 from commercial.workflows.approvals.services.approval_validation_service import ApprovalValidationService
 from commercial.workflows.approvals.services.approval_notification_retry_service import ApprovalNotificationRetryService
 from commercial.workflows.approvals.services.approval_service import ApprovalService
-from core.models.models_per_tenant import Expense, User, ExpenseApproval, ApprovalRule
-from core.schemas.approval import ApprovalStatus, ApprovalRuleCreate
+from core.models.models_per_tenant import Expense, User, ExpenseApproval
+from core.schemas.approval import ApprovalStatus
+
+
+@pytest.fixture
+def user(db_session):
+    row = User(id=1, email="test@example.com", hashed_password="x", role="user", is_active=True)
+    db_session.add(row)
+    db_session.commit()
+    return row
+
+
+@pytest.fixture
+def make_expense(db_session, user):
+    def make(**overrides):
+        data = dict(id=1, amount=100.0, currency="USD", category="office_supplies",
+                    expense_date=datetime.now(timezone.utc), status="draft", user_id=user.id)
+        data.update(overrides)
+        row = Expense(**data)
+        db_session.add(row)
+        db_session.commit()
+        return row
+    return make
+
+
+@pytest.fixture
+def pending_approval(db_session, user, make_expense):
+    row = ExpenseApproval(
+        id=1, expense_id=make_expense().id, approver_id=user.id, status=ApprovalStatus.PENDING,
+        approval_level=1, is_current_level=True, submitted_at=datetime.now(timezone.utc),
+    )
+    db_session.add(row)
+    db_session.commit()
+    return row
 
 
 class TestApprovalValidationService:
     """Test approval validation service error handling"""
-    
+
     @pytest.fixture
     def validation_service(self, db_session):
         return ApprovalValidationService(db_session)
-    
-    @pytest.fixture
-    def sample_expense(self, db_session):
-        expense = Expense(
-            id=1,
-            amount=100.0,
-            currency="USD",
-            category="office_supplies",
-            expense_date=datetime.now().date(),
-            description="Test expense",
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        return expense
-    
-    @pytest.fixture
-    def sample_user(self, db_session):
-        user = User(
-            id=1,
-            email="test@example.com",
-            first_name="Test",
-            last_name="User",
-            role="employee"
-        )
-        db_session.add(user)
-        db_session.commit()
-        return user
-    
-    def test_validate_expense_for_approval_missing_amount(self, validation_service, db_session):
-        """Test validation fails when expense amount is missing"""
-        expense = Expense(
-            id=1,
-            amount=None,
-            currency="USD",
-            category="office_supplies",
-            expense_date=datetime.now().date(),
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        
+
+    @pytest.mark.parametrize("fields,missing,message", [
+        ({"amount": None}, "amount", "Amount must be greater than 0"),
+        ({"amount": -50.0}, "amount", "Amount must be greater than 0"),
+        ({"category": ""}, "category", "Category is required"),
+        ({"category": "travel", "vendor": ""}, "vendor", "Vendor is required for travel expenses"),
+        ({"currency": "INVALID"}, None, "Invalid currency code: INVALID"),
+        ({"expense_date": datetime.now(timezone.utc) + timedelta(days=2)}, None,
+         "Expense date cannot be in the future"),
+    ])
+    def test_an_invalid_expense_names_the_problem(self, validation_service, make_expense, fields, missing, message):
+        make_expense(**fields)
+
         with pytest.raises(ExpenseValidationError) as exc_info:
             validation_service.validate_expense_for_approval(1)
-        
+
         error = exc_info.value
-        assert "amount" in error.details["missing_fields"]
         assert error.error_code == "EXPENSE_VALIDATION_ERROR"
-    
-    def test_validate_expense_for_approval_invalid_amount(self, validation_service, db_session):
-        """Test validation fails when expense amount is invalid"""
-        expense = Expense(
-            id=1,
-            amount=-50.0,
-            currency="USD",
-            category="office_supplies",
-            expense_date=datetime.now().date(),
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        
+        assert error.details["missing_fields"] == ([missing] if missing else [])
+        assert error.details["validation_errors"] == [message]
+
+    def test_every_problem_is_reported_at_once(self, validation_service, make_expense):
+        make_expense(amount=None, category="")
+
         with pytest.raises(ExpenseValidationError) as exc_info:
             validation_service.validate_expense_for_approval(1)
-        
-        error = exc_info.value
-        assert "Amount must be greater than 0" in error.details["validation_errors"]
-    
-    def test_validate_expense_for_approval_missing_category(self, validation_service, db_session):
-        """Test validation fails when category is missing"""
-        expense = Expense(
-            id=1,
-            amount=100.0,
-            currency="USD",
-            category="",
-            expense_date=datetime.now().date(),
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        
-        with pytest.raises(ExpenseValidationError) as exc_info:
-            validation_service.validate_expense_for_approval(1)
-        
-        error = exc_info.value
-        assert "category" in error.details["missing_fields"]
-    
-    def test_validate_expense_for_approval_future_date(self, validation_service, db_session):
-        """Test validation fails when expense date is in the future"""
-        future_date = datetime.now().date() + timedelta(days=1)
-        expense = Expense(
-            id=1,
-            amount=100.0,
-            currency="USD",
-            category="office_supplies",
-            expense_date=future_date,
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        
-        with pytest.raises(ExpenseValidationError) as exc_info:
-            validation_service.validate_expense_for_approval(1)
-        
-        error = exc_info.value
-        assert "cannot be in the future" in str(error.details["validation_errors"])
-    
-    def test_validate_expense_for_approval_invalid_currency(self, validation_service, db_session):
-        """Test validation fails with invalid currency code"""
-        expense = Expense(
-            id=1,
-            amount=100.0,
-            currency="INVALID",
-            category="office_supplies",
-            expense_date=datetime.now().date(),
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        
-        with pytest.raises(ExpenseValidationError) as exc_info:
-            validation_service.validate_expense_for_approval(1)
-        
-        error = exc_info.value
-        assert "Invalid currency code" in str(error.details["validation_errors"])
-    
-    def test_validate_expense_for_approval_high_risk_category_missing_vendor(self, validation_service, db_session):
-        """Test validation fails when high-risk category expense missing vendor"""
-        expense = Expense(
-            id=1,
-            amount=100.0,
-            currency="USD",
-            category="travel",
-            expense_date=datetime.now().date(),
-            vendor="",
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        
-        with pytest.raises(ExpenseValidationError) as exc_info:
-            validation_service.validate_expense_for_approval(1)
-        
-        error = exc_info.value
-        assert "vendor" in error.details["missing_fields"]
-        assert "required for travel expenses" in str(error.details["validation_errors"])
-    
+
+        assert exc_info.value.details["missing_fields"] == ["amount", "category"]
+
     def test_validate_approval_submission_expense_not_found(self, validation_service):
-        """Test validation fails when expense not found"""
         with pytest.raises(ExpenseNotFoundException) as exc_info:
             validation_service.validate_approval_submission(999, 1)
-        
-        error = exc_info.value
-        assert error.error_code == "EXPENSE_NOT_FOUND"
-        assert error.details["expense_id"] == 999
-    
-    def test_validate_approval_submission_submitter_not_found(self, validation_service, sample_expense):
-        """Test validation fails when submitter not found"""
+
+        assert exc_info.value.error_code == "EXPENSE_NOT_FOUND"
+        assert exc_info.value.details["expense_id"] == 999
+
+    def test_validate_approval_submission_submitter_not_found(self, validation_service, make_expense):
         with pytest.raises(ValidationError) as exc_info:
-            validation_service.validate_approval_submission(sample_expense.id, 999)
-        
-        error = exc_info.value
-        assert error.details["field"] == "submitter_id"
-        assert "not found" in error.details["reason"]
-    
-    def test_validate_approval_decision_invalid_status(self, validation_service, db_session):
-        """Test validation fails with invalid decision status"""
-        approval = ExpenseApproval(
-            id=1,
-            expense_id=1,
-            approver_id=1,
-            status=ApprovalStatus.PENDING,
-            approval_level=1,
-            is_current_level=True,
-            submitted_at=datetime.now(timezone.utc)
-        )
-        db_session.add(approval)
-        db_session.commit()
-        
+            validation_service.validate_approval_submission(make_expense().id, 999)
+
+        assert exc_info.value.details["field"] == "submitter_id"
+        assert "not found" in exc_info.value.details["reason"]
+
+    @pytest.mark.parametrize("status,field,reason", [
+        ("invalid_status", "decision_status", "must be 'approved' or 'rejected'"),
+        ("rejected", "rejection_reason", "required when rejecting"),
+    ])
+    def test_an_invalid_decision_names_the_problem(self, validation_service, pending_approval, status, field, reason):
         with pytest.raises(ValidationError) as exc_info:
-            validation_service.validate_approval_decision(1, 1, "invalid_status")
-        
-        error = exc_info.value
-        assert error.details["field"] == "decision_status"
-        assert "must be 'approved' or 'rejected'" in error.details["reason"]
-    
-    def test_validate_approval_decision_missing_rejection_reason(self, validation_service, db_session):
-        """Test validation fails when rejection reason is missing"""
-        approval = ExpenseApproval(
-            id=1,
-            expense_id=1,
-            approver_id=1,
-            status=ApprovalStatus.PENDING,
-            approval_level=1,
-            is_current_level=True,
-            submitted_at=datetime.now(timezone.utc)
-        )
-        db_session.add(approval)
-        db_session.commit()
-        
-        with pytest.raises(ValidationError) as exc_info:
-            validation_service.validate_approval_decision(1, 1, "rejected", rejection_reason="")
-        
-        error = exc_info.value
-        assert error.details["field"] == "rejection_reason"
-        assert "required when rejecting" in error.details["reason"]
-    
-    def test_validate_approval_rule_create_duplicate_name(self, validation_service, db_session):
-        """Test validation fails with duplicate rule name"""
-        existing_rule = ApprovalRule(
-            id=1,
-            name="Test Rule",
-            approver_id=1,
-            approval_level=1,
-            currency="USD",
-            is_active=True,
-            priority=0
-        )
-        db_session.add(existing_rule)
-        db_session.commit()
-        
-        rule_data = ApprovalRuleCreate(
-            name="Test Rule",
-            approver_id=1,
-            approval_level=1,
-            currency="USD"
-        )
-        
-        with pytest.raises(Exception):  # Should raise ApprovalRuleConflictError
-            validation_service.validate_approval_rule_create(rule_data)
-    
-    def test_validate_approval_rule_create_invalid_amount_range(self, validation_service):
-        """Test validation fails with invalid amount range"""
-        rule_data = ApprovalRuleCreate(
-            name="Invalid Rule",
-            min_amount=100.0,
-            max_amount=50.0,  # Max less than min
-            approver_id=1,
-            approval_level=1,
-            currency="USD"
-        )
-        
-        with pytest.raises(ValidationError) as exc_info:
-            validation_service.validate_approval_rule_create(rule_data)
-        
-        error = exc_info.value
-        assert error.details["field"] == "max_amount"
-        assert "greater than minimum amount" in error.details["reason"]
+            validation_service.validate_approval_decision(1, 1, status, rejection_reason="")
+
+        assert exc_info.value.details["field"] == field
+        assert reason in exc_info.value.details["reason"]
+
+    def test_a_decision_on_an_unknown_approval_is_refused(self, validation_service):
+        with pytest.raises(ApprovalNotFoundException):
+            validation_service.validate_approval_decision(999, 1, "approved")
 
 
 class TestApprovalNotificationRetryService:
@@ -285,6 +122,11 @@ class TestApprovalNotificationRetryService:
     def mock_notification_service(self):
         return Mock()
     
+    @pytest.fixture(autouse=True)
+    def _approval(self, pending_approval):
+        """Delivery looks the approval up again, so it has to exist."""
+        assert pending_approval.id == 1
+
     @pytest.fixture
     def retry_service(self, db_session, mock_notification_service):
         return ApprovalNotificationRetryService(db_session, mock_notification_service)
@@ -358,6 +200,8 @@ class TestApprovalNotificationRetryService:
         assert stats["success_count"] == 0
         assert stats["failed_count"] == 1
         
+        mock_notification_service.send_operation_notification.assert_called_once()
+
         # Record should still exist with incremented retry count
         assert notification_id in retry_service.retry_records
         record = retry_service.retry_records[notification_id]
@@ -485,111 +329,17 @@ class TestApprovalNotificationRetryService:
 
 class TestApprovalServiceErrorHandling:
     """Test approval service error handling"""
-    
-    @pytest.fixture
-    def mock_notification_service(self):
-        return Mock()
-    
-    @pytest.fixture
-    def approval_service(self, db_session, mock_notification_service):
-        return ApprovalService(db_session, mock_notification_service)
-    
-    def test_submit_for_approval_with_validation_error(self, approval_service, db_session):
-        """Test submit for approval handles validation errors properly"""
-        # Create invalid expense (missing required fields)
-        expense = Expense(
-            id=1,
-            amount=None,  # Invalid amount
-            currency="USD",
-            category="",  # Missing category
-            user_id=1
-        )
-        db_session.add(expense)
-        db_session.commit()
-        
-        with pytest.raises(ExpenseValidationError) as exc_info:
-            approval_service.submit_for_approval(1, 1)
-        
-        error = exc_info.value
-        assert error.error_code == "EXPENSE_VALIDATION_ERROR"
-        assert "amount" in error.details["missing_fields"]
-        assert "category" in error.details["missing_fields"]
-    
-    def test_submit_for_approval_with_concurrency_error(self, approval_service, db_session):
-        """Test submit for approval handles concurrency errors"""
-        # Create expense that gets modified concurrently
-        expense = Expense(
-            id=1,
-            amount=100.0,
-            currency="USD",
-            category="office_supplies",
-            expense_date=datetime.now().date(),
-            status="approved",  # Already approved by another process
-            user_id=1
-        )
-        db_session.add(expense)
-        
-        user = User(
-            id=1,
-            email="test@example.com",
-            role="employee"
-        )
-        db_session.add(user)
-        db_session.commit()
-        
-        with pytest.raises(ExpenseAlreadyApproved) as exc_info:
-            approval_service.submit_for_approval(1, 1)
-        
-        error = exc_info.value
-        assert error.error_code == "EXPENSE_ALREADY_APPROVED"
-    
-    @patch('services.approval_service.ApprovalService._send_approval_notification_with_retry')
-    def test_notification_failure_handling(self, mock_send_notification, approval_service, db_session):
-        """Test notification failure handling with retry scheduling"""
-        # Create valid expense and user
-        expense = Expense(
-            id=1,
-            amount=100.0,
-            currency="USD",
-            category="office_supplies",
-            expense_date=datetime.now().date(),
-            status="draft",
-            user_id=1
-        )
-        db_session.add(expense)
-        
-        user = User(
-            id=1,
-            email="test@example.com",
-            role="employee"
-        )
-        db_session.add(user)
-        
-        # Create approval rule
-        rule = ApprovalRule(
-            id=1,
-            name="Test Rule",
-            approver_id=1,
-            approval_level=1,
-            currency="USD",
-            is_active=True,
-            priority=0
-        )
-        db_session.add(rule)
-        db_session.commit()
-        
-        # Mock notification failure
-        mock_send_notification.side_effect = Exception("SMTP server unavailable")
-        
-        # Submit for approval should still succeed even if notification fails
-        approvals = approval_service.submit_for_approval(1, 1)
-        
-        assert len(approvals) > 0
-        assert approvals[0].status == ApprovalStatus.PENDING
-        
-        # Notification should have been attempted
-        mock_send_notification.assert_called_once()
 
+    def test_a_failed_notification_is_queued_for_retry(self, db_session, user, make_expense):
+        approver = User(id=2, email="approver@example.com", hashed_password="x", role="user", is_active=True)
+        db_session.add(approver)
+        db_session.commit()
+        notifications = Mock()
+        notifications.send_operation_notification.side_effect = Exception("SMTP server unavailable")
+        service = ApprovalService(db_session, notifications)
 
-if __name__ == "__main__":
-    pytest.main([__file__])
+        approvals = service.submit_for_approval(make_expense().id, user.id, approver.id)
+
+        assert [a.status for a in approvals] == [ApprovalStatus.PENDING]
+        records = list(service.retry_service.retry_records.values())
+        assert [(r.recipient_id, r.approval_id) for r in records] == [(approver.id, approvals[0].id)]

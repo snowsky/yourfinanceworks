@@ -197,7 +197,7 @@ class TestApprovalAnalyticsService:
         
         assert isinstance(patterns, ApprovalPatternAnalysis)
         assert len(patterns.common_rejection_reasons) == 0
-        assert len(patterns.approval_time_by_amount) == 5  # 5 amount ranges
+        assert patterns.approval_time_by_amount == {}
         assert len(patterns.recommendations) == 0
     
     def test_analyze_approval_patterns_with_data(self, analytics_service, mock_db, sample_user, sample_expense):
@@ -340,11 +340,7 @@ class TestApprovalAnalyticsService:
         assert len(bottlenecks) == 1
         assert bottlenecks[0]['approver_id'] == 1
         assert bottlenecks[0]['average_time_hours'] > 12  # Average of 1h and 24h
-        assert bottlenecks[0]['is_bottleneck'] is True  # >24h average (12.5h average should be False, but let's check the actual value)
-        # The average should be (1 + 24) / 2 = 12.5 hours, which is < 24, so is_bottleneck should be False
-        # Let's fix the assertion
-        assert bottlenecks[0]['average_time_hours'] > 12  # Average of 1h and 24h
-        # The bottleneck threshold is 24 hours, so 12.5 hours should not be a bottleneck
+        # A 12.5 hour average is under the 24 hour threshold
         assert bottlenecks[0]['is_bottleneck'] is False
     
     def test_analyze_rejection_reasons(self, analytics_service):
@@ -392,7 +388,7 @@ class TestApprovalAnalyticsService:
         large_approval.submitted_at = datetime.now() - timedelta(hours=24)
         large_approval.decided_at = datetime.now() - timedelta(hours=20)
         large_approval.expense = Mock()
-        large_approval.expense.amount = 5000.0
+        large_approval.expense.amount = 5000.01
         
         approvals = [small_approval, large_approval]
         
@@ -401,7 +397,20 @@ class TestApprovalAnalyticsService:
         assert '0-100' in result
         assert '5000+' in result
         assert abs(result['0-100'] - 1.0) < 0.01  # 1 hour (allow for small floating point differences)
-        assert result['5000+'] == 4.0  # 4 hours
+        assert result['5000+'] == pytest.approx(4.0, abs=0.01)  # 4 hours
+
+    def test_an_amount_of_exactly_5000_is_in_the_lower_range(self, analytics_service):
+        """Each range includes its upper limit"""
+        now = datetime.now()
+        approval = Mock(spec=ExpenseApproval)
+        approval.submitted_at = now - timedelta(hours=4)
+        approval.decided_at = now
+        approval.expense = Mock(amount=5000.0)
+
+        result = analytics_service._analyze_approval_time_by_amount([approval])
+
+        assert result['1000-5000'] == 4.0
+        assert result['5000+'] == 0
     
     def test_calculate_efficiency_score(self, analytics_service):
         """Test efficiency score calculation"""

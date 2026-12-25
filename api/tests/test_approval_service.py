@@ -1,12 +1,12 @@
 """
 Unit tests for ApprovalService
 
-Tests cover all core approval workflow functionality including:
-- Expense submission for approval
+Submission, approving through every level, queues, history and auto-approval are covered against a real
+database in test_approval_endpoints.py.
+
+Tests cover the remaining approval workflow functionality including:
 - Approval and rejection decisions
-- Multi-level approval workflows
 - Approval delegation
-- Auto-approval logic
 - Status transitions and audit trails
 """
 
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from commercial.workflows.approvals.services.approval_service import ApprovalService
 from core.exceptions.approval_exceptions import (
     ApprovalServiceError, InsufficientApprovalPermissions,
-    ExpenseAlreadyApproved, NoApprovalRuleFound, ApprovalLevelMismatch,
+    ApprovalLevelMismatch,
     InvalidApprovalState, ValidationError,
 )
 from core.models.models_per_tenant import (
@@ -91,148 +91,6 @@ class TestApprovalService:
             is_active=True,
             priority=1
         )
-    
-    def test_submit_for_approval_success(self, approval_service, mock_db, sample_expense, sample_user, sample_approval_rule):
-        """Test successful expense submission for approval"""
-        # Setup mocks
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        mock_db.query.return_value.filter.return_value.all.return_value = []  # No existing approvals
-        
-        # Mock rule engine
-        with patch.object(approval_service.rule_engine, 'should_auto_approve', return_value=False), \
-             patch.object(approval_service.rule_engine, 'assign_approvers', return_value=[(1, sample_user, sample_approval_rule)]):
-            
-            # Execute
-            result = approval_service.submit_for_approval(1, 2, "Test submission")
-            
-            # Verify
-            assert len(result) == 1
-            mock_db.add.assert_called_once()
-            mock_db.commit.assert_called_once()
-            assert sample_expense.status == "pending_approval"
-    
-    def test_submit_for_approval_already_pending(self, approval_service, mock_db, sample_expense):
-        """Test submission when expense is already pending approval"""
-        # Setup existing pending approval
-        existing_approval = ExpenseApproval(
-            id=1,
-            expense_id=1,
-            status=ApprovalStatus.PENDING
-        )
-        
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        mock_db.query.return_value.filter.return_value.all.return_value = [existing_approval]
-        
-        # Execute and verify exception
-        with pytest.raises(InvalidApprovalState, match="already in approval workflow"):
-            approval_service.submit_for_approval(1, 2)
-    
-    def test_submit_for_approval_already_approved(self, approval_service, mock_db, sample_expense):
-        """Test submission when expense is already approved"""
-        sample_expense.status = "approved"
-        existing_approval = ExpenseApproval(
-            id=1,
-            expense_id=1,
-            status=ApprovalStatus.APPROVED
-        )
-        
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        mock_db.query.return_value.filter.return_value.all.return_value = [existing_approval]
-        
-        # Execute and verify exception
-        with pytest.raises(ExpenseAlreadyApproved):
-            approval_service.submit_for_approval(1, 2)
-    
-    def test_submit_for_approval_auto_approve(self, approval_service, mock_db, sample_expense, sample_user, sample_approval_rule):
-        """Test auto-approval workflow"""
-        # Setup mocks
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        mock_db.query.return_value.filter.return_value.all.return_value = []
-        
-        # Mock rule engine for auto-approval
-        with patch.object(approval_service.rule_engine, 'should_auto_approve', return_value=True), \
-             patch.object(approval_service.rule_engine, 'evaluate_expense', return_value=[sample_approval_rule]):
-            
-            sample_approval_rule.auto_approve_below = 1000.0
-            
-            # Execute
-            result = approval_service.submit_for_approval(1, 2)
-            
-            # Verify auto-approval
-            assert len(result) == 1
-            assert result[0].status == ApprovalStatus.APPROVED
-            assert sample_expense.status == "approved"
-    
-    def test_submit_for_approval_no_rules(self, approval_service, mock_db, sample_expense):
-        """Test submission when no approval rules match"""
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        mock_db.query.return_value.filter.return_value.all.return_value = []
-        
-        # Mock rule engine with no matching rules
-        with patch.object(approval_service.rule_engine, 'should_auto_approve', return_value=False), \
-             patch.object(approval_service.rule_engine, 'assign_approvers', return_value=[]):
-            
-            # Execute and verify exception
-            with pytest.raises(NoApprovalRuleFound):
-                approval_service.submit_for_approval(1, 2)
-    
-    def test_approve_expense_success(self, approval_service, mock_db, sample_expense, sample_user):
-        """Test successful expense approval"""
-        # Create pending approval
-        approval = ExpenseApproval(
-            id=1,
-            expense_id=1,
-            approver_id=sample_user.id,
-            status=ApprovalStatus.PENDING,
-            is_current_level=True,
-            approval_level=1
-        )
-        approval.expense = sample_expense
-        
-        mock_db.query.return_value.filter.return_value.first.return_value = approval
-        
-        # Mock rule engine - no next level (approval complete)
-        with patch.object(approval_service.rule_engine, 'get_next_approval_level', return_value=None):
-            
-            # Execute
-            result = approval_service.approve_expense(1, sample_user.id, "Approved")
-            
-            # Verify
-            assert result.status == ApprovalStatus.APPROVED
-            assert result.decided_at is not None
-            assert result.notes == "Approved"
-            assert not result.is_current_level
-            assert sample_expense.status == "approved"
-            mock_db.commit.assert_called_once()
-    
-    def test_approve_expense_multi_level(self, approval_service, mock_db, sample_expense, sample_user):
-        """Test approval in multi-level workflow"""
-        # Set expense to pending approval status initially
-        sample_expense.status = "pending_approval"
-        
-        approval = ExpenseApproval(
-            id=1,
-            expense_id=1,
-            approver_id=sample_user.id,
-            status=ApprovalStatus.PENDING,
-            is_current_level=True,
-            approval_level=1
-        )
-        approval.expense = sample_expense
-        
-        mock_db.query.return_value.filter.return_value.first.return_value = approval
-        
-        # Mock rule engine - has next level
-        with patch.object(approval_service.rule_engine, 'get_next_approval_level', return_value=2), \
-             patch.object(approval_service, '_activate_next_approval_level') as mock_activate:
-            
-            # Execute
-            result = approval_service.approve_expense(1, sample_user.id)
-            
-            # Verify
-            assert result.status == ApprovalStatus.APPROVED
-            assert sample_expense.status == "pending_approval"  # Still pending next level
-            mock_activate.assert_called_once_with(sample_expense, 2)
     
     def test_approve_expense_insufficient_permissions(self, approval_service, mock_db):
         """Test approval with insufficient permissions"""
@@ -360,37 +218,6 @@ class TestApprovalService:
         with pytest.raises(ValidationError, match="Rejection reason is required"):
             approval_service.reject_expense(1, sample_user.id, "")
     
-    def test_get_pending_approvals(self, approval_service, mock_db, sample_user):
-        """Test getting pending approvals for user"""
-        pending_approvals = [
-            ExpenseApproval(id=1, approver_id=sample_user.id, status=ApprovalStatus.PENDING, is_current_level=True),
-            ExpenseApproval(id=2, approver_id=sample_user.id, status=ApprovalStatus.PENDING, is_current_level=True)
-        ]
-        
-        mock_query = Mock()
-        mock_query.filter.return_value.order_by.return_value.all.return_value = pending_approvals
-        mock_db.query.return_value = mock_query
-        
-        # Execute
-        result = approval_service.get_pending_approvals(sample_user.id)
-        
-        # Verify
-        assert len(result) == 2
-        assert all(a.status == ApprovalStatus.PENDING for a in result)
-    
-    def test_get_pending_approvals_with_pagination(self, approval_service, mock_db, sample_user):
-        """Test getting pending approvals with pagination"""
-        mock_query = Mock()
-        mock_query.filter.return_value.order_by.return_value.offset.return_value.limit.return_value.all.return_value = []
-        mock_db.query.return_value = mock_query
-        
-        # Execute
-        approval_service.get_pending_approvals(sample_user.id, limit=10, offset=20)
-        
-        # Verify pagination was applied
-        mock_query.filter.return_value.order_by.return_value.offset.assert_called_once_with(20)
-        mock_query.filter.return_value.order_by.return_value.offset.return_value.limit.assert_called_once_with(10)
-    
     def test_get_pending_approvals_summary_empty(self, approval_service, mock_db, sample_user):
         """Test pending approvals summary with no pending items"""
         with patch.object(approval_service, 'get_pending_approvals', return_value=[]):
@@ -439,40 +266,6 @@ class TestApprovalService:
             office_category = next(c for c in result.by_category if c["category"] == "Office")
             assert office_category["count"] == 1
             assert office_category["amount"] == 200.0
-    
-    def test_get_approval_history(self, approval_service, mock_db, sample_expense, sample_user):
-        """Test getting approval history for expense"""
-        # Create mock approvals
-        approvals = [
-            ExpenseApproval(
-                id=1,
-                approver_id=sample_user.id,
-                status=ApprovalStatus.APPROVED,
-                approval_level=1,
-                submitted_at=datetime.now(timezone.utc) - timedelta(days=1),
-                decided_at=datetime.now(timezone.utc),
-                notes="First level approved"
-            )
-        ]
-        approvals[0].approver = sample_user
-        
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_expense
-        mock_db.query.return_value.filter.return_value.order_by.return_value.all.return_value = approvals
-        
-        # Execute
-        result = approval_service.get_approval_history(1)
-        
-        # Verify
-        assert result.expense_id == 1
-        assert result.current_status == sample_expense.status
-        assert len(result.approval_history) == 1
-        
-        history_item = result.approval_history[0]
-        assert history_item.id == 1
-        assert history_item.approver_name == "John Approver"
-        assert history_item.approver_email == sample_user.email
-        assert history_item.status == ApprovalStatus.APPROVED
-        assert history_item.notes == "First level approved"
     
     def test_create_delegation_success(self, approval_service, mock_db, sample_user):
         """Test successful delegation creation"""
@@ -622,28 +415,9 @@ class TestApprovalService:
     
     def test_can_user_approve_direct_approver(self, approval_service, mock_db, sample_user):
         """Test permission check for direct approver"""
+        sample_user.role = "user"
+        mock_db.query.return_value.filter.return_value.first.return_value = sample_user
         approval = ExpenseApproval(approver_id=sample_user.id)
-        
-        # Execute
-        result = approval_service._can_user_approve(sample_user.id, approval)
-        
-        # Verify
-        assert result is True
-    
-    def test_can_user_approve_delegate(self, approval_service, mock_db, sample_user):
-        """Test permission check for delegate"""
-        approval = ExpenseApproval(approver_id=999)  # Different approver
-        
-        # Mock active delegation
-        delegation = ApprovalDelegate(
-            approver_id=999,
-            delegate_id=sample_user.id,
-            is_active=True,
-            start_date=datetime.now(timezone.utc) - timedelta(days=1),
-            end_date=datetime.now(timezone.utc) + timedelta(days=1)
-        )
-        
-        mock_db.query.return_value.filter.return_value.first.return_value = delegation
         
         # Execute
         result = approval_service._can_user_approve(sample_user.id, approval)

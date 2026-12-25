@@ -72,8 +72,9 @@ class NotificationService:
         if not settings:
             settings = self.create_default_notification_settings(user_id)
         
-        # Check if the event type is enabled
-        if not getattr(settings, event_type, False):
+        # Check if the event type is enabled. The digest has no toggle of its own:
+        # choosing the daily_digest frequency below is what turns it on.
+        if event_type != 'approval_daily_digest' and not getattr(settings, event_type, False):
             return False
         
         # Only approval events follow the approval channel/frequency preferences; ordinary

@@ -1108,18 +1108,15 @@ class ApprovalService:
         if not user:
             return False
 
-        if approval.approval_rule_id is None:
-            # Directly assigned at submission: the submitter picked this person,
-            # so only the basic role check applies. Rule limits only govern
-            # rule-generated approvals (otherwise a plain user with no rule
-            # could never decide what was assigned to them).
-            if not can_approve_expenses(user):
-                return False
-        else:
-            try:
-                self.permission_service.validate_approval_permission(user, approval.expense, approval.approval_level)
-            except Exception:
-                return False
+        if not can_approve_expenses(user):
+            return False
+
+        # An approval created by a rule is held to that rule's amounts, whoever decides it
+        # (the approver or their stand-in). One assigned directly at submission has no rule:
+        # the submitter picked this person, so only the role check applies.
+        rule = approval.approval_rule if approval.approval_rule_id is not None else None
+        if rule and not self.permission_service._amount_within_rule_limits(approval.expense.amount or 0, rule):
+            return False
 
         # Direct approver
         if approval.approver_id == user_id:

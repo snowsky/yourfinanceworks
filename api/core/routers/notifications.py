@@ -293,6 +293,8 @@ async def get_approval_notification_preferences(
                 "approval_escalation": settings.approval_escalation
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error getting approval notification preferences: {str(e)}")
         raise HTTPException(
