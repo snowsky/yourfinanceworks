@@ -250,11 +250,12 @@ async def get_pending_approvals(
     approval_service=Depends(get_approval_service),
     db: Session = Depends(get_db),
 ):
-    """Get pending expense approvals assigned to the current user in the active organization."""
+    """Pending expense approvals the current user can decide, their own or as a stand-in."""
     try:
         require_non_viewer(current_user)
 
         from core.models.database import get_tenant_context
+        from commercial.workflows.approvals.services.approval_service import _display_name
 
         tenant_id = get_tenant_context()
         pending_approvals = approval_service.get_pending_approvals(approver_id=current_user.id)
@@ -266,6 +267,9 @@ async def get_pending_approvals(
                 "id": approval.id,
                 "expense_id": approval.expense_id,
                 "approver_id": approval.approver_id,
+                "on_behalf_of": (
+                    _display_name(approval.approver) if approval.approver_id != current_user.id else None
+                ),
                 "approval_rule_id": approval.approval_rule_id,
                 "status": approval.status,
                 "rejection_reason": approval.rejection_reason,
@@ -363,7 +367,7 @@ async def approve_expense(
 
         try:
             notif = db.query(ReminderNotification).filter(
-                ReminderNotification.user_id == current_user.id,
+                ReminderNotification.user_id == approval.approver_id,
                 ReminderNotification.notification_type == "expense_approval",
                 ReminderNotification.is_read == False,
                 ReminderNotification.subject.contains(f"#{approval.expense_id}"),
@@ -391,7 +395,7 @@ async def approve_expense(
             ))
 
         reminder = db.query(Reminder).filter(
-            Reminder.assigned_to_id == current_user.id,
+            Reminder.assigned_to_id == approval.approver_id,
             Reminder.status == ReminderStatus.PENDING,
             text("extra_metadata::jsonb @> :metadata"),
         ).params(metadata=f'{{"approval_id": {approval_id}}}').first()
@@ -501,7 +505,7 @@ async def reject_expense(
 
         try:
             notif = db.query(ReminderNotification).filter(
-                ReminderNotification.user_id == current_user.id,
+                ReminderNotification.user_id == approval.approver_id,
                 ReminderNotification.notification_type == "expense_approval",
                 ReminderNotification.is_read == False,
                 ReminderNotification.subject.contains(f"#{approval.expense_id}"),
@@ -529,7 +533,7 @@ async def reject_expense(
             ))
 
         reminder = db.query(Reminder).filter(
-            Reminder.assigned_to_id == current_user.id,
+            Reminder.assigned_to_id == approval.approver_id,
             Reminder.status == ReminderStatus.PENDING,
             text("extra_metadata::jsonb @> :metadata"),
         ).params(metadata=f'{{"approval_id": {approval_id}}}').first()

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from typing import Optional, List
 from datetime import datetime, date
 from enum import Enum
@@ -129,9 +129,26 @@ class ApprovalDelegateUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 
+class DelegationPerson(BaseModel):
+    """Who is on either side of a delegation"""
+    id: int
+    name: str
+    email: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def from_user(cls, value):
+        if isinstance(value, dict):
+            return value
+        name = f"{value.first_name or ''} {value.last_name or ''}".strip()
+        return {"id": value.id, "name": name or value.email, "email": value.email}
+
+
 class ApprovalDelegate(ApprovalDelegateBase):
     """Schema for approval delegate responses"""
     id: int
+    approver: Optional[DelegationPerson] = None
+    delegate: Optional[DelegationPerson] = None
     created_at: datetime
     updated_at: datetime
 
@@ -294,6 +311,7 @@ class PendingInvoiceApprovalDetail(BaseModel):
     status: ApprovalStatus
     submitted_at: datetime
     approver_id: int
+    on_behalf_of: Optional[str] = Field(None, description="The assigned approver, when the viewer is their stand-in")
     approval_level: int
     
     model_config = ConfigDict(from_attributes=True)

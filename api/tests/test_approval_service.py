@@ -477,13 +477,14 @@ class TestApprovalService:
     def test_create_delegation_success(self, approval_service, mock_db, sample_user):
         """Test successful delegation creation"""
         # Create delegate user
-        delegate = User(id=2, email="delegate@test.com", first_name="Jane", last_name="Delegate")
+        delegate = User(id=2, email="delegate@test.com", first_name="Jane", last_name="Delegate", role="user", is_active=True)
         
         # Mock database queries
+        mock_user_query = Mock()
+        mock_user_query.filter.return_value.first.side_effect = [sample_user, delegate]
+
         def mock_query_side_effect(model):
             if model == User:
-                mock_user_query = Mock()
-                mock_user_query.filter.return_value.first.side_effect = [sample_user, delegate]
                 return mock_user_query
             elif model == ApprovalDelegate:
                 mock_delegate_query = Mock()
@@ -510,7 +511,7 @@ class TestApprovalService:
     
     def test_create_delegation_overlapping(self, approval_service, mock_db, sample_user):
         """Test delegation creation with overlapping dates"""
-        delegate = User(id=2, email="delegate@test.com")
+        delegate = User(id=2, email="delegate@test.com", role="user", is_active=True)
         
         # Mock existing delegation
         existing_delegation = ApprovalDelegate(
@@ -521,10 +522,11 @@ class TestApprovalService:
             is_active=True
         )
         
+        mock_user_query = Mock()
+        mock_user_query.filter.return_value.first.side_effect = [sample_user, delegate]
+
         def mock_query_side_effect(model):
             if model == User:
-                mock_user_query = Mock()
-                mock_user_query.filter.return_value.first.side_effect = [sample_user, delegate]
                 return mock_user_query
             elif model == ApprovalDelegate:
                 mock_delegate_query = Mock()

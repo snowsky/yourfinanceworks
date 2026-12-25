@@ -190,9 +190,14 @@ export function ApprovalDashboard() {
             </div>
             <div className="flex flex-shrink-0 flex-wrap items-center gap-4">
               {canPerformActions() && (
-                <Button asChild variant="outline">
-                  <Link to="/approvals/reports">{t('approvalReports.title')}</Link>
-                </Button>
+                <>
+                  <Button asChild variant="outline">
+                    <Link to="/approvals/delegations">{t('approvalDelegation.title')}</Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link to="/approvals/reports">{t('approvalReports.title')}</Link>
+                  </Button>
+                </>
               )}
               <QuickHelp context="dashboard" />
             </div>
@@ -335,6 +340,11 @@ export function ApprovalDashboard() {
                                     >
                                       {approval.invoice_number}
                                     </Link>
+                                    {approval.on_behalf_of && (
+                                      <p className="text-xs text-muted-foreground">
+                                        {t('approvalDelegation.on_behalf_of', { defaultValue: 'For {{name}}', name: approval.on_behalf_of })}
+                                      </p>
+                                    )}
                                   </TableCell>
                                   <TableCell>{approval.client_name}</TableCell>
                                   <TableCell>

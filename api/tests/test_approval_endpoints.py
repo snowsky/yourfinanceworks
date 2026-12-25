@@ -728,3 +728,87 @@ def test_compliance_is_for_admins_and_viewers_see_no_reports(world, report):
     assert report(world.owner, "POST", "/generate", json={"report_type": "compliance"}).status_code == 403
     for path in ("/dashboard", "/summary", "/metrics", "/patterns", "/compliance"):
         assert report(world.viewer, "GET", path).status_code == 403
+
+
+# ── what a stand-in sees ─────────────────────────────────────────────────────
+
+
+def queue_of(w, who, kind=""):
+    response = w.call(who, "GET", f"{kind}/pending")
+    assert response.status_code == 200, response.text
+    return response.json()["approvals"]
+
+
+def test_a_stand_in_sees_what_they_can_decide(world):
+    _, expense_approval = pending_expense(world)
+    _, invoice_approval = pending_invoice(world)
+    delegate(world, world.approver, world.other)
+
+    [expense] = queue_of(world, world.other)
+    [invoice] = queue_of(world, world.other, "/invoices")
+
+    assert (expense["id"], expense["on_behalf_of"]) == (expense_approval, "approver Person")
+    assert (invoice["id"], invoice["on_behalf_of"]) == (invoice_approval, "approver Person")
+    assert world.call(world.other, "GET", "/pending/summary").json()["total_pending"] == 1
+    assert world.call(world.other, "GET", "/dashboard-stats").json()["pending_count"] == 2
+    # The approver keeps seeing them too, as their own.
+    assert queue_of(world, world.approver)[0]["on_behalf_of"] is None
+    assert queue_of(world, world.approver, "/invoices")[0]["on_behalf_of"] is None
+
+
+@pytest.mark.parametrize("days", [(-10, -5), (5, 10)])
+def test_a_stand_in_sees_nothing_outside_the_delegation_dates(world, days):
+    pending_expense(world)
+    pending_invoice(world)
+    assert delegate(world, world.approver, world.other, *days).status_code == 200
+
+    assert queue_of(world, world.other) == []
+    assert queue_of(world, world.other, "/invoices") == []
+    assert world.call(world.other, "GET", "/dashboard-stats").json()["pending_count"] == 0
+
+
+def test_a_stand_in_is_not_shown_their_own_items(world):
+    pending_expense(world)
+    pending_invoice(world)
+    assert delegate(world, world.approver, world.owner).status_code == 200
+
+    assert queue_of(world, world.owner) == []
+    assert queue_of(world, world.owner, "/invoices") == []
+    assert world.call(world.owner, "GET", "/dashboard-stats").json()["pending_count"] == 0
+
+
+@pytest.mark.parametrize("decide", [approve, reject])
+def test_a_stand_ins_decision_clears_the_approvers_reminder(world, decide):
+    _, expense_approval = pending_expense(world)
+    delegate(world, world.approver, world.other)
+
+    assert decide(world, world.other, expense_approval).status_code == 200
+
+    world.db.expire_all()
+    assert world.db.query(Reminder).filter_by(
+        assigned_to_id=world.approver.id, status=ReminderStatus.PENDING).count() == 0
+    assert all(n.is_read for n in notices(world, world.approver, "expense_approval"))
+
+
+def test_a_viewer_cannot_stand_in(world):
+    assert delegate(world, world.approver, world.viewer).status_code == 400
+
+
+def test_delegations_name_both_people(world):
+    delegate(world, world.approver, world.other)
+
+    [row] = world.call(world.approver, "GET", "/delegates").json()
+
+    assert row["delegate"] == {"id": world.other.id, "name": "other Person", "email": "other@example.com"}
+    assert row["approver"]["name"] == "approver Person"
+
+
+def test_a_changed_delegation_may_not_overlap_another(world):
+    first = delegate(world, world.approver, world.other, 1, 3).json()["id"]
+    assert delegate(world, world.approver, world.admin, 5, 7).status_code == 200
+    later = (datetime.now(timezone.utc) + timedelta(days=6)).isoformat()
+
+    assert world.call(world.approver, "PUT", f"/delegates/{first}", json={"end_date": later}).status_code == 400
+
+    sooner = (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()
+    assert world.call(world.approver, "PUT", f"/delegates/{first}", json={"end_date": sooner}).status_code == 200

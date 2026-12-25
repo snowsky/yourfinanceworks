@@ -191,23 +191,8 @@ export const approvalApi = {
 
 
   // Approval Delegation Management
-  getDelegations: (filters?: {
-    approver_id?: number;
-    delegate_id?: number;
-    is_active?: boolean;
-    limit?: number;
-    offset?: number;
-  }) => {
-    const params = new URLSearchParams();
-    if (filters?.approver_id) params.append('approver_id', filters.approver_id.toString());
-    if (filters?.delegate_id) params.append('delegate_id', filters.delegate_id.toString());
-    if (filters?.is_active !== undefined) params.append('is_active', filters.is_active.toString());
-    if (filters?.limit !== undefined) params.append('limit', filters.limit.toString());
-    if (filters?.offset !== undefined) params.append('offset', filters.offset.toString());
-
-    const queryString = params.toString();
-    return apiRequest<ApprovalDelegate[]>(`/approvals/delegates${queryString ? `?${queryString}` : ''}`);
-  },
+  // The current user's delegations, including scheduled and ended ones.
+  getDelegations: () => apiRequest<ApprovalDelegate[]>('/approvals/delegates?include_inactive=true'),
 
   createDelegation: (delegationData: ApprovalDelegateCreate) =>
     apiRequest<ApprovalDelegate>('/approvals/delegate', {

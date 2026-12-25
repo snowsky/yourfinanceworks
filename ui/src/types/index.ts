@@ -75,6 +75,8 @@ export interface ExpenseApproval {
   id: number;
   expense_id: number;
   approver_id: number;
+  // The assigned approver's name, when the viewer is standing in for them.
+  on_behalf_of?: string | null;
   approval_rule_id?: number;
   status: 'pending' | 'approved' | 'rejected';
   rejection_reason?: string;
@@ -121,6 +123,8 @@ export interface PendingInvoiceApproval {
   status: string;
   submitted_at: string;
   approver_id: number;
+  // The assigned approver's name, when the viewer is standing in for them.
+  on_behalf_of?: string | null;
   approval_level: number;
 }
 

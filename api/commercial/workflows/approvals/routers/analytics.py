@@ -48,6 +48,7 @@ async def get_approval_metrics(
 @router.get("/dashboard-stats")
 async def get_dashboard_stats(
     current_user: MasterUser = Depends(get_current_user),
+    approval_service=Depends(get_approval_service),
     db: Session = Depends(get_db),
 ):
     """Get approval dashboard statistics (pending, approved/rejected today, overdue, avg time)."""
@@ -63,10 +64,11 @@ async def get_dashboard_stats(
         expense_q = db.query(ExpenseApproval).filter(ExpenseApproval.approver_id == current_user.id)
         invoice_q = db.query(InvoiceApproval).filter(InvoiceApproval.approver_id == current_user.id)
 
-        pending_count = (
-            expense_q.filter(ExpenseApproval.status == "pending").count()
-            + invoice_q.filter(InvoiceApproval.status == "pending").count()
-        )
+        # Pending items include those the user stands in for; decisions are their own.
+        pending_expenses = db.query(ExpenseApproval).filter(approval_service.pending_expense_filter(current_user.id))
+        pending_invoices = db.query(InvoiceApproval).filter(approval_service.pending_invoice_filter(current_user.id))
+
+        pending_count = pending_expenses.count() + pending_invoices.count()
         approved_today = (
             expense_q.filter(and_(ExpenseApproval.status == "approved", ExpenseApproval.decided_at >= today_start, ExpenseApproval.decided_at < today_end)).count()
             + invoice_q.filter(and_(InvoiceApproval.status == "approved", InvoiceApproval.decided_at >= today_start, InvoiceApproval.decided_at < today_end)).count()
@@ -76,8 +78,8 @@ async def get_dashboard_stats(
             + invoice_q.filter(and_(InvoiceApproval.status == "rejected", InvoiceApproval.decided_at >= today_start, InvoiceApproval.decided_at < today_end)).count()
         )
         overdue_count = (
-            expense_q.filter(and_(ExpenseApproval.status == "pending", ExpenseApproval.created_at < three_days_ago)).count()
-            + invoice_q.filter(and_(InvoiceApproval.status == "pending", InvoiceApproval.created_at < three_days_ago)).count()
+            pending_expenses.filter(ExpenseApproval.created_at < three_days_ago).count()
+            + pending_invoices.filter(InvoiceApproval.created_at < three_days_ago).count()
         )
 
         completed_expense = expense_q.filter(or_(ExpenseApproval.status == "approved", ExpenseApproval.status == "rejected")).all()

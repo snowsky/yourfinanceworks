@@ -84,6 +84,7 @@ import { PluginAccessApprovalPrompt } from "./components/notifications/PluginAcc
 const PluginRouteErrorBoundary = React.lazy(() => import("./components/plugins/PluginRouteErrorBoundary").then(module => ({ default: module.PluginRouteErrorBoundary })));
 const PluginRouteGuard = React.lazy(() => import("./components/plugins/PluginRouteGuard").then(module => ({ default: module.PluginRouteGuard })));
 const ApprovalDashboard = React.lazy(() => import("./components/approvals/ApprovalDashboard").then(module => ({ default: module.ApprovalDashboard })));
+const ApprovalDelegationManager = React.lazy(() => import("./components/approvals/ApprovalDelegationManager").then(module => ({ default: module.ApprovalDelegationManager })));
 const AppLayout = React.lazy(() => import("./components/layout/AppLayout").then(module => ({ default: module.AppLayout })));
 const AuthenticatedLayout = React.lazy(() => import("./components/layout/AuthenticatedLayout").then(module => ({ default: module.AuthenticatedLayout })));
 const Inventory = React.lazy(() => import("./pages/Inventory"));
@@ -314,6 +315,7 @@ const AppContent = () => {
                     <Route path="/subscriptions/:id" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><SubscriptionDetail /></RoleProtectedRoute>} />
                     <Route path="/approvals" element={<ApprovalDashboard />} />
                     <Route path="/approvals/reports" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><ApprovalReportsPage /></RoleProtectedRoute>} />
+                    <Route path="/approvals/delegations" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><ApprovalDelegationManager /></RoleProtectedRoute>} />
 
                     {/* Redirect old routes (app-level concerns, not plugin-specific) */}
                     <Route path="/projects" element={<Navigate to="/time-tracking?tab=projects" replace />} />

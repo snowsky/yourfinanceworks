@@ -30,4 +30,10 @@ describe('approval dashboard', () => {
   fireEvent.click(await screen.findByRole('button', {name:'Next'}));
   await waitFor(() => expect(approvalApi.getPendingInvoiceApprovals).toHaveBeenLastCalledWith({limit:10, offset:10, search:''}));
  });
+ it('says whose approval it is when standing in', async () => {
+  vi.mocked(approvalApi.getPendingInvoiceApprovals).mockResolvedValue({approvals:[{...invoice, on_behalf_of:'Ann Approver'}], total: 1} as never);
+  render(<MemoryRouter><ApprovalDashboard /></MemoryRouter>);
+  await userEvent.click(screen.getAllByRole('tab', {name:'Invoices'})[0]);
+  expect(await screen.findByText(/^For /)).toBeInTheDocument();
+ });
 });

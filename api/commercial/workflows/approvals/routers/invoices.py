@@ -201,13 +201,15 @@ async def get_pending_invoice_approvals(
     offset: Optional[int] = Query(None, ge=0),
     search: Optional[str] = None,
     current_user: MasterUser = Depends(get_current_user),
+    approval_service=Depends(get_approval_service),
     db: Session = Depends(get_db),
 ):
-    """Get pending invoice approvals for the current user."""
+    """Pending invoice approvals the current user can decide, their own or as a stand-in."""
     try:
         require_non_viewer(current_user)
 
-        from core.models.models_per_tenant import Client, Invoice, InvoiceApproval
+        from core.models.models_per_tenant import Client, Invoice, InvoiceApproval, User
+        from commercial.workflows.approvals.services.approval_service import _display_name
         from core.schemas.approval import PendingInvoiceApprovalDetail
 
         query = (
@@ -225,13 +227,7 @@ async def get_pending_invoice_approvals(
             )
             .join(Invoice, InvoiceApproval.invoice_id == Invoice.id)
             .join(Client, Invoice.client_id == Client.id)
-            .filter(
-                and_(
-                    InvoiceApproval.approver_id == current_user.id,
-                    InvoiceApproval.status == ApprovalStatus.PENDING,
-                    InvoiceApproval.is_current_level == True,
-                )
-            )
+            .filter(approval_service.pending_invoice_filter(current_user.id))
             .order_by(InvoiceApproval.submitted_at.asc())
         )
 
@@ -245,6 +241,9 @@ async def get_pending_invoice_approvals(
         if limit:
             query = query.limit(limit)
 
+        rows = query.all()
+        others = {row.approver_id for row in rows} - {current_user.id}
+        names = {user.id: _display_name(user) for user in db.query(User).filter(User.id.in_(others))}
         approvals = [
             PendingInvoiceApprovalDetail(
                 id=row.id,
@@ -256,9 +255,10 @@ async def get_pending_invoice_approvals(
                 status=row.status,
                 submitted_at=row.submitted_at,
                 approver_id=row.approver_id,
+                on_behalf_of=names.get(row.approver_id),
                 approval_level=row.approval_level,
             )
-            for row in query.all()
+            for row in rows
         ]
 
         logger.info("Retrieved %d pending invoice approvals (total: %d) for user %s", len(approvals), total, current_user.id)
@@ -294,7 +294,7 @@ async def approve_invoice(
 
         try:
             notif = db.query(ReminderNotification).filter(
-                ReminderNotification.user_id == current_user.id,
+                ReminderNotification.user_id == approval.approver_id,
                 ReminderNotification.notification_type == "invoice_approval",
                 ReminderNotification.is_read == False,
                 ReminderNotification.subject.contains(f"#{approval.invoice_id}"),
@@ -333,7 +333,7 @@ async def approve_invoice(
             ))
 
         reminder = db.query(Reminder).filter(
-            Reminder.assigned_to_id == current_user.id,
+            Reminder.assigned_to_id == approval.approver_id,
             Reminder.status == ReminderStatus.PENDING,
             text("extra_metadata::jsonb @> :metadata"),
         ).params(metadata=f'{{"approval_id": {approval_id}}}').first()
@@ -400,7 +400,7 @@ async def reject_invoice(
 
         try:
             notif = db.query(ReminderNotification).filter(
-                ReminderNotification.user_id == current_user.id,
+                ReminderNotification.user_id == approval.approver_id,
                 ReminderNotification.notification_type == "invoice_approval",
                 ReminderNotification.is_read == False,
                 ReminderNotification.subject.contains(f"#{approval.invoice_id}"),
@@ -439,7 +439,7 @@ async def reject_invoice(
             ))
 
         reminder = db.query(Reminder).filter(
-            Reminder.assigned_to_id == current_user.id,
+            Reminder.assigned_to_id == approval.approver_id,
             Reminder.status == ReminderStatus.PENDING,
             text("extra_metadata::jsonb @> :metadata"),
         ).params(metadata=f'{{"approval_id": {approval_id}}}').first()

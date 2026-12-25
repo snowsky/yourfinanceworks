@@ -110,6 +110,7 @@ async def update_approval_delegation(
     delegation_id: int,
     delegation_data: ApprovalDelegateUpdate,
     current_user: MasterUser = Depends(get_current_user),
+    approval_service=Depends(get_approval_service),
     db: Session = Depends(get_db),
 ):
     """Update an existing approval delegation (e.g. extend end date or deactivate)."""
@@ -135,13 +136,19 @@ async def update_approval_delegation(
         }
 
         update_data = delegation_data.model_dump(exclude_unset=True)
+        # Check the result before touching the row, so a refusal leaves it as it was.
+        start_date = update_data.get("start_date") or delegation.start_date
+        end_date = update_data.get("end_date") or delegation.end_date
+        if end_date <= start_date:
+            raise HTTPException(status_code=400, detail="End date must be after start date")
+        if update_data.get("is_active", delegation.is_active):
+            approval_service.require_no_overlapping_delegation(
+                current_user.id, start_date, end_date, exclude_id=delegation.id
+            )
+
         for field, value in update_data.items():
             setattr(delegation, field, value)
-
         delegation.updated_at = datetime.now(timezone.utc)
-
-        if delegation.end_date <= delegation.start_date:
-            raise HTTPException(status_code=400, detail="End date must be after start date")
 
         db.commit()
         db.refresh(delegation)
