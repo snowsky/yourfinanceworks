@@ -3492,25 +3492,21 @@
     "dashboard": {
       "pending_count": {
         "title": "Aprobaciones Pendientes",
-        "content": "Número de gastos esperando tu aprobación. Haz clic para ver la lista completa y priorizar tus revisiones."
+        "content": "Gastos y facturas que esperan aprobación. Aparecen más abajo en esta página."
       },
       "filter_options": {
         "title": "Opciones de Filtro y Orden",
-        "content": "Usa filtros para encontrar gastos específicos por monto, fecha, empleado o categoría. Ordena por urgencia o fecha de envío."
+        "content": "Busca gastos pendientes por proveedor, categoría o notas, fíltralos por categoría o monto y ordénalos. Las facturas tienen su propio buscador."
       },
-      "bulk_actions": {
-        "title": "Acciones en Lote",
-        "content": "Selecciona múltiples gastos para aprobar artículos similares a la vez. Usa con cuidado y solo para gastos rutinarios que cumplan con la política."
-      },
-      "delegation_status": {
-        "title": "Delegación Activa",
-        "content": "Tienes configuraciones de delegación activas. Algunas aprobaciones pueden ser manejadas por tu delegado durante el período especificado."
+      "processed_items": {
+        "title": "Elementos Procesados",
+        "content": "Gastos y facturas que ya se han aprobado o rechazado."
       },
       "tips": [
-        "Usa filtros para priorizar aprobaciones urgentes",
-        "Configura notificaciones para un procesamiento oportuno de aprobaciones",
-        "Revisa las analíticas de aprobación para identificar cuellos de botella",
-        "Configura la delegación antes de ausencias planificadas"
+        "Filtra por categoría o monto para encontrar un gasto rápidamente",
+        "Abre un elemento para revisar sus detalles antes de decidir",
+        "Indica un motivo claro cuando rechaces algo",
+        "Revisa primero los elementos atrasados: llevan más de tres días esperando"
       ]
     },
     "rules": {

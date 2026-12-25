@@ -3412,25 +3412,21 @@
     "dashboard": {
       "pending_count": {
         "title": "Approbations en Attente",
-        "content": "Nombre de dépenses en attente de votre approbation. Cliquez pour voir la liste complète et prioriser vos examens."
+        "content": "Dépenses et factures en attente d'approbation. Elles sont listées plus bas sur cette page."
       },
       "filter_options": {
         "title": "Options de Filtre et de Tri",
-        "content": "Utilisez les filtres pour trouver des dépenses spécifiques par montant, date, employé ou catégorie. Triez par urgence ou date de soumission."
+        "content": "Recherchez les dépenses en attente par fournisseur, catégorie ou notes, filtrez-les par catégorie ou montant et triez-les. Les factures ont leur propre champ de recherche."
       },
-      "bulk_actions": {
-        "title": "Actions en Masse",
-        "content": "Sélectionnez plusieurs dépenses pour approuver des éléments similaires en une seule fois. Utilisez avec précaution et uniquement pour les dépenses routinières conformes à la politique."
-      },
-      "delegation_status": {
-        "title": "Délégation Active",
-        "content": "Vous avez des paramètres de délégation actifs. Certaines approbations peuvent être gérées par votre délégué pendant la période spécifiée."
+      "processed_items": {
+        "title": "Éléments Traités",
+        "content": "Dépenses et factures déjà approuvées ou rejetées."
       },
       "tips": [
-        "Utilisez les filtres pour prioriser les approbations urgentes",
-        "Configurez les notifications pour un traitement rapide des approbations",
-        "Examinez les analyses d'approbation pour identifier les goulots d'étranglement",
-        "Configurez la délégation avant les absences prévues"
+        "Filtrez par catégorie ou montant pour trouver rapidement une dépense",
+        "Ouvrez un élément pour vérifier ses détails avant de décider",
+        "Indiquez un motif clair lorsque vous rejetez un élément",
+        "Traitez d'abord les éléments en retard : ils attendent depuis plus de trois jours"
       ]
     },
     "rules": {

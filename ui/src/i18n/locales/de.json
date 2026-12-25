@@ -3448,25 +3448,21 @@
     "dashboard": {
       "pending_count": {
         "title": "Ausstehende Genehmigungen",
-        "content": "Anzahl der Ausgaben, die auf Ihre Genehmigung warten. Klicken Sie, um die vollständige Liste zu sehen und Ihre Überprüfungen zu priorisieren."
+        "content": "Ausgaben und Rechnungen, die auf Genehmigung warten. Sie sind weiter unten auf dieser Seite aufgeführt."
       },
       "filter_options": {
         "title": "Filter- und Sortieroptionen",
-        "content": "Verwenden Sie Filter, um bestimmte Ausgaben nach Betrag, Datum, Mitarbeiter oder Kategorie zu finden. Sortieren Sie nach Dringlichkeit oder Einreichungsdatum."
+        "content": "Suchen Sie ausstehende Ausgaben nach Anbieter, Kategorie oder Notizen, filtern Sie sie nach Kategorie oder Betrag und sortieren Sie sie. Rechnungen haben ein eigenes Suchfeld."
       },
-      "bulk_actions": {
-        "title": "Massenaktionen",
-        "content": "Wählen Sie mehrere Ausgaben aus, um ähnliche Artikel auf einmal zu genehmigen. Verwenden Sie dies vorsichtig und nur für routinemäßige, richtlinienkonforme Ausgaben."
-      },
-      "delegation_status": {
-        "title": "Delegation Aktiv",
-        "content": "Sie haben aktive Delegationseinstellungen. Einige Genehmigungen können während des angegebenen Zeitraums von Ihrem Delegierten bearbeitet werden."
+      "processed_items": {
+        "title": "Bearbeitete Einträge",
+        "content": "Ausgaben und Rechnungen, die bereits genehmigt oder abgelehnt wurden."
       },
       "tips": [
-        "Verwenden Sie Filter, um dringende Genehmigungen zu priorisieren",
-        "Richten Sie Benachrichtigungen für zeitnahe Genehmigungsbearbeitung ein",
-        "Überprüfen Sie Genehmigungsanalysen, um Engpässe zu identifizieren",
-        "Konfigurieren Sie die Delegation vor geplanten Abwesenheiten"
+        "Filtern Sie nach Kategorie oder Betrag, um eine Ausgabe schnell zu finden",
+        "Öffnen Sie einen Eintrag und prüfen Sie die Details, bevor Sie entscheiden",
+        "Geben Sie bei einer Ablehnung einen klaren Grund an",
+        "Prüfen Sie überfällige Einträge zuerst: Sie warten seit mehr als drei Tagen"
       ]
     },
     "rules": {

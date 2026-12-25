@@ -195,7 +195,7 @@ export function ApprovalDashboard() {
 
         {/* Dashboard Stats */}
         {statsError ? <div role="alert" className="rounded-lg border p-4 flex flex-wrap items-center gap-3"><span>{t('approvalDashboard.stats_load_error', 'Could not load approval statistics.')}</span><Button variant="outline" onClick={handleApprovalAction}>{t('approvalDashboard.retry', 'Retry')}</Button></div> : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <HelpTooltip id="pending-count" context="dashboard">
+          <HelpTooltip id="pending_count" context="dashboard" className="grid">
             <StatCard
               title={t('approvalDashboard.pending_approvals')}
               value={stats?.pending_count?.toString() || '0'}
@@ -251,7 +251,7 @@ export function ApprovalDashboard() {
                 <Clock className="h-5 w-5" />
                 {t('approvalDashboard.pending_approvals')}
               </div>
-              <HelpTooltip id="filter-options" context="dashboard">
+              <HelpTooltip id="filter_options" context="dashboard">
                 <div className="text-sm text-muted-foreground cursor-help">
                   {t('approvalDashboard.filter_sort_options')}
                 </div>
@@ -266,9 +266,7 @@ export function ApprovalDashboard() {
               </TabsList>
 
               <TabsContent value="expenses" className="mt-4">
-                <HelpTooltip id="bulk-actions" context="dashboard">
-                  <PendingApprovalsList onApprovalAction={handleApprovalAction} />
-                </HelpTooltip>
+                <PendingApprovalsList onApprovalAction={handleApprovalAction} />
               </TabsContent>
 
               <TabsContent value="invoices" className="mt-4 space-y-4">
@@ -394,7 +392,7 @@ export function ApprovalDashboard() {
                 <History className="h-5 w-5" />
                 {t('approvalDashboard.processed_items')}
               </div>
-              <HelpTooltip id="processed-items" context="dashboard">
+              <HelpTooltip id="processed_items" context="dashboard">
                 <div className="text-sm text-muted-foreground cursor-help">
                   {t('approvalDashboard.items_approved_rejected')}
                 </div>

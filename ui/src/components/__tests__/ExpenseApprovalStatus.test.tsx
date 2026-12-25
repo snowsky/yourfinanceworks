@@ -17,6 +17,15 @@ vi.mock('date-fns', () => ({
   }),
 }));
 
+it('has no empty hint when there are no approval details', async () => {
+  render(<ExpenseApprovalStatus expense={{ id: 1, status: 'rejected', amount: 10, currency: 'USD' }} approvals={[]} />);
+
+  await userEvent.hover(screen.getByText('Rejected'));
+  await new Promise((resolve) => setTimeout(resolve, 900));
+
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+});
+
 async function hover(badge: string) {
   await userEvent.hover(screen.getByText(badge));
   return screen.findByRole('tooltip');

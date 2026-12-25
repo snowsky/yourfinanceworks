@@ -1,4 +1,5 @@
 import React from 'react';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Progress } from '@/components/ui/progress';
@@ -139,15 +140,19 @@ export function ExpenseApprovalStatus({ expense, approvals = [], className }: Ex
   const statusBadge = getStatusBadge();
   if (!statusBadge) return null;
 
+  const status = (
+    <div className={cn('flex flex-col items-start gap-1', className)}>
+      {statusBadge}
+      {getApprovalProgress()}
+    </div>
+  );
+  // The hint only describes approvals, so without any it would be an empty box.
+  if (!approvals.length) return status;
+
   return (
     <TooltipProvider>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <div className={`flex flex-col items-start gap-1 ${className}`}>
-            {statusBadge}
-            {getApprovalProgress()}
-          </div>
-        </TooltipTrigger>
+        <TooltipTrigger asChild>{status}</TooltipTrigger>
         <TooltipContent side="top" className="max-w-xs">
           {getTooltipContent()}
         </TooltipContent>
