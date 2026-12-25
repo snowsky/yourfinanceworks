@@ -141,7 +141,6 @@ def _service(db):
 
     svc = ApprovalService(db, MagicMock())
     svc._send_approval_notification = MagicMock()
-    svc._send_approval_notification_with_retry = MagicMock()
     svc._send_invoice_approval_notification = MagicMock()
     svc.rule_engine.should_auto_approve = MagicMock(return_value=False)
     return svc

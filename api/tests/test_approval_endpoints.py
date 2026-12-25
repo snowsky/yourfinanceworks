@@ -414,13 +414,8 @@ def test_an_approved_expense_cannot_be_submitted_again(world):
     assert status_of(world, expense) == "approved"
 
 
-def test_a_failed_notification_does_not_block_the_submission(world, monkeypatch):
-    from core.services.notification_service import NotificationService
-
-    def broken(*args, **kwargs):
-        raise RuntimeError("mail server down")
-
-    monkeypatch.setattr(NotificationService, "send_operation_notification", broken)
+def test_a_failed_notification_does_not_block_the_submission(world, mailbox):
+    mailbox.fail = True
 
     expense, _ = pending_expense(world)
 
@@ -813,3 +808,123 @@ def test_a_changed_delegation_may_not_overlap_another(world):
 
     sooner = (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()
     assert world.call(world.approver, "PUT", f"/delegates/{first}", json={"end_date": sooner}).status_code == 200
+
+
+# ── emails ───────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def mailbox(world, monkeypatch):
+    """Email is switched on for the organization; sent messages land in `mailbox.sent`."""
+    from contextlib import nullcontext
+
+    from core.models.models_per_tenant import Settings
+    from core.services import operation_notifications as delivery
+
+    box = SimpleNamespace(sent=[], fail=False)
+
+    class FakeEmailService:
+        def __init__(self, config):
+            self.config = config
+
+        def send_email(self, message):
+            if box.fail:
+                raise RuntimeError("mail server down")
+            box.sent.append(message)
+            return True
+
+    box.settings = Settings(key="email_config", value={
+        "enabled": True, "provider": "aws_ses", "from_email": "office@example.com", "from_name": "Office"})
+    world.db.add(box.settings)
+    world.db.commit()
+    monkeypatch.setattr(delivery, "EmailService", FakeEmailService)
+    monkeypatch.setattr(delivery, "_tenant_company_name", lambda tenant_id: "Acme Inc")
+    monkeypatch.setattr(delivery, "_tenant_session", lambda tenant_id: nullcontext(world.db))
+    box.to = lambda: [m.to_email for m in box.sent]
+    return box
+
+
+def test_the_approver_is_emailed_about_a_new_expense(world, mailbox):
+    pending_expense(world)
+
+    assert mailbox.to() == [world.approver.email]
+    assert mailbox.sent[0].subject.startswith("Acme Inc - ")
+    assert mailbox.sent[0].from_email == "office@example.com"
+
+
+@pytest.mark.parametrize("decide", [approve, reject])
+def test_the_owner_is_emailed_about_the_decision_on_their_expense(world, mailbox, decide):
+    _, approval_id = pending_expense(world)
+    mailbox.sent.clear()
+
+    assert decide(world, world.approver, approval_id).status_code == 200
+
+    assert mailbox.to() == [world.owner.email]
+
+
+@pytest.mark.parametrize("decide", [approve, reject])
+def test_invoice_emails_go_to_the_approver_and_then_the_creator(world, mailbox, decide):
+    _, approval_id = pending_invoice(world)
+    assert mailbox.to() == [world.approver.email]
+    mailbox.sent.clear()
+
+    assert decide(world, world.approver, approval_id, kind="/invoices").status_code == 200
+
+    assert mailbox.to() == [world.owner.email]
+
+
+def test_the_next_approver_is_emailed_when_their_turn_comes(world, mailbox):
+    _, first, _ = two_level_expense(world)
+
+    approve(world, world.approver, first)
+
+    assert sorted(mailbox.to()) == sorted([world.other.email, world.owner.email])
+
+
+def test_no_email_when_the_organization_has_it_switched_off(world, mailbox):
+    mailbox.settings.value = {**mailbox.settings.value, "enabled": False}
+    world.db.commit()
+
+    pending_expense(world)
+
+    assert mailbox.sent == []
+
+
+def test_no_email_to_someone_who_turned_that_notification_off(world, mailbox):
+    from core.models import EmailNotificationSettings
+
+    world.db.add(EmailNotificationSettings(user_id=world.approver.id, expense_submitted_for_approval=False))
+    world.db.commit()
+
+    pending_expense(world)
+
+    assert mailbox.sent == []
+
+
+def test_a_refused_decision_sends_no_email(world, mailbox):
+    _, approval_id = pending_expense(world)
+    mailbox.sent.clear()
+
+    assert approve(world, world.other, approval_id).status_code == 403
+
+    assert mailbox.sent == []
+
+
+def test_a_mail_failure_does_not_undo_the_approval(world, mailbox):
+    expense, approval_id = pending_expense(world)
+    mailbox.fail = True
+
+    assert approve(world, world.approver, approval_id).status_code == 200
+
+    assert status_of(world, expense) == "approved"
+    assert notices(world, world.owner, "expense_approved")
+
+
+def test_someone_without_a_name_is_greeted_by_email_address(world, mailbox):
+    world.approver.first_name = world.approver.last_name = None
+    world.db.commit()
+
+    pending_expense(world)
+
+    assert mailbox.sent[0].to_name == world.approver.email
+    assert "None" not in mailbox.sent[0].text_body

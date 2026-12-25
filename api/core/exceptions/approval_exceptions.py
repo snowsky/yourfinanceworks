@@ -384,33 +384,6 @@ class DelegationConflictError(ApprovalException):
         )
 
 
-class NotificationDeliveryError(ApprovalException):
-    """Raised when notification delivery fails"""
-
-    def __init__(
-        self, 
-        notification_type: str, 
-        recipient_id: int, 
-        reason: str,
-        retry_count: int = 0,
-        details: Optional[Dict[str, Any]] = None
-    ):
-        message = f"Failed to deliver {notification_type} notification to user {recipient_id}: {reason} (retry {retry_count})"
-        user_message = "Notification delivery failed. The system will retry automatically."
-        super().__init__(
-            message,
-            "NOTIFICATION_DELIVERY_ERROR",
-            {
-                "notification_type": notification_type,
-                "recipient_id": recipient_id,
-                "reason": reason,
-                "retry_count": retry_count,
-                **(details or {})
-            },
-            user_message
-        )
-
-
 class ApprovalWorkflowError(ApprovalException):
     """Raised when approval workflow encounters an error"""
 
