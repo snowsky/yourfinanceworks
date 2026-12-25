@@ -20,7 +20,7 @@ from config import APP_NAME
 logger = logging.getLogger(__name__)
 
 # Events that follow the approval channel / frequency preferences. Everything else, including
-# ordinary expense events such as expense_created, only follows its own on/off toggle.
+# ordinary events such as expense_created and invoice_created, only follows its own on/off toggle.
 APPROVAL_EVENT_TYPES = frozenset({
     "expense_submitted_for_approval",
     "expense_approved",
@@ -28,6 +28,9 @@ APPROVAL_EVENT_TYPES = frozenset({
     "expense_level_approved",
     "expense_fully_approved",
     "expense_auto_approved",
+    "invoice_submitted_for_approval",
+    "invoice_fully_approved",
+    "invoice_rejected",
     "approval_reminder",
     "approval_escalation",
     "approval_daily_digest",

@@ -18,7 +18,9 @@ def _service(**settings):
         expense_fully_approved=True,
         expense_rejected=True,
         approval_reminder=True,
+        invoice_submitted_for_approval=True,
         invoice_fully_approved=True,
+        invoice_rejected=True,
         invoice_created=True,
     )
     defaults.update(settings)
@@ -29,6 +31,7 @@ def _service(**settings):
 
 ORDINARY_EXPENSE_EVENTS = ["expense_created", "expense_updated", "expense_imported"]
 APPROVAL_EXPENSE_EVENTS = ["expense_submitted_for_approval", "expense_fully_approved", "expense_rejected"]
+APPROVAL_INVOICE_EVENTS = ["invoice_submitted_for_approval", "invoice_fully_approved", "invoice_rejected"]
 
 
 @pytest.mark.parametrize("event", ORDINARY_EXPENSE_EVENTS)
@@ -43,14 +46,14 @@ def test_ordinary_expense_emails_ignore_digest_mode(event):
     assert svc.should_send_notification(1, event, "email") is True
 
 
-@pytest.mark.parametrize("event", APPROVAL_EXPENSE_EVENTS + ["approval_reminder"])
+@pytest.mark.parametrize("event", APPROVAL_EXPENSE_EVENTS + APPROVAL_INVOICE_EVENTS + ["approval_reminder"])
 def test_approval_events_still_follow_the_channel_preference(event):
     svc = _service(approval_notification_channels=["in_app"])
     assert svc.should_send_notification(1, event, "email") is False
     assert svc.should_send_notification(1, event, "in_app") is True
 
 
-@pytest.mark.parametrize("event", APPROVAL_EXPENSE_EVENTS)
+@pytest.mark.parametrize("event", APPROVAL_EXPENSE_EVENTS + APPROVAL_INVOICE_EVENTS)
 def test_approval_events_are_held_back_in_digest_mode(event):
     svc = _service(approval_notification_frequency="daily_digest")
     assert svc.should_send_notification(1, event, "email") is False
@@ -62,9 +65,8 @@ def test_a_switched_off_toggle_still_wins_for_every_event():
     assert svc.should_send_notification(1, "expense_fully_approved", "email") is False
 
 
-def test_invoice_events_are_not_governed_by_the_expense_approval_preferences():
+def test_ordinary_invoice_emails_ignore_the_approval_preferences():
     svc = _service(approval_notification_channels=["in_app"], approval_notification_frequency="daily_digest")
-    assert svc.should_send_notification(1, "invoice_fully_approved", "email") is True
     assert svc.should_send_notification(1, "invoice_created", "email") is True
 
 
