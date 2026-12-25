@@ -28,7 +28,7 @@ describe('ApprovalHelpTooltips', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Pending Approvals')).toBeInTheDocument();
-      expect(screen.getByText('1 of 4')).toBeInTheDocument();
+      expect(screen.getByText('1 of 3')).toBeInTheDocument();
     });
   });
 
@@ -51,7 +51,7 @@ describe('ApprovalHelpTooltips', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Filter & Sort Options')).toBeInTheDocument();
-      expect(screen.getByText('2 of 4')).toBeInTheDocument();
+      expect(screen.getByText('2 of 3')).toBeInTheDocument();
     });
   });
 
@@ -69,9 +69,9 @@ describe('ApprovalHelpTooltips', () => {
     const nextButton = screen.getByText('Next');
     fireEvent.click(nextButton);
     fireEvent.click(nextButton);
-    fireEvent.click(nextButton);
 
     await waitFor(() => {
+      expect(screen.getByText('Processed Items')).toBeInTheDocument();
       expect(screen.getByText('Finish')).toBeInTheDocument();
     });
 
@@ -79,7 +79,7 @@ describe('ApprovalHelpTooltips', () => {
     fireEvent.click(finishButton);
 
     await waitFor(() => {
-      expect(screen.queryByText('Delegation Active')).not.toBeInTheDocument();
+      expect(screen.queryByText('Processed Items')).not.toBeInTheDocument();
     });
   });
 
@@ -105,7 +105,7 @@ describe('ApprovalHelpTooltips', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Pending Approvals')).toBeInTheDocument();
-      expect(screen.getByText('1 of 4')).toBeInTheDocument();
+      expect(screen.getByText('1 of 3')).toBeInTheDocument();
     });
   });
 });
@@ -123,7 +123,7 @@ describe('HelpTooltip', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Pending Approvals')).toBeInTheDocument();
-      expect(screen.getByText(/Number of expenses waiting/)).toBeInTheDocument();
+      expect(screen.getByText(/Expenses and invoices waiting for approval/)).toBeInTheDocument();
     });
   });
 
@@ -174,7 +174,7 @@ describe('QuickHelp', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Quick Tips')).toBeInTheDocument();
-      expect(screen.getByText(/Use filters to prioritize/)).toBeInTheDocument();
+      expect(screen.getByText(/Filter by category or amount/)).toBeInTheDocument();
     });
   });
 

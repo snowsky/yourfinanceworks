@@ -1,4 +1,5 @@
 import { render as renderPlain, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { ApprovalDashboard } from '../approvals/ApprovalDashboard';
@@ -109,5 +110,22 @@ describe('ApprovalDashboard', () => {
     await waitFor(() => {
       expect(vi.mocked(approvalApi.getDashboardStats)).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it.each([
+    ['Approved Today', 'Pending Approvals', /Expenses and invoices waiting for approval/],
+    ['Filter & Sort Options', 'Filter & Sort Options', /Search pending expenses by vendor/],
+    ['Items approved or rejected', 'Processed Items', /already been approved or rejected/],
+  ])('explains itself on hover (%s)', async (_ready, _title, help) => {
+    vi.mocked(approvalApi.getDashboardStats).mockResolvedValue(mockStats);
+    render(<ApprovalDashboard />);
+    await screen.findByText('Approved Today');
+    const target = _title === 'Pending Approvals' ? screen.getAllByText(_title)[0]
+      : _title === 'Processed Items' ? document.querySelectorAll('.cursor-help')[1]
+      : document.querySelectorAll('.cursor-help')[0];
+
+    await userEvent.hover(target);
+
+    expect(screen.getByText(help)).toBeInTheDocument();
   });
 });

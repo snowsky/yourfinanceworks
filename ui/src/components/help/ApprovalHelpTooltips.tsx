@@ -22,8 +22,7 @@ const tooltipIds: Record<string, Array<{ id: string; position?: 'top' | 'bottom'
   dashboard: [
     { id: 'pending_count', position: 'bottom' },
     { id: 'filter_options', position: 'left' },
-    { id: 'bulk_actions', position: 'top' },
-    { id: 'delegation_status', position: 'right' }
+    { id: 'processed_items', position: 'left' }
   ],
   rules: [
     { id: 'rule_priority', position: 'right' },
@@ -181,7 +180,7 @@ export const HelpTooltip: React.FC<TooltipProps> = ({ id, context, children, cla
       {children}
       
       {showTooltip && (
-        <div className={`absolute z-50 px-3 py-2 text-sm bg-foreground text-background rounded-lg shadow-lg max-w-xs ${
+        <div className={`absolute z-50 px-3 py-2 text-sm bg-foreground text-background rounded-lg shadow-lg w-64 ${
           tooltipData.position === 'top' ? 'bottom-full mb-2 left-1/2 transform -translate-x-1/2' :
           tooltipData.position === 'bottom' ? 'top-full mt-2 left-1/2 transform -translate-x-1/2' :
           tooltipData.position === 'left' ? 'right-full mr-2 top-1/2 transform -translate-y-1/2' :

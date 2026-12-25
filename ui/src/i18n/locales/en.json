@@ -4637,25 +4637,21 @@
     "dashboard": {
       "pending_count": {
         "title": "Pending Approvals",
-        "content": "Number of expenses waiting for your approval. Click to see the full list and prioritize your reviews."
+        "content": "Expenses and invoices waiting for approval. They are listed further down this page."
       },
       "filter_options": {
         "title": "Filter & Sort Options",
-        "content": "Use filters to find specific expenses by amount, date, employee, or category. Sort by urgency or submission date."
+        "content": "Search pending expenses by vendor, category or notes, filter them by category or amount, and sort them. Invoices have their own search box."
       },
-      "bulk_actions": {
-        "title": "Bulk Actions",
-        "content": "Select multiple expenses to approve similar items at once. Use carefully and only for routine, policy-compliant expenses."
-      },
-      "delegation_status": {
-        "title": "Delegation Active",
-        "content": "You have active delegation settings. Some approvals may be handled by your delegate during the specified period."
+      "processed_items": {
+        "title": "Processed Items",
+        "content": "Expenses and invoices that have already been approved or rejected."
       },
       "tips": [
-        "Use filters to prioritize urgent approvals",
-        "Set up notifications for timely approval processing",
-        "Review approval analytics to identify bottlenecks",
-        "Configure delegation before planned absences"
+        "Filter by category or amount to find an expense quickly",
+        "Open an item to check its details before you decide",
+        "Give a clear reason when you reject something",
+        "Look at overdue items first: they have waited more than three days"
       ]
     },
     "rules": {
