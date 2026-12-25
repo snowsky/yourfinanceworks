@@ -67,7 +67,7 @@ export function RecentActivity({ refreshKey }: RecentActivityProps) {
       setActivities(recentActivities);
     } catch (error) {
       console.error("Failed to fetch recent activities:", error);
-      toast.error(t('activity.failed_to_load'));
+      toast.error(t('dashboard.activity.failed_to_load'));
       setActivities([]);
     } finally {
       setLoading(false);

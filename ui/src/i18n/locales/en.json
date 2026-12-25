@@ -629,6 +629,9 @@
     }
   },
   "invoices": {
+    "preview_not_available": "Preview not available",
+    "minimum": "Minimum",
+    "no_items_yet": "No items yet",
     "more_create_options": "More ways to create an invoice",
     "actions_for": "Actions for {{number}}",
     "card_view": "Card view",
@@ -1198,6 +1201,7 @@
     "completed": "Completed"
   },
   "settings": {
+    "failed_to_update_profile": "Failed to update profile",
     "title": "Settings",
     "description": "Manage your application preferences and configuration",
     "data_management": {
@@ -1356,6 +1360,7 @@
       "delete_confirm_description": "Are you sure you want to delete this discount rule? This action cannot be undone."
     },
     "ai_config": {
+      "failed_to_update_settings": "Failed to update AI settings",
       "title": "AI Configuration",
       "description": "Configure AI providers for enhanced features",
       "ai_configuration": "AI Configuration",
@@ -2186,6 +2191,7 @@
         "investments": "Investments"
       },
       "messages": {
+        "failedToLoadPrompt": "Failed to load prompt",
         "failedToLoadPrompts": "Failed to load prompts",
         "failedToResetPrompt": "Failed to reset prompt",
         "promptResetSuccessfully": "Prompt reset to default successfully",
@@ -2759,6 +2765,9 @@
     }
   },
   "recycleBin": {
+    "permanent_delete": "Permanently Delete",
+    "permanent_delete_confirm_title": "Permanently Delete Invoice",
+    "permanent_delete_confirm_description": "Are you sure you want to permanently delete this invoice? This action cannot be undone and the invoice will be completely removed from the system.",
     "title": "Recycle Bin",
     "description": "Manage deleted invoices",
     "empty_recycle_bin": "Empty Recycle Bin",
@@ -4481,6 +4490,17 @@
     "last_updated": "Last Updated"
   },
   "approvalDashboard": {
+    "travel": "Travel",
+    "meals": "Meals",
+    "software": "Software",
+    "office_supplies": "Office Supplies",
+    "marketing": "Marketing",
+    "other": "Other",
+    "date_decided": "Date decided",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "no_matching_expenses_title": "No matching expenses",
+    "no_matching_expenses_description": "Try a different search or category.",
     "sort_direction": "Sort {{direction}}",
     "invoice_number": "Invoice number",
     "client": "Client",
@@ -4692,6 +4712,12 @@
     }
   },
   "reminders": {
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "repeat_every": "Repeat every",
+    "end_recurrence": "End date",
+    "select_end_date": "Select an end date",
+    "leave_empty_indefinite": "Leave empty to repeat indefinitely.",
     "drag_to_reorder": "Drag to reorder",
     "select_reminder": "Select reminder",
     "title": "Reminders",
@@ -4972,6 +4998,7 @@
     "syncStarted": "Sync started in background..."
   },
   "plugins": {
+    "license_upgrade_message": "Upgrade your license to use this plugin.",
     "title": "Plugin Management",
     "description": "Enable or disable plugins to customize your YourFinanceWORKS experience. Some plugins may require specific license tiers.",
     "loading": "Loading plugins...",

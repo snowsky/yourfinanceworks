@@ -404,7 +404,7 @@ export default function ViewInvoice() {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className={`w-full justify-start text-left font-normal ${READ_ONLY_FIELD}`} disabled={true}>
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {invoice.created_at ? format(new Date(invoice.created_at), 'PPP') : t('invoices.pick_date')}
+                    {invoice.created_at ? format(new Date(invoice.created_at), 'PPP') : t('invoices.pick_a_date')}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -422,7 +422,7 @@ export default function ViewInvoice() {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className={`w-full justify-start text-left font-normal ${READ_ONLY_FIELD}`} disabled={true}>
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {invoice.due_date ? format(new Date(invoice.due_date), 'PPP') : t('invoices.pick_date')}
+                    {invoice.due_date ? format(new Date(invoice.due_date), 'PPP') : t('invoices.pick_a_date')}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">

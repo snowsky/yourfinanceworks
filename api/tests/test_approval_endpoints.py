@@ -607,6 +607,68 @@ def test_figures_and_lists_after_decisions(world):
     assert [i["id"] for i in processed["invoices"]] == [invoice.id]
 
 
+
+def processed_expense(w, **details):
+    expense = w.expense(**details)
+    approve(w, w.approver, submit_expense(w, expense).json()[0]["id"])
+    return expense
+
+
+def test_processed_expenses_can_be_searched_filtered_and_sorted(world):
+    taxi = processed_expense(world, vendor="City Taxi", category="Travel", amount=30.0)
+    hotel = processed_expense(world, vendor="Grand Hotel", category="Travel", amount=80.0)
+    lunch = processed_expense(world, vendor="Noodle Bar", category="Meals", amount=15.0)
+
+    def listed(query=""):
+        response = world.call(world.approver, "GET", f"/processed-expenses{query}")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        return [e["id"] for e in body["expenses"]], body["total"]
+
+    assert listed() == ([lunch.id, hotel.id, taxi.id], 3)
+    assert listed("?sort_order=asc") == ([taxi.id, hotel.id, lunch.id], 3)
+    assert listed("?search=hotel") == ([hotel.id], 1)
+    assert listed("?search=nothing-like-this") == ([], 0)
+    assert listed("?category=Travel&sort_by=amount&sort_order=asc") == ([taxi.id, hotel.id], 2)
+    assert listed("?category=Travel&sort_by=amount&limit=1") == ([hotel.id], 2)
+    assert listed("?category=Travel&sort_by=amount&skip=1&limit=1") == ([taxi.id], 2)
+    assert world.call(world.approver, "GET", "/processed-expenses?sort_by=nonsense").status_code == 422
+
+
+def test_only_the_requested_page_of_processed_expenses_is_loaded(world, monkeypatch):
+    from commercial.workflows.approvals.routers import analytics
+
+    for vendor in ("City Taxi", "Grand Hotel", "Hotel Annex"):
+        processed_expense(world, vendor=vendor)
+    built = []
+    build = analytics._expense_to_dict
+    monkeypatch.setattr(analytics, "_expense_to_dict", lambda e: built.append(e.id) or build(e))
+
+    for query, total in (("search=hotel", 2), ("sort_by=vendor", 3)):
+        built.clear()
+        body = world.call(world.approver, "GET", f"/processed-expenses?limit=1&{query}").json()
+        assert (len(body["expenses"]), body["total"], len(built)) == (1, total, 1), query
+
+    # Nothing encrypted is involved here, so the database does the paging.
+    monkeypatch.setattr(analytics, "filter_pending_expenses", None)
+    for query in ("", "category=travel", "sort_by=amount", "sort_by=category&sort_order=asc"):
+        built.clear()
+        response = world.call(world.approver, "GET", f"/processed-expenses?limit=1&{query}")
+        assert response.status_code == 200, query
+        assert (len(built), response.json()["total"]) == (1, 3), query
+
+
+def test_an_expense_decided_twice_is_listed_once(world):
+    expense, first = pending_expense(world)
+    reject(world, world.approver, first)
+    again = submit_expense(world, expense)
+    assert again.status_code == 200, again.text
+    approve(world, world.approver, again.json()[0]["id"])
+
+    body = world.call(world.approver, "GET", "/processed-expenses").json()
+
+    assert ([e["id"] for e in body["expenses"]], body["total"]) == ([expense.id], 1)
+
 # ── reports ──────────────────────────────────────────────────────────────────
 
 

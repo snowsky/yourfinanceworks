@@ -381,7 +381,7 @@ export default function UsersPage() {
     }
 
     if (newPassword !== confirmPassword) {
-      toast.error(t('users.passwordsDoNotMatch'));
+      toast.error(t('auth.passwords_not_match'));
       return;
     }
 
@@ -844,7 +844,7 @@ export default function UsersPage() {
               )}
               {newPassword && confirmPassword && newPassword !== confirmPassword && (
                 <div className="text-xs text-destructive">
-                  {t('users.passwordsDoNotMatch')}
+                  {t('auth.passwords_not_match')}
                 </div>
               )}
             </div>

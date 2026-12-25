@@ -77,8 +77,16 @@ export const approvalApi = {
   getProcessedExpenses: (filters?: {
     skip?: number;
     limit?: number;
+    search?: string;
+    category?: string;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
   }) => {
     const params = new URLSearchParams();
+    if (filters?.search) params.append('search', filters.search);
+    if (filters?.category) params.append('category', filters.category);
+    if (filters?.sort_by) params.append('sort_by', filters.sort_by);
+    if (filters?.sort_order) params.append('sort_order', filters.sort_order);
     if (filters?.skip !== undefined) params.append('skip', filters.skip.toString());
     if (filters?.limit !== undefined) params.append('limit', filters.limit.toString());
 
