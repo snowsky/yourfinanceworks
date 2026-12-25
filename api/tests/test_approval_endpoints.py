@@ -635,6 +635,29 @@ def test_processed_expenses_can_be_searched_filtered_and_sorted(world):
     assert world.call(world.approver, "GET", "/processed-expenses?sort_by=nonsense").status_code == 422
 
 
+def test_only_the_requested_page_of_processed_expenses_is_loaded(world, monkeypatch):
+    from commercial.workflows.approvals.routers import analytics
+
+    for vendor in ("City Taxi", "Grand Hotel", "Hotel Annex"):
+        processed_expense(world, vendor=vendor)
+    built = []
+    build = analytics._expense_to_dict
+    monkeypatch.setattr(analytics, "_expense_to_dict", lambda e: built.append(e.id) or build(e))
+
+    for query, total in (("search=hotel", 2), ("sort_by=vendor", 3)):
+        built.clear()
+        body = world.call(world.approver, "GET", f"/processed-expenses?limit=1&{query}").json()
+        assert (len(body["expenses"]), body["total"], len(built)) == (1, total, 1), query
+
+    # Nothing encrypted is involved here, so the database does the paging.
+    monkeypatch.setattr(analytics, "filter_pending_expenses", None)
+    for query in ("", "category=travel", "sort_by=amount", "sort_by=category&sort_order=asc"):
+        built.clear()
+        response = world.call(world.approver, "GET", f"/processed-expenses?limit=1&{query}")
+        assert response.status_code == 200, query
+        assert (len(built), response.json()["total"]) == (1, 3), query
+
+
 def test_an_expense_decided_twice_is_listed_once(world):
     expense, first = pending_expense(world)
     reject(world, world.approver, first)

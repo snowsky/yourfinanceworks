@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from core.models.database import get_db
@@ -184,28 +184,49 @@ async def get_processed_expenses(
 
         from core.models.models_per_tenant import Expense, ExpenseApproval
 
-        rows = db.query(Expense, ExpenseApproval.decided_at).join(
-            ExpenseApproval,
-            and_(
-                ExpenseApproval.expense_id == Expense.id,
-                ExpenseApproval.approver_id == current_user.id,
-                or_(ExpenseApproval.status == "approved", ExpenseApproval.status == "rejected"),
-            ),
-        ).order_by(ExpenseApproval.decided_at.desc(), ExpenseApproval.id.desc()).all()
-
-        # Vendor and notes are encrypted, so filtering happens here, not in SQL.
         # An expense decided more than once is listed once, by its latest decision.
-        latest = {}
-        for expense, decided_at in rows:
-            latest.setdefault(expense.id, {
-                "expense": _expense_to_dict(expense),
-                "submitted_at": decided_at.isoformat() if decided_at else None,
-            })
-        page, total_count = filter_pending_expenses(
-            list(latest.values()), search, category, None, None,
-            "submitted_at" if sort_by == "decided_at" else sort_by, sort_order, skip, limit,
-        )
-        expenses = [item["expense"] for item in page]
+        latest = db.query(
+            ExpenseApproval.expense_id,
+            func.max(ExpenseApproval.decided_at).label("decided_at"),
+        ).filter(
+            ExpenseApproval.approver_id == current_user.id,
+            or_(ExpenseApproval.status == "approved", ExpenseApproval.status == "rejected"),
+        ).group_by(ExpenseApproval.expense_id).subquery()
+
+        base = db.query(Expense).join(latest, latest.c.expense_id == Expense.id)
+        if category:
+            base = base.filter(func.lower(Expense.category).contains(category.lower(), autoescape=True))
+
+        if search or sort_by == "vendor":
+            # Vendor and notes are encrypted, so SQL cannot match or order them:
+            # do that here on just those fields, then load only the page shown.
+            rows = base.with_entities(
+                Expense.id, Expense.amount, Expense.category, Expense.vendor, Expense.notes, latest.c.decided_at,
+            ).order_by(Expense.id.desc()).all()
+            page, total_count = filter_pending_expenses(
+                [
+                    {
+                        "expense": {"id": r.id, "amount": r.amount, "category": r.category,
+                                    "vendor": r.vendor, "notes": r.notes},
+                        "submitted_at": r.decided_at.isoformat() if r.decided_at else None,
+                    }
+                    for r in rows
+                ],
+                search, None, None, None,
+                "submitted_at" if sort_by == "decided_at" else sort_by, sort_order, skip, limit,
+            )
+            ids = [item["expense"]["id"] for item in page]
+            by_id = {e.id: e for e in db.query(Expense).filter(Expense.id.in_(ids))} if ids else {}
+            expenses = [_expense_to_dict(by_id[i]) for i in ids if i in by_id]
+        else:
+            column = {
+                "decided_at": latest.c.decided_at,
+                "amount": Expense.amount,
+                "category": func.lower(Expense.category),
+            }[sort_by]
+            total_count = base.count()
+            ordered = base.order_by(column.asc() if sort_order == "asc" else column.desc(), Expense.id.desc())
+            expenses = [_expense_to_dict(e) for e in ordered.offset(skip).limit(limit)]
 
         logger.info("Retrieved %d processed expenses for user %s", len(expenses), current_user.id)
         return {"expenses": expenses, "total": total_count}
