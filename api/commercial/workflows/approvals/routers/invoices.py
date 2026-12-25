@@ -18,6 +18,7 @@ from core.routers.auth import get_current_user
 from core.schemas.approval import ApprovalStatus
 from core.exceptions.approval_exceptions import (
     ApprovalWorkflowError,
+    ApprovalLevelMismatch,
     InsufficientApprovalPermissions,
     InvalidApprovalState,
     ValidationError,
@@ -361,7 +362,7 @@ async def approve_invoice(
         raise HTTPException(status_code=400, detail=str(e))
     except InsufficientApprovalPermissions as e:
         raise HTTPException(status_code=403, detail=str(e))
-    except InvalidApprovalState as e:
+    except (InvalidApprovalState, ApprovalLevelMismatch) as e:
         raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:
         raise
@@ -470,7 +471,7 @@ async def reject_invoice(
         raise HTTPException(status_code=400, detail=str(e))
     except InsufficientApprovalPermissions as e:
         raise HTTPException(status_code=403, detail=str(e))
-    except InvalidApprovalState as e:
+    except (InvalidApprovalState, ApprovalLevelMismatch) as e:
         raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:
         raise

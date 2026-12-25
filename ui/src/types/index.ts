@@ -142,8 +142,8 @@ export interface ApprovalHistoryEntry {
   expense_id?: number;
   invoice_id?: number;
   approver_id: number;
-  action: 'submitted' | 'approved' | 'rejected' | 'delegated';
-  status: 'pending' | 'approved' | 'rejected';
+  action: 'submitted' | 'approved' | 'rejected' | 'delegated' | 'cancelled';
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   notes?: string;
   rejection_reason?: string;
   approval_level: number;

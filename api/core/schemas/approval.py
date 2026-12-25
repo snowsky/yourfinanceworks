@@ -9,6 +9,7 @@ class ApprovalStatus(str, Enum):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
+    CANCELLED = "cancelled"  # withdrawn, or superseded by another decision
 
 
 class ApprovalRuleCreate(BaseModel):
