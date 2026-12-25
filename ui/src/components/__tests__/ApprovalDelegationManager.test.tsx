@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { ApprovalDelegationManager } from '../approvals/ApprovalDelegationManager';
 import { approvalApi } from '@/lib/api';
@@ -35,14 +36,16 @@ vi.mock('../approvals/DelegationForm', () => ({
 }));
 
 vi.mock('../approvals/ActiveDelegationsList', () => ({
-  ActiveDelegationsList: ({ onEdit, onDelete, loading }: any) => (
+  ActiveDelegationsList: ({ onEdit, onEnd, loading }: any) => (
     <div data-testid="active-delegations-list">
       <button onClick={() => onEdit({ id: 1, name: 'Test Delegation' })}>Edit</button>
-      <button onClick={() => onDelete(1)}>Delete</button>
+      <button onClick={() => onEnd(1)}>End</button>
       {loading && <span>Loading...</span>}
     </div>
   ),
 }));
+
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 const mockDelegations = [
   {
@@ -68,8 +71,8 @@ describe('ApprovalDelegationManager', () => {
   it('renders the delegation manager with correct title and description', () => {
     render(<ApprovalDelegationManager />);
     
-    expect(screen.getByText('Approval Delegation Management')).toBeInTheDocument();
-    expect(screen.getByText(/Set up temporary delegation of approval responsibilities/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Approval delegation' })).toBeInTheDocument();
+    expect(screen.getByText(/Let someone else decide your approvals/)).toBeInTheDocument();
   });
 
   it('displays the new delegation button', () => {
@@ -77,12 +80,6 @@ describe('ApprovalDelegationManager', () => {
     
     const newButton = screen.getByRole('button', { name: /new delegation/i });
     expect(newButton).toBeInTheDocument();
-  });
-
-  it('shows information alert about delegations', () => {
-    render(<ApprovalDelegationManager />);
-    
-    expect(screen.getByText(/Delegations allow you to temporarily assign/)).toBeInTheDocument();
   });
 
   it('renders the active delegations list', () => {
@@ -132,7 +129,7 @@ describe('ApprovalDelegationManager', () => {
     
     await waitFor(() => {
       expect(approvalApi.createDelegation).toHaveBeenCalledWith({ test: 'data' });
-      expect(toast.success).toHaveBeenCalledWith('Approval delegation created successfully');
+      expect(toast.success).toHaveBeenCalledWith('Delegation created');
     });
   });
 
@@ -155,12 +152,12 @@ describe('ApprovalDelegationManager', () => {
     
     await waitFor(() => {
       expect(approvalApi.updateDelegation).toHaveBeenCalledWith(1, { test: 'data' });
-      expect(toast.success).toHaveBeenCalledWith('Approval delegation updated successfully');
+      expect(toast.success).toHaveBeenCalledWith('Delegation updated');
     });
   });
 
-  it('handles delegation creation error', async () => {
-    (approvalApi.createDelegation as any).mockRejectedValue(new Error('API Error'));
+  it('shows why a delegation was refused', async () => {
+    (approvalApi.createDelegation as any).mockRejectedValue(new Error('Overlapping delegation exists'));
     
     render(<ApprovalDelegationManager />);
     
@@ -177,34 +174,34 @@ describe('ApprovalDelegationManager', () => {
     fireEvent.click(submitButton);
     
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Failed to save approval delegation');
+      expect(toast.error).toHaveBeenCalledWith('Overlapping delegation exists');
     });
   });
 
-  it('deletes a delegation successfully', async () => {
+  it('ends a delegation', async () => {
     (approvalApi.deleteDelegation as any).mockResolvedValue({ message: 'Deleted' });
     
     render(<ApprovalDelegationManager />);
     
-    const deleteButton = screen.getByText('Delete');
-    fireEvent.click(deleteButton);
+    const endButton = screen.getByText('End');
+    fireEvent.click(endButton);
     
     await waitFor(() => {
       expect(approvalApi.deleteDelegation).toHaveBeenCalledWith(1);
-      expect(toast.success).toHaveBeenCalledWith('Approval delegation deleted successfully');
+      expect(toast.success).toHaveBeenCalledWith('Delegation ended');
     });
   });
 
-  it('handles delegation deletion error', async () => {
-    (approvalApi.deleteDelegation as any).mockRejectedValue(new Error('API Error'));
+  it('shows why a delegation could not be ended', async () => {
+    (approvalApi.deleteDelegation as any).mockRejectedValue(new Error('Overlapping delegation exists'));
     
     render(<ApprovalDelegationManager />);
     
-    const deleteButton = screen.getByText('Delete');
-    fireEvent.click(deleteButton);
+    const endButton = screen.getByText('End');
+    fireEvent.click(endButton);
     
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Failed to delete approval delegation');
+      expect(toast.error).toHaveBeenCalledWith('Overlapping delegation exists');
     });
   });
 

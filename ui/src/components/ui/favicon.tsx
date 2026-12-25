@@ -28,6 +28,7 @@ const pageLabels: Record<string, [string, string]> = {
   '/recycle-bin': ['recycleBin.title', 'Invoice recycle bin'],
   '/statements': ['navigation.bank_statements', 'Bank statements'],
   '/approvals/reports': ['approvalReports.title', 'Approval reports'],
+  '/approvals/delegations': ['approvalDelegation.title', 'Approval delegation'],
   '/reports/accounting-tax-export': ['reports.accounting_tax_export', 'Accounting and tax export'],
   '/reports/:reportType': ['reports.details', 'Report details'],
   '/subscriptions/:id': ['subscriptions.details', 'Subscription details'],

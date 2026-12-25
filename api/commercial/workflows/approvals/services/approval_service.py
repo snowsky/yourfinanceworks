@@ -363,6 +363,48 @@ class ApprovalService:
 
         return approval
 
+    def active_delegator_ids(self, user_id: int) -> List[int]:
+        """Approvers ``user_id`` is standing in for right now."""
+        now = datetime.now(timezone.utc)
+        rows = self.db.query(ApprovalDelegate.approver_id).filter(
+            ApprovalDelegate.delegate_id == user_id,
+            ApprovalDelegate.is_active == True,  # noqa: E712
+            ApprovalDelegate.start_date <= now,
+            ApprovalDelegate.end_date >= now,
+        )
+        return [row[0] for row in rows.distinct()]
+
+    def pending_expense_filter(self, user_id: int):
+        """Pending expense approvals ``user_id`` can decide: their own, plus those
+        of anyone they stand in for, except on their own expenses."""
+        return and_(
+            ExpenseApproval.status == ApprovalStatus.PENDING,
+            ExpenseApproval.is_current_level == True,  # noqa: E712
+            or_(
+                ExpenseApproval.approver_id == user_id,
+                and_(
+                    ExpenseApproval.approver_id.in_(self.active_delegator_ids(user_id)),
+                    ExpenseApproval.expense.has(Expense.user_id.is_distinct_from(user_id)),
+                ),
+            ),
+        )
+
+    def pending_invoice_filter(self, user_id: int):
+        """Same as ``pending_expense_filter``, for invoices."""
+        from core.models.models_per_tenant import Invoice, InvoiceApproval
+
+        return and_(
+            InvoiceApproval.status == ApprovalStatus.PENDING,
+            InvoiceApproval.is_current_level == True,  # noqa: E712
+            or_(
+                InvoiceApproval.approver_id == user_id,
+                and_(
+                    InvoiceApproval.approver_id.in_(self.active_delegator_ids(user_id)),
+                    InvoiceApproval.invoice.has(Invoice.created_by_user_id.is_distinct_from(user_id)),
+                ),
+            ),
+        )
+
     def get_pending_approvals(
         self,
         approver_id: int,
@@ -370,8 +412,8 @@ class ApprovalService:
         offset: Optional[int] = None
     ) -> List[ExpenseApproval]:
         """
-        Pending, current-level approvals assigned to ``approver_id`` in the
-        active organization. Approve/reject act on the active organization's
+        Pending, current-level approvals ``approver_id`` can decide in the
+        active organization, including those they stand in for. Approve/reject act on the active organization's
         database by approval ID, so listing other organizations' approvals
         would wire those actions to the wrong records.
         """
@@ -379,14 +421,11 @@ class ApprovalService:
             self.db.query(ExpenseApproval)
             .options(
                 joinedload(ExpenseApproval.expense),
+                joinedload(ExpenseApproval.approver),
                 joinedload(ExpenseApproval.approved_by),
                 joinedload(ExpenseApproval.rejected_by),
             )
-            .filter(
-                ExpenseApproval.approver_id == approver_id,
-                ExpenseApproval.status == ApprovalStatus.PENDING,
-                ExpenseApproval.is_current_level == True,  # noqa: E712
-            )
+            .filter(self.pending_expense_filter(approver_id))
             .order_by(ExpenseApproval.submitted_at)
         )
         if offset:
@@ -491,6 +530,24 @@ class ApprovalService:
             approval_history=history_items
         )
 
+    def require_no_overlapping_delegation(
+        self, approver_id: int, start_date: datetime, end_date: datetime, exclude_id: Optional[int] = None
+    ) -> None:
+        """An approver has at most one stand-in at a time."""
+        query = self.db.query(ApprovalDelegate).filter(
+            ApprovalDelegate.approver_id == approver_id,
+            ApprovalDelegate.is_active == True,  # noqa: E712
+            ApprovalDelegate.start_date <= end_date,
+            ApprovalDelegate.end_date >= start_date,
+        )
+        if exclude_id is not None:
+            query = query.filter(ApprovalDelegate.id != exclude_id)
+        existing = query.first()
+        if existing:
+            raise ValidationError(
+                f"Overlapping delegation exists from {existing.start_date:%Y-%m-%d} to {existing.end_date:%Y-%m-%d}"
+            )
+
     def create_delegation(
         self, 
         approver_id: int, 
@@ -517,24 +574,12 @@ class ApprovalService:
         delegate = self.db.query(User).filter(User.id == delegate_data.delegate_id).first()
         if not delegate:
             raise ValidationError(f"Delegate {delegate_data.delegate_id} not found")
+        if not delegate.is_active or not can_approve_expenses(delegate):
+            raise ValidationError("The delegate must be an active user who can approve")
 
-        # Check for overlapping delegations
-        existing_delegation = self.db.query(ApprovalDelegate).filter(
-            and_(
-                ApprovalDelegate.approver_id == approver_id,
-                ApprovalDelegate.is_active == True,
-                or_(
-                    and_(
-                        ApprovalDelegate.start_date <= delegate_data.end_date,
-                        ApprovalDelegate.end_date >= delegate_data.start_date
-                    )
-                )
-            )
-        ).first()
-
-        if existing_delegation:
-            raise ValidationError(
-                f"Overlapping delegation exists from {existing_delegation.start_date} to {existing_delegation.end_date}"
+        if delegate_data.is_active:
+            self.require_no_overlapping_delegation(
+                approver_id, delegate_data.start_date, delegate_data.end_date
             )
 
         # Create delegation
@@ -946,11 +991,7 @@ class ApprovalService:
             joinedload(InvoiceApproval.approved_by),
             joinedload(InvoiceApproval.rejected_by)
         ).filter(
-            and_(
-                InvoiceApproval.approver_id == approver_id,
-                InvoiceApproval.status == ApprovalStatus.PENDING,
-                InvoiceApproval.is_current_level == True
-            )
+            self.pending_invoice_filter(approver_id)
         ).order_by(InvoiceApproval.submitted_at.asc())
 
         if offset:

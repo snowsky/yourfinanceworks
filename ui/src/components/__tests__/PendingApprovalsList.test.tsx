@@ -231,4 +231,12 @@ describe('PendingApprovalsList', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load pending expenses');
     expect(screen.queryByText('No pending approvals')).not.toBeInTheDocument();
   });
+
+  it('says whose approval it is when standing in', async () => {
+    vi.mocked(approvalApi.getPendingApprovals).mockResolvedValue({
+      approvals: [{ ...mockApprovals[0], on_behalf_of: 'Ann Approver' }], total: 1,
+    } as never);
+    render(<PendingApprovalsList />);
+    expect(await screen.findByText('For Ann Approver')).toBeInTheDocument();
+  });
 });

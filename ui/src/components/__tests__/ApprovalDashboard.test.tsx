@@ -129,17 +129,19 @@ describe('ApprovalDashboard', () => {
     expect(screen.getByText(help)).toBeInTheDocument();
   });
 
-  it('links to the approval reports, except for viewers', async () => {
+  it('links to the approval reports and delegation, except for viewers', async () => {
     vi.mocked(approvalApi.getDashboardStats).mockResolvedValue(mockStats);
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({ id: 1, email: 'a@example.com', role: 'user' }));
     const { unmount } = render(<ApprovalDashboard />);
     expect(await screen.findByRole('link', { name: 'Approval Reports & Analytics' })).toHaveAttribute('href', '/approvals/reports');
+    expect(screen.getByRole('link', { name: 'Approval delegation' })).toHaveAttribute('href', '/approvals/delegations');
     unmount();
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({ id: 2, email: 'b@example.com', role: 'viewer' }));
     render(<ApprovalDashboard />);
     await screen.findByText('Approved Today');
     expect(screen.queryByRole('link', { name: 'Approval Reports & Analytics' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Approval delegation' })).not.toBeInTheDocument();
     vi.mocked(localStorage.getItem).mockReset();
   });
 });

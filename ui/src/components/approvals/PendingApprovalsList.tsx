@@ -293,6 +293,11 @@ export function PendingApprovalsList({ onApprovalAction }: PendingApprovalsListP
                       <span>
                         Submitted {approval.submitted_at && !isNaN(new Date(approval.submitted_at).getTime()) ? formatDistanceToNow(new Date(approval.submitted_at)) : 'recently'} ago
                       </span>
+                      {approval.on_behalf_of && (
+                        <span className="font-medium text-foreground">
+                          {t('approvalDelegation.on_behalf_of', { defaultValue: 'For {{name}}', name: approval.on_behalf_of })}
+                        </span>
+                      )}
                       {approval.approval_rule && (
                         <span>Rule: {approval.approval_rule.name}</span>
                       )}
