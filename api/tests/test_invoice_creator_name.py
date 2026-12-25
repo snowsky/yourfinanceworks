@@ -8,13 +8,13 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 
 @pytest.fixture
-def auth_headers_with_name(client: TestClient):
+def auth_headers_with_name(client: TestClient, open_signup):
     unique_email = f"creator_{uuid4().hex}@example.com"
     client.post(
         "/api/v1/auth/register",
         json={
             "email": unique_email,
-            "password": "testpass123",
+            "password": "Test-Only-Passw0rd!",
             "first_name": "Creator",
             "last_name": "Person"
         }
@@ -22,7 +22,7 @@ def auth_headers_with_name(client: TestClient):
     
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": unique_email, "password": "testpass123"}
+        json={"email": unique_email, "password": "Test-Only-Passw0rd!"}
     )
     token = response.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
@@ -71,7 +71,7 @@ def test_invoice_creator_name_display(client: TestClient, auth_headers_with_name
     # 3. Get Invoice List (Invoices Page)
     list_resp = client.get("/api/v1/invoices/", headers=auth_headers_with_name)
     assert list_resp.status_code == 200
-    list_data = list_resp.json()
+    list_data = list_resp.json()["items"]
     
     # Find our invoice
     target_invoice = next((i for i in list_data if i["id"] == invoice_id), None)

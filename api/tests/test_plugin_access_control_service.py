@@ -110,6 +110,10 @@ def test_get_or_create_settings_recovers_from_concurrent_insert(db_session):
     used to race into ``UNIQUE(tenant_id)`` IntegrityError because both saw no
     row on SELECT and both ran INSERT. The fix catches the IntegrityError,
     rolls back, and re-reads the winner under ``with_for_update``."""
+    from core.models.models import Tenant
+
+    db_session.add(Tenant(id=4242, name="Racing Tenant", is_active=True))
+    db_session.commit()
     service = PluginAccessControlService(db_session)
 
     real_commit = db_session.commit

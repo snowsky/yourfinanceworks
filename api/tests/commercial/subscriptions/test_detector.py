@@ -172,8 +172,9 @@ def test_price_change_triggers_update(db_session: Session, statement: BankStatem
     assert second.new_subscriptions == 0
     assert second.price_changed_subscriptions == 1
     db_session.refresh(sub)
-    assert sub.amount > original_amount
-    assert sub.last_amount == pytest.approx(bumped_amount, rel=1e-3)
+    # ``amount`` is the current price and ``last_amount`` the one before the change
+    assert sub.amount == pytest.approx(bumped_amount, rel=1e-3)
+    assert sub.last_amount == pytest.approx(original_amount, rel=1e-3)
     assert sub.price_change_acknowledged is False
 
 

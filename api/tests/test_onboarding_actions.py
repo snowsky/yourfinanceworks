@@ -102,7 +102,7 @@ def test_clean_onboarding_name_leaves_real_names_untouched():
 
 @pytest.mark.asyncio
 async def test_extract_applies_name_cleaning(monkeypatch):
-    import commercial.ai.routers.llm as llm_mod
+    import litellm
 
     async def _fake_acompletion(**kwargs):
         return {
@@ -111,7 +111,7 @@ async def test_extract_applies_name_cleaning(monkeypatch):
             ]
         }
 
-    monkeypatch.setattr(llm_mod, "acompletion", _fake_acompletion, raising=False)
+    monkeypatch.setattr(litellm, "acompletion", _fake_acompletion)
     out = await ah._extract_onboarding_action("create a client with john doe email jd@x.com", _Cfg(), None)
     assert out["action"] == "create_client"
     assert out["params"]["name"] == "john doe"  # 'with ' stripped

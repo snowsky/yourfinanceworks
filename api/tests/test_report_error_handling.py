@@ -511,7 +511,7 @@ class TestReportServiceErrorHandling:
         assert result.error_code == "REPORT_004"
         assert result.error_message == "Generation failed"
         assert result.suggestions == ["Try again later"]
-        assert result.retry_attempts == 2
+        assert result.error_details["attempts"] == 2
     
     def test_unexpected_error_handling(self, report_service):
         """Test handling of unexpected errors"""

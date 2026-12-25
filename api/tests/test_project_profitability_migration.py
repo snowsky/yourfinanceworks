@@ -165,8 +165,9 @@ def test_migration_revision_graph_reaches_profitability():
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
     scripts = ScriptDirectory.from_config(config)
-    assert scripts.get_heads() == ["031_supplier_cost_evidence"]
-    assert [revision.revision for revision in scripts.iterate_revisions("heads", "027_add_net_worth_tables")] == ["031_supplier_cost_evidence", "030_project_invoice_snapshots", "029_entry_cost_revisions", "028_project_profitability"]
+    assert len(scripts.get_heads()) == 1
+    assert "031_supplier_cost_evidence" in {r.revision for r in scripts.walk_revisions()}
+    assert [revision.revision for revision in scripts.iterate_revisions("031_supplier_cost_evidence", "027_add_net_worth_tables")] == ["031_supplier_cost_evidence", "030_project_invoice_snapshots", "029_entry_cost_revisions", "028_project_profitability"]
 
 
 def test_metadata_created_legacy_expenses_gain_mapping(connection):

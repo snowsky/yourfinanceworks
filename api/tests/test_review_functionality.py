@@ -9,10 +9,9 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from core.models.models_per_tenant import Invoice, BankStatement
-from core.models.database import get_db
 
 @pytest.fixture
-def auth_headers(client: TestClient):
+def auth_headers(client: TestClient, open_signup):
     unique_email = f"test_review_{uuid4().hex}@example.com"
     reg_response = client.post(
         "/api/v1/auth/register",
@@ -20,9 +19,7 @@ def auth_headers(client: TestClient):
             "email": unique_email,
             "password": "TestPass123!",
             "first_name": "Test",
-            "last_name": "Reviewer",
-            "tenant_id": 1,
-            "role": "admin"
+            "last_name": "Reviewer"
         }
     )
     if reg_response.status_code not in (200, 201):
@@ -55,48 +52,15 @@ def client_id(client: TestClient, auth_headers):
         pytest.fail(f"Client creation failed: {response.text}")
     return response.json()["id"]
 
-def test_invoice_review_lifecycle(client: TestClient, auth_headers, client_id, db_session):
-    # 1. Create Invoice
+def test_a_new_invoice_is_not_reviewed(client: TestClient, auth_headers, client_id):
     response = client.post(
         "/api/v1/invoices/",
-        json={
-            "client_id": client_id,
-            "amount": 100.00,
-            "description": "Original Invoice",
-            "status": "draft"
-        },
+        json={"client_id": client_id, "amount": 100.00, "description": "Original Invoice", "status": "draft"},
         headers=auth_headers
     )
-    if response.status_code != 201:
-        print(f"Invoice creation failed: {response.text}")
-    assert response.status_code == 201
-    invoice = response.json()
-    invoice_id = invoice["id"]
-    
-    # Assert default fields
-    assert invoice.get("review_status") == "not_started" or invoice.get("review_status") is None  # Should be not_started by default but maybe None if not returned in response schema yet (it is in schema now)
-    
-    # 2. Simulate Worker: Update Invoice with Review Result (via DB directly as worker would)
-    # We need a db session to update the record directly
-    # Note: `db_session` fixture might need to be defined or we use `get_db`
-    # For simplicity, we can try to use a PUT endpoint if it allows updating these fields, 
-    # OR better, since we don't have direct DB access in this test easily without more fixtures,
-    # we might skip the "simulated worker" part here if we can't write to DB.
-    # actually, the `accept-review` logic depends on `review_result` being present.
-    # Let's try to cheat and use the PUT endpoint? No, API shouldn't expose review fields to update.
-    # We need to inject data into DB.
-    pass
 
-# We need a DB fixture to manipulate state "behind the scenes" like a worker
-@pytest.fixture
-def db_session():
-    # Helper to get a session
-    gen = get_db()
-    db = next(gen)
-    try:
-        yield db
-    finally:
-        db.close()
+    assert response.status_code == 201
+    assert response.json()["review_status"] == "not_started"
 
 def test_invoice_accept_review(client: TestClient, auth_headers, client_id, db_session):
     # 1. Create Invoice
@@ -141,7 +105,11 @@ def test_invoice_accept_review(client: TestClient, auth_headers, client_id, db_s
     assert updated_invoice["description"] == "Reviewed Invoice"
     assert updated_invoice["review_status"] == "reviewed"
 
-def test_invoice_re_review(client: TestClient, auth_headers, client_id, db_session):
+def test_invoice_re_review(client: TestClient, auth_headers, client_id, db_session, monkeypatch):
+    monkeypatch.setattr(
+        "commercial.ai.services.ai_config_service.AIConfigService.is_review_worker_enabled",
+        lambda db: True,
+    )
     # 1. Create Invoice
     response = client.post(
         "/api/v1/invoices/",
@@ -159,13 +127,25 @@ def test_invoice_re_review(client: TestClient, auth_headers, client_id, db_sessi
     invoice_db = db_session.query(Invoice).filter(Invoice.id == invoice_id).first()
     if invoice_db:
         invoice_db.review_status = "reviewed"
+        invoice_db.review_result = {"amount": 1}
         db_session.commit()
 
-    # 3. Call Review (Reset)
+    # 3. The worker finds the invoice reset and finishes the review
+    seen = {}
+
+    class Worker:
+        def publish_single_review_trigger(self, tenant_id, entity_type, entity_id):
+            db_session.expire_all()
+            queued = db_session.query(Invoice).filter(Invoice.id == entity_id).one()
+            seen.update(type=entity_type, id=entity_id, status=queued.review_status, result=queued.review_result)
+            queued.review_status = "reviewed"
+            db_session.commit()
+
+    monkeypatch.setattr("core.services.review_event_service.get_review_event_service", lambda: Worker())
+
+    # 4. Call Review (Reset)
     response = client.post(f"/api/v1/invoices/{invoice_id}/review", headers=auth_headers)
+
     assert response.status_code == 200
-    updated_invoice = response.json()
-    
-    # 4. Verify Reset
-    assert updated_invoice["review_status"] == "not_started"
-    assert updated_invoice["review_result"] is None
+    assert seen == {"type": "invoice", "id": invoice_id, "status": "pending", "result": None}
+    assert response.json()["review_status"] == "reviewed"

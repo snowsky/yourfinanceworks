@@ -137,7 +137,10 @@ def test_expense_prompts_list_exactly_the_ui_categories(name):
 
 
 def test_server_categories_match_the_ui_list():
-    ts = (ROOT.parent / "ui/src/constants/expenses.ts").read_text()
+    ui_list = ROOT.parent / "ui/src/constants/expenses.ts"
+    if not ui_list.exists():
+        pytest.skip("the web app's source is not next to the API here")
+    ts = ui_list.read_text()
     block = ts[ts.index("EXPENSE_CATEGORY_OPTIONS"):]
     block = block[: block.index("];")]
     assert tuple(re.findall(r"'([^']+)'", block)) == EXPENSE_CATEGORIES

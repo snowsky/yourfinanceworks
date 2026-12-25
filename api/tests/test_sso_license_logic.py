@@ -1,6 +1,6 @@
 
 import pytest
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import patch, call, MagicMock, AsyncMock
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from core.models.models import MasterUser, Tenant
@@ -14,12 +14,16 @@ client = TestClient(app)
 
 @pytest.fixture
 def db_session():
-    from core.database import SessionLocal
+    from core.models.database import SessionLocal
     db = SessionLocal()
     try:
         yield db
     finally:
         db.close()
+
+def sso_checks(check_feature):
+    """Licence checks for SSO itself; signing in also checks other features, such as MFA."""
+    return [c for c in check_feature.call_args_list if c.args[0] == "sso"]
 
 def test_superuser_and_license_bypass_logic(db_session: Session):
     """
@@ -34,8 +38,7 @@ def test_superuser_and_license_bypass_logic(db_session: Session):
     db_session.commit()
 
     # Mock settings
-    with patch("commercial.sso.router.config.IGNORE_LICENSE_FOR_FIRST_SSO_USER", True), \
-         patch("commercial.sso.router.google_oauth_client") as mock_google, \
+    with patch("commercial.sso.router.google_oauth_client") as mock_google, \
          patch("commercial.sso.router._fetch_google_userinfo", new_callable=AsyncMock) as mock_userinfo, \
          patch("commercial.sso.router.check_feature") as mock_check_feature:
         
@@ -60,8 +63,8 @@ def test_superuser_and_license_bypass_logic(db_session: Session):
             assert user1.is_superuser is True
             assert user1.role == "admin"
             
-            # Verify check_feature was NOT called (bypass)
-            mock_check_feature.assert_not_called()
+            # The first user signs in without an SSO licence
+            assert not sso_checks(mock_check_feature)
             mock_check_feature.reset_mock()
 
             # --- PHASE 2: Second User (New Organization) ---
@@ -80,8 +83,8 @@ def test_superuser_and_license_bypass_logic(db_session: Session):
                 user2 = db_session.query(MasterUser).filter(MasterUser.email == "second@example.com").first()
                 assert user2 is None
                 
-                # Verify check_feature was never called because rejection happened before DB creation
-                mock_check_feature.assert_not_called()
+                # Verify the licence was never checked because rejection happened before DB creation
+                assert not sso_checks(mock_check_feature)
 
             # --- PHASE 3: Third User (Joining second org) ---
             # Simulating joining an org (in reality this would be via invite, but let's test gating for existing tenant)
@@ -108,43 +111,16 @@ def test_superuser_and_license_bypass_logic(db_session: Session):
                     response = client.get("/api/v1/auth/google/callback?code=fake_code3&state=test_state3", follow_redirects=False)
 
                     # Verify check_feature WAS called this time
-                    mock_check_feature.assert_called_with("sso", mock_t_db)
+                    assert sso_checks(mock_check_feature) == [call("sso", mock_t_db)]
                     mock_check_feature.reset_mock()
 
-            # --- PHASE 4: Password Registration Gating (New Check) ---
-            # Test that a second user registering via password is gated
-            from core.schemas.user import UserCreate
-            signup_data = {
-                "email": "password_user@example.com",
-                "password": "Password123!",
-                "first_name": "Password",
-                "last_name": "User",
-                "tenant_id": user1.tenant_id, # Joining first org
-                "organization_name": "My Org"
-            }
-            
-            with patch("core.routers.auth.tenant_db_manager.get_tenant_session") as mock_tenant_session_auth:
-                # Mock tenant DB session to show user_count = 1
-                mock_t_db_auth = MagicMock()
-                mock_t_db_auth.query().count.return_value = 1
-                mock_tenant_session_auth.return_value = MagicMock(return_value=mock_t_db_auth)
-                
-                # We need to mock check_feature in core.routers.auth
-                with patch("core.routers.auth.check_feature") as mock_check_feature_auth:
-                    # In auth.py, we check is_global_first_user which is False now
-                    response = client.post("/api/v1/auth/register", json=signup_data)
-                    
-                    # Verify check_feature WAS called
-                    mock_check_feature_auth.assert_called_with("sso", mock_t_db_auth)
-
-    print("\n✅ Superuser and License Bypass Logic test passed!")
-
-if __name__ == "__main__":
-    import sys
-    # Create a simple wrapper to run the test
-    from core.models.database import SessionLocal
-    db = SessionLocal()
-    try:
-        test_superuser_and_license_bypass_logic(db)
-    finally:
-        db.close()
+    # --- PHASE 4: Password sign-up cannot join an existing organization without an invitation ---
+    response = client.post("/api/v1/auth/register", json={
+        "email": "password_user@example.com",
+        "password": "Test-Only-Passw0rd!",
+        "first_name": "Password",
+        "last_name": "User",
+        "tenant_id": user1.tenant_id,
+    })
+    assert response.status_code in (400, 403)
+    assert db_session.query(MasterUser).filter(MasterUser.email == "password_user@example.com").first() is None
