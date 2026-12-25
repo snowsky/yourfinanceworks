@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,8 +29,6 @@ interface ProcessedExpensesListProps {
 
 interface Filters {
   category?: string;
-  min_amount?: number;
-  max_amount?: number;
   sort_by: string;
   sort_order: 'asc' | 'desc';
 }
@@ -44,39 +42,53 @@ export function ProcessedExpensesList({ onViewDetails }: ProcessedExpensesListPr
   const [page, setPage] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<Filters>({
-    sort_by: 'date',
+    sort_by: 'decided_at',
     sort_order: 'desc'
   });
   const [showFilters, setShowFilters] = useState(false);
 
   const pageSize = 10;
+  const requestId = useRef(0);
 
   const fetchExpenses = async () => {
+    const currentRequest = ++requestId.current;
     try {
       setLoading(true);
       const skip = page * pageSize;
       const response = await approvalApi.getProcessedExpenses({
         skip,
-        limit: pageSize
+        limit: pageSize,
+        search: searchQuery,
+        ...filters
       });
+      if (currentRequest !== requestId.current) return;
 
       const data = response.expenses || [];
       setExpenses(data);
       setTotal(response.total || 0);
     } catch (error: any) {
+      if (currentRequest !== requestId.current) return;
       console.error('Failed to fetch processed expenses:', error);
       const errorMessage = error?.message || 'Failed to load processed expenses';
       toast.error(errorMessage);
       setExpenses([]);
       setTotal(0);
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchExpenses();
-  }, [page, filters]);
+  }, [page, filters, searchQuery]);
+
+  const changeFilters = (change: Partial<Filters>) => {
+    setPage(0);
+    setFilters(prev => ({ ...prev, ...change }));
+  };
+
+  const isFiltered = Boolean(searchQuery || filters.category);
+  const byDate = filters.sort_by === 'decided_at';
 
   const handleViewDetails = (expenseId: number) => {
     if (onViewDetails) {
@@ -130,7 +142,7 @@ export function ProcessedExpensesList({ onViewDetails }: ProcessedExpensesListPr
             <Input
               placeholder={t('expenses.search_placeholder')}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setPage(0); setSearchQuery(e.target.value); }}
               className="pl-10"
             />
           </div>
@@ -157,7 +169,7 @@ export function ProcessedExpensesList({ onViewDetails }: ProcessedExpensesListPr
                 <label className="text-sm font-medium mb-2 block">Category</label>
                 <Select
                   value={filters.category || ''}
-                  onValueChange={(value) => setFilters(prev => ({ ...prev, category: value || undefined }))}
+                  onValueChange={(value) => changeFilters({ category: value || undefined })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="All categories" />
@@ -178,13 +190,13 @@ export function ProcessedExpensesList({ onViewDetails }: ProcessedExpensesListPr
                 <label className="text-sm font-medium mb-2 block">{t('approvalDashboard.sort_by')}</label>
                 <Select
                   value={filters.sort_by}
-                  onValueChange={(value) => setFilters(prev => ({ ...prev, sort_by: value }))}
+                  onValueChange={(value) => changeFilters({ sort_by: value })}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="date">{t('approvalDashboard.date')}</SelectItem>
+                    <SelectItem value="decided_at">{t('approvalDashboard.date_decided')}</SelectItem>
                     <SelectItem value="amount">{t('approvalDashboard.amount')}</SelectItem>
                     <SelectItem value="category">{t('approvalDashboard.category')}</SelectItem>
                   </SelectContent>
@@ -195,7 +207,7 @@ export function ProcessedExpensesList({ onViewDetails }: ProcessedExpensesListPr
                 <label className="text-sm font-medium mb-2 block">{t('approvalDashboard.order')}</label>
                 <Select
                   value={filters.sort_order}
-                  onValueChange={(value) => setFilters(prev => ({ ...prev, sort_order: value as 'asc' | 'desc' }))}
+                  onValueChange={(value) => changeFilters({ sort_order: value as 'asc' | 'desc' })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -204,13 +216,13 @@ export function ProcessedExpensesList({ onViewDetails }: ProcessedExpensesListPr
                     <SelectItem value="desc">
                       <div className="flex items-center">
                         <SortDesc className="h-4 w-4 mr-2" />
-                        {t('approvalDashboard.newest_first')}
+                        {byDate ? t('approvalDashboard.newest_first') : t('approvalDashboard.descending')}
                       </div>
                     </SelectItem>
                     <SelectItem value="asc">
                       <div className="flex items-center">
                         <SortAsc className="h-4 w-4 mr-2" />
-                        {t('approvalDashboard.oldest_first')}
+                        {byDate ? t('approvalDashboard.oldest_first') : t('approvalDashboard.ascending')}
                       </div>
                     </SelectItem>
                   </SelectContent>
@@ -248,10 +260,10 @@ export function ProcessedExpensesList({ onViewDetails }: ProcessedExpensesListPr
                 <CheckCircle className="h-12 w-12 text-primary/40" />
               </div>
               <h3 className="text-xl font-semibold mb-2">
-                {t('approvalDashboard.no_processed_expenses_title')}
+                {isFiltered ? t('approvalDashboard.no_matching_expenses_title') : t('approvalDashboard.no_processed_expenses_title')}
               </h3>
               <p className="text-muted-foreground max-w-sm mx-auto mb-8">
-                {t('approvalDashboard.no_processed_expenses_description', "You haven't approved or rejected any expenses yet. Your approval history will appear here.")}
+                {isFiltered ? t('approvalDashboard.no_matching_expenses_description') : t('approvalDashboard.no_processed_expenses_description', "You haven't approved or rejected any expenses yet. Your approval history will appear here.")}
               </p>
             </CardContent>
           </Card>

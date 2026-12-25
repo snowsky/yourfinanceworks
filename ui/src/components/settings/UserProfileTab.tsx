@@ -164,7 +164,7 @@ export const UserProfileTab: React.FC = () => {
 
     const onChangePassword = async () => {
         if (passwordData.new_password !== passwordData.confirm_password) {
-            toast.error(t('settings.profile.passwords_not_match'));
+            toast.error(t('auth.passwords_not_match'));
             return;
         }
         try {
@@ -178,7 +178,7 @@ export const UserProfileTab: React.FC = () => {
             setPasswordData({ current_password: "", new_password: "", confirm_password: "" });
         } catch (error) {
             console.error("Failed to change password:", error);
-            toast.error(t('settings.profile.failed_to_change_password'));
+            toast.error(t('settings.profile.password_change_failed'));
         }
     };
 
