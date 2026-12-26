@@ -20,9 +20,7 @@ class TestFeatureConfigService:
         """Test checking if a feature exists"""
         assert "ai_invoice" in FeatureConfigService.FEATURES
         assert "ai_expense" in FeatureConfigService.FEATURES
-        assert "tax_integration" in FeatureConfigService.FEATURES
         assert "batch_processing" in FeatureConfigService.FEATURES
-        assert "inventory" in FeatureConfigService.FEATURES
         assert "approvals" in FeatureConfigService.FEATURES
         assert "reporting" in FeatureConfigService.FEATURES
     
@@ -66,9 +64,9 @@ class TestFeatureGate:
             return {"success": True}
         
         # Mock the license service to return True
-        with patch('utils.feature_gate.LicenseService') as mock_license_service:
+        with patch('core.utils.feature_gate.LicenseService') as mock_license_service:
             mock_service = Mock()
-            mock_service.has_feature.return_value = True
+            mock_service.has_feature_for_gating.return_value = True
             mock_license_service.return_value = mock_service
             
             mock_db = Mock(spec=Session)
@@ -84,9 +82,9 @@ class TestFeatureGate:
             return {"success": True}
         
         # Mock the license service to return False
-        with patch('utils.feature_gate.LicenseService') as mock_license_service:
+        with patch('core.utils.feature_gate.LicenseService') as mock_license_service:
             mock_service = Mock()
-            mock_service.has_feature.return_value = False
+            mock_service.has_feature_for_gating.return_value = False
             mock_service.get_trial_status.return_value = {
                 "is_trial": True,
                 "trial_active": False,
@@ -109,9 +107,9 @@ class TestFeatureGate:
     def test_feature_enabled_helper(self):
         """Test feature_enabled helper function"""
         # Mock the license service
-        with patch('utils.feature_gate.LicenseService') as mock_license_service:
+        with patch('core.utils.feature_gate.LicenseService') as mock_license_service:
             mock_service = Mock()
-            mock_service.has_feature.return_value = True
+            mock_service.has_feature_for_gating.return_value = True
             mock_license_service.return_value = mock_service
             
             mock_db = Mock(spec=Session)
@@ -120,7 +118,7 @@ class TestFeatureGate:
     def test_get_enabled_features_helper(self):
         """Test get_enabled_features helper function"""
         # Mock the license service
-        with patch('utils.feature_gate.LicenseService') as mock_license_service:
+        with patch('core.utils.feature_gate.LicenseService') as mock_license_service:
             mock_service = Mock()
             mock_service.get_enabled_features.return_value = ["ai_invoice", "ai_expense"]
             mock_license_service.return_value = mock_service

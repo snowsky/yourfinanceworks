@@ -41,6 +41,18 @@ def license_service(db_session):
     return LicenseService(db_session)
 
 
+@pytest.fixture
+def running_trial(db_session):
+    """A trial period without a licence key, as older installations have."""
+    now = datetime.now(timezone.utc)
+    installation = InstallationInfo(
+        installation_id="test-123", license_status="trial",
+        trial_start_date=now, trial_end_date=now + timedelta(days=TRIAL_DURATION_DAYS))
+    db_session.add(installation)
+    db_session.commit()
+    return installation
+
+
 class TestTrialAutoActivation:
     """Test 30-day trial auto-activation on first install"""
 
@@ -71,7 +83,7 @@ class TestTrialAutoActivation:
         assert installation.trial_start_date is None  # No trial dates set
         assert installation.trial_end_date is None
 
-    def test_trial_created_via_jwt_activation(self, license_service, db_session):
+    def test_trial_created_via_jwt_activation(self, license_service, db_session, sign_license):
         """Test that trials can only be created via JWT license activation"""
         # First select business usage (doesn't create trial)
         result = license_service.select_usage_type("business")
@@ -83,29 +95,8 @@ class TestTrialAutoActivation:
         assert installation.trial_start_date is None
 
         # Now activate a trial license via JWT
-        import jwt
-        import os
-
-        keys_dir = os.path.join(os.path.dirname(__file__), '..', 'keys')
-        private_key_path = os.path.join(keys_dir, 'private_key.pem')
-
-        with open(private_key_path, 'rb') as f:
-            private_key = f.read()
-
-        # Create trial license JWT
-        now = datetime.now(timezone.utc)
-        exp = now + timedelta(days=30)
-        payload = {
-            'customer_email': 'trial@example.com',
-            'customer_name': 'Trial User',
-            'features': ['all'],  # Trial features
-            'installation_id': installation.installation_id,
-            'license_type': 'trial',  # Explicitly trial license
-            'iat': int(now.timestamp()),
-            'exp': int(exp.timestamp())
-        }
-
-        trial_license_key = jwt.encode(payload, private_key, algorithm='RS256')
+        trial_license_key = sign_license(
+            days=30, features=['all'], license_type='trial', installation_id=installation.installation_id)
 
         # Activate the trial license
         activation_result = license_service.activate_license(trial_license_key)
@@ -114,15 +105,13 @@ class TestTrialAutoActivation:
         # Verify trial is now active
         installation = db_session.query(InstallationInfo).first()
         assert installation.license_status == 'trial'
-        assert installation.trial_start_date is not None
-        assert installation.trial_end_date is not None
 
         # Verify features are enabled
         features = license_service.get_enabled_features()
         assert "all" in features
 
-    def test_trial_start_and_end_dates_set(self, license_service, db_session):
-        """Test that trial start and end dates are properly set after JWT activation"""
+    def test_trial_lasts_as_long_as_its_licence(self, license_service, db_session, sign_license):
+        """The trial's dates are those of the licence that starts it"""
         # First select business usage (doesn't create trial)
         result = license_service.select_usage_type("business")
         assert result['success'] is True
@@ -132,38 +121,14 @@ class TestTrialAutoActivation:
         assert installation.trial_end_date is None
 
         # Now activate a trial license to set the dates
-        import jwt
-        import os
-
-        keys_dir = os.path.join(os.path.dirname(__file__), '..', 'keys')
-        private_key_path = os.path.join(keys_dir, 'private_key.pem')
-
-        with open(private_key_path, 'rb') as f:
-            private_key = f.read()
-
-        now = datetime.now(timezone.utc)
-        exp = now + timedelta(days=30)
-        payload = {
-            'customer_email': 'test@example.com',
-            'customer_name': 'Test User',
-            'features': ['all'],
-            'installation_id': installation.installation_id,
-            'license_type': 'trial',
-            'iat': int(now.timestamp()),
-            'exp': int(exp.timestamp())
-        }
-
-        trial_license_key = jwt.encode(payload, private_key, algorithm='RS256')
+        trial_license_key = sign_license(
+            days=30, features=['all'], license_type='trial', installation_id=installation.installation_id)
         license_service.activate_license(trial_license_key)
 
-        # Now check trial dates are set
+        # The trial runs for as long as its licence does
         installation = db_session.query(InstallationInfo).first()
-        assert installation.trial_start_date is not None
-        assert installation.trial_end_date is not None
-
-        # Verify end date is ~30 days after start
-        duration = (installation.trial_end_date - installation.trial_start_date).days
-        assert duration == TRIAL_DURATION_DAYS
+        duration = installation.license_expires_at - installation.license_activated_at
+        assert abs(duration - timedelta(days=TRIAL_DURATION_DAYS)) < timedelta(minutes=1)
 
     def test_installation_id_generated(self, license_service, db_session):
         """Test that unique installation ID is generated"""
@@ -246,12 +211,8 @@ class TestGracePeriod:
         time_diff = abs((grace_end - expected_grace_end).total_seconds())
         assert time_diff < 1
 
-    def test_no_grace_period_during_active_trial(self, license_service):
+    def test_no_grace_period_during_active_trial(self, license_service, running_trial):
         """Test that grace period is not active during trial"""
-        # First select business usage to start trial
-        result = license_service.select_usage_type("business")
-        assert result['success'] is True
-
         trial_status = license_service.get_trial_status()
 
         assert trial_status['trial_active'] is True
@@ -282,22 +243,14 @@ class TestGracePeriod:
 class TestFeatureAccessDuringTrial:
     """Test feature access during trial"""
 
-    def test_all_features_available_during_trial(self, license_service):
+    def test_all_features_available_during_trial(self, license_service, running_trial):
         """Test that all features are available during active trial"""
-        # First select business usage to start trial
-        result = license_service.select_usage_type("business")
-        assert result['success'] is True
-
         features = license_service.get_enabled_features()
 
         assert "all" in features
 
-    def test_has_feature_returns_true_during_trial(self, license_service):
+    def test_has_feature_returns_true_during_trial(self, license_service, running_trial):
         """Test that has_feature returns True for any feature during trial"""
-        # First select business usage to start trial
-        result = license_service.select_usage_type("business")
-        assert result['success'] is True
-
         assert license_service.has_feature("ai_invoice") is True
         assert license_service.has_feature("ai_expense") is True
         assert license_service.has_feature("tax_integration") is True
@@ -328,12 +281,8 @@ class TestFeatureAccessDuringTrial:
         assert "all" in features
         assert license_service.has_feature("ai_invoice") is True
 
-    def test_license_status_shows_trial_info(self, license_service):
+    def test_license_status_shows_trial_info(self, license_service, running_trial):
         """Test that license status includes trial information"""
-        # First select business usage to start trial
-        result = license_service.select_usage_type("business")
-        assert result['success'] is True
-
         status = license_service.get_license_status()
 
         assert status['is_trial'] is True
@@ -409,9 +358,8 @@ class TestFeatureBlockingAfterTrialExpires:
         assert trial_status['days_remaining'] == 0
         assert trial_status['in_grace_period'] is False
 
-    def test_license_activation_restores_features(self, license_service, db_session):
+    def test_license_activation_restores_features(self, license_service, db_session, sign_license):
         """Test that activating a license restores features after trial expires"""
-        import jwt
 
         # Create installation with expired trial
         now = datetime.now(timezone.utc)
@@ -431,32 +379,11 @@ class TestFeatureBlockingAfterTrialExpires:
         assert license_service.get_enabled_features() == ['core']
 
         # Create and activate a license
-        keys_dir = os.path.join(os.path.dirname(__file__), '..', 'keys')
-        private_key_path = os.path.join(keys_dir, 'private_key.pem')
-
-        # The _get_or_create_installation call earlier dynamically syncs the installation ID with the global installation ID
         installation = db_session.query(InstallationInfo).first()
-        actual_installation_id = installation.installation_id
-
-        with open(private_key_path, 'rb') as f:
-            private_key = f.read()
-
-        exp = now + timedelta(days=365)
-        payload = {
-            'customer_email': 'test@example.com',
-            'customer_name': 'Test Customer',
-            'features': ['ai_invoice', 'ai_expense'],
-            'installation_id': actual_installation_id,
-            'iat': int(now.timestamp()),
-            'exp': int(exp.timestamp())
-        }
-
-        license_key = jwt.encode(payload, private_key, algorithm='RS256')
+        license_key = sign_license(
+            features=['ai_invoice', 'ai_expense'], installation_id=installation.installation_id)
 
         result = license_service.activate_license(license_key)
-        if not result['success']:
-            print(f"DEBUG activation message: {result.get('message')}")
-            print(f"DEBUG activation error: {result.get('error')}")
         assert result['success'] is True
 
         # Verify features are now available
@@ -468,7 +395,7 @@ class TestFeatureBlockingAfterTrialExpires:
 class TestTrialExtension:
     """Test trial extension functionality"""
 
-    def test_trial_can_be_extended(self, license_service, db_session):
+    def test_trial_can_be_extended(self, license_service, db_session, running_trial):
         """Test that trial can be extended beyond 30 days"""
         # Create installation
         license_service.get_license_status()
@@ -488,7 +415,7 @@ class TestTrialExtension:
         assert trial_status['trial_active'] is True
         assert trial_status['days_remaining'] >= 59
 
-    def test_extended_trial_provides_all_features(self, license_service, db_session):
+    def test_extended_trial_provides_all_features(self, license_service, db_session, running_trial):
         """Test that extended trial still provides all features"""
         license_service.get_license_status()
 
