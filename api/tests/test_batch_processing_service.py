@@ -192,13 +192,49 @@ class TestBatchProcessingServiceJobCreation:
                 user_id=1,
                 api_client_id="test_client",
                 export_destination_id=1,
-                document_types=["invoice", "expense"]
+                document_types=["invoice", "expense", "statement"]
             )
         
-        # Verify document types were set
-        call_args = mock_db.add.call_args_list
-        job_arg = call_args[0][0][0]
-        assert job_arg.document_types == ["invoice", "expense"]
+        # Verify document types were set, one for each file
+        added = [call.args[0] for call in mock_db.add.call_args_list]
+        assert added[0].document_types == ["invoice", "expense", "statement"]
+        assert [f.document_type for f in added[1:]] == ["invoice", "expense", "statement"]
+
+    @pytest.mark.asyncio
+    async def test_document_types_must_match_the_files(self, batch_service, mock_db, sample_export_destination, sample_files):
+        mock_db.query.return_value.filter.return_value.first.return_value = sample_export_destination
+
+        with pytest.raises(ValueError, match="must match number of files"):
+            await batch_service.create_batch_job(
+                files=sample_files,
+                tenant_id=1,
+                user_id=1,
+                api_client_id="test_client",
+                export_destination_id=1,
+                document_types=["invoice", "expense"]
+            )
+
+    @pytest.mark.asyncio
+    async def test_detected_types_may_repeat(self, batch_service, mock_db, sample_export_destination):
+        """Two invoices and an expense, with the types left to the app"""
+        mock_db.query.return_value.filter.return_value.first.return_value = sample_export_destination
+        files = [
+            {"filename": name, "content": b"content", "size": 7}
+            for name in ("invoice_1.pdf", "receipt.jpg", "invoice_2.pdf")
+        ]
+
+        with patch.object(batch_service, '_store_file_to_disk', return_value='/path/to/file'):
+            await batch_service.create_batch_job(
+                files=files,
+                tenant_id=1,
+                user_id=1,
+                api_client_id="test_client",
+                export_destination_id=1,
+            )
+
+        added = [call.args[0] for call in mock_db.add.call_args_list]
+        assert added[0].document_types == ["invoice", "expense"]
+        assert [f.document_type for f in added[1:]] == ["invoice", "expense", "invoice"]
 
 
 class TestBatchProcessingServiceProgressTracking:
@@ -467,13 +503,14 @@ class TestBatchProcessingServiceHelperMethods:
         assert len(job_id) == 36  # UUID format
         uuid.UUID(job_id)  # Should not raise
 
-    def test_determine_document_type(self, batch_service):
+    @pytest.mark.asyncio
+    async def test_determine_document_type(self, batch_service):
         """Test document type determination from filename"""
-        assert batch_service.determine_document_type("invoice_001.pdf") == "invoice"
-        assert batch_service.determine_document_type("INV-2024-001.pdf") == "invoice"
-        assert batch_service.determine_document_type("expense_receipt.jpg") == "expense"
-        assert batch_service.determine_document_type("bank_statement.pdf") == "statement"
-        assert batch_service.determine_document_type("unknown_file.pdf") == "expense"  # Default
+        assert await batch_service.determine_document_type("invoice_001.pdf") == "invoice"
+        assert await batch_service.determine_document_type("INV-2024-001.pdf") == "invoice"
+        assert await batch_service.determine_document_type("expense_receipt.jpg") == "expense"
+        assert await batch_service.determine_document_type("bank_statement.pdf") == "statement"
+        assert await batch_service.determine_document_type("unknown_file.pdf") == "expense"  # Default
 
     def test_validate_file_type(self, batch_service):
         """Test file type validation"""

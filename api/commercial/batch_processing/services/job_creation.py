@@ -92,17 +92,6 @@ class BatchJobCreationMixin:
 
             job_id = self.generate_job_id()
 
-            if not document_types:
-                document_types = []
-                for file_info in files:
-                    filename = file_info.get('filename', '')
-                    doc_type = await self.determine_document_type(
-                        filename, content=file_info.get('content')
-                    )
-                    if doc_type not in document_types:
-                        document_types.append(doc_type)
-
-            file_document_types = []
             if document_types:
                 if len(document_types) == 1:
                     file_document_types = [document_types[0]] * len(files)
@@ -122,7 +111,7 @@ class BatchJobCreationMixin:
                         content=file_info.get('content')
                     )
                     file_document_types.append(doc_type)
-                document_types = list(set(file_document_types))
+                document_types = list(dict.fromkeys(file_document_types))
 
             batch_job = BatchProcessingJob(
                 job_id=job_id,

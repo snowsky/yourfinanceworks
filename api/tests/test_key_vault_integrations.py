@@ -70,7 +70,7 @@ class TestKeyVaultFactory:
     
     def test_validate_provider_config_invalid(self):
         """Test validation with invalid provider."""
-        config = EncryptionConfig(KEY_VAULT_PROVIDER="invalid_provider")
+        config = Mock(KEY_VAULT_PROVIDER="invalid_provider")
         
         result = KeyVaultFactory.validate_provider_config(config)
         
@@ -81,11 +81,11 @@ class TestKeyVaultFactory:
 class TestAWSKMSProvider:
     """Test AWS KMS provider."""
     
-    @patch('api.integrations.aws_kms_provider.boto3')
+    @patch('commercial.integrations.aws_kms_provider.boto3')
     def test_initialization(self, mock_boto3):
         """Test AWS KMS provider initialization."""
         mock_client = Mock()
-        mock_boto3.client.return_value = mock_client
+        mock_boto3.Session.return_value.client.return_value = mock_client
         
         config = EncryptionConfig(
             KEY_VAULT_PROVIDER="aws_kms",
@@ -97,9 +97,9 @@ class TestAWSKMSProvider:
         
         assert provider.region == "us-east-1"
         assert provider.master_key_id == "test-key-id"
-        mock_boto3.client.assert_called_once()
+        mock_boto3.Session.return_value.client.assert_called_once()
     
-    @patch('api.integrations.aws_kms_provider.boto3')
+    @patch('commercial.integrations.aws_kms_provider.boto3')
     def test_generate_data_key(self, mock_boto3):
         """Test data key generation."""
         mock_client = Mock()
@@ -108,7 +108,7 @@ class TestAWSKMSProvider:
             'CiphertextBlob': b'test-encrypted-key',
             'KeyId': 'test-key-id'
         }
-        mock_boto3.client.return_value = mock_client
+        mock_boto3.Session.return_value.client.return_value = mock_client
         
         config = EncryptionConfig(
             KEY_VAULT_PROVIDER="aws_kms",
@@ -124,14 +124,14 @@ class TestAWSKMSProvider:
         assert 'key_id' in result
         mock_client.generate_data_key.assert_called_once()
     
-    @patch('api.integrations.aws_kms_provider.boto3')
+    @patch('commercial.integrations.aws_kms_provider.boto3')
     def test_health_check(self, mock_boto3):
         """Test health check."""
         mock_client = Mock()
         mock_client.describe_key.return_value = {
             'KeyMetadata': {'KeyState': 'Enabled'}
         }
-        mock_boto3.client.return_value = mock_client
+        mock_boto3.Session.return_value.client.return_value = mock_client
         
         config = EncryptionConfig(
             KEY_VAULT_PROVIDER="aws_kms",
@@ -150,9 +150,9 @@ class TestAWSKMSProvider:
 class TestAzureKeyVaultProvider:
     """Test Azure Key Vault provider."""
     
-    @patch('api.integrations.azure_keyvault_provider.KeyClient')
-    @patch('api.integrations.azure_keyvault_provider.SecretClient')
-    @patch('api.integrations.azure_keyvault_provider.DefaultAzureCredential')
+    @patch('commercial.integrations.azure_keyvault_provider.KeyClient')
+    @patch('commercial.integrations.azure_keyvault_provider.SecretClient')
+    @patch('commercial.integrations.azure_keyvault_provider.DefaultAzureCredential')
     def test_initialization(self, mock_credential, mock_secret_client, mock_key_client):
         """Test Azure Key Vault provider initialization."""
         config = EncryptionConfig(
@@ -167,9 +167,9 @@ class TestAzureKeyVaultProvider:
         mock_key_client.assert_called_once()
         mock_secret_client.assert_called_once()
     
-    @patch('api.integrations.azure_keyvault_provider.KeyClient')
-    @patch('api.integrations.azure_keyvault_provider.SecretClient')
-    @patch('api.integrations.azure_keyvault_provider.DefaultAzureCredential')
+    @patch('commercial.integrations.azure_keyvault_provider.KeyClient')
+    @patch('commercial.integrations.azure_keyvault_provider.SecretClient')
+    @patch('commercial.integrations.azure_keyvault_provider.DefaultAzureCredential')
     def test_generate_data_key(self, mock_credential, mock_secret_client, mock_key_client):
         """Test data key generation."""
         mock_secret = Mock()
@@ -199,7 +199,7 @@ class TestAzureKeyVaultProvider:
 class TestHashiCorpVaultProvider:
     """Test HashiCorp Vault provider."""
     
-    @patch('api.integrations.hashicorp_vault_provider.hvac')
+    @patch('commercial.integrations.hashicorp_vault_provider.hvac')
     def test_initialization(self, mock_hvac):
         """Test HashiCorp Vault provider initialization."""
         mock_client = Mock()
@@ -219,7 +219,7 @@ class TestHashiCorpVaultProvider:
         mock_hvac.Client.assert_called_once()
         mock_client.is_authenticated.assert_called_once()
     
-    @patch('api.integrations.hashicorp_vault_provider.hvac')
+    @patch('commercial.integrations.hashicorp_vault_provider.hvac')
     def test_health_check(self, mock_hvac):
         """Test health check."""
         mock_client = Mock()
@@ -263,7 +263,7 @@ def mock_config():
 
 def test_key_vault_factory_unsupported_provider():
     """Test factory with unsupported provider."""
-    config = EncryptionConfig(KEY_VAULT_PROVIDER="unsupported")
+    config = Mock(KEY_VAULT_PROVIDER="unsupported")
     
     with pytest.raises(EncryptionError, match="Unsupported key vault provider"):
         KeyVaultFactory.create_provider(config)
@@ -275,3 +275,8 @@ def test_key_vault_factory_local_provider():
     
     with pytest.raises(EncryptionError, match="Local provider should be handled"):
         KeyVaultFactory.create_provider(config)
+
+
+def test_configuration_refuses_an_unknown_provider():
+    with pytest.raises(ValueError, match="Invalid key vault provider"):
+        EncryptionConfig(KEY_VAULT_PROVIDER="unsupported")

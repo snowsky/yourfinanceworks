@@ -5,32 +5,46 @@ This test simulates the OCR worker encrypting expense data and the API service
 decrypting it to ensure the encryption/decryption flow works correctly.
 """
 
+import base64
 import pytest
 import json
 import os
-import tempfile
 from datetime import datetime, timezone
 from typing import Dict, Any
 
-from core.services.encryption_service import EncryptionService, get_encryption_service
-from core.services.key_management_service import KeyManagementService, get_key_management_service
-from core.models.database import SessionLocal
-from core.models.models_per_tenant import Expense, ExpenseAttachment
-from encryption_config import EncryptionConfig
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import core.services.key_management_service as kms_module
+from core.exceptions.encryption_exceptions import DecryptionError
+from core.models.models import Tenant, TenantKey
+from core.services.encryption_service import EncryptionService
+from core.services.key_management_service import KeyManagementService
 
 
 class TestOCREncryptionIntegration:
     """Test OCR worker encryption and API service decryption integration."""
     
     @pytest.fixture
-    def encryption_service(self):
-        """Get encryption service instance."""
-        return get_encryption_service()
+    def key_management_service(self, monkeypatch, tmp_path):
+        """The real key service, keeping its keys in a database of its own."""
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Tenant.__table__.create(engine)
+        TenantKey.__table__.create(engine)
+        monkeypatch.setattr(kms_module, "get_db_session", sessionmaker(bind=engine))
+        monkeypatch.setattr(KeyManagementService, "audit_key_access", lambda *args, **kwargs: None)
+        monkeypatch.setenv("MASTER_KEY", base64.b64encode(os.urandom(32)).decode())
+        monkeypatch.setenv("MASTER_KEY_PATH", str(tmp_path / "master.key"))
+        yield KeyManagementService()
+        engine.dispose()
     
     @pytest.fixture
-    def key_management_service(self):
-        """Get key management service instance."""
-        return get_key_management_service()
+    def encryption_service(self, key_management_service):
+        """The encryption service the worker and the API share."""
+        return EncryptionService(key_management_service=key_management_service)
     
     @pytest.fixture
     def test_tenant_id(self):
@@ -156,7 +170,7 @@ class TestOCREncryptionIntegration:
         assert decrypted_data == test_data
         
         # Tenant 2 cannot decrypt tenant 1's data
-        with pytest.raises(Exception):
+        with pytest.raises(DecryptionError):
             encryption_service.decrypt_json(encrypted_data, tenant_2)
     
     def test_large_ocr_data_encryption(self, encryption_service, test_tenant_id):
@@ -340,16 +354,12 @@ class TestOCREncryptionIntegration:
         
         # Test corrupted encrypted data
         valid_encrypted = encryption_service.encrypt_data("test", test_tenant_id)
-        corrupted_data = valid_encrypted[:-5] + "XXXXX"  # Corrupt the end
+        raw = bytearray(base64.b64decode(valid_encrypted))
+        raw[-1] ^= 1
+        corrupted_data = base64.b64encode(bytes(raw)).decode("ascii")
         
-        # Should handle gracefully (might return original or raise exception)
-        try:
-            result = encryption_service.decrypt_data(corrupted_data, test_tenant_id)
-            # If it returns something, it should be the corrupted data as fallback
-            assert isinstance(result, str)
-        except Exception:
-            # Or it might raise an exception, which is also acceptable
-            pass
+        with pytest.raises(DecryptionError):
+            encryption_service.decrypt_data(corrupted_data, test_tenant_id)
     
     def test_cache_functionality(self, encryption_service, test_tenant_id, sample_ocr_data):
         """Test that encryption service caching works correctly."""
