@@ -717,6 +717,13 @@
     "payment_update_note": "Vous pouvez mettre à jour le montant payé pour cette facture approuvée pour enregistrer les paiements partiels."
   },
   "clients": {
+    "picker": {
+      "searching": "Recherche en cours...",
+      "search_failed": "Impossible de rechercher les clients. Veuillez réessayer.",
+      "owing": "Clients avec un solde impayé",
+      "others": "Autres clients",
+      "all": "Tous les clients"
+    },
     "title": "Clients",
     "description": "Gérez les informations et soldes de vos clients",
     "manage_clients_description": "Gérez et suivez tous vos clients en un seul endroit",
