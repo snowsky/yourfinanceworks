@@ -95,6 +95,9 @@ export function InvoiceForm({
     prefillNewClient
   });
 
+  // A paid invoice is locked until its status is changed.
+  const isInvoicePaid = isEdit && invoiceForm.form.watch("status") === "paid";
+
   const clientManagement = useClientManagement({
     clients: invoiceForm.clients,
     setClients: (clients) => invoiceForm.setClients(clients),
@@ -474,7 +477,7 @@ export function InvoiceForm({
             form={invoiceForm.form}
             clients={invoiceForm.clients}
             isEdit={isEdit}
-            isInvoicePaid={false}
+            isInvoicePaid={isInvoicePaid}
             tenantInfo={invoiceForm.tenantInfo}
             showNewClientDialog={clientManagement.showNewClientDialog}
             setShowNewClientDialog={clientManagement.setShowNewClientDialog}
@@ -488,7 +491,7 @@ export function InvoiceForm({
           <InvoiceItemsSection
             form={invoiceForm.form}
             isEdit={isEdit}
-            isInvoicePaid={false}
+            isInvoicePaid={isInvoicePaid}
             submitting={invoiceForm.submitting}
             itemKeyCounter={itemKeyCounter}
             setItemKeyCounter={setItemKeyCounter}
@@ -498,7 +501,7 @@ export function InvoiceForm({
           <InvoiceDiscountSection
             form={invoiceForm.form}
             isEdit={isEdit}
-            isInvoicePaid={false}
+            isInvoicePaid={isInvoicePaid}
             availableDiscountRules={invoiceForm.availableDiscountRules}
             appliedDiscountRule={invoiceForm.appliedDiscountRule}
             calculateSubtotal={invoiceForm.calculateSubtotal}

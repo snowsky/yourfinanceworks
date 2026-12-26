@@ -210,10 +210,10 @@ describe('File Upload Integration', () => {
       render(<FileUploadArea portfolioId={1} />, { wrapper: Wrapper });
 
       expect(
-        screen.getByText('Import Holdings from File')
+        screen.getByText('file_upload.import_portfolio_data')
       ).toBeInTheDocument();
       expect(
-        screen.getByText('Select Holdings Files')
+        screen.getByText('file_upload.select_portfolio_files')
       ).toBeInTheDocument();
     });
   });

@@ -76,7 +76,7 @@ describe('PluginContext', () => {
   beforeEach(() => {
     // Mock localStorage
     mockLocalStorage = {
-      getItem: vi.fn(),
+      getItem: vi.fn((key: string) => (key === 'user' ? '{"id":1}' : null)), // signed in
       setItem: vi.fn(),
       removeItem: vi.fn(),
       clear: vi.fn(),
@@ -162,12 +162,14 @@ describe('PluginContext', () => {
       expect(screen.getByTestId('plugin-count')).toHaveTextContent('2');
     });
 
-    // It should fallback to empty list but keep discovery errors/status
     expect(screen.getByTestId('enabled-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('storage-error')).toHaveTextContent('Failed to load plugin settings from server');
+    expect(window.dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'plugin-storage-warning' }));
   });
 
-  it('should handle invalid JSON in localStorage', async () => {
-    mockLocalStorage.getItem.mockReturnValue('invalid json');
+  it('should ignore enabled plugins that are not installed, and start only the enabled ones', async () => {
+    (apiRequest as any).mockImplementation((path: string) =>
+      Promise.resolve(path === '/plugins/settings' ? { enabled_plugins: ['investments', 'not-installed'] } : { plugins: [] }));
 
     render(
       <PluginProvider>
@@ -176,28 +178,31 @@ describe('PluginContext', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('storage-error')).toHaveTextContent('Failed to load plugin states - using defaults');
-    });
-
-    expect(screen.getByTestId('enabled-count')).toHaveTextContent('0');
-  });
-
-  it('should validate plugin data and filter invalid entries', async () => {
-    mockLocalStorage.getItem.mockReturnValue('["investments", "", null, 123, "valid-plugin"]');
-
-    render(
-      <PluginProvider>
-        <TestComponent />
-      </PluginProvider>
-    );
-
-    await waitFor(() => {
-      // Only 1 enabled plugin should remain (investments) since "valid-plugin" doesn't exist in discovery
       expect(screen.getByTestId('enabled-count')).toHaveTextContent('1');
     });
-
-    // Should only keep valid string plugin IDs that exist in the discovered plugins
     expect(screen.getByTestId('investments-enabled')).toHaveTextContent('true');
+    const started = vi.mocked(window.dispatchEvent).mock.calls
+      .map(([event]) => event as CustomEvent)
+      .filter((event) => event.type === 'plugin-initialized')
+      .map((event) => event.detail.pluginId);
+    expect(started).toEqual(['investments']);
+  });
+
+  it('should not ask the server for settings when signed out', async () => {
+    mockLocalStorage.getItem.mockReturnValue(null);
+    vi.mocked(apiRequest).mockClear();
+
+    render(
+      <PluginProvider>
+        <TestComponent />
+      </PluginProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('plugin-count')).toHaveTextContent('2');
+    });
+    expect(apiRequest).not.toHaveBeenCalled();
+    expect(screen.getByTestId('storage-error')).toHaveTextContent('none');
   });
 
   it('should toggle plugin state and persist to API', async () => {
@@ -260,6 +265,7 @@ describe('PluginContext', () => {
     });
 
     // Trigger auth-changed
+    vi.mocked(window.dispatchEvent).mockRestore();
     window.dispatchEvent(new Event('auth-changed'));
 
     await waitFor(() => {

@@ -76,16 +76,6 @@ export function useClientManagement({ clients, setClients, tenantInfo }: UseClie
     }
   }, [newClientForm, tenantInfo, clients, setClients, resetNewClientForm, t, navigate]);
 
-  // Refresh client list
-  const refreshClientList = useCallback(async () => {
-    try {
-      const clientsData = await clientApi.getClients();
-      setClients(clientsData);
-    } catch (error) {
-      console.error("Failed to refresh client list:", error);
-    }
-  }, [setClients]);
-
   // Handle client selection change
   const handleClientChange = useCallback((clientId: string, onClientChange?: (client: Client | undefined) => void) => {
     const selectedClient = clients.find(c => c.id.toString() === clientId);
@@ -105,7 +95,6 @@ export function useClientManagement({ clients, setClients, tenantInfo }: UseClie
     // Actions
     resetNewClientForm,
     handleCreateClient,
-    refreshClientList,
     handleClientChange,
   };
 }

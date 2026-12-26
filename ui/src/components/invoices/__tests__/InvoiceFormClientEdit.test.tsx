@@ -17,6 +17,10 @@ vi.mock('@/lib/api', async (orig) => {
   const actual = await (orig() as Promise<any>)
   return {
     ...actual,
+    discountRulesApi: { ...actual.discountRulesApi, getDiscountRules: () => Promise.resolve([]) },
+    tenantApi: { ...actual.tenantApi, getTenantInfo: () => Promise.resolve({ default_currency: 'USD' }) },
+    settingsApi: { ...actual.settingsApi, getSettings: () => Promise.resolve({}) },
+    expenseApi: { ...actual.expenseApi, getExpensesFiltered: () => Promise.resolve([]) },
     clientApi: {
       ...actual.clientApi,
       getClients: () => mockGetClients(),
@@ -29,7 +33,7 @@ vi.mock('@/lib/api', async (orig) => {
   }
 })
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 describe('InvoiceForm client editing rules', () => {
   beforeEach(() => {
@@ -38,8 +42,8 @@ describe('InvoiceForm client editing rules', () => {
     mockGetInvoice.mockReset()
   })
 
-  it('allows changing client when invoice not paid and updates currency to preferred', async () => {
-    mockGetClients.mockResolvedValueOnce(clients)
+  it('allows changing client when invoice not paid and keeps the invoice currency', async () => {
+    mockGetClients.mockResolvedValueOnce({ items: clients, total: 2 })
     const invoice = {
       id: 7,
       number: 'INV-0007',
@@ -54,7 +58,7 @@ describe('InvoiceForm client editing rules', () => {
       paid_amount: 0,
       status: 'draft',
       notes: '',
-      items: [],
+      items: [{ id: 1, description: 'Work', quantity: 1, price: 10, amount: 10 }],
       is_recurring: false,
     }
 
@@ -64,17 +68,15 @@ describe('InvoiceForm client editing rules', () => {
     await waitFor(() => expect(screen.getByText('Client A')).toBeInTheDocument())
 
     // Open client select
-    const clientTrigger = screen.getByText('invoices.select_a_client')
+    const clientTrigger = screen.getByText('Client A').closest('button')!
     fireEvent.click(clientTrigger)
     // Choose Client B
     fireEvent.click(screen.getByText('Client B'))
 
-    // Open currency select and ensure it changed to preferred USD (already USD, still valid)
-    // We assert by saving later (updateInvoice called with client_id 2 and currency 'USD')
     mockUpdateInvoice.mockResolvedValueOnce({ ...invoice, client_id: 2, currency: 'USD' })
 
     // Submit
-    fireEvent.click(screen.getByText('invoices.update_invoice'))
+    fireEvent.submit(document.querySelector('form')!)
 
     await waitFor(() => {
       expect(mockUpdateInvoice).toHaveBeenCalled()
@@ -84,8 +86,8 @@ describe('InvoiceForm client editing rules', () => {
     })
   })
 
-  it('disables client change when invoice is paid', async () => {
-    mockGetClients.mockResolvedValueOnce(clients)
+  it('locks the client, items and discount of a paid invoice', async () => {
+    mockGetClients.mockResolvedValueOnce({ items: clients, total: 2 })
     const paidInvoice = {
       id: 12,
       number: 'INV-0012',
@@ -100,7 +102,7 @@ describe('InvoiceForm client editing rules', () => {
       paid_amount: 100,
       status: 'paid',
       notes: '',
-      items: [],
+      items: [{ id: 1, description: 'Work', quantity: 1, price: 10, amount: 10 }],
       is_recurring: false,
     }
 
@@ -109,8 +111,11 @@ describe('InvoiceForm client editing rules', () => {
     await waitFor(() => expect(screen.getByText('Client A')).toBeInTheDocument())
 
     // Client selector should be disabled (trigger not clickable -> no menu opens)
-    const clientTrigger = screen.getByText('Client A')
+    const clientTrigger = screen.getByText('Client A').closest('button')!
+    expect(clientTrigger).toBeDisabled()
     fireEvent.click(clientTrigger)
+    expect(screen.getByDisplayValue('Work')).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /New Client/ })).toBeNull()
     // Menu should not appear
     expect(screen.queryByText('Client B')).toBeNull()
   })

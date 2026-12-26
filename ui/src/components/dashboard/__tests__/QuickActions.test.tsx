@@ -12,7 +12,7 @@ vi.mock('@/lib/api', () => ({
         {
           id: 1,
           expense_id: 123,
-          expense: { amount: 100 }
+          expense: { amount: 100, currency: 'EUR' }
         }
       ],
       total: 1
@@ -39,13 +39,6 @@ vi.mock('react-router-dom', async () => {
     useNavigate: () => mockNavigate
   };
 });
-
-// Mock react-i18next
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, defaultValue?: string) => defaultValue || key
-  })
-}));
 
 // Mock sonner
 vi.mock('sonner', () => ({
@@ -77,12 +70,12 @@ describe('QuickActions', () => {
     vi.clearAllMocks();
   });
 
-  it('renders quick actions title and subtitle', async () => {
+  it('renders the two groups of actions', async () => {
     renderWithProviders(<QuickActions />);
     
     await waitFor(() => {
-      expect(screen.getByText('Quick Actions')).toBeInTheDocument();
-      expect(screen.getByText('Common tasks and shortcuts')).toBeInTheDocument();
+      expect(screen.getByText('Core Actions')).toBeInTheDocument();
+      expect(screen.getByText('Operations')).toBeInTheDocument();
     });
   });
 
@@ -123,8 +116,16 @@ describe('QuickActions', () => {
     await waitFor(() => {
       expect(screen.getByText('Needs Attention')).toBeInTheDocument();
       expect(screen.getByText('Expense #123')).toBeInTheDocument();
-      expect(screen.getByText('$100')).toBeInTheDocument();
+      expect(screen.getByText('€100.00')).toBeInTheDocument();
     });
+  });
+
+  it('opens the approvals page from a pending item', async () => {
+    renderWithProviders(<QuickActions />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/approvals');
   });
 
   it('handles action clicks correctly', async () => {

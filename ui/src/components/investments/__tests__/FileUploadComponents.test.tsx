@@ -128,8 +128,8 @@ describe('File Upload Components', () => {
         <FileUploadArea portfolioId={1} />
       );
 
-      expect(screen.getByText('Import Holdings from File')).toBeInTheDocument();
-      expect(screen.getByText(/Upload PDF or CSV files/)).toBeInTheDocument();
+      expect(screen.getByText('file_upload.import_portfolio_data')).toBeInTheDocument();
+      expect(screen.getByText('file_upload.upload_description')).toBeInTheDocument();
     });
 
     it('displays file upload component', () => {
@@ -137,7 +137,7 @@ describe('File Upload Components', () => {
         <FileUploadArea portfolioId={1} />
       );
 
-      expect(screen.getByText('Select Holdings Files')).toBeInTheDocument();
+      expect(screen.getByText('file_upload.select_portfolio_files')).toBeInTheDocument();
     });
 
     it('shows clear and upload buttons', () => {
@@ -145,8 +145,8 @@ describe('File Upload Components', () => {
         <FileUploadArea portfolioId={1} />
       );
 
-      expect(screen.getByRole('button', { name: /Clear/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Upload Files/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'file_upload.clear' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'file_upload.upload_files' })).toBeInTheDocument();
     });
 
     it('displays alert about background processing', () => {
@@ -154,7 +154,7 @@ describe('File Upload Components', () => {
         <FileUploadArea portfolioId={1} />
       );
 
-      expect(screen.getByText(/Files will be processed in the background/)).toBeInTheDocument();
+      expect(screen.getAllByText('file_upload.processing_note').length).toBeGreaterThan(0);
     });
   });
 
