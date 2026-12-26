@@ -48,7 +48,6 @@ async def summarize_client_notes(
         # Combine notes into a single text
         notes_text = "\n".join([f"- {note.note} (Date: {note.created_at.strftime('%Y-%m-%d')})" for note in notes])
         logger.info(f"Summarize Client Notes: Found {len(notes)} notes for client {client_id}")
-        logger.info(f"Summarize Client Notes: Notes text: {notes_text}")
 
         # Get AI config
         ai_config = db.query(AIConfig).filter(
@@ -98,7 +97,6 @@ Client Notes:
 Summary ({language}):"""
 
         logger.info(f"Summarize Client Notes: Using provider: {ai_config.provider_name}, model: {ai_config.model_name}, language: {language}")
-        logger.info(f"Summarize Client Notes: Generated prompt: {prompt}")
 
         # Call AI provider (Reuse logic from chat or use litellm if available/preferred, here copying structure for consistency)
         ai_response = ""

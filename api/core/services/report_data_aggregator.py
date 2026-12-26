@@ -600,6 +600,9 @@ class ReportDataAggregator:
         # Build base query for transactions with statement info
         query = self.db.query(BankStatementTransaction).options(
             joinedload(BankStatementTransaction.statement)
+        ).filter(
+            # exclude statements in the recycle bin
+            BankStatementTransaction.statement.has(BankStatement.is_deleted == False)  # noqa: E712
         )
 
         # Apply filters if provided
@@ -677,7 +680,7 @@ class ReportDataAggregator:
         result.net_flow = result.total_credits - result.total_debits
 
         # Get statement summary
-        statement_query = self.db.query(BankStatement)
+        statement_query = self.db.query(BankStatement).filter(BankStatement.is_deleted == False)  # noqa: E712
         if filters:
             if hasattr(filters, 'account_ids') and filters.account_ids:
                 statement_query = statement_query.filter(BankStatement.id.in_(filters.account_ids))
@@ -798,7 +801,9 @@ class ReportDataAggregator:
             # Query unlinked bank transactions directly (invoice_id IS NULL AND expense_id IS NULL)
             txn_query = self.db.query(BankStatementTransaction).filter(
                 BankStatementTransaction.invoice_id.is_(None),
-                BankStatementTransaction.expense_id.is_(None)
+                BankStatementTransaction.expense_id.is_(None),
+                # exclude statements in the recycle bin
+                BankStatementTransaction.statement.has(BankStatement.is_deleted == False)  # noqa: E712
             )
 
             if filters:

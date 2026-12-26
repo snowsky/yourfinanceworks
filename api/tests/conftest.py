@@ -76,6 +76,11 @@ GamificationBase.metadata.create_all(bind=engine)
 # Both bases have an audit_logs table; the tenant one wins above, so add the master-only column.
 with engine.begin() as _connection:
     _connection.execute(text("ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS tenant_id INTEGER"))
+    # Same for settings.
+    _connection.execute(text("ALTER TABLE settings ADD COLUMN IF NOT EXISTS tenant_id INTEGER"))
+    _connection.execute(text(
+        "ALTER TABLE settings ADD COLUMN IF NOT EXISTS ai_chat_history_retention_days INTEGER"
+    ))
 
 # Seed default tenant for tests
 db = TestingSessionLocal()

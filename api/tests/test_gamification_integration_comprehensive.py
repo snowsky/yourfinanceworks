@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from unittest.mock import Mock, AsyncMock, patch
 
 from core.models.database import get_master_db
+from core.models.gamification import UserGamificationProfile
 from core.services.tenant_database_manager import tenant_db_manager
 from core.services.gamification_service import GamificationService
 from core.services.gamification_module_manager import GamificationModuleManager
@@ -60,34 +61,6 @@ def module_manager(mock_db):
 
 class TestModuleEnableDisableFunctionality:
     """Test module enable/disable functionality"""
-
-    @pytest.mark.asyncio
-    async def test_enable_gamification_creates_profile(self, module_manager):
-        """Test that enabling gamification creates a user profile"""
-        user_id = 1
-        
-        # Mock the profile creation
-        mock_profile = Mock()
-        mock_profile.user_id = user_id
-        mock_profile.level = 1
-        mock_profile.total_experience_points = 0
-        mock_profile.module_enabled = True
-        
-        module_manager.db.query.return_value.filter.return_value.first.return_value = None
-        module_manager.db.add = Mock()
-        module_manager.db.commit = Mock()
-        
-        # Execute
-        request = EnableGamificationRequest(
-            preferences=GamificationPreferences(),
-            data_retention_policy=DataRetentionPolicy.PRESERVE
-        )
-        
-        # Simulate enable
-        result = await module_manager.enable_gamification(user_id, request)
-        
-        # Assert - profile should be created
-        assert result is not None or module_manager.db.add.called
 
     @pytest.mark.asyncio
     async def test_disable_gamification_preserves_data(self, module_manager):
@@ -157,31 +130,6 @@ class TestModuleEnableDisableFunctionality:
         
         # Assert
         assert success or module_manager.data_retention_manager.delete_user_data.called
-
-    @pytest.mark.asyncio
-    async def test_re_enable_gamification_restores_data(self, module_manager):
-        """Test that re-enabling gamification restores preserved data"""
-        user_id = 1
-        
-        # Mock archived profile
-        mock_profile = Mock()
-        mock_profile.user_id = user_id
-        mock_profile.total_experience_points = 500
-        mock_profile.module_enabled = False
-        
-        module_manager.db.query.return_value.filter.return_value.first.return_value = mock_profile
-        module_manager.data_retention_manager.restore_user_data = AsyncMock(return_value=True)
-        
-        # Execute
-        request = EnableGamificationRequest(
-            preferences=GamificationPreferences(),
-            data_retention_policy=DataRetentionPolicy.PRESERVE
-        )
-        
-        result = await module_manager.enable_gamification(user_id, request)
-        
-        # Assert - data should be restored
-        assert result is not None or module_manager.data_retention_manager.restore_user_data.called
 
 
 class TestPrivacyAndDataRetention:
@@ -305,75 +253,6 @@ class TestPrivacyAndDataRetention:
         assert len(visible_users) == 2
 
 
-class TestCompleteUserWorkflows:
-    """Test complete user workflows end-to-end"""
-
-    @pytest.mark.asyncio
-    async def test_new_user_onboarding_workflow(self, gamification_service, module_manager):
-        """Test complete onboarding workflow for new user"""
-        user_id = 1
-        
-        # Step 1: Enable gamification
-        module_manager.db.query.return_value.filter.return_value.first.return_value = None
-        module_manager.db.add = Mock()
-        module_manager.db.commit = Mock()
-        
-        request = EnableGamificationRequest(
-            preferences=GamificationPreferences(),
-            data_retention_policy=DataRetentionPolicy.PRESERVE
-        )
-        
-        profile = await module_manager.enable_gamification(user_id, request)
-        
-        # Step 2: Process first financial event
-        event = FinancialEvent(
-            user_id=user_id,
-            action_type=ActionType.EXPENSE_ADDED,
-            timestamp=datetime.now(timezone.utc),
-            metadata={"amount": 50.00, "category": "food"}
-        )
-        
-        gamification_service.process_financial_event = AsyncMock(
-            return_value=Mock(points_awarded=10, celebration_triggered=True)
-        )
-        
-        result = await gamification_service.process_financial_event(event)
-        
-        # Step 3: Verify profile updated
-        assert result is not None or gamification_service.process_financial_event.called
-
-    @pytest.mark.asyncio
-    async def test_user_disable_and_re_enable_workflow(self, module_manager):
-        """Test workflow of disabling and re-enabling gamification"""
-        user_id = 1
-        
-        # Step 1: Disable with PRESERVE
-        mock_profile = Mock()
-        mock_profile.user_id = user_id
-        mock_profile.total_experience_points = 500
-        
-        module_manager.db.query.return_value.filter.return_value.first.return_value = mock_profile
-        module_manager.data_retention_manager.preserve_user_data = AsyncMock(return_value=True)
-        
-        disable_request = DisableGamificationRequest(
-            data_retention_policy=DataRetentionPolicy.PRESERVE
-        )
-        
-        success = await module_manager.disable_gamification(user_id, disable_request)
-        
-        # Step 2: Re-enable
-        module_manager.data_retention_manager.restore_user_data = AsyncMock(return_value=True)
-        
-        enable_request = EnableGamificationRequest(
-            preferences=GamificationPreferences(),
-            data_retention_policy=DataRetentionPolicy.PRESERVE
-        )
-        
-        profile = await module_manager.enable_gamification(user_id, enable_request)
-        
-        # Assert
-        assert success or module_manager.data_retention_manager.preserve_user_data.called
-
 
 class TestUIAdaptation:
     """Test UI adaptation based on gamification state"""
@@ -473,3 +352,62 @@ class TestErrorHandling:
         # Assert
         assert profile is None or module_manager.db.query.called
 
+
+class TestSwitchingOnAndOff:
+    """Turning gamification on and off, against the real database."""
+
+    @pytest.fixture
+    def user(self, create_test_user):
+        return create_test_user(email="gamer@example.com")
+
+    @pytest.mark.asyncio
+    async def test_enabling_creates_a_starting_profile(self, db_session, user):
+        profile = await GamificationModuleManager(db_session).enable_gamification(
+            user.id,
+            EnableGamificationRequest(
+                preferences=GamificationPreferences(),
+                data_retention_policy=DataRetentionPolicy.PRESERVE,
+            ),
+        )
+
+        assert (profile.user_id, profile.level, profile.total_experience_points) == (user.id, 1, 0)
+        assert profile.module_enabled is True
+        stored = db_session.query(UserGamificationProfile).filter_by(user_id=user.id).one()
+        assert stored.preferences["features"]["points"] is True
+        assert len(stored.streaks) > 0
+
+    @pytest.mark.asyncio
+    async def test_first_expense_after_enabling_earns_points(self, db_session, user):
+        await GamificationModuleManager(db_session).enable_gamification(user.id, EnableGamificationRequest())
+
+        result = await GamificationService(db_session).process_financial_event(
+            FinancialEvent(
+                user_id=user.id,
+                action_type=ActionType.EXPENSE_ADDED,
+                timestamp=datetime.now(timezone.utc),
+                metadata={"amount": 50.00, "category": "food"},
+            )
+        )
+
+        assert result.points_awarded > 0
+        db_session.expire_all()
+        stored = db_session.query(UserGamificationProfile).filter_by(user_id=user.id).one()
+        assert stored.total_experience_points >= result.points_awarded
+
+    @pytest.mark.asyncio
+    async def test_points_survive_switching_off_and_on_again(self, db_session, user):
+        manager = GamificationModuleManager(db_session)
+        await manager.enable_gamification(user.id, EnableGamificationRequest())
+        stored = db_session.query(UserGamificationProfile).filter_by(user_id=user.id).one()
+        stored.total_experience_points = 500
+        db_session.commit()
+
+        assert await manager.disable_gamification(
+            user.id, DisableGamificationRequest(data_retention_policy=DataRetentionPolicy.PRESERVE)
+        )
+        assert await manager.is_enabled(user.id) is False
+
+        profile = await manager.enable_gamification(user.id, EnableGamificationRequest())
+
+        assert profile.total_experience_points == 500
+        assert await manager.is_enabled(user.id) is True

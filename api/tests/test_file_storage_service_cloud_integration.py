@@ -91,7 +91,7 @@ class TestFileStorageServiceCloudIntegration:
         # Mock successful cloud storage
         mock_cloud_storage_service.store_file.return_value = MagicMock(
             success=True,
-            file_url="https://s3.amazonaws.com/bucket/tenant_1/holdings_files/hf_1_abc123.pdf"
+            file_url="https://s3.amazonaws.com/bucket/tenant_1/portfolio_files/hf_1_abc123.pdf"
         )
 
         # Act
@@ -108,14 +108,14 @@ class TestFileStorageServiceCloudIntegration:
         assert stored_filename.startswith("hf_1_")
         assert stored_filename.endswith(".pdf")
         assert Path(local_path).exists()
-        assert cloud_url == "https://s3.amazonaws.com/bucket/tenant_1/holdings_files/hf_1_abc123.pdf"
+        assert cloud_url == "https://s3.amazonaws.com/bucket/tenant_1/portfolio_files/hf_1_abc123.pdf"
 
         # Verify cloud storage was called
         mock_cloud_storage_service.store_file.assert_called_once()
         call_args = mock_cloud_storage_service.store_file.call_args
         assert call_args.kwargs["tenant_id"] == "1"
         assert call_args.kwargs["item_id"] == portfolio_id
-        assert call_args.kwargs["attachment_type"] == "holdings_files"
+        assert call_args.kwargs["attachment_type"] == "portfolio_files"
 
     @pytest.mark.asyncio
     async def test_save_file_cloud_failure_fallback_to_local(
@@ -237,7 +237,7 @@ class TestFileStorageServiceCloudIntegration:
 
         # Assert
         assert f"tenant_{tenant_id}" in local_path
-        assert "holdings_files" in local_path
+        assert "portfolio_files" in local_path
 
     @pytest.mark.asyncio
     async def test_save_file_csv_format(
@@ -363,7 +363,7 @@ class TestFileStorageServiceCloudIntegration:
         # Mock successful cloud storage
         mock_cloud_storage_service.store_file.return_value = MagicMock(
             success=True,
-            file_url="https://s3.amazonaws.com/bucket/tenant_1/holdings_files/hf_1_abc123.pdf"
+            file_url="https://s3.amazonaws.com/bucket/tenant_1/portfolio_files/hf_1_abc123.pdf"
         )
         mock_cloud_storage_service.delete_file.return_value = True
 
@@ -406,7 +406,7 @@ class TestFileStorageServiceCloudIntegration:
         # Mock successful cloud storage for save
         mock_cloud_storage_service.store_file.return_value = MagicMock(
             success=True,
-            file_url="https://s3.amazonaws.com/bucket/tenant_1/holdings_files/hf_1_abc123.pdf"
+            file_url="https://s3.amazonaws.com/bucket/tenant_1/portfolio_files/hf_1_abc123.pdf"
         )
         # Mock cloud storage failure for delete
         mock_cloud_storage_service.delete_file.side_effect = Exception("Cloud service error")
@@ -466,7 +466,7 @@ class TestFileStorageServiceCloudIntegration:
         # Mock successful cloud storage
         mock_cloud_storage_service.store_file.return_value = MagicMock(
             success=True,
-            file_url="https://s3.amazonaws.com/bucket/tenant_1/holdings_files/hf_1_abc123.pdf"
+            file_url="https://s3.amazonaws.com/bucket/tenant_1/portfolio_files/hf_1_abc123.pdf"
         )
         mock_cloud_storage_service.delete_folder.return_value = None
 
@@ -489,7 +489,7 @@ class TestFileStorageServiceCloudIntegration:
 
         # Assert
         assert result is True
-        tenant_dir = file_storage_service_with_cloud.base_dir / f"tenant_{tenant_id}" / "holdings_files"
+        tenant_dir = file_storage_service_with_cloud.base_dir / f"tenant_{tenant_id}" / "portfolio_files"
         assert not tenant_dir.exists()
         mock_cloud_storage_service.delete_folder.assert_called_once()
         # the real CloudStorageService.delete_folder signature (folder_prefix, tenant_id)
@@ -659,7 +659,7 @@ class TestFileStorageServiceCloudIntegration:
 
         # Assert
         assert "tenant_1" in path
-        assert "holdings_files" in path
+        assert "portfolio_files" in path
         assert "hf_1_abc123.pdf" in path
 
     # Tests for cloud storage metadata
@@ -680,7 +680,7 @@ class TestFileStorageServiceCloudIntegration:
 
         mock_cloud_storage_service.store_file.return_value = MagicMock(
             success=True,
-            file_url="https://s3.amazonaws.com/bucket/tenant_1/holdings_files/hf_1_abc123.pdf"
+            file_url="https://s3.amazonaws.com/bucket/tenant_1/portfolio_files/hf_1_abc123.pdf"
         )
 
         # Act
@@ -700,5 +700,5 @@ class TestFileStorageServiceCloudIntegration:
         assert metadata["file_type"] == "pdf"
         assert metadata["portfolio_id"] == "1"
         assert metadata["tenant_id"] == "1"
-        assert metadata["document_type"] == "holdings_file"
+        assert metadata["document_type"] == "portfolio_file"
         assert metadata["upload_method"] == "internal_api"

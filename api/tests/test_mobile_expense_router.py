@@ -46,7 +46,7 @@ def test_mobile_expense_config_returns_bound_org_settings(client, db_session):
     assert body["allowed_auth_methods"]["password"] is True
 
 
-def test_mobile_expense_signup_creates_user_in_bound_org_and_me_returns_bound_session(client, db_session):
+def test_mobile_expense_signup_creates_user_in_bound_org_and_me_returns_bound_session(client, db_session, open_signup):
     seed_mobile_binding(db_session, default_role="viewer")
 
     signup_response = client.post(
@@ -79,7 +79,7 @@ def test_mobile_expense_signup_creates_user_in_bound_org_and_me_returns_bound_se
     assert me_body["email"] == "mobile-user@example.com"
 
 
-def test_mobile_expense_signup_existing_user_adds_membership_without_changing_primary_tenant(client, db_session):
+def test_mobile_expense_signup_existing_user_adds_membership_without_changing_primary_tenant(client, db_session, open_signup):
     db_session.add(Tenant(id=2, name="Primary Tenant", is_active=True, is_enabled=True))
     existing_user = MasterUser(
         email="existing-mobile-user@example.com",
