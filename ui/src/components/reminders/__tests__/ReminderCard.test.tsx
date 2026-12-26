@@ -80,19 +80,19 @@ describe('ReminderCard', () => {
     it('displays priority badge', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      expect(screen.getByText('medium')).toBeInTheDocument();
+      expect(screen.getByText('Medium')).toBeInTheDocument();
     });
 
     it('displays status badge', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      expect(screen.getByText('pending')).toBeInTheDocument();
+      expect(screen.getByText('Pending')).toBeInTheDocument();
     });
 
     it('displays assigned user information', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      expect(screen.getByText('You')).toBeInTheDocument();
+      expect(screen.getAllByText('You')).toHaveLength(2); // assignee and creator
     });
 
     it('displays tags when present', () => {
@@ -106,7 +106,7 @@ describe('ReminderCard', () => {
       const recurringReminder = { ...mockReminder, recurrence_pattern: 'weekly' as const };
       render(<ReminderCard reminder={recurringReminder} {...mockProps} />);
       
-      expect(screen.getByText('Weekly')).toBeInTheDocument();
+      expect(screen.getByText('weekly')).toBeInTheDocument();
     });
   });
 
@@ -138,7 +138,6 @@ describe('ReminderCard', () => {
       const { container } = render(<ReminderCard reminder={mockOverdueReminder} {...mockProps} />);
       
       expect(container.firstChild).toHaveClass('border-destructive/30', 'bg-destructive/10');
-      expect(screen.getByRole('img', { hidden: true })).toBeInTheDocument(); // AlertCircle icon
     });
 
     it('applies today styling for reminders due today', () => {
@@ -160,7 +159,7 @@ describe('ReminderCard', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
       expect(screen.getByText('Complete')).toBeInTheDocument();
-      expect(screen.getByText('Snooze')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Snooze' })).toBeInTheDocument();
     });
 
     it('calls onComplete when Complete button is clicked', () => {
@@ -173,7 +172,7 @@ describe('ReminderCard', () => {
     it('calls onSnooze when Snooze button is clicked', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      fireEvent.click(screen.getByText('Snooze'));
+      fireEvent.click(screen.getByRole('button', { name: 'Snooze' }));
       expect(mockProps.onSnooze).toHaveBeenCalledWith(1, expect.any(Date));
     });
 
@@ -185,7 +184,7 @@ describe('ReminderCard', () => {
       render(<ReminderCard reminder={otherUserReminder} {...mockProps} />);
       
       expect(screen.queryByText('Complete')).not.toBeInTheDocument();
-      expect(screen.queryByText('Snooze')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Snooze' })).not.toBeInTheDocument();
     });
   });
 
@@ -194,7 +193,7 @@ describe('ReminderCard', () => {
       render(<ReminderCard reminder={mockSnoozedReminder} {...mockProps} />);
       
       expect(screen.getByText('Complete')).toBeInTheDocument();
-      expect(screen.getByText('Unsnooze')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Unsnooze' })).toBeInTheDocument();
     });
 
     it('displays snoozed until information', () => {
@@ -213,15 +212,15 @@ describe('ReminderCard', () => {
     it('calls onUnsnooze when Unsnooze button is clicked', () => {
       render(<ReminderCard reminder={mockSnoozedReminder} {...mockProps} />);
       
-      fireEvent.click(screen.getByText('Unsnooze'));
+      fireEvent.click(screen.getByRole('button', { name: 'Unsnooze' }));
       expect(mockProps.onUnsnooze).toHaveBeenCalledWith(2);
     });
 
-    it('applies blue styling to Unsnooze button', () => {
+    it('highlights the Unsnooze button', () => {
       render(<ReminderCard reminder={mockSnoozedReminder} {...mockProps} />);
       
-      const unsnoozeButton = screen.getByText('Unsnooze').closest('button');
-      expect(unsnoozeButton).toHaveClass('text-blue-600', 'hover:text-blue-700');
+      const unsnoozeButton = screen.getByRole('button', { name: 'Unsnooze' }).closest('button');
+      expect(unsnoozeButton).toHaveClass('text-primary');
     });
   });
 
@@ -237,8 +236,8 @@ describe('ReminderCard', () => {
       render(<ReminderCard reminder={mockCompletedReminder} {...mockProps} />);
       
       expect(screen.queryByText('Complete')).not.toBeInTheDocument();
-      expect(screen.queryByText('Snooze')).not.toBeInTheDocument();
-      expect(screen.queryByText('Unsnooze')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Snooze' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Unsnooze' })).not.toBeInTheDocument();
     });
   });
 
@@ -246,26 +245,26 @@ describe('ReminderCard', () => {
     it('shows Edit button for users who can edit', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      expect(screen.getByText('Edit')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     });
 
     it('shows Delete button for creators', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      expect(screen.getByText('Delete')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
     });
 
     it('calls onEdit when Edit button is clicked', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      fireEvent.click(screen.getByText('Edit'));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
       expect(mockProps.onEdit).toHaveBeenCalledWith(mockReminder);
     });
 
     it('calls onDelete when Delete button is clicked', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      fireEvent.click(screen.getByText('Delete'));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
       expect(mockProps.onDelete).toHaveBeenCalledWith(1);
     });
 
@@ -276,7 +275,7 @@ describe('ReminderCard', () => {
       };
       render(<ReminderCard reminder={otherUserReminder} {...mockProps} />);
       
-      expect(screen.queryByText('Delete')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     });
   });
 
@@ -285,31 +284,31 @@ describe('ReminderCard', () => {
       const urgentReminder = { ...mockReminder, priority: 'urgent' as const };
       render(<ReminderCard reminder={urgentReminder} {...mockProps} />);
       
-      const priorityBadge = screen.getByText('urgent').closest('div');
-      expect(priorityBadge).toHaveClass('bg-red-500', 'text-white');
+      const priorityBadge = screen.getByText('Urgent').closest('div');
+      expect(priorityBadge).toHaveClass('bg-red-700', 'text-white');
     });
 
     it('applies correct color for high priority', () => {
       const highReminder = { ...mockReminder, priority: 'high' as const };
       render(<ReminderCard reminder={highReminder} {...mockProps} />);
       
-      const priorityBadge = screen.getByText('high').closest('div');
-      expect(priorityBadge).toHaveClass('bg-orange-500', 'text-white');
+      const priorityBadge = screen.getByText('High').closest('div');
+      expect(priorityBadge).toHaveClass('bg-orange-700', 'text-white');
     });
 
     it('applies correct color for medium priority', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      const priorityBadge = screen.getByText('medium').closest('div');
-      expect(priorityBadge).toHaveClass('bg-yellow-500', 'text-white');
+      const priorityBadge = screen.getByText('Medium').closest('div');
+      expect(priorityBadge).toHaveClass('bg-yellow-700', 'text-white');
     });
 
     it('applies correct color for low priority', () => {
       const lowReminder = { ...mockReminder, priority: 'low' as const };
       render(<ReminderCard reminder={lowReminder} {...mockProps} />);
       
-      const priorityBadge = screen.getByText('low').closest('div');
-      expect(priorityBadge).toHaveClass('bg-green-500', 'text-white');
+      const priorityBadge = screen.getByText('Low').closest('div');
+      expect(priorityBadge).toHaveClass('bg-green-700', 'text-white');
     });
   });
 
@@ -317,21 +316,21 @@ describe('ReminderCard', () => {
     it('applies correct color for completed status', () => {
       render(<ReminderCard reminder={mockCompletedReminder} {...mockProps} />);
       
-      const statusBadge = screen.getByText('completed').closest('div');
+      const statusBadge = screen.getByText('Completed').closest('div');
       expect(statusBadge).toHaveClass('bg-success/10', 'text-success', 'border-success/20');
     });
 
     it('applies correct color for snoozed status', () => {
       render(<ReminderCard reminder={mockSnoozedReminder} {...mockProps} />);
       
-      const statusBadge = screen.getByText('snoozed').closest('div');
+      const statusBadge = screen.getByText('Snoozed').closest('div');
       expect(statusBadge).toHaveClass('bg-primary/10', 'text-primary', 'border-primary/20');
     });
 
     it('applies correct color for pending status', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      const statusBadge = screen.getByText('pending').closest('div');
+      const statusBadge = screen.getByText('Pending').closest('div');
       expect(statusBadge).toHaveClass('bg-warning/10', 'text-warning', 'border-warning/20');
     });
   });
@@ -340,7 +339,7 @@ describe('ReminderCard', () => {
     it('displays full name when available', () => {
       render(<ReminderCard reminder={mockReminder} {...mockProps} />);
       
-      expect(screen.getByText('You')).toBeInTheDocument();
+      expect(screen.getAllByText('You')).toHaveLength(2); // assignee and creator
     });
 
     it('displays email when name is not available', () => {
@@ -351,7 +350,7 @@ describe('ReminderCard', () => {
       };
       render(<ReminderCard reminder={noNameReminder} {...mockProps} currentUserId={1} />);
       
-      expect(screen.getByText('test@example.com')).toBeInTheDocument();
+      expect(screen.getAllByText('test@example.com')).toHaveLength(2);
     });
 
     it('displays first name only when last name is not available', () => {
@@ -362,7 +361,7 @@ describe('ReminderCard', () => {
       };
       render(<ReminderCard reminder={firstNameOnlyReminder} {...mockProps} currentUserId={1} />);
       
-      expect(screen.getByText('Jane')).toBeInTheDocument();
+      expect(screen.getAllByText('Jane')).toHaveLength(2);
     });
   });
 

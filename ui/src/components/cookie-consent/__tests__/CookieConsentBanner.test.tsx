@@ -40,7 +40,7 @@ Object.defineProperty(window, 'dispatchEvent', {
 describe('CookieConsentBanner', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     mockLocalStorage.getItem.mockReturnValue(null);
   });
 
@@ -370,28 +370,16 @@ describe('CookieConsentBanner', () => {
   });
 
   describe('Error Handling', () => {
-    it('should handle localStorage errors gracefully', async () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
-
-      // Mock ConsentManager to throw error
-      const originalSetItem = mockLocalStorage.setItem;
-      mockLocalStorage.setItem.mockImplementation(() => {
+    it('should still take the answer when localStorage refuses it', () => {
+      mockLocalStorage.setItem.mockImplementationOnce(() => {
         throw new Error('localStorage error');
       });
+      const onConsentChange = vi.fn();
+      render(<CookieConsentBanner onConsentChange={onConsentChange} />);
 
-      render(<CookieConsentBanner />);
+      fireEvent.click(screen.getByText('Accept All'));
 
-      const acceptButton = screen.getByText('Accept All');
-      fireEvent.click(acceptButton);
-
-      // The error should be caught and logged
-      await waitFor(() => {
-        expect(consoleSpy).toHaveBeenCalled();
-      });
-
-      // Restore original implementation
-      mockLocalStorage.setItem.mockImplementation(originalSetItem);
-      consoleSpy.mockRestore();
+      expect(onConsentChange).toHaveBeenCalledWith('accepted');
     });
 
     it('should handle analytics integration errors gracefully', async () => {
