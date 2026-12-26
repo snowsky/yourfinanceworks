@@ -86,7 +86,7 @@ src/
 │   ├── useAuth.test.ts (NEW)
 │   └── useNotifications.test.ts (NEW)
 └── __tests__/
-    └── InvoiceWorkflow.integration.test.tsx (NEW)
+    └── ExpenseApprovalIntegration.test.tsx
 
 Documentation/
 ├── TEST_IMPROVEMENTS.md (NEW)
@@ -112,4 +112,4 @@ For questions about:
 - **Test setup**: See `TEST_IMPROVEMENTS.md`
 - **act() warnings**: See `TEST_ACT_WARNINGS_FIX.md`
 - **Hook testing**: See `src/hooks/__tests__/`
-- **Integration tests**: See `src/__tests__/InvoiceWorkflow.integration.test.tsx`
+- **Integration tests**: See `src/__tests__/ExpenseApprovalIntegration.test.tsx`
