@@ -236,6 +236,41 @@ async def get_attachments(
         )
 
 
+# Declared before /{attachment_id}, which would otherwise match "primary-image"
+@router.get("/primary-image")
+async def get_primary_image(
+    item_id: int,
+    db: Session = Depends(get_db),
+    current_user: MasterUser = Depends(get_current_user),
+    attachment_service: AttachmentService = Depends(get_attachment_service)
+):
+    """
+    Get the primary image for an inventory item
+
+    - **item_id**: Inventory item ID
+    """
+    try:
+        primary_image = attachment_service.get_primary_image(item_id)
+
+        if not primary_image:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No primary image found for this item"
+            )
+
+        response = await populate_attachment_urls(primary_image, attachment_service, current_user.id)
+        return response
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get primary image for item {item_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve primary image"
+        )
+
+
 @router.get("/{attachment_id}", response_model=AttachmentResponse)
 async def get_attachment(
     item_id: int,
@@ -609,38 +644,4 @@ async def get_storage_usage(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve storage usage"
-        )
-
-
-@router.get("/primary-image")
-async def get_primary_image(
-    item_id: int,
-    db: Session = Depends(get_db),
-    current_user: MasterUser = Depends(get_current_user),
-    attachment_service: AttachmentService = Depends(get_attachment_service)
-):
-    """
-    Get the primary image for an inventory item
-
-    - **item_id**: Inventory item ID
-    """
-    try:
-        primary_image = attachment_service.get_primary_image(item_id)
-
-        if not primary_image:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="No primary image found for this item"
-            )
-
-        response = await populate_attachment_urls(primary_image, attachment_service, current_user.id)
-        return response
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to get primary image for item {item_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to retrieve primary image"
         )

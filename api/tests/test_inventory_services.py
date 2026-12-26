@@ -1,496 +1,165 @@
-"""
-Comprehensive tests for inventory service layer
-"""
-import pytest
-from datetime import datetime, timezone, timedelta
-from unittest.mock import Mock, patch
+"""Inventory and stock services, against a real database."""
+from __future__ import annotations
 
-from core.models.models_per_tenant import (
-    InventoryItem, InventoryCategory, StockMovement,
-    User, Invoice, InvoiceItem, Expense
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from core.exceptions.inventory_exceptions import (
+    CategoryNotFoundException, DuplicateSKUException, ItemNotFoundException,
+)
+from core.models.models_per_tenant import Expense, InventoryItem
+from core.schemas.inventory import (
+    InventoryCategoryCreate, InventoryItemCreate, InventoryItemUpdate, InventorySearchFilters,
+    StockMovementCreate,
 )
 from core.services.inventory_service import InventoryService
 from core.services.stock_movement_service import StockMovementService
-from core.schemas.inventory import (
-    InventoryItemCreate, InventoryItemUpdate,
-    InventoryCategoryCreate, InventoryCategoryUpdate,
-    InventorySearchFilters, StockMovementCreate
-)
-from core.exceptions.inventory_exceptions import (
-    ItemNotFoundException, CategoryNotFoundException,
-    DuplicateSKUException, InsufficientStockException,
-    StockNotTrackedException
-)
-
-
-class TestInventoryService:
-    """Test inventory service operations"""
-
-    def setup_method(self):
-        """Setup test fixtures"""
-        self.db = Mock()
-        self.service = InventoryService(self.db)
-
-    def test_create_category_success(self):
-        """Test successful category creation"""
-        category_data = InventoryCategoryCreate(
-            name="Test Category",
-            description="Test description"
-        )
-
-        mock_category = Mock()
-        mock_category.id = 1
-        mock_category.name = "Test Category"
-
-        with patch.object(self.service, '_get_category_model', return_value=Mock()) as mock_model:
-            mock_model.return_value = mock_category
-            self.db.add = Mock()
-            self.db.commit = Mock()
-            self.db.refresh = Mock()
-
-            result = self.service.create_category(category_data)
-
-            self.db.add.assert_called_once()
-            self.db.commit.assert_called_once()
-            self.db.refresh.assert_called_once()
-            assert result == mock_category
-
-    def test_create_category_duplicate_name(self):
-        """Test category creation with duplicate name"""
-        category_data = InventoryCategoryCreate(name="Duplicate Category")
-
-        with patch.object(self.service, '_get_category_model') as mock_model:
-            mock_model.side_effect = Exception("Unique constraint violation")
-
-            with pytest.raises(ValueError):
-                self.service.create_category(category_data)
-
-    def test_create_item_success(self):
-        """Test successful item creation"""
-        item_data = InventoryItemCreate(
-            name="Test Item",
-            unit_price=29.99,
-            track_stock=True,
-            current_stock=100,
-            unit_of_measure="each"
-        )
-
-        mock_item = Mock()
-        mock_item.id = 1
-        mock_item.name = "Test Item"
-
-        with patch.object(self.service, '_get_item_model', return_value=Mock()) as mock_model:
-            mock_model.return_value = mock_item
-            self.db.add = Mock()
-            self.db.commit = Mock()
-            self.db.refresh = Mock()
-
-            result = self.service.create_item(item_data, user_id=1)
-
-            self.db.add.assert_called_once()
-            self.db.commit.assert_called_once()
-            self.db.refresh.assert_called_once()
-            assert result == mock_item
-
-    def test_create_item_duplicate_sku(self):
-        """Test item creation with duplicate SKU"""
-        item_data = InventoryItemCreate(
-            name="Test Item",
-            sku="DUPLICATE-SKU",
-            unit_price=29.99,
-            track_stock=False,
-            current_stock=0,
-            unit_of_measure="each"
-        )
-
-        with patch.object(self.service, '_get_item_model') as mock_model:
-            mock_model.side_effect = Exception("Unique constraint violation")
-
-            with pytest.raises(ValueError):
-                self.service.create_item(item_data, user_id=1)
-
-    def test_get_item_not_found(self):
-        """Test getting non-existent item"""
-        self.db.query.return_value.options.return_value.filter.return_value.first.return_value = None
 
-        with pytest.raises(ItemNotFoundException):
-            self.service.get_item(999)
 
-    def test_update_item_success(self):
-        """Test successful item update"""
-        item_data = InventoryItemUpdate(name="Updated Name")
+@pytest.fixture
+def service(db_session):
+    return InventoryService(db_session)
 
-        mock_item = Mock()
-        mock_item.id = 1
-        mock_item.name = "Original Name"
 
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
+@pytest.fixture
+def movements(db_session):
+    return StockMovementService(db_session)
 
-        result = self.service.update_item(1, item_data, user_id=1)
 
-        assert result == mock_item
-        assert mock_item.name == "Updated Name"
-        self.db.commit.assert_called_once()
+@pytest.fixture
+def untracked(service):
+    return service.create_item(InventoryItemCreate(name="Advice", unit_price=50, item_type="service"), user_id=1)
 
-    def test_update_item_not_found(self):
-        """Test updating non-existent item"""
-        item_data = InventoryItemUpdate(name="Updated Name")
 
-        self.db.query.return_value.filter.return_value.first.return_value = None
+# ── items ────────────────────────────────────────────────────────────────────
 
-        with pytest.raises(ItemNotFoundException):
-            self.service.update_item(999, item_data, user_id=1)
+def test_a_category_name_is_used_once(service):
+    created = service.create_category(InventoryCategoryCreate(name="Tools"))
+    assert (created.name, created.is_active) == ("Tools", True)
+    with pytest.raises(ValueError, match="already exists"):
+        service.create_category(InventoryCategoryCreate(name="Tools"))
 
-    def test_delete_item_success(self):
-        """Test successful item deletion"""
-        mock_item = Mock()
-        mock_item.id = 1
-        mock_item.name = "Test Item"
 
-        # Mock no invoice/expense references
-        self.db.query.return_value.filter.return_value.scalar.return_value = 0
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
+def test_a_new_item_needs_a_free_sku_and_a_real_category(service, sample_inventory_item):
+    with pytest.raises(ValueError, match="SKU already exists"):
+        service.create_item(InventoryItemCreate(name="Copy", sku="TEST-001", unit_price=1), user_id=1)
+    with pytest.raises(ValueError, match="Invalid category"):
+        service.create_item(InventoryItemCreate(name="Lost", category_id=999, unit_price=1), user_id=1)
 
-        result = self.service.delete_item(1, user_id=1)
 
-        assert result == True
-        self.db.delete.assert_called_once_with(mock_item)
-        self.db.commit.assert_called_once()
+def test_an_unknown_item_is_none(service):
+    assert service.get_item(999) is None
 
-    def test_delete_item_in_use(self):
-        """Test deleting item that is referenced in invoices"""
-        mock_item = Mock()
-        mock_item.id = 1
-        mock_item.name = "Test Item"
 
-        # Mock invoice references exist
-        self.db.query.return_value.filter.return_value.scalar.return_value = 2
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
+def test_an_update_changes_only_what_was_sent(service, sample_inventory_item):
+    updated = service.update_item(sample_inventory_item.id, InventoryItemUpdate(name="Renamed"), user_id=1)
+    assert (updated.name, updated.sku, updated.unit_price) == ("Renamed", "TEST-001", 29.99)
 
-        with pytest.raises(ValueError):
-            self.service.delete_item(1, user_id=1)
 
-    def test_search_items_with_filters(self):
-        """Test item search with filters"""
-        filters = InventorySearchFilters(
-            query="test",
-            category_id=1,
-            item_type="product",
-            is_active=True
-        )
+def test_refused_updates(service, sample_inventory_item, untracked):
+    with pytest.raises(ItemNotFoundException):
+        service.update_item(999, InventoryItemUpdate(name="No"), user_id=1)
+    with pytest.raises(DuplicateSKUException):
+        service.update_item(untracked.id, InventoryItemUpdate(sku="TEST-001"), user_id=1)
+    with pytest.raises(CategoryNotFoundException):
+        service.update_item(untracked.id, InventoryItemUpdate(category_id=999), user_id=1)
 
-        mock_items = [Mock(), Mock()]
 
-        # Mock the query chain
-        mock_query = Mock()
-        mock_query.options.return_value = mock_query
-        mock_query.filter.return_value = mock_query
-        mock_query.order_by.return_value = mock_query
-        mock_query.offset.return_value = mock_query
-        mock_query.limit.return_value = mock_query
-        mock_query.all.return_value = mock_items
+@pytest.mark.asyncio
+async def test_an_item_bought_on_an_expense_cannot_be_deleted(
+        service, db_session, sample_inventory_item, untracked, sample_user):
+    db_session.add(Expense(
+        amount=10, currency="USD", expense_date=datetime.now(timezone.utc), category="Stock",
+        status="recorded", user_id=sample_user.id, is_inventory_purchase=True,
+        inventory_items=[{"item_id": sample_inventory_item.id, "quantity": 1, "unit_cost": 10}]))
+    db_session.commit()
 
-        self.db.query.return_value = mock_query
+    with pytest.raises(ValueError, match="used in invoices or expenses"):
+        await service.delete_item(sample_inventory_item.id, user_id=sample_user.id, tenant_id=1)
+    assert await service.delete_item(untracked.id, user_id=sample_user.id, tenant_id=1) is True
+    assert service.get_item(untracked.id) is None
 
-        result = self.service.get_items(filters, skip=0, limit=100)
 
-        assert result == mock_items
-        assert len(result) == 2
+def test_filters_narrow_the_list(service, sample_inventory_item, untracked):
+    def names(**filters):
+        return [i.name for i in service.get_items(InventorySearchFilters(**filters))]
+    assert names(query="test") == ["Test Item"]
+    assert names(item_type="service") == ["Advice"]
+    assert names(category_id=sample_inventory_item.category_id) == ["Test Item"]
+    assert names(track_stock=True) == ["Test Item"]
 
-    def test_validate_stock_availability_tracked_item(self):
-        """Test stock validation for tracked items"""
-        mock_item = Mock()
-        mock_item.track_stock = True
-        mock_item.current_stock = 50
-
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
-
-        # Test sufficient stock
-        result = self.service.validate_stock_availability(1, 25)
-        assert result == True
-
-        # Test insufficient stock
-        result = self.service.validate_stock_availability(1, 75)
-        assert result == False
-
-    def test_validate_stock_availability_untracked_item(self):
-        """Test stock validation for untracked items"""
-        mock_item = Mock()
-        mock_item.track_stock = False
-
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
-
-        # Untracked items should always be available
-        result = self.service.validate_stock_availability(1, 1000)
-        assert result == True
-
-    def test_get_low_stock_items(self):
-        """Test getting low stock items"""
-        mock_items = [Mock(), Mock(), Mock()]
-
-        # Mock the query chain
-        mock_query = Mock()
-        mock_query.options.return_value = mock_query
-        mock_query.filter.return_value = mock_query
-        mock_query.order_by.return_value = mock_query
-        mock_query.all.return_value = mock_items
-
-        self.db.query.return_value = mock_query
-
-        result = self.service.get_low_stock_items()
-
-        assert result == mock_items
-        assert len(result) == 3
-
-    def test_get_inventory_analytics(self):
-        """Test getting inventory analytics"""
-        # Mock count queries
-        self.db.query.return_value.scalar.side_effect = [100, 95, 5, 5000.00]
 
-        result = self.service.get_inventory_analytics()
+def test_only_tracked_items_can_run_out(service, sample_inventory_item, untracked):
+    assert service.validate_stock_availability(sample_inventory_item.id, 100) is True
+    assert service.validate_stock_availability(sample_inventory_item.id, 101) is False
+    assert service.validate_stock_availability(untracked.id, 1000) is True
 
-        assert result.total_items == 100
-        assert result.active_items == 95
-        assert result.low_stock_items == 5
-        assert result.total_value == 5000.00
-
 
-class TestStockMovementService:
-    """Test stock movement service operations"""
-
-    def setup_method(self):
-        """Setup test fixtures"""
-        self.db = Mock()
-        self.service = StockMovementService(self.db)
-
-    def test_record_movement_success(self):
-        """Test successful stock movement recording"""
-        movement_data = StockMovementCreate(
-            item_id=1,
-            movement_type="sale",
-            quantity=-5,
-            reference_type="invoice",
-            reference_id=123,
-            user_id=1
-        )
+def test_low_stock_and_totals(service, db_session, sample_inventory_item, untracked):
+    assert service.get_low_stock_items() == []
+    sample_inventory_item.current_stock = 10  # at the minimum
+    db_session.add(InventoryItem(name="Retired", unit_price=1, is_active=False))
+    db_session.commit()
 
-        mock_item = Mock()
-        mock_item.track_stock = True
-        mock_item.current_stock = 100
+    assert [i.name for i in service.get_low_stock_items()] == ["Test Item"]
+    analytics = service.get_inventory_analytics()
+    assert (analytics.total_items, analytics.active_items, analytics.low_stock_items) == (3, 2, 1)
+    assert analytics.total_value == pytest.approx(299.9)
 
-        mock_movement = Mock()
-        mock_movement.id = 1
-
-        locked = self.db.query.return_value.filter.return_value.with_for_update.return_value
-        locked.populate_existing.return_value.first.return_value = mock_item
-        self.db.add = Mock()
-        self.db.commit = Mock()
-        self.db.refresh = Mock()
 
-        result = self.service.record_movement(movement_data)
+# ── stock movements ──────────────────────────────────────────────────────────
 
-        # Verify stock was updated correctly
-        assert mock_item.current_stock == 95  # 100 - 5
-        self.db.add.assert_called_once()
-        self.db.commit.assert_called_once()
+def move(item, user, quantity, **overrides):
+    return StockMovementCreate(**{**dict(
+        item_id=item.id, movement_type="sale" if quantity < 0 else "purchase",
+        quantity=quantity, user_id=user.id), **overrides})
 
-    def test_record_movement_insufficient_stock(self):
-        """Test stock movement with insufficient stock"""
-        movement_data = StockMovementCreate(
-            item_id=1,
-            movement_type="sale",
-            quantity=-50,
-            user_id=1
-        )
 
-        mock_item = Mock()
-        mock_item.track_stock = True
-        mock_item.current_stock = 25
-
-        locked = self.db.query.return_value.filter.return_value.with_for_update.return_value
-        locked.populate_existing.return_value.first.return_value = mock_item
-
-        with pytest.raises(ValueError):
-            self.service.record_movement(movement_data)
-
-    def test_record_movement_untracked_item(self):
-        """Test stock movement on untracked item"""
-        movement_data = StockMovementCreate(
-            item_id=1,
-            movement_type="adjustment",
-            quantity=10,
-            user_id=1
-        )
-
-        mock_item = Mock()
-        mock_item.track_stock = False
-
-        locked = self.db.query.return_value.filter.return_value.with_for_update.return_value
-        locked.populate_existing.return_value.first.return_value = mock_item
-
-        with pytest.raises(ValueError):
-            self.service.record_movement(movement_data)
-
-    def test_record_manual_adjustment(self):
-        """Test manual stock adjustment"""
-        mock_item = Mock()
-        mock_item.track_stock = True
-        mock_item.current_stock = 50
-
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
-
-        with patch.object(self.service, 'record_movement') as mock_record:
-            mock_record.return_value = Mock()
-
-            result = self.service.record_manual_adjustment(1, 25, "Test adjustment", 1)
-
-            mock_record.assert_called_once()
-            call_args = mock_record.call_args[0][0]
-
-            assert call_args.item_id == 1
-            assert call_args.movement_type == "adjustment"
-            assert call_args.quantity == 25
-            assert call_args.reference_type == "manual"
-            assert call_args.notes == "Test adjustment"
-            assert call_args.user_id == 1
-
-    def test_get_movement_history(self):
-        """Test getting movement history"""
-        mock_movements = [Mock(), Mock(), Mock()]
-
-        # Mock the query chain
-        mock_query = Mock()
-        mock_query.options.return_value = mock_query
-        mock_query.filter.return_value = mock_query
-        mock_query.order_by.return_value = mock_query
-        mock_query.limit.return_value = mock_query
-        mock_query.all.return_value = mock_movements
-
-        self.db.query.return_value = mock_query
-
-        result = self.service.get_movement_history(1, limit=50)
-
-        assert result == mock_movements
-        assert len(result) == 3
-
-    def test_get_movements_by_reference(self):
-        """Test getting movements by reference"""
-        mock_movements = [Mock(), Mock()]
-
-        # Mock the query chain
-        mock_query = Mock()
-        mock_query.options.return_value = mock_query
-        mock_query.filter.return_value = mock_query
-        mock_query.order_by.return_value = mock_query
-        mock_query.all.return_value = mock_movements
-
-        self.db.query.return_value = mock_query
-
-        result = self.service.get_movements_by_reference("invoice", 123)
-
-        assert result == mock_movements
-        assert len(result) == 2
-
-    def test_validate_stock_operation_sufficient_stock(self):
-        """Test stock operation validation with sufficient stock"""
-        mock_item = Mock()
-        mock_item.track_stock = True
-        mock_item.current_stock = 100
-
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
-
-        result = self.service.validate_stock_operation(1, 25, "sale")
-
-        assert result["valid"] == True
-        assert result["current_stock"] == 100
-        assert result["available"] == 100
-
-    def test_validate_stock_operation_insufficient_stock(self):
-        """Test stock operation validation with insufficient stock"""
-        mock_item = Mock()
-        mock_item.track_stock = True
-        mock_item.current_stock = 20
-
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
-
-        result = self.service.validate_stock_operation(1, 50, "sale")
-
-        assert result["valid"] == False
-        assert result["current_stock"] == 20
-        assert result["available"] == 20
-        assert "Insufficient stock" in result["reason"]
-
-    def test_validate_stock_operation_untracked_item(self):
-        """Test stock operation validation for untracked item"""
-        mock_item = Mock()
-        mock_item.track_stock = False
-        mock_item.current_stock = 0
-
-        self.db.query.return_value.filter.return_value.first.return_value = mock_item
-
-        result = self.service.validate_stock_operation(1, 100, "sale")
-
-        assert result["valid"] == True
-        assert result["available"] == float('inf')
-
-    def test_get_audit_trail(self):
-        """Test getting audit trail for an item"""
-        mock_movements = [
-            Mock(
-                id=1,
-                movement_type="purchase",
-                quantity=50,
-                current_stock_after_movement=50,
-                movement_date=datetime.now(timezone.utc),
-                created_at=datetime.now(timezone.utc)
-            ),
-            Mock(
-                id=2,
-                movement_type="sale",
-                quantity=-10,
-                current_stock_after_movement=40,
-                movement_date=datetime.now(timezone.utc),
-                created_at=datetime.now(timezone.utc)
-            )
-        ]
-
-        # Mock the query chain
-        mock_query = Mock()
-        mock_query.join.return_value = mock_query
-        mock_query.filter.return_value = mock_query
-        mock_query.order_by.return_value = mock_query
-        mock_query.all.return_value = mock_movements
-
-        self.db.query.return_value = mock_query
-
-        result = self.service.get_audit_trail(1)
-
-        assert len(result) == 2
-        assert result[0]["movement_type"] == "purchase"
-        assert result[0]["quantity"] == 50
-        assert result[0]["running_total"] == 50
-        assert result[1]["running_total"] == 40
-
-    def test_get_stock_summary(self):
-        """Test getting stock summary"""
-        mock_summary_data = [
-            (1, "Item 1", "SKU-001", 100, 45, 3, datetime.now(timezone.utc), datetime.now(timezone.utc)),
-            (2, "Item 2", "SKU-002", 75, 30, 2, datetime.now(timezone.utc), datetime.now(timezone.utc))
-        ]
-
-        # Mock the query chain
-        mock_query = Mock()
-        mock_query.filter.return_value = mock_query
-        mock_query.group_by.return_value = mock_query
-        mock_query.order_by.return_value = mock_query
-        mock_query.all.return_value = mock_summary_data
-
-        self.db.query.return_value = mock_query
-
-        result = self.service.get_stock_summary()
-
-        assert len(result) == 2
-        assert result[0]["item_id"] == 1
-        assert result[0]["item_name"] == "Item 1"
-        assert result[0]["total_movement"] == 45
-        assert result[0]["movement_count"] == 3
+def test_a_movement_changes_the_stock(movements, sample_inventory_item, sample_user):
+    recorded = movements.record_movement(move(sample_inventory_item, sample_user, -5))
+    assert (recorded.quantity, sample_inventory_item.current_stock) == (-5, 95)
+
+
+def test_refused_movements_change_nothing(movements, sample_inventory_item, untracked, sample_user):
+    with pytest.raises(ValueError, match="Insufficient stock"):
+        movements.record_movement(move(sample_inventory_item, sample_user, -101))
+    with pytest.raises(ValueError, match="does not track stock"):
+        movements.record_movement(move(untracked, sample_user, 10))
+    assert (sample_inventory_item.current_stock, untracked.current_stock) == (100, 0)
+    assert movements.get_movement_history(sample_inventory_item.id) == []
+
+
+def test_a_manual_adjustment_keeps_its_reason(movements, sample_inventory_item, sample_user):
+    recorded = movements.record_manual_adjustment(sample_inventory_item.id, 25, "Stock count", sample_user.id)
+    assert (recorded.movement_type, recorded.reference_type, recorded.notes, recorded.user_id) == (
+        "adjustment", "manual", "Stock count", sample_user.id)
+    assert sample_inventory_item.current_stock == 125
+
+
+def test_history_reference_summary_and_audit_trail(movements, sample_inventory_item, sample_user):
+    start = datetime.now(timezone.utc) - timedelta(hours=2)
+    movements.record_movement(move(sample_inventory_item, sample_user, 50, movement_date=start))
+    movements.record_movement(move(sample_inventory_item, sample_user, -10, reference_type="invoice",
+                                   reference_id=123, movement_date=start + timedelta(hours=1)))
+    item_id = sample_inventory_item.id
+
+    assert len(movements.get_movement_history(item_id)) == 2
+    assert len(movements.get_movement_history(item_id, limit=1)) == 1
+    assert [m.quantity for m in movements.get_movements_by_reference("invoice", 123)] == [-10]
+    assert [(e["movement_type"], e["running_total"]) for e in movements.get_audit_trail(item_id)] == [
+        ("purchase", 50), ("sale", 40)]
+
+    [summary] = movements.get_stock_summary()
+    assert (summary["item_name"], summary["current_stock"], summary["total_movement"],
+            summary["movement_count"]) == ("Test Item", 140, 40, 2)
+
+
+def test_checking_a_stock_operation(movements, sample_inventory_item, untracked):
+    enough = movements.validate_stock_operation(sample_inventory_item.id, 25, "sale")
+    assert (enough["valid"], enough["available"]) == (True, 100)
+    short = movements.validate_stock_operation(sample_inventory_item.id, 150, "sale")
+    assert (short["valid"], short["available"]) == (False, 100)
+    assert "Insufficient stock" in short["reason"]
+    assert movements.validate_stock_operation(untracked.id, 100, "sale")["available"] == float("inf")
+    assert movements.validate_stock_operation(999, 1, "sale")["valid"] is False
