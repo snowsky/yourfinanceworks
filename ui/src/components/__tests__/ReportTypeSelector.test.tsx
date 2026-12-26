@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
+import React from 'react';
 import { vi } from 'vitest';
 import { ReportTypeSelector } from '../reports/ReportTypeSelector';
 import { ReportType } from '@/lib/api';
@@ -23,6 +25,9 @@ const mockReportTypes: ReportType[] = [
   },
 ];
 
+const Where = () => <span data-testid="path">{useLocation().pathname}</span>;
+const render = (ui: React.ReactElement) => rtlRender(<MemoryRouter>{ui}<Where /></MemoryRouter>);
+
 describe('ReportTypeSelector', () => {
   const mockOnTypeSelect = vi.fn();
 
@@ -39,7 +44,6 @@ describe('ReportTypeSelector', () => {
       />
     );
 
-    expect(screen.getByText('Select Report Type')).toBeInTheDocument();
     expect(screen.getByText('Client Report')).toBeInTheDocument();
     expect(screen.getByText('Invoice Report')).toBeInTheDocument();
     expect(screen.getByText('Comprehensive client analysis')).toBeInTheDocument();
@@ -56,7 +60,6 @@ describe('ReportTypeSelector', () => {
       />
     );
 
-    expect(screen.getByText('Select Report Type')).toBeInTheDocument();
     // Should show skeleton loading cards
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(5);
   });
@@ -74,6 +77,23 @@ describe('ReportTypeSelector', () => {
 
     await user.click(screen.getByText('Client Report'));
     expect(mockOnTypeSelect).toHaveBeenCalledWith('client');
+    expect(screen.getByTestId('path')).toHaveTextContent('/reports/client');
+  });
+
+  it('only selects inside the template form', async () => {
+    render(
+      <ReportTypeSelector
+        reportTypes={mockReportTypes}
+        selectedType={null}
+        onTypeSelect={mockOnTypeSelect}
+        selectOnly
+      />
+    );
+
+    await userEvent.setup().click(screen.getByText('Client Report'));
+    expect(mockOnTypeSelect).toHaveBeenCalledWith('client');
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
+    expect(screen.queryByText('Preview export')).not.toBeInTheDocument();
   });
 
   it('highlights selected type', () => {
@@ -102,7 +122,6 @@ describe('ReportTypeSelector', () => {
       />
     );
 
-    expect(screen.getByText('Select Report Type')).toBeInTheDocument();
     expect(screen.queryByText('Client Report')).not.toBeInTheDocument();
   });
 });

@@ -1,3 +1,4 @@
+import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, expect, it, beforeEach, describe } from 'vitest';
@@ -8,10 +9,12 @@ import { ReportType, ReportFilters as ReportFiltersType } from '@/lib/api';
 // Mock the API modules
 vi.mock('@/lib/api', () => ({
   clientApi: {
-    getClients: vi.fn().mockResolvedValue([
-      { id: 1, name: 'Client 1', email: 'client1@example.com' },
-      { id: 2, name: 'Client 2', email: 'client2@example.com' },
-    ]),
+    getClients: vi.fn().mockResolvedValue({
+      items: [
+        { id: 1, name: 'Client 1', email: 'client1@example.com' },
+        { id: 2, name: 'Client 2', email: 'client2@example.com' },
+      ],
+    }),
   },
   currencyApi: {
     getSupportedCurrencies: vi.fn().mockResolvedValue({
@@ -25,8 +28,8 @@ vi.mock('@/lib/api', () => ({
 
 vi.mock('@/constants/expenses', () => ({
   EXPENSE_CATEGORY_OPTIONS: [
-    { value: 'office_supplies', label: 'Office Supplies' },
-    { value: 'travel', label: 'Travel' },
+    'Office Supplies',
+    'Travel',
   ],
 }));
 
@@ -129,36 +132,24 @@ describe('ReportFilters', () => {
 
   it('handles amount range input', async () => {
     const user = userEvent.setup();
-
-    render(
-      <ReportFilters
-        reportType="invoice"
-        reportTypeConfig={mockReportType}
-        filters={mockFilters}
-        onFiltersChange={mockOnFiltersChange}
-      />,
-      { wrapper: createWrapper() }
-    );
-
-    const minAmountInput = screen.getByLabelText('Minimum Amount');
-
-    // Clear any previous calls
-    mockOnFiltersChange.mockClear();
-
-    // Type the full value at once
-    await user.clear(minAmountInput);
-    await user.type(minAmountInput, '100');
-
-    // Wait for the final call with the complete value
-    await waitFor(() => {
-      const calls = mockOnFiltersChange.mock.calls;
-      const lastCall = calls[calls.length - 1];
-      expect(lastCall[0]).toEqual(
-        expect.objectContaining({
-          amount_min: 100,
-        })
+    const Page = () => {
+      const [filters, setFilters] = React.useState<ReportFiltersType>({});
+      return (
+        <ReportFilters
+          reportType="invoice"
+          reportTypeConfig={mockReportType}
+          filters={filters}
+          onFiltersChange={(next) => { mockOnFiltersChange(next); setFilters(next); }}
+        />
       );
-    });
+    };
+    render(<Page />, { wrapper: createWrapper() });
+
+    await user.type(screen.getByLabelText('Minimum Amount'), '100');
+    expect(mockOnFiltersChange).toHaveBeenLastCalledWith({ amount_min: 100 });
+
+    await user.clear(screen.getByLabelText('Minimum Amount'));
+    expect(mockOnFiltersChange).toHaveBeenLastCalledWith({});
   });
 
   it('handles checkbox filters', async () => {

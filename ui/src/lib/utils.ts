@@ -84,7 +84,7 @@ export function parseDateOnly(value: string | Date): Date {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
 }
 
-/** Today's date in the user's time zone as YYYY-MM-DD (toISOString gives the UTC date). */
+/** A date, today by default, in the user's time zone as YYYY-MM-DD (toISOString gives the UTC date). */
 export function todayDateString(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

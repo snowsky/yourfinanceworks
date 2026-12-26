@@ -31,6 +31,7 @@ import { invoiceApi, Invoice, approvalApi, getErrorMessage } from "@/lib/api";
 import { canEditInvoice } from "@/utils/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFeatures } from "@/contexts/FeatureContext";
+import { todayDateString } from '@/lib/utils';
 
 interface InvoiceFormProps {
   invoice?: Invoice;
@@ -211,7 +212,7 @@ export function InvoiceForm({
           discount_value: data.discountType === "rule" && invoiceForm.appliedDiscountRule ?
             invoiceForm.appliedDiscountRule.discount_value : (data.discountValue || 0),
           currency: data.currency,
-          due_date: data.dueDate ? data.dueDate.toISOString().split('T')[0] : '',
+          due_date: data.dueDate ? todayDateString(data.dueDate) : '',
           notes: data.notes || "",
           status: data.status,
           client_id: Number(data.client),
@@ -284,8 +285,8 @@ export function InvoiceForm({
         const invoiceData = {
           number: data.invoiceNumber || undefined,
           client_id: Number(data.client),
-          date: data.date ? data.date.toISOString().split('T')[0] : '',
-          due_date: data.dueDate ? data.dueDate.toISOString().split('T')[0] : '',
+          date: data.date ? todayDateString(data.date) : '',
+          due_date: data.dueDate ? todayDateString(data.dueDate) : '',
           amount: invoiceForm.calculateTotal(submittedItems),
           subtotal: invoiceForm.calculateSubtotal(submittedItems),
           discount_type: data.discountType === "rule" && invoiceForm.appliedDiscountRule ?

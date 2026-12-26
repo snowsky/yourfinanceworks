@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { TemplateForm } from '../reports/TemplateForm';
 import { reportApi } from '@/lib/api';
+import { toast } from 'sonner';
 
 // Mock the API
 vi.mock('@/lib/api', () => ({
@@ -114,6 +115,12 @@ describe('TemplateForm', () => {
     );
   };
 
+  const choose = async (type: 'invoice' | 'client') => {
+    const button = screen.getByTestId(`select-${type}`);
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+  };
+
   it('renders create form correctly', async () => {
     vi.mocked(reportApi.getReportTypes).mockResolvedValue({ 
       report_types: mockReportTypes 
@@ -160,10 +167,7 @@ describe('TemplateForm', () => {
     
     renderComponent();
     
-    await waitFor(() => {
-      const selectButton = screen.getByTestId('select-invoice');
-      fireEvent.click(selectButton);
-    });
+    await choose('invoice');
     
     // Should show the selected report type
     expect(screen.getByText('Selected: invoice')).toBeInTheDocument();
@@ -184,8 +188,7 @@ describe('TemplateForm', () => {
     expect(columnsTab).toHaveAttribute('disabled');
     
     // Select report type
-    const selectButton = screen.getByTestId('select-invoice');
-    fireEvent.click(selectButton);
+    await choose('invoice');
     
     // Verify the report type was selected
     expect(screen.getByText('Selected: invoice')).toBeInTheDocument();
@@ -199,8 +202,7 @@ describe('TemplateForm', () => {
     renderComponent();
     
     // Select report type first
-    const selectButton = screen.getByTestId('select-invoice');
-    fireEvent.click(selectButton);
+    await choose('invoice');
     
     // Verify the report type was selected
     expect(screen.getByText('Selected: invoice')).toBeInTheDocument();
@@ -217,8 +219,7 @@ describe('TemplateForm', () => {
     renderComponent();
     
     // Select report type
-    const selectButton = screen.getByTestId('select-invoice');
-    fireEvent.click(selectButton);
+    await choose('invoice');
     
     // Verify the report type was selected
     expect(screen.getByText('Selected: invoice')).toBeInTheDocument();
@@ -256,8 +257,7 @@ describe('TemplateForm', () => {
     fireEvent.change(nameInput, { target: { value: 'New Template' } });
     
     // Select report type
-    const selectButton = screen.getByTestId('select-invoice');
-    fireEvent.click(selectButton);
+    await choose('invoice');
     
     // Verify form state
     expect(nameInput).toHaveValue('New Template');
@@ -336,17 +336,13 @@ describe('TemplateForm', () => {
     const nameInput = screen.getByLabelText('Template Name');
     fireEvent.change(nameInput, { target: { value: 'New Template' } });
     
-    await waitFor(() => {
-      const typeSelector = screen.getByTestId('report-type-selector').querySelector('select');
-      fireEvent.change(typeSelector!, { target: { value: 'invoice' } });
-    });
+    await choose('invoice');
     
     const saveButton = screen.getByText('Create Template');
     fireEvent.click(saveButton);
     
-    await waitFor(() => {
-      expect(mockOnSuccess).not.toHaveBeenCalled();
-    });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('API Error'));
+    expect(mockOnSuccess).not.toHaveBeenCalled();
   });
 
   it('resets form when report type changes', async () => {
@@ -357,15 +353,13 @@ describe('TemplateForm', () => {
     renderComponent();
     
     // Select first type
-    const selectInvoiceButton = screen.getByTestId('select-invoice');
-    fireEvent.click(selectInvoiceButton);
+    await choose('invoice');
     
     // Verify first selection
     expect(screen.getByText('Selected: invoice')).toBeInTheDocument();
     
     // Change report type
-    const selectClientButton = screen.getByTestId('select-client');
-    fireEvent.click(selectClientButton);
+    await choose('client');
     
     // Verify the change
     expect(screen.getByText('Selected: client')).toBeInTheDocument();

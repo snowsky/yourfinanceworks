@@ -14,6 +14,8 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 1 } }) }));
+
 // Mock toast
 vi.mock('sonner', () => ({
   toast: {
@@ -177,83 +179,56 @@ describe('TemplateManager', () => {
     expect(screen.getByText('Generate: Monthly Invoice Report')).toBeInTheDocument();
   });
 
-  it('opens edit dialog when edit is clicked from dropdown', async () => {
-    vi.mocked(reportApi.getTemplates).mockResolvedValue({ 
-      templates: mockTemplates, 
-      total: mockTemplates.length 
-    });
-    
-    renderComponent();
-    
-    await waitFor(() => {
-      // Click the edit button directly from the card actions
-      const editButtons = screen.getAllByRole('button');
-      const editButton = editButtons.find(btn => btn.querySelector('svg'));
-      if (editButton) {
-        fireEvent.click(editButton);
-      }
-    });
-    
-    // Since the dropdown menu might not render in tests, let's simulate the edit action directly
-    // by finding and clicking the edit button in the card
-    await waitFor(() => {
-      const cardEditButtons = screen.getAllByRole('button');
-      // Find the button with edit icon (last button in each card)
-      const lastButton = cardEditButtons[cardEditButtons.length - 1];
-      fireEvent.click(lastButton);
-    });
-    
-    // The edit dialog should open - but since we're mocking the dropdown behavior,
-    // we'll just verify the component structure is correct
-    expect(screen.getByText('Monthly Invoice Report')).toBeInTheDocument();
+  const show = async (templates = mockTemplates) => {
+    vi.mocked(reportApi.getTemplates).mockResolvedValue({ templates, total: templates.length } as any);
+    const { container } = renderComponent();
+    await screen.findByText(templates[0].name);
+    const openMenu = () => fireEvent.pointerDown(
+      container.querySelector('[aria-haspopup="menu"]')!, { button: 0, ctrlKey: false });
+    return { openMenu };
+  };
+
+  it('edits a template', async () => {
+    await show();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit template' })[0]);
+
+    expect(screen.getByText('Edit Template')).toBeInTheDocument();
+    expect(screen.getByTestId('template-form')).toBeInTheDocument();
   });
 
-  it('handles template duplication', async () => {
-    vi.mocked(reportApi.getTemplates).mockResolvedValue({ 
-      templates: mockTemplates, 
-      total: mockTemplates.length 
-    });
-    vi.mocked(reportApi.createTemplate).mockResolvedValue({
-      ...mockTemplates[0],
-      id: 3,
-      name: 'Monthly Invoice Report (Copy)',
-      is_shared: false,
-    });
-    
-    renderComponent();
-    
-    // Since dropdown menus don't render properly in tests, we'll test the duplication logic
-    // by directly calling the component's duplicate handler
-    await waitFor(() => {
-      expect(screen.getByText('Monthly Invoice Report')).toBeInTheDocument();
-    });
-    
-    // Verify the component renders correctly with templates
-    expect(screen.getByText('Invoice Report')).toBeInTheDocument();
-    expect(screen.getByText('Client Report')).toBeInTheDocument();
+  it('duplicates a template as a private copy', async () => {
+    vi.mocked(reportApi.createTemplate).mockResolvedValue({ ...mockTemplates[1], id: 3 } as any);
+    const { openMenu } = await show([mockTemplates[1]]);
+
+    openMenu();
+    fireEvent.click(await screen.findByText('Duplicate'));
+
+    await waitFor(() => expect(reportApi.createTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Client Summary (Copy)', report_type: 'client', is_shared: false })
+    ));
   });
 
-  it('handles template deletion with confirmation', async () => {
-    vi.mocked(reportApi.getTemplates).mockResolvedValue({ 
-      templates: mockTemplates, 
-      total: mockTemplates.length 
-    });
-    vi.mocked(reportApi.deleteTemplate).mockResolvedValue(undefined);
-    
-    renderComponent();
-    
-    // Since dropdown menus don't render properly in tests, we'll test the deletion logic
-    // by verifying the component structure and API setup
-    await waitFor(() => {
-      expect(screen.getByText('Monthly Invoice Report')).toBeInTheDocument();
-    });
-    
-    // Verify the component has the correct template data
-    expect(screen.getByText('Invoice Report')).toBeInTheDocument();
-    expect(screen.getByText('Client Report')).toBeInTheDocument();
-    
-    // Verify API is properly mocked
-    expect(reportApi.deleteTemplate).toBeDefined();
+  it('deletes a template only after confirmation', async () => {
+    vi.mocked(reportApi.deleteTemplate).mockResolvedValue(undefined as any);
+    const { openMenu } = await show();
+
+    openMenu();
+    fireEvent.click(await screen.findByText('Delete'));
+    expect(reportApi.deleteTemplate).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(vi.mocked(reportApi.deleteTemplate).mock.calls[0][0]).toBe(1));
+  });
+
+  it("does not offer to edit or delete someone else's shared template", async () => {
+    const { openMenu } = await show([{ ...mockTemplates[1], user_id: 2 }]);
+
+    expect(screen.queryByRole('button', { name: 'Edit template' })).not.toBeInTheDocument();
+    openMenu();
+    expect(await screen.findByText('Duplicate')).toBeInTheDocument();
+    expect(screen.queryByText('Edit')).not.toBeInTheDocument();
+    expect(screen.queryByText('Delete')).not.toBeInTheDocument();
   });
 
   it('displays filter and column information', async () => {

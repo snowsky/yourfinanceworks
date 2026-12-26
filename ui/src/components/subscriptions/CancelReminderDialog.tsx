@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { SubscriptionResponse } from '@/lib/api/subscriptions';
+import { todayDateString } from '@/lib/utils';
 
 interface Props {
   subscription: SubscriptionResponse | null;
@@ -22,7 +23,7 @@ interface Props {
 const todayPlusDays = (days: number): string => {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return todayDateString(d);
 };
 
 export const CancelReminderDialog: React.FC<Props> = ({

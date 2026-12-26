@@ -20,6 +20,7 @@ import {
 import { Eye, FileDown, RefreshCw, ArrowLeft } from 'lucide-react';
 import { ensureAuthenticated } from '@/utils/auth';
 import { saveBlob } from '@/lib/api/_base';
+import { todayDateString } from '@/lib/utils';
 import { PageHeader, ContentSection } from "@/components/ui/professional-layout";
 
 const ReportDetail: React.FC = () => {
@@ -189,8 +190,8 @@ const ReportDetail: React.FC = () => {
                                     const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
                                     setFilters({
                                         ...filters,
-                                        date_from: firstDayOfMonth.toISOString().split('T')[0],
-                                        date_to: today.toISOString().split('T')[0],
+                                        date_from: todayDateString(firstDayOfMonth),
+                                        date_to: todayDateString(today),
                                     });
                                 }}
                                 className="h-auto py-3 px-4 flex flex-col items-start gap-1"
@@ -207,8 +208,8 @@ const ReportDetail: React.FC = () => {
                                     const lastDayOfLastMonth = new Date(today.getFullYear(), today.getMonth(), 0);
                                     setFilters({
                                         ...filters,
-                                        date_from: lastMonth.toISOString().split('T')[0],
-                                        date_to: lastDayOfLastMonth.toISOString().split('T')[0],
+                                        date_from: todayDateString(lastMonth),
+                                        date_to: todayDateString(lastDayOfLastMonth),
                                     });
                                 }}
                                 className="h-auto py-3 px-4 flex flex-col items-start gap-1"
@@ -224,8 +225,8 @@ const ReportDetail: React.FC = () => {
                                     const firstDayOfYear = new Date(today.getFullYear(), 0, 1);
                                     setFilters({
                                         ...filters,
-                                        date_from: firstDayOfYear.toISOString().split('T')[0],
-                                        date_to: today.toISOString().split('T')[0],
+                                        date_from: todayDateString(firstDayOfYear),
+                                        date_to: todayDateString(today),
                                     });
                                 }}
                                 className="h-auto py-3 px-4 flex flex-col items-start gap-1"

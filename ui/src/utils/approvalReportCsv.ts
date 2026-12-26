@@ -1,3 +1,5 @@
+import { todayDateString } from '@/lib/utils';
+
 /**
  * Approval report → CSV, built in the browser from the data already shown on
  * the page (the server only returns JSON for this report).
@@ -53,7 +55,7 @@ export function csvCell(value: string | number | null | undefined): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-const isoDay = (d?: Date) => (d ? d.toISOString().slice(0, 10) : '');
+const isoDay = (d?: Date) => (d ? todayDateString(d) : '');
 
 export function buildApprovalReportCsv({ dateFrom, dateTo, metrics }: ApprovalReportCsvInput): string {
   const rows: Row[] = [

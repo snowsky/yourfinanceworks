@@ -6,12 +6,17 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 from unittest.mock import Mock
+from hypothesis import settings as hypothesis_settings
 
 from core.models.models_per_tenant import Base as TenantBase
 from core.models.models import Base as MasterBase
 from core.models.analytics import Base as AnalyticsBase
 from core.models.gamification import Base as GamificationBase
 from main import app
+
+# Property tests use a real database, so one slow query must not fail them.
+hypothesis_settings.register_profile("database", deadline=None)
+hypothesis_settings.load_profile("database")
 
 # Import all models to ensure they're registered with their respective Bases
 try:

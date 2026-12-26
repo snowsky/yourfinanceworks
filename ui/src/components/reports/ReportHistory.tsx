@@ -69,7 +69,9 @@ const REPORT_TYPE_LABELS = {
   invoice: 'Invoice Reports', 
   payment: 'Payment Reports',
   expense: 'Expense Reports',
-  statement: 'Statement Reports'
+  statement: 'Statement Reports',
+  inventory: 'Inventory Reports',
+  cash_flow: 'Cash Flow Reports'
 };
 
 const STATUS_LABELS = {
@@ -228,7 +230,7 @@ export function ReportHistory({ className }: ReportHistoryProps) {
               value={filters.reportType || undefined}
               onValueChange={(value) => { setPage(0); setFilters(prev => ({ ...prev, reportType: value || '' })); }}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-[180px]" aria-label="Report Type">
                 <SelectValue placeholder="Report Type" />
               </SelectTrigger>
               <SelectContent>
@@ -243,7 +245,7 @@ export function ReportHistory({ className }: ReportHistoryProps) {
               value={filters.status || undefined}
               onValueChange={(value) => { setPage(0); setFilters(prev => ({ ...prev, status: value || '' })); }}
             >
-              <SelectTrigger className="w-[150px]">
+              <SelectTrigger className="w-[150px]" aria-label="Status">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -329,6 +331,7 @@ export function ReportHistory({ className }: ReportHistoryProps) {
                             <Button
                               size="sm"
                               variant="outline"
+                              aria-label="Download report"
                               onClick={() => handleDownload(report)}
                               disabled={downloadingReports.has(report.id)}
                             >
@@ -342,7 +345,7 @@ export function ReportHistory({ className }: ReportHistoryProps) {
                           
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm">
+                              <Button variant="ghost" size="sm" aria-label="More actions">
                                 <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
