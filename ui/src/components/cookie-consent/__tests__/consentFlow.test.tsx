@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CookieConsentBanner } from '../CookieConsentBanner';
+import { trackPageView } from '../utils/pagePath';
 import { CookieSettingsTab } from '@/components/settings/CookieSettingsTab';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -36,6 +37,8 @@ beforeEach(() => {
 
 afterEach(() => {
   analyticsScript()?.remove();
+  delete (window as any).dataLayer;
+  delete (window as any).gtag;
   vi.useRealTimers();
 });
 
@@ -105,6 +108,26 @@ describe('cookie consent', () => {
     expect(banner()).toBeInTheDocument();
     openPreferences();
     expect(screen.getByRole('checkbox', { name: /Enable analytics/ })).not.toBeChecked();
+  });
+
+  it('removes analytics when consent is withdrawn', () => {
+    visit();
+    press(/Accept all cookies/);
+    wait(300);
+    act(() => { analyticsScript()!.dispatchEvent(new Event('load')); });
+    const sent = () => ((window as any).dataLayer as unknown[][]).map((args) => Array.from(args));
+    expect(sent()).toContainEqual(['consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied' }]);
+
+    act(() => { window.dispatchEvent(new CustomEvent('openCookiePreferences')); });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Disable analytics/ }));
+    press('Save Preferences');
+
+    expect(analyticsScript()).toBeNull();
+    expect(stored.get('cookieConsent_analytics')).toBe('false');
+    expect(sent()).toContainEqual(['consent', 'update', { analytics_storage: 'denied' }]);
+    const before = sent().length;
+    trackPageView('/invoices');
+    expect(sent()).toHaveLength(before);
   });
 
   it('keeps keyboard focus inside the dialog and closes on Escape', () => {

@@ -19,7 +19,6 @@
 - [ ] Fix act() warnings in ApprovalReportsPage.test.tsx
 - [ ] Fix scrollIntoView mock in ScheduledReportForm.test.tsx
 - [ ] Fix URL.createObjectURL in InvoiceAttachmentPreview.test.tsx
-- [ ] Fix text matching in GDPRCompliance.test.tsx
 - [ ] Run full test suite: `npm run test:coverage`
 
 ### Phase 2: Expand Hook Coverage (Week 2)
