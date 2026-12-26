@@ -39,8 +39,13 @@ class TestDateRange:
         start = datetime(2024, 1, 1)
         end = datetime(2024, 12, 31)
         dr = DateRange(start, end)
-        assert dr.start_date == start
-        assert dr.end_date == end
+        assert dr.start_date == start.replace(tzinfo=timezone.utc)
+        # A midnight end date covers the whole last day
+        assert dr.end_date == datetime(2024, 12, 31, 23, 59, 59, 999999, tzinfo=timezone.utc)
+
+        # An explicit end time is kept
+        noon = datetime(2024, 12, 31, 12, 0, tzinfo=timezone.utc)
+        assert DateRange(start, noon).end_date == noon
     
     def test_date_range_to_dict(self):
         """Test DateRange to_dict method"""
@@ -50,8 +55,8 @@ class TestDateRange:
         
         result = dr.to_dict()
         expected = {
-            "start_date": start,
-            "end_date": end
+            "start_date": start.replace(tzinfo=timezone.utc),
+            "end_date": datetime(2024, 12, 31, 23, 59, 59, 999999, tzinfo=timezone.utc)
         }
         assert result == expected
 
@@ -518,7 +523,7 @@ class TestStatementTransactionAggregation:
         mock_query.options.return_value = mock_query
         mock_query.filter.return_value = mock_query
         mock_query.join.return_value = mock_query
-        mock_query.all.return_value = transactions
+        mock_query.all.side_effect = [transactions, statements]
         aggregator.db.query.return_value = mock_query
         
         result = aggregator.aggregate_statement_transactions()
@@ -542,7 +547,7 @@ class TestStatementTransactionAggregation:
         mock_query.options.return_value = mock_query
         mock_query.filter.return_value = mock_query
         mock_query.join.return_value = mock_query
-        mock_query.all.return_value = credit_transactions
+        mock_query.all.side_effect = [credit_transactions, statements]
         aggregator.db.query.return_value = mock_query
         
         filters = StatementReportFilters(transaction_types=["credit"])
@@ -565,7 +570,7 @@ class TestStatementTransactionAggregation:
         mock_query.options.return_value = mock_query
         mock_query.filter.return_value = mock_query
         mock_query.join.return_value = mock_query
-        mock_query.all.return_value = transactions
+        mock_query.all.side_effect = [transactions, statements]
         aggregator.db.query.return_value = mock_query
         
         # Mock statement query
@@ -715,7 +720,7 @@ class TestHelperMethods:
         
         assert isinstance(result, DateRange)
         assert result.start_date == filters['date_from']
-        assert result.end_date == filters['date_to']
+        assert result.end_date == datetime(2024, 12, 31, 23, 59, 59, 999999, tzinfo=timezone.utc)
     
     def test_get_date_range_from_empty_filters(self, aggregator):
         """Test _get_date_range_from_filters with empty filters"""

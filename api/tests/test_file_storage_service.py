@@ -54,7 +54,8 @@ class TestFileStorageService:
         assert FileType.PDF in [ft for ft in FileType]
         assert FileType.CSV in [ft for ft in FileType]
 
-    def test_save_file_pdf_success(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_save_file_pdf_success(self, file_storage_service, sample_pdf_content):
         """Test successful PDF file save"""
         # Arrange
         portfolio_id = 1
@@ -62,12 +63,13 @@ class TestFileStorageService:
         original_filename = "holdings.pdf"
 
         # Act
-        stored_filename, local_path = file_storage_service.save_file(
+        stored_filename, local_path, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename=original_filename,
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Assert
@@ -78,7 +80,8 @@ class TestFileStorageService:
         assert Path(local_path).exists()
         assert Path(local_path).read_bytes() == sample_pdf_content
 
-    def test_save_file_csv_success(self, file_storage_service, sample_csv_content):
+    @pytest.mark.asyncio
+    async def test_save_file_csv_success(self, file_storage_service, sample_csv_content):
         """Test successful CSV file save"""
         # Arrange
         portfolio_id = 2
@@ -86,12 +89,13 @@ class TestFileStorageService:
         original_filename = "holdings.csv"
 
         # Act
-        stored_filename, local_path = file_storage_service.save_file(
+        stored_filename, local_path, _ = await file_storage_service.save_file(
             file_content=sample_csv_content,
             original_filename=original_filename,
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.CSV
+            file_type=FileType.CSV,
+            user_id=100
         )
 
         # Assert
@@ -101,113 +105,126 @@ class TestFileStorageService:
         assert Path(local_path).exists()
         assert Path(local_path).read_bytes() == sample_csv_content
 
-    def test_save_file_tenant_isolation(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_save_file_tenant_isolation(self, file_storage_service, sample_pdf_content):
         """Test that files are stored in tenant-scoped directories"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
 
         # Act
-        stored_filename, local_path = file_storage_service.save_file(
+        stored_filename, local_path, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Assert
         assert f"tenant_{tenant_id}" in local_path
-        assert "holdings_files" in local_path
+        assert "portfolio_files" in local_path
 
-    def test_save_file_unique_filenames(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_save_file_unique_filenames(self, file_storage_service, sample_pdf_content):
         """Test that multiple saves generate unique filenames"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
 
         # Act
-        filename1, _ = file_storage_service.save_file(
+        filename1, _, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
-        filename2, _ = file_storage_service.save_file(
+        filename2, _, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Assert
         assert filename1 != filename2
 
-    def test_save_file_invalid_file_type(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_save_file_invalid_file_type(self, file_storage_service, sample_pdf_content):
         """Test that invalid file type raises ValueError"""
         # Act & Assert
         with pytest.raises(ValueError, match="Invalid file type"):
-            file_storage_service.save_file(
+            await file_storage_service.save_file(
                 file_content=sample_pdf_content,
                 original_filename="holdings.pdf",
                 portfolio_id=1,
                 tenant_id=1,
-                file_type="invalid"
+                file_type="invalid",
+                user_id=100
             )
 
-    def test_retrieve_file_success(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_retrieve_file_success(self, file_storage_service, sample_pdf_content):
         """Test successful file retrieval"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
-        stored_filename, _ = file_storage_service.save_file(
+        stored_filename, _, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Act
-        retrieved_content = file_storage_service.retrieve_file(stored_filename, tenant_id)
+        retrieved_content = await file_storage_service.retrieve_file(stored_filename, tenant_id)
 
         # Assert
         assert retrieved_content == sample_pdf_content
 
-    def test_retrieve_file_not_found(self, file_storage_service):
+    @pytest.mark.asyncio
+    async def test_retrieve_file_not_found(self, file_storage_service):
         """Test that retrieving nonexistent file raises FileNotFoundError"""
         # Act & Assert
         with pytest.raises(FileNotFoundError):
-            file_storage_service.retrieve_file("nonexistent.pdf", 1)
+            await file_storage_service.retrieve_file("nonexistent.pdf", 1)
 
-    def test_delete_file_success(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_delete_file_success(self, file_storage_service, sample_pdf_content):
         """Test successful file deletion"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
-        stored_filename, local_path = file_storage_service.save_file(
+        stored_filename, local_path, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
         assert Path(local_path).exists()
 
         # Act
-        result = file_storage_service.delete_file(stored_filename, tenant_id)
+        result = await file_storage_service.delete_file(stored_filename, tenant_id, user_id=100)
 
         # Assert
         assert result is True
         assert not Path(local_path).exists()
 
-    def test_delete_file_not_found(self, file_storage_service):
+    @pytest.mark.asyncio
+    async def test_delete_file_not_found(self, file_storage_service):
         """Test that deleting nonexistent file returns False"""
         # Act
-        result = file_storage_service.delete_file("nonexistent.pdf", 1)
+        result = await file_storage_service.delete_file("nonexistent.pdf", 1, user_id=100)
 
         # Assert
         assert result is False
@@ -339,20 +356,22 @@ class TestFileStorageService:
         # Assert
         assert file_path is not None
         assert "tenant_1" in file_path
-        assert "holdings_files" in file_path
+        assert "portfolio_files" in file_path
         assert "hf_1_abc123.pdf" in file_path
 
-    def test_file_exists_true(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_file_exists_true(self, file_storage_service, sample_pdf_content):
         """Test file_exists returns True for existing file"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
-        stored_filename, _ = file_storage_service.save_file(
+        stored_filename, _, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Act
@@ -369,57 +388,63 @@ class TestFileStorageService:
         # Assert
         assert exists is False
 
-    def test_delete_tenant_directory_success(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_delete_tenant_directory_success(self, file_storage_service, sample_pdf_content):
         """Test successful tenant directory deletion"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
-        stored_filename, local_path = file_storage_service.save_file(
+        stored_filename, local_path, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
         tenant_dir = Path(local_path).parent
         assert tenant_dir.exists()
 
         # Act
-        result = file_storage_service.delete_tenant_directory(tenant_id)
+        result = await file_storage_service.delete_tenant_directory(tenant_id, user_id=100)
 
         # Assert
         assert result is True
         assert not tenant_dir.exists()
 
-    def test_delete_tenant_directory_not_exists(self, file_storage_service):
+    @pytest.mark.asyncio
+    async def test_delete_tenant_directory_not_exists(self, file_storage_service):
         """Test deleting nonexistent tenant directory returns True"""
         # Act
-        result = file_storage_service.delete_tenant_directory(999)
+        result = await file_storage_service.delete_tenant_directory(999, user_id=100)
 
         # Assert
         assert result is True
 
-    def test_multiple_files_same_portfolio(self, file_storage_service, sample_pdf_content, sample_csv_content):
+    @pytest.mark.asyncio
+    async def test_multiple_files_same_portfolio(self, file_storage_service, sample_pdf_content, sample_csv_content):
         """Test storing multiple files for same portfolio"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
 
         # Act
-        filename1, path1 = file_storage_service.save_file(
+        filename1, path1, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings1.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
-        filename2, path2 = file_storage_service.save_file(
+        filename2, path2, _ = await file_storage_service.save_file(
             file_content=sample_csv_content,
             original_filename="holdings2.csv",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.CSV
+            file_type=FileType.CSV,
+            user_id=100
         )
 
         # Assert
@@ -429,7 +454,8 @@ class TestFileStorageService:
         assert Path(path1).read_bytes() == sample_pdf_content
         assert Path(path2).read_bytes() == sample_csv_content
 
-    def test_multiple_tenants_isolation(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_multiple_tenants_isolation(self, file_storage_service, sample_pdf_content):
         """Test that files are isolated between tenants"""
         # Arrange
         portfolio_id = 1
@@ -437,20 +463,22 @@ class TestFileStorageService:
         tenant_id_2 = 2
 
         # Act
-        filename1, path1 = file_storage_service.save_file(
+        filename1, path1, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id_1,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
-        filename2, path2 = file_storage_service.save_file(
+        filename2, path2, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id_2,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Assert
@@ -458,19 +486,21 @@ class TestFileStorageService:
         assert "tenant_2" in path2
         assert path1 != path2
 
-    def test_save_file_creates_directory_structure(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_save_file_creates_directory_structure(self, file_storage_service, sample_pdf_content):
         """Test that save_file creates necessary directory structure"""
         # Arrange
         portfolio_id = 1
         tenant_id = 1
 
         # Act
-        stored_filename, local_path = file_storage_service.save_file(
+        stored_filename, local_path, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Assert
@@ -478,7 +508,7 @@ class TestFileStorageService:
         assert file_path.exists()
         assert file_path.parent.exists()
         assert "tenant_1" in str(file_path.parent)
-        assert "holdings_files" in str(file_path.parent)
+        assert "portfolio_files" in str(file_path.parent)
 
     def test_validate_file_with_no_content_type(self, file_storage_service, sample_pdf_content):
         """Test file validation without content_type parameter"""
@@ -520,55 +550,59 @@ class TestFileStorageService:
         assert is_valid is False  # Should fail because it's not a valid PDF
         # But size check should pass
 
-    def test_retrieve_file_tenant_isolation(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_retrieve_file_tenant_isolation(self, file_storage_service, sample_pdf_content):
         """Test that retrieve_file respects tenant isolation"""
         # Arrange
         portfolio_id = 1
         tenant_id_1 = 1
         tenant_id_2 = 2
 
-        stored_filename, _ = file_storage_service.save_file(
+        stored_filename, _, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id_1,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
 
         # Act & Assert
         # Should succeed for correct tenant
-        content = file_storage_service.retrieve_file(stored_filename, tenant_id_1)
+        content = await file_storage_service.retrieve_file(stored_filename, tenant_id_1)
         assert content == sample_pdf_content
 
         # Should fail for different tenant
         with pytest.raises(FileNotFoundError):
-            file_storage_service.retrieve_file(stored_filename, tenant_id_2)
+            await file_storage_service.retrieve_file(stored_filename, tenant_id_2)
 
-    def test_delete_file_tenant_isolation(self, file_storage_service, sample_pdf_content):
+    @pytest.mark.asyncio
+    async def test_delete_file_tenant_isolation(self, file_storage_service, sample_pdf_content):
         """Test that delete_file respects tenant isolation"""
         # Arrange
         portfolio_id = 1
         tenant_id_1 = 1
         tenant_id_2 = 2
 
-        stored_filename, local_path = file_storage_service.save_file(
+        stored_filename, local_path, _ = await file_storage_service.save_file(
             file_content=sample_pdf_content,
             original_filename="holdings.pdf",
             portfolio_id=portfolio_id,
             tenant_id=tenant_id_1,
-            file_type=FileType.PDF
+            file_type=FileType.PDF,
+            user_id=100
         )
         assert Path(local_path).exists()
 
         # Act
         # Try to delete with wrong tenant
-        result = file_storage_service.delete_file(stored_filename, tenant_id_2)
+        result = await file_storage_service.delete_file(stored_filename, tenant_id_2, user_id=100)
 
         # Assert
         assert result is False
         assert Path(local_path).exists()  # File should still exist
 
         # Delete with correct tenant
-        result = file_storage_service.delete_file(stored_filename, tenant_id_1)
+        result = await file_storage_service.delete_file(stored_filename, tenant_id_1, user_id=100)
         assert result is True
         assert not Path(local_path).exists()

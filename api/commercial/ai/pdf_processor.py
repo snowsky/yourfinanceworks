@@ -129,7 +129,6 @@ async def process_pdf_with_ai(pdf_path: str, ai_config, db: Optional[Session] = 
                 logger.info(f"Page {page_num + 1} extracted {len(page_text)} characters")
 
         logger.info(f"Total extracted text length: {len(text)} characters")
-        logger.info(f"First 500 characters: {text[:500]}")
 
         if not text.strip():
             raise Exception("Could not extract text from PDF - extracted text is empty")
@@ -236,7 +235,7 @@ async def process_pdf_with_ai(pdf_path: str, ai_config, db: Optional[Session] = 
         # Make AI request
         try:
             response = completion(**kwargs)
-            logger.info(f"AI response received: {response}")
+            logger.info("AI response received")
         except Exception as e:
             logger.error(f"AI completion failed: {str(e)}")
 
@@ -273,15 +272,14 @@ async def process_pdf_with_ai(pdf_path: str, ai_config, db: Optional[Session] = 
                 if hasattr(message, 'content') and message.content:
                     response_text = message.content.strip()
                     logger.info(f"AI response text length: {len(response_text)}")
-                    logger.info(f"Raw AI response: {response_text}")
 
                     # Lenient JSON extraction: tolerates code fences (with or
                     # without a language tag) and prose around the object.
                     extracted_data = parse_json_object(response_text)
                     if extracted_data is None:
-                        logger.error(f"Failed to parse AI response as JSON: {response_text}")
+                        logger.error(f"Failed to parse AI response as JSON ({len(response_text)} characters)")
                         raise Exception(f"AI returned invalid JSON format. The model may not be suitable for structured data extraction. Response: {response_text[:200]}...")
-                    logger.info(f"Successfully parsed JSON: {extracted_data}")
+                    logger.info(f"Successfully parsed JSON with fields: {sorted(extracted_data)}")
                     return extracted_data
                 else:
                     logger.error(f"Message content is empty or None: {message.content}")

@@ -271,7 +271,7 @@ class TestReportGeneration:
         )
         
         assert result.success is False
-        assert "Unsupported report type" in result.error_message
+        assert "Invalid report type: invalid_type" in result.error_message
     
     def test_generate_report_aggregation_error(self, report_service):
         """Test report generation when aggregation fails"""
@@ -286,7 +286,8 @@ class TestReportGeneration:
             )
             
             assert result.success is False
-            assert "Report generation failed" in result.error_message
+            assert result.error_message == "The report could not be generated"
+            assert "Database error" not in result.error_message
 
 
 class TestFilterValidation:
@@ -336,7 +337,7 @@ class TestFilterValidation:
             report_service.validate_filters(ReportType.CLIENT, filters)
         
         assert "Start date cannot be after end date" in str(exc_info.value)
-        assert exc_info.value.code == "INVALID_DATE_RANGE"
+        assert exc_info.value.details["code"] == "INVALID_DATE_RANGE"
     
     def test_validate_date_range_too_large(self, report_service):
         """Test validation with date range too large"""
@@ -349,7 +350,7 @@ class TestFilterValidation:
             report_service.validate_filters(ReportType.CLIENT, filters)
         
         assert "Date range cannot exceed 10 years" in str(exc_info.value)
-        assert exc_info.value.code == "DATE_RANGE_TOO_LARGE"
+        assert exc_info.value.details["code"] == "DATE_RANGE_TOO_LARGE"
     
     def test_validate_future_start_date(self, report_service):
         """Test validation with future start date"""
@@ -361,7 +362,7 @@ class TestFilterValidation:
             report_service.validate_filters(ReportType.CLIENT, filters)
         
         assert "Start date cannot be in the future" in str(exc_info.value)
-        assert exc_info.value.code == "FUTURE_DATE"
+        assert exc_info.value.details["code"] == "FUTURE_DATE"
     
     def test_validate_invoice_invalid_amount_range(self, report_service):
         """Test validation with invalid amount range"""
@@ -374,7 +375,7 @@ class TestFilterValidation:
             report_service.validate_filters(ReportType.INVOICE, filters)
         
         assert "Minimum amount cannot be greater than maximum amount" in str(exc_info.value)
-        assert exc_info.value.code == "INVALID_AMOUNT_RANGE"
+        assert exc_info.value.details["code"] == "INVALID_AMOUNT_RANGE"
     
     def test_validate_invoice_invalid_status(self, report_service):
         """Test validation with invalid invoice status"""
@@ -386,7 +387,7 @@ class TestFilterValidation:
             report_service.validate_filters(ReportType.INVOICE, filters)
         
         assert "Invalid invoice statuses: invalid_status" in str(exc_info.value)
-        assert exc_info.value.code == "INVALID_STATUS"
+        assert exc_info.value.details["code"] == "INVALID_STATUS"
     
     def test_validate_payment_invalid_method(self, report_service):
         """Test validation with invalid payment method"""
@@ -398,7 +399,7 @@ class TestFilterValidation:
             report_service.validate_filters(ReportType.PAYMENT, filters)
         
         assert "Invalid payment methods: invalid_method" in str(exc_info.value)
-        assert exc_info.value.code == "INVALID_PAYMENT_METHOD"
+        assert exc_info.value.details["code"] == "INVALID_PAYMENT_METHOD"
     
     def test_validate_statement_invalid_transaction_type(self, report_service):
         """Test validation with invalid transaction type"""
@@ -410,7 +411,7 @@ class TestFilterValidation:
             report_service.validate_filters(ReportType.STATEMENT, filters)
         
         assert "Invalid transaction types: invalid_type" in str(exc_info.value)
-        assert exc_info.value.code == "INVALID_TRANSACTION_TYPE"
+        assert exc_info.value.details["code"] == "INVALID_TRANSACTION_TYPE"
 
 
 class TestReportTypes:
@@ -541,7 +542,7 @@ class TestErrorHandling:
         )
         
         assert result.success is False
-        assert "Validation error" in result.error_message
+        assert result.error_message == "Invalid date range specified"
     
     def test_unknown_report_type_validation(self, report_service):
         """Test validation with unknown report type"""
@@ -549,7 +550,7 @@ class TestErrorHandling:
             report_service.validate_filters("unknown_type", {})
         
         assert "No filter class found for report type" in str(exc_info.value)
-        assert exc_info.value.code == "INVALID_REPORT_TYPE"
+        assert exc_info.value.details["code"] == "INVALID_REPORT_TYPE"
 
 
 class TestReportExportIntegration:
