@@ -14,6 +14,7 @@ import {
 } from '@/lib/api';
 import { ExportFormatSelector } from './ExportFormatSelector';
 import { ReportPreview } from './ReportPreview';
+import { parseDateOnly } from '@/lib/utils';
 import { saveBlob } from '@/lib/api/_base';
 import { 
   FileText, 
@@ -131,7 +132,7 @@ export const TemplateGenerateDialog: React.FC<TemplateGenerateDialogProps> = ({
       return value ? 'Yes' : 'No';
     }
     if (key.includes('date')) {
-      return new Date(value).toLocaleDateString();
+      return parseDateOnly(value).toLocaleDateString();
     }
     return String(value);
   };

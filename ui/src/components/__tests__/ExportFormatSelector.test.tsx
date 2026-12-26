@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { ExportFormatSelector } from '../reports/ExportFormatSelector';
 
+const option = (description: RegExp) => screen.getByRole('button', { name: description });
+const text = (wanted: string) => (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === wanted;
+
 describe('ExportFormatSelector', () => {
   const mockOnFormatChange = vi.fn();
   const mockOnExport = vi.fn();
@@ -22,11 +25,10 @@ describe('ExportFormatSelector', () => {
       />
     );
 
-    expect(screen.getByText('Export Format')).toBeInTheDocument();
-    expect(screen.getByText('PDF')).toBeInTheDocument();
-    expect(screen.getByText('Excel')).toBeInTheDocument();
-    expect(screen.getByText('CSV')).toBeInTheDocument();
-    expect(screen.getByText('JSON')).toBeInTheDocument();
+    expect(option(/Professional formatted report/)).toBeInTheDocument();
+    expect(option(/Spreadsheet format/)).toBeInTheDocument();
+    expect(option(/Simple comma-separated/)).toBeInTheDocument();
+    expect(option(/Raw data format/)).toBeInTheDocument();
   });
 
   it('shows recommended badge for PDF', () => {
@@ -54,7 +56,7 @@ describe('ExportFormatSelector', () => {
       />
     );
 
-    await user.click(screen.getByText('Excel'));
+    await user.click(option(/Spreadsheet format/));
     expect(mockOnFormatChange).toHaveBeenCalledWith('excel');
   });
 
@@ -68,8 +70,8 @@ describe('ExportFormatSelector', () => {
       />
     );
 
-    const pdfButton = screen.getByText('PDF').closest('button');
-    const excelButton = screen.getByText('Excel').closest('button');
+    const pdfButton = option(/Professional formatted report/);
+    const excelButton = option(/Spreadsheet format/);
 
     expect(pdfButton).not.toHaveClass('bg-primary');
     expect(excelButton).toHaveClass('bg-primary');
@@ -148,7 +150,7 @@ describe('ExportFormatSelector', () => {
       />
     );
 
-    const pdfButton = screen.getByText('PDF').closest('button');
+    const pdfButton = option(/Professional formatted report/);
     const exportButton = screen.getByText('Export as PDF');
 
     expect(pdfButton).toBeDisabled();
@@ -165,8 +167,8 @@ describe('ExportFormatSelector', () => {
       />
     );
 
-    expect(screen.getByText(/PDF format is recommended for sharing/)).toBeInTheDocument();
-    expect(screen.getByText(/Use Excel or CSV for further data analysis/)).toBeInTheDocument();
+    expect(screen.getByText(text('PDF format is recommended for sharing and presentations.'))).toBeInTheDocument();
+    expect(screen.getByText(text('Use Excel or CSV for further data analysis.'))).toBeInTheDocument();
   });
 
   it('updates export button text based on selected format', () => {

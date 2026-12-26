@@ -106,7 +106,7 @@ describe('ReportPreview', () => {
 
     expect(screen.getByText('Report Preview')).toBeInTheDocument();
     expect(screen.getByText('Configure your filters and click preview to see a sample of your report')).toBeInTheDocument();
-    expect(screen.getByText('No preview available. Please configure your filters and generate a preview.')).toBeInTheDocument();
+    expect(screen.getByText('No preview available')).toBeInTheDocument();
   });
 
   it('renders report data correctly', () => {

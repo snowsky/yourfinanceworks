@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import { Wallet, Tag, Layers, Database, Calendar, DollarSign, Plus } from 'lucide-react';
+import { todayDateString } from '@/lib/utils';
 
 interface CreateHoldingDialogProps {
   portfolioId: number;
@@ -53,7 +54,7 @@ const CreateHoldingDialog: React.FC<CreateHoldingDialogProps> = ({
     asset_class: 'stocks',
     quantity: '',
     cost_basis: '',
-    purchase_date: new Date().toISOString().split('T')[0],
+    purchase_date: todayDateString(),
   });
 
   const createHoldingMutation = useMutation({
@@ -81,7 +82,7 @@ const CreateHoldingDialog: React.FC<CreateHoldingDialogProps> = ({
         asset_class: 'stocks',
         quantity: '',
         cost_basis: '',
-        purchase_date: new Date().toISOString().split('T')[0],
+        purchase_date: todayDateString(),
       });
     },
     onError: (error: any) => {

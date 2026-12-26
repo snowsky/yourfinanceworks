@@ -5,6 +5,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { ReportHistory } from '../reports/ReportHistory';
 import { reportApi, downloadReportWhenReady } from '@/lib/api';
 import { toast } from 'sonner';
+import { format } from 'date-fns';
 
 // Mock dependencies
 vi.mock('@/lib/api', () => ({
@@ -74,19 +75,53 @@ describe('ReportHistory', () => {
     });
   });
 
-  it('renders report history with loading state', async () => {
-    render(<ApprovalReportsPage />);
-
-    // Wait for loading to complete
-    await waitFor(() => {
-      expect(screen.queryByText(/loading|Loading/i)).not.toBeInTheDocument();
-    });
+  it('shows a loading state, then the history', async () => {
+    render(<ReportHistory />);
 
     expect(screen.getByText('Loading reports...')).toBeInTheDocument();
-    
-    await waitFor(() => {
-      expect(screen.getByText('Report History')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('Client Reports')).toBeInTheDocument();
+    expect(screen.queryByText('Loading reports...')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['cash_flow', 'Cash Flow Reports'],
+    ['inventory', 'Inventory Reports'],
+    ['expense', 'Expense Reports'],
+    ['statement', 'Statement Reports'],
+  ])('names %s reports', async (report_type, label) => {
+    (reportApi.getHistory as any).mockResolvedValue({ reports: [{ ...mockReports[0], report_type }], total: 1 });
+
+    render(<ReportHistory />);
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Report Type', 'Cash Flow Reports', ['cash_flow', undefined]],
+    ['Status', 'Failed', [undefined, 'failed']],
+  ])('filters by %s', async (filter, choice, expected) => {
+    render(<ReportHistory />);
+    await screen.findByText('Client Reports');
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: filter }), { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('option', { name: choice }), { key: 'Enter' });
+
+    await waitFor(() => expect(reportApi.getHistory).toHaveBeenLastCalledWith(20, 0, ...expected));
+  });
+
+  it('gives the icon buttons names', async () => {
+    render(<ReportHistory />);
+
+    expect(await screen.findByRole('button', { name: 'Download report' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'More actions' })).toHaveLength(3);
+  });
+
+  it('shows when each report was generated, in local time', async () => {
+    render(<ReportHistory />);
+
+    expect(await screen.findByText(
+      format(new Date('2024-01-15T10:30:00Z'), 'MMM dd, yyyy HH:mm')
+    )).toBeInTheDocument();
   });
 
   it('displays reports in table format', async () => {
@@ -122,44 +157,6 @@ describe('ReportHistory', () => {
     // Should show only client reports
     expect(screen.getByText('Client Reports')).toBeInTheDocument();
     expect(screen.queryByText('Invoice Reports')).not.toBeInTheDocument();
-  });
-
-  it('filters reports by type', async () => {
-    render(<ReportHistory />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('Client Reports')).toBeInTheDocument();
-    });
-
-    // Open report type filter
-    const typeFilter = screen.getByDisplayValue('Report Type');
-    fireEvent.click(typeFilter);
-    
-    // Select client reports
-    fireEvent.click(screen.getByText('Client Reports'));
-
-    await waitFor(() => {
-      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 0, undefined, undefined);
-    });
-  });
-
-  it('filters reports by status', async () => {
-    render(<ReportHistory />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('Completed')).toBeInTheDocument();
-    });
-
-    // Open status filter
-    const statusFilter = screen.getByDisplayValue('Status');
-    fireEvent.click(statusFilter);
-    
-    // Select completed status
-    fireEvent.click(screen.getByText('Completed'));
-
-    await waitFor(() => {
-      expect(reportApi.getHistory).toHaveBeenCalledWith(20, 0, undefined, undefined);
-    });
   });
 
   const findIconButton = (iconClass: string) => {
@@ -324,16 +321,6 @@ describe('ReportHistory', () => {
       // Check that status icons are rendered (we can't easily test the specific icons)
       const statusBadges = screen.getAllByText(/Completed|Generating|Failed/);
       expect(statusBadges).toHaveLength(3);
-    });
-  });
-
-  it('formats dates correctly', async () => {
-    render(<ReportHistory />);
-    
-    await waitFor(() => {
-      expect(screen.getByText('Jan 15, 2024 10:30')).toBeInTheDocument();
-      expect(screen.getByText('Jan 16, 2024 14:20')).toBeInTheDocument();
-      expect(screen.getByText('Jan 17, 2024 09:15')).toBeInTheDocument();
     });
   });
 

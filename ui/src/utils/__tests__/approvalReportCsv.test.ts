@@ -15,8 +15,8 @@ describe('csvCell', () => {
 describe('buildApprovalReportCsv', () => {
   it('writes summary, approver, category and month sections', () => {
     const csv = buildApprovalReportCsv({
-      dateFrom: new Date('2026-11-01T00:00:00Z'),
-      dateTo: new Date('2026-11-30T00:00:00Z'),
+      dateFrom: new Date(2026, 10, 1),
+      dateTo: new Date(2026, 10, 30, 23, 59),
       metrics: {
         total_approvals: 3, pending_approvals: 1, approved_count: 1, rejected_count: 1,
         average_approval_time: 5.5, median_approval_time: 4, approval_rate: 50, rejection_rate: 50,
