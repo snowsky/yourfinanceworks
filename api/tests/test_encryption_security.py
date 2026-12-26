@@ -31,15 +31,20 @@ from core.exceptions.encryption_exceptions import (
 )
 
 
+def _material(text: str) -> str:
+    """Key material as the key service returns it: base64 text."""
+    return base64.b64encode(text.encode()).decode("ascii")
+
+
 class TestKeyProtectionSecurity:
     """Test security aspects of key protection and access control."""
 
     @pytest.fixture
     def encryption_service(self):
         """Create encryption service for security testing."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "security-test-key-material"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("security-test-key-material")
             mock_kms.return_value = mock_kms_instance
             
             return EncryptionService(), mock_kms_instance
@@ -60,7 +65,7 @@ class TestKeyProtectionSecurity:
         service_dict = service.__dict__
         for key, value in service_dict.items():
             if isinstance(value, str):
-                assert "security-test-key-material" not in value, \
+                assert _material("security-test-key-material") not in value, \
                     f"Key material found in service attribute: {key}"
         
         # Check cache doesn't store keys as plain strings
@@ -80,13 +85,13 @@ class TestKeyProtectionSecurity:
         service, mock_kms = encryption_service
         
         # Test that same input produces same output (deterministic)
-        key1 = service._derive_key("test-material", 1)
-        key2 = service._derive_key("test-material", 1)
+        key1 = service._derive_key(_material("test-material"), 1)
+        key2 = service._derive_key(_material("test-material"), 1)
         assert key1 == key2, "Key derivation should be deterministic"
         
         # Test that different inputs produce different outputs
-        key_different_material = service._derive_key("different-material", 1)
-        key_different_tenant = service._derive_key("test-material", 2)
+        key_different_material = service._derive_key(_material("different-material"), 1)
+        key_different_tenant = service._derive_key(_material("test-material"), 2)
         
         assert key1 != key_different_material, "Different key material should produce different keys"
         assert key1 != key_different_tenant, "Different tenant ID should produce different keys"
@@ -134,13 +139,12 @@ class TestKeyProtectionSecurity:
         """Test prevention of unauthorized key access."""
         service, mock_kms = encryption_service
         
-        # Test access without tenant context
-        clear_tenant_context()
+        # A tenant must always be named
+        with pytest.raises(EncryptionError, match="Tenant ID cannot be None"):
+            service.encrypt_data("test data", None)
+        with pytest.raises(EncryptionError, match="Tenant ID cannot be None"):
+            service.decrypt_data("c29tZSBjaXBoZXJ0ZXh0", None)
         
-        with pytest.raises((EncryptionError, KeyNotFoundError)):
-            service.encrypt_data("test data", 1)
-        
-        # Test access with wrong tenant context
         set_tenant_context(1)
         encrypted_t1 = service.encrypt_data("test data", 1)
         
@@ -171,14 +175,13 @@ class TestKeyProtectionSecurity:
         assert stats['cached_keys'] == 2
         
         # Verify tenant 1 and 2 have different cached keys
-        key1 = service._key_cache.get(1)
-        key2 = service._key_cache.get(2)
+        key1, key2 = service.get_tenant_key(1), service.get_tenant_key(2)
         assert key1 != key2, "Cached keys should be different for different tenants"
         
         # Test cache clearing security
         service.clear_cache(1)
-        assert 1 not in service._key_cache, "Cache should be cleared for tenant 1"
-        assert 2 in service._key_cache, "Cache should still contain tenant 2 key"
+        cached_tenants = {entry.split(":")[0] for entry in service._key_cache}
+        assert cached_tenants == {"2"}, "Only tenant 1 should be cleared"
         
         # Test complete cache clearing
         service.clear_cache()
@@ -193,9 +196,9 @@ class TestDataLeakagePrevention:
     @pytest.fixture
     def encryption_service(self):
         """Create encryption service for data leakage testing."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "leakage-test-key"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("leakage-test-key")
             mock_kms.return_value = mock_kms_instance
             
             return EncryptionService(), mock_kms_instance
@@ -219,7 +222,7 @@ class TestDataLeakagePrevention:
         assert "credit_card_number" not in log_text, "Sensitive field name found in logs"
         
         # Key material should not appear in logs
-        assert "leakage-test-key" not in log_text, "Key material found in logs"
+        assert _material("leakage-test-key").lower() not in log_text, "Key material found in logs"
         
         clear_tenant_context()
 
@@ -233,15 +236,14 @@ class TestDataLeakagePrevention:
         # Create scenario that will cause decryption error
         mock_kms.retrieve_tenant_key.side_effect = Exception("Key retrieval failed")
         
-        try:
+        with pytest.raises(EncryptionError) as refused:
             service.encrypt_data(sensitive_data, 1)
-        except Exception as e:
-            error_message = str(e).lower()
-            
-            # Sensitive data should not be in error message
-            assert "123456789" not in error_message, "SSN found in error message"
-            assert "social_security" not in error_message, "Sensitive field name in error message"
-            assert "leakage-test-key" not in error_message, "Key material in error message"
+        error_message = str(refused.value).lower()
+        
+        # Sensitive data should not be in error message
+        assert "123456789" not in error_message, "SSN found in error message"
+        assert "social_security" not in error_message, "Sensitive field name in error message"
+        assert _material("leakage-test-key").lower() not in error_message, "Key material in error message"
         
         clear_tenant_context()
 
@@ -280,9 +282,9 @@ class TestEncryptionStrengthValidation:
     @pytest.fixture
     def encryption_service(self):
         """Create encryption service for strength testing."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "strength-test-key-material"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("strength-test-key-material")
             mock_kms.return_value = mock_kms_instance
             
             return EncryptionService(), mock_kms_instance
@@ -399,9 +401,9 @@ class TestComplianceValidation:
         assert PBKDF2HMAC is not None, "PBKDF2 should be available"
         
         # Test key sizes
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "fips-test-key"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("fips-test-key")
             mock_kms.return_value = mock_kms_instance
             
             service = EncryptionService()
@@ -416,9 +418,9 @@ class TestComplianceValidation:
 
     def test_gdpr_compliance_features(self):
         """Test GDPR compliance features."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "gdpr-test-key"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("gdpr-test-key")
             mock_kms.return_value = mock_kms_instance
             
             service = EncryptionService()
@@ -440,9 +442,9 @@ class TestComplianceValidation:
 
     def test_audit_trail_completeness(self, caplog):
         """Test completeness of audit trails for compliance."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "audit-test-key"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("audit-test-key")
             mock_kms.return_value = mock_kms_instance
             
             service = EncryptionService()
@@ -473,9 +475,9 @@ class TestPenetrationTestingScenarios:
 
     def test_brute_force_resistance(self):
         """Test resistance to brute force attacks."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "brute-force-test-key"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("brute-force-test-key")
             mock_kms.return_value = mock_kms_instance
             
             service = EncryptionService()
@@ -495,15 +497,15 @@ class TestPenetrationTestingScenarios:
             ]
             
             for wrong_key in wrong_keys:
-                mock_kms_instance.retrieve_tenant_key.return_value = wrong_key
+                mock_kms_instance.retrieve_tenant_key.return_value = _material(wrong_key)
                 service.clear_cache()  # Force key reload
                 
                 # Should fail to decrypt with wrong key
-                with pytest.raises((DecryptionError, Exception)):
+                with pytest.raises(DecryptionError):
                     service.decrypt_data(encrypted, 1)
             
             # Restore correct key
-            mock_kms_instance.retrieve_tenant_key.return_value = "brute-force-test-key"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("brute-force-test-key")
             service.clear_cache()
             
             # Should work with correct key
@@ -514,9 +516,9 @@ class TestPenetrationTestingScenarios:
 
     def test_injection_attack_resistance(self):
         """Test resistance to injection attacks through encrypted data."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
-            mock_kms_instance.retrieve_tenant_key.return_value = "injection-test-key"
+            mock_kms_instance.retrieve_tenant_key.return_value = _material("injection-test-key")
             mock_kms.return_value = mock_kms_instance
             
             service = EncryptionService()

@@ -81,6 +81,13 @@ class EncryptionService:
         if not data:
             return ""
 
+        if tenant_id is None:
+            raise TenantIdMissingError(
+                "Tenant ID cannot be None for encryption",
+                required_operation="encryption",
+                context="Data encryption requires tenant isolation"
+            )
+
         try:
             # Get tenant-specific encryption key
             key = self.get_tenant_key(tenant_id)
@@ -125,7 +132,7 @@ class EncryptionService:
         if tenant_id is None:
             raise TenantIdMissingError(
                 "Tenant ID cannot be None for decryption",
-                operation="decryption",
+                required_operation="decryption",
                 context="Data decryption requires tenant isolation"
             )
 

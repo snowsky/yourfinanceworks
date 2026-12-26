@@ -315,8 +315,17 @@ class TestEncryptionService:
         stats = encryption_service.get_cache_stats()
         assert stats["cached_keys"] == 0
 
-    def test_global_service_instance(self):
+    def test_global_service_is_refused_when_encryption_is_off(self, monkeypatch):
+        monkeypatch.setenv("ENCRYPTION_ENABLED", "false")
+
+        with pytest.raises(RuntimeError, match="disabled"):
+            get_encryption_service()
+
+    def test_global_service_instance(self, monkeypatch):
         """Test global service instance creation."""
+        monkeypatch.setenv("ENCRYPTION_ENABLED", "true")
+        monkeypatch.setattr("core.services.encryption_service._encryption_service", None)
+        monkeypatch.setattr("core.services.encryption_service.KeyManagementService", Mock)
         service1 = get_encryption_service()
         service2 = get_encryption_service()
         
@@ -331,7 +340,7 @@ class TestEncryptionServiceIntegration:
     @pytest.fixture
     def real_encryption_service(self):
         """Create encryption service with real key management."""
-        with patch('core.services.key_management_service.KeyManagementService') as mock_kms:
+        with patch('core.services.encryption_service.KeyManagementService') as mock_kms:
             mock_kms_instance = Mock()
             mock_kms_instance.retrieve_tenant_key.return_value = "cmVhbC10ZXN0LWtleS1tYXRlcmlhbA=="  # Valid base64
             mock_kms.return_value = mock_kms_instance
