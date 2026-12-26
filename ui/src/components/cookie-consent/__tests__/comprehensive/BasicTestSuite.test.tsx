@@ -138,6 +138,10 @@ describe('Cookie Consent Banner - Basic Comprehensive Tests', () => {
 
       // Tab to second button
       await user.tab();
+      expect(document.activeElement).toHaveTextContent('Reject All');
+
+      // Tab to third button
+      await user.tab();
       expect(document.activeElement).toHaveTextContent('Accept All');
     });
 

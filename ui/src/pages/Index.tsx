@@ -203,12 +203,6 @@ const Dashboard = () => {
         />
         <ProfessionalDashboard key={currentTenantId ?? "default"} />
         <CookieConsentBanner
-          analyticsConfig={{
-            googleAnalytics: {
-              trackingId: 'GA_DEMO_ID',
-              enabled: true
-            }
-          }}
           onConsentChange={status => setAwaitingConsent(status === null)}
         />
       </>
@@ -380,12 +374,6 @@ const Dashboard = () => {
         />
 
         <CookieConsentBanner
-          analyticsConfig={{
-            googleAnalytics: {
-              trackingId: 'GA_DEMO_ID',
-              enabled: true
-            }
-          }}
           onConsentChange={status => setAwaitingConsent(status === null)}
         />
       </div>

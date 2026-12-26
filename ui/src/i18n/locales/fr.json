@@ -3646,8 +3646,10 @@
   },
   "cookieConsent": {
     "banner": {
-      "message": "Nous utilisons des cookies pour améliorer votre expérience. En continuant, vous acceptez notre utilisation des cookies.",
+      "message": "Nous utilisons des cookies pour améliorer votre expérience. Vous pouvez accepter ou refuser ceux qui sont facultatifs.",
       "acceptAll": "Tout Accepter",
+      "rejectAll": "Tout Refuser",
+      "rejectAriaLabel": "Refuser tous les cookies facultatifs et fermer cette bannière",
       "managePreferences": "Gérer les Préférences",
       "ariaLabel": "Notification de consentement aux cookies",
       "acceptAriaLabel": "Accepter tous les cookies et fermer cette bannière",

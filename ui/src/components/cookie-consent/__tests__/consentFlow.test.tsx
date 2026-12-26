@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  analyticsScript()?.remove();
+  document.querySelectorAll('script[src*="googletagmanager"]').forEach((script) => script.remove());
   delete (window as any).dataLayer;
   delete (window as any).gtag;
   vi.useRealTimers();
@@ -70,6 +70,30 @@ describe('cookie consent', () => {
     first.unmount();
     visit();
     expect(banner()).toBeNull();
+  });
+
+  it('remembers "Reject All", loads no analytics and does not ask again', () => {
+    const first = visit();
+
+    press(/Reject all optional cookies/);
+    wait(300);
+
+    expect(banner()).toBeNull();
+    expect(analyticsScript()).toBeNull();
+    expect(stored.get('cookieConsent')).toBe('custom');
+    expect(stored.get('cookieConsent_analytics')).toBe('false');
+    expect(stored.get('cookieConsent_marketing')).toBe('false');
+    first.unmount();
+    visit();
+    expect(banner()).toBeNull();
+    expect(analyticsScript()).toBeNull();
+  });
+
+  it('makes rejecting as prominent as accepting', () => {
+    visit();
+
+    expect(screen.getByRole('button', { name: /Reject all optional cookies/ }).className)
+      .toBe(screen.getByRole('button', { name: /Accept all cookies/ }).className);
   });
 
   it('starts with optional cookies off and essential ones locked on', () => {

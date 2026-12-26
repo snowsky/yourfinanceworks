@@ -3728,8 +3728,10 @@
   },
   "cookieConsent": {
     "banner": {
-      "message": "Utilizamos cookies para mejorar su experiencia. Al continuar, acepta nuestro uso de cookies.",
+      "message": "Utilizamos cookies para mejorar su experiencia. Puede aceptar o rechazar las opcionales.",
       "acceptAll": "Aceptar Todas",
+      "rejectAll": "Rechazar Todas",
+      "rejectAriaLabel": "Rechazar todas las cookies opcionales y cerrar este banner",
       "managePreferences": "Gestionar Preferencias",
       "ariaLabel": "Notificación de consentimiento de cookies",
       "acceptAriaLabel": "Aceptar todas las cookies y cerrar este banner",

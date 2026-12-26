@@ -31,6 +31,6 @@ describe('InvoiceChart', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load invoice data for chart');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(screen.getByText('View chart data')).toBeTruthy();
+    expect(await screen.findByText('View chart data')).toBeTruthy();
   });
 });
