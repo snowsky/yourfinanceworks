@@ -2,6 +2,8 @@
 Comprehensive end-to-end tests for the inventory management system
 Demonstrates the complete workflow from setup to reporting
 """
+import asyncio
+
 import pytest
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
@@ -10,6 +12,7 @@ from core.models.models_per_tenant import (
     InventoryItem, InventoryCategory, StockMovement,
     Invoice, InvoiceItem, Expense, User, Client
 )
+from core.exceptions.inventory_exceptions import CategoryInUseException
 from core.services.inventory_service import InventoryService
 from core.services.stock_movement_service import StockMovementService
 from core.services.inventory_integration_service import InventoryIntegrationService
@@ -17,6 +20,12 @@ from core.schemas.inventory import (
     InventoryItemCreate, InventoryCategoryCreate,
     StockMovementCreate
 )
+
+
+@pytest.fixture(autouse=True)
+def _acting_user(sample_user):
+    """Stock movements are recorded against a user; the tests act as user 1."""
+    assert sample_user.id == 1
 
 
 class TestInventoryComprehensiveWorkflow:
@@ -143,6 +152,7 @@ class TestInventoryComprehensiveWorkflow:
         invoice = Invoice(
             number="INV-2024-001",
             amount=0.0,  # Will be calculated
+            subtotal=0.0,
             currency="USD",
             due_date=datetime.now(timezone.utc) + timedelta(days=30),
             status="draft",
@@ -187,7 +197,7 @@ class TestInventoryComprehensiveWorkflow:
         invoice.amount = total_amount
         db_session.commit()
 
-        assert invoice.amount == 1999.98  # (2 * 1299.99) + (1 * 399.99)
+        assert float(invoice.amount) == pytest.approx(2999.97)  # (2 * 1299.99) + (1 * 399.99)
 
         # === PHASE 4: Invoice Completion and Stock Reduction ===
 
@@ -195,10 +205,9 @@ class TestInventoryComprehensiveWorkflow:
         invoice.status = "paid"
         db_session.commit()
 
-        # Process stock movements for the completed invoice
-        movements = integration_service.process_invoice_stock_movements(invoice, 1)
-
-        assert len(movements) == 2
+        # Paying the invoice has already taken the stock, so nothing is left to process
+        assert integration_service.process_invoice_stock_movements(invoice, 1) == []
+        assert len(stock_service.get_movements_by_reference("invoice", invoice.id)) == 2
 
         # Verify stock reductions
         final_laptop = inventory_service.get_item(laptop.id)
@@ -262,7 +271,7 @@ class TestInventoryComprehensiveWorkflow:
         profitability = inventory_service.get_profitability_analysis()
         assert "summary" in profitability
         assert "items" in profitability
-        assert profitability["summary"]["total_revenue"] == 1999.98
+        assert float(profitability["summary"]["total_revenue"]) == pytest.approx(2999.97)
         assert profitability["summary"]["total_profit"] > 0
 
         # Test low stock alerts
@@ -279,7 +288,7 @@ class TestInventoryComprehensiveWorkflow:
 
         # Get stock movement history
         laptop_movements = stock_service.get_movement_history(laptop.id)
-        assert len(laptop_movements) >= 3  # Initial + manual adjustment + sale
+        assert len(laptop_movements) == 2  # Manual adjustment + sale
 
         # Get movements by reference
         invoice_movements = stock_service.get_movements_by_reference("invoice", invoice.id)
@@ -287,7 +296,7 @@ class TestInventoryComprehensiveWorkflow:
 
         # Verify audit trail completeness
         audit_trail = stock_service.get_audit_trail(laptop.id)
-        assert len(audit_trail) >= 3
+        assert len(audit_trail) == 2
 
         # Verify stock consistency
         final_audit_stock = audit_trail[-1]["current_stock"] if audit_trail else 0
@@ -298,10 +307,6 @@ class TestInventoryComprehensiveWorkflow:
         # Cancel the invoice
         invoice.status = "cancelled"
         db_session.commit()
-
-        # Reverse stock movements
-        reversal_movements = integration_service.reverse_invoice_stock_movements(invoice, 1)
-        assert len(reversal_movements) == 2
 
         # Verify stock restoration
         restored_laptop = inventory_service.get_item(laptop.id)
@@ -392,15 +397,15 @@ class TestInventoryComprehensiveWorkflow:
             user_id=1
         )
 
-        # Should be able to "sell" service items without stock tracking
-        movement = stock_service.record_movement(StockMovementCreate(
-            item_id=non_stock_item.id,
-            movement_type="sale",
-            quantity=-5,
-            user_id=1
-        ))
+        # Stock can't be moved by hand on an item that doesn't track it
+        with pytest.raises(ValueError):
+            stock_service.record_movement(StockMovementCreate(
+                item_id=non_stock_item.id,
+                movement_type="sale",
+                quantity=-5,
+                user_id=1
+            ))
 
-        assert movement.quantity == -5
         # Stock should remain 0 for non-tracked items
         updated_item = inventory_service.get_item(non_stock_item.id)
         assert updated_item.current_stock == 0
@@ -424,7 +429,7 @@ class TestInventoryComprehensiveWorkflow:
         )
 
         # Should not be able to delete category with items
-        with pytest.raises(ValueError):
+        with pytest.raises(CategoryInUseException):
             inventory_service.delete_category(category_with_items.id)
 
         # === Test: Item Deletion with References ===
@@ -443,13 +448,16 @@ class TestInventoryComprehensiveWorkflow:
         # Create an invoice item referencing this item
         client = Client(name="Test Client", email="test@example.com")
         db_session.add(client)
+        db_session.flush()
 
         invoice = Invoice(
             number="TEST-INV-001",
             amount=30.00,
+            subtotal=30.00,
             currency="USD",
             due_date=datetime.now(timezone.utc),
-            status="draft"
+            status="draft",
+            client_id=client.id
         )
         db_session.add(invoice)
         db_session.flush()
@@ -467,7 +475,7 @@ class TestInventoryComprehensiveWorkflow:
 
         # Should not be able to delete item with references
         with pytest.raises(ValueError):
-            inventory_service.delete_item(referenced_item.id, user_id=1)
+            asyncio.run(inventory_service.delete_item(referenced_item.id, user_id=1, tenant_id=1))
 
         print("✅ All edge cases and error handling tests passed!")
 

@@ -202,7 +202,7 @@ def test_api_router_registration():
 
     # Check for key routes
     route_paths = [route.replace(router.prefix, "") for route in routes]
-    expected_routes = ["", "/{attachment_id}", "/{attachment_id}/set-primary", "/reorder"]
+    expected_routes = ["", "/{attachment_id}", "/primary-image", "/{attachment_id}/set-primary", "/reorder"]
 
     for expected in expected_routes:
         assert expected in route_paths, f"Missing route: {expected}"

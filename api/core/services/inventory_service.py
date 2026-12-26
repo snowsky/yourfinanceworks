@@ -1071,6 +1071,29 @@ class InventoryService:
             for row in daily_sales
         ]
 
+        top_items_list = [
+            {
+                'id': row[0],
+                'name': row[1],
+                'sku': row[2],
+                'total_sold': float(row[3] or 0),
+                'total_revenue': float(row[4] or 0),
+                'invoice_count': row[5] or 0,
+                'avg_order_quantity': float(row[6] or 0)
+            }
+            for row in top_items
+        ]
+        category_list = [
+            {
+                'category': row[0],
+                'item_count': row[1] or 0,
+                'total_sold': float(row[2] or 0),
+                'total_revenue': float(row[3] or 0),
+                'avg_price': float(row[4] or 0)
+            }
+            for row in category_performance
+        ]
+
         # Calculate growth rates
         if len(daily_sales_list) >= 2:
             recent_period = daily_sales_list[-30:]  # Last 30 days
@@ -1092,28 +1115,8 @@ class InventoryService:
                 'days': (end_date - start_date).days
             },
             'daily_sales_trends': daily_sales_list,
-            'top_performing_items': [
-                {
-                    'id': row[0],
-                    'name': row[1],
-                    'sku': row[2],
-                    'total_sold': float(row[3] or 0),
-                    'total_revenue': float(row[4] or 0),
-                    'invoice_count': row[5] or 0,
-                    'avg_order_quantity': float(row[6] or 0)
-                }
-                for row in top_items
-            ],
-            'category_performance': [
-                {
-                    'category': row[0],
-                    'item_count': row[1] or 0,
-                    'total_sold': float(row[2] or 0),
-                    'total_revenue': float(row[3] or 0),
-                    'avg_price': float(row[4] or 0)
-                }
-                for row in category_performance
-            ],
+            'top_performing_items': top_items_list,
+            'category_performance': category_list,
             'key_metrics': {
                 'total_revenue': sum(d['revenue'] for d in daily_sales_list),
                 'total_quantity_sold': sum(d['quantity'] for d in daily_sales_list),
@@ -1125,7 +1128,7 @@ class InventoryService:
                 'total_categories': len(category_performance),
                 'total_items_sold': len(top_items)
             },
-            'insights': self._generate_inventory_insights(daily_sales_list, top_items, category_performance)
+            'insights': self._generate_inventory_insights(daily_sales_list, top_items_list, category_list)
         }
 
     def _generate_inventory_insights(self, daily_sales, top_items, category_performance):
@@ -1141,7 +1144,9 @@ class InventoryService:
                 recent_avg = sum(d['revenue'] for d in recent_week) / 7
                 previous_avg = sum(d['revenue'] for d in previous_week) / 7
 
-                if recent_avg > previous_avg * 1.2:
+                if previous_avg <= 0:
+                    pass  # No earlier revenue to compare with
+                elif recent_avg > previous_avg * 1.2:
                     insights.append({
                         'type': 'positive',
                         'title': 'Sales Growth',

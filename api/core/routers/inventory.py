@@ -132,6 +132,8 @@ async def create_category(
         log_audit_event(db, current_user.id, current_user.email, "CREATE", "inventory_category", str(created_category.id), created_category.name, None, None, None, "success", None
         )
         return created_category
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         handle_inventory_exception(e)
 
@@ -206,6 +208,8 @@ async def delete_category(
         return {"message": "Category deleted successfully"}
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except InventoryException as e:
+        handle_inventory_exception(e)
     except Exception as e:
         logger.error(f"Error deleting category {category_id}: {e}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to delete category")
@@ -231,6 +235,8 @@ async def create_categories_bulk(
         log_audit_event(db, current_user.id, current_user.email, "BULK_CREATE", "inventory_categories", None, f"Created {len(created_categories)} categories", None, None, None, "success", None
         )
         return created_categories
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         handle_inventory_exception(e)
 
@@ -253,6 +259,8 @@ async def create_items_bulk(
         log_audit_event(db, current_user.id, current_user.email, "BULK_CREATE", "inventory_items", None, f"Created {len(created_items)} items", None, None, None, "success", None
         )
         return created_items
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         handle_inventory_exception(e)
 
@@ -378,6 +386,8 @@ async def update_item(
         return updated_item
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except InventoryException as e:
+        handle_inventory_exception(e)
     except Exception as e:
         logger.error(f"Error updating item {item_id}: {e}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update item")
@@ -1218,6 +1228,10 @@ async def update_item_barcode(
         return {"message": "Barcode updated successfully", "item": updated_item}
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except InventoryException as e:
+        handle_inventory_exception(e)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error updating barcode for item {item_id}: {e}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update barcode")

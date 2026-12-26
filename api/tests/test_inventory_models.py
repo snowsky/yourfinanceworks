@@ -129,8 +129,8 @@ class TestInventoryModels:
             name="Service Item",
             unit_price=50.00,
             track_stock=False,
-            current_stock=0,  # Should be allowed even if > 0
-            minimum_stock=0,   # Should be allowed even if > 0
+            current_stock=0,
+            minimum_stock=0,
             unit_of_measure="hours",
             item_type="service",
             is_active=True
@@ -196,6 +196,7 @@ class TestInventoryModels:
         # Create category and item
         category = InventoryCategory(name="Electronics", is_active=True)
         db_session.add(category)
+        db_session.flush()
 
         item = InventoryItem(
             name="Laptop",
@@ -268,10 +269,12 @@ class TestInventoryModels:
             email="client@example.com"
         )
         db_session.add(client)
+        db_session.flush()
 
         invoice = Invoice(
             number="INV-001",
             amount=100.00,
+            subtotal=100.00,
             currency="USD",
             due_date=datetime.now(timezone.utc),
             status="draft"
@@ -448,13 +451,17 @@ class TestInventoryModels:
                 unit_of_measure="each"
             )
 
+        # A product that doesn't track stock can't be given a stock level
+        with pytest.raises(ValueError):
+            InventoryItemCreate(name="Invalid Item", unit_price=10.00, track_stock=False, current_stock=100)
+
         # Test valid item creation
         valid_item = InventoryItemCreate(
             name="Valid Item",
             unit_price=10.00,
-            track_stock=False,
-            current_stock=100,  # Allowed when not tracking
-            minimum_stock=50,   # Allowed when not tracking
+            track_stock=True,
+            current_stock=100,
+            minimum_stock=50,
             unit_of_measure="each"
         )
         assert valid_item.name == "Valid Item"
