@@ -363,7 +363,6 @@ async def generate_report(
                 filters=combined_filters,
                 export_format=request.export_format,
                 user_id=current_user.id,
-                use_cache=True,
                 enable_progress_tracking=False
             )
             result = _apply_column_selection(result, request.columns)
@@ -508,7 +507,7 @@ async def preview_report(
 
         result = report_service.generate_report(
             report_type=request.report_type,
-            filters={**request.filters, "_limit": request.limit or 10},
+            filters=request.filters,
             export_format=ExportFormat.JSON,
             user_id=current_user.id
         )
@@ -519,7 +518,9 @@ async def preview_report(
                 detail=result.error_message or "Report preview failed"
             )
 
-        return result.data
+        # A copy: the result may come from the report cache. The summary covers every row.
+        rows = result.data.data[:max(1, request.limit or 10)]
+        return result.data.model_copy(update={"data": rows})
 
     except BaseReportException as e:
         logger.warning(f"Report preview exception: {e.error_code.value} - {e.message}")
@@ -911,7 +912,6 @@ async def _generate_report_background(
             filters=request.filters,
             export_format=request.export_format,
             user_id=user_id,
-            use_cache=True,
             enable_progress_tracking=True
         )
         result = _apply_column_selection(result, request.columns)

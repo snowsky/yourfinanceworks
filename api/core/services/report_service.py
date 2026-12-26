@@ -141,7 +141,7 @@ class ReportService:
         filters: Dict[str, Any],
         export_format: str = "json",
         user_id: int = None,
-        use_cache: bool = True,
+        use_cache: bool = False,
         enable_progress_tracking: bool = False
     ) -> ReportResult:
         """
@@ -153,7 +153,8 @@ class ReportService:
             filters: Dictionary of filters to apply
             export_format: Format for the report output
             user_id: ID of the user generating the report
-            use_cache: Whether to use caching for this request
+            use_cache: Whether to reuse a result cached earlier. Off by default: nothing
+                clears the cache when records change, so a cached report can be out of date
             enable_progress_tracking: Whether to enable progress tracking
 
         Returns:
@@ -941,14 +942,13 @@ class ReportService:
         all_items = cash_flow_data.inflows + cash_flow_data.outflows
 
         def _sort_key(x):
-            date_val = x.get('payment_date') or x.get('expense_date') or x.get('date')
-            if date_val is None:
-                from datetime import datetime as _dt
-                return _dt.min.replace(tzinfo=None)
-            if hasattr(date_val, 'replace'):
-                # normalize datetime to naive for comparison
-                return date_val.replace(tzinfo=None) if hasattr(date_val, 'tzinfo') else date_val
-            return date_val
+            # Payments and expenses carry a datetime, bank transactions a plain date
+            value = x.get('payment_date') or x.get('expense_date') or x.get('date')
+            if isinstance(value, datetime):
+                return value.replace(tzinfo=None)
+            if isinstance(value, date):
+                return datetime(value.year, value.month, value.day)
+            return datetime.min
 
         all_items.sort(key=_sort_key, reverse=True)
 

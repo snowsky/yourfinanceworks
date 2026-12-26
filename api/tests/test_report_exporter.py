@@ -135,9 +135,7 @@ class TestPDFExporter:
         """Test PDF export with empty data"""
         exporter = PDFExporter()
         
-        # Should raise ExportError for empty data
-        with pytest.raises(ExportError, match="Report data cannot be empty"):
-            exporter.export_report(empty_report_data)
+        assert exporter.export_report(empty_report_data).startswith(b'%PDF-')
     
     def test_pdf_export_invalid_data(self):
         """Test PDF export with invalid data"""
@@ -229,8 +227,7 @@ class TestCSVExporter:
         """Test CSV export with empty data"""
         exporter = CSVExporter()
         
-        with pytest.raises(ExportError, match="Report data cannot be empty"):
-            exporter.export_report(empty_report_data)
+        assert exporter.export_report(empty_report_data).strip() == "No data available"
     
     def test_csv_export_invalid_data(self):
         """Test CSV export with invalid data"""
@@ -293,8 +290,8 @@ class TestExcelExporter:
         """Test Excel export with empty data"""
         exporter = ExcelExporter()
         
-        with pytest.raises(ExportError, match="Report data cannot be empty"):
-            exporter.export_report(empty_report_data)
+        wb = load_workbook(io.BytesIO(exporter.export_report(empty_report_data)))
+        assert wb['Report Data']['A1'].value == "No data available"
     
     def test_excel_export_invalid_data(self):
         """Test Excel export with invalid data"""

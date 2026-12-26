@@ -56,11 +56,17 @@ class BaseExporter:
         if not report_data:
             raise ExportError("Report data is required")
         
-        if not report_data.data:
-            raise ExportError("Report data cannot be empty")
-        
         if not report_data.summary:
             raise ExportError("Report summary is required")
+
+    @staticmethod
+    def column_names(report_data: ReportData) -> List[str]:
+        """Every column used by any row, in order of first appearance.
+
+        Rows can differ: a cash flow report mixes payments, expenses and bank
+        transactions.
+        """
+        return list(dict.fromkeys(key for row in report_data.data for key in row))
 
 
 class PDFExporter(BaseExporter):
@@ -257,9 +263,7 @@ class PDFExporter(BaseExporter):
 
         elements.append(Paragraph("Report Data", self.styles['SectionHeader']))
 
-        # Get column headers from first row
-        first_row = report_data.data[0]
-        headers = list(first_row.keys())
+        headers = self.column_names(report_data)
         num_cols = len(headers)
 
         # Build table data with improved text formatting
@@ -546,11 +550,9 @@ class CSVExporter(BaseExporter):
             output = io.StringIO()
             
             if not report_data.data:
-                return ""
+                return "No data available\r\n"
             
-            # Get column headers from first row
-            first_row = report_data.data[0]
-            headers = list(first_row.keys())
+            headers = self.column_names(report_data)
             
             # Create CSV writer
             writer = csv.DictWriter(output, fieldnames=headers)
@@ -707,9 +709,7 @@ class ExcelExporter(BaseExporter):
             ws['A1'] = "No data available"
             return
         
-        # Get column headers from first row
-        first_row = report_data.data[0]
-        headers = list(first_row.keys())
+        headers = self.column_names(report_data)
         
         # Header styling
         header_font = Font(bold=True, color='FFFFFF')
