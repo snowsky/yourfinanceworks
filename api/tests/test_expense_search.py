@@ -1,23 +1,13 @@
 """Test expense search functionality"""
 import pytest
 from sqlalchemy.orm import Session
-from core.models.models_per_tenant import Expense, User
-from core.models.models import MasterUser
+from core.models.models_per_tenant import Expense
 from datetime import datetime
 
 
 @pytest.fixture
-def test_user(db_session: Session):
-    """Create a test user"""
-    user = MasterUser(
-        email="test@example.com",
-        hashed_password="hashed",
-        tenant_id=1,
-        role="admin"
-    )
-    db_session.add(user)
-    db_session.commit()
-    return user
+def test_user(sample_user):
+    return sample_user
 
 
 @pytest.fixture
@@ -28,7 +18,7 @@ def test_expenses(db_session: Session, test_user):
             user_id=test_user.id,
             amount=100.00,
             currency="USD",
-            expense_date="2024-01-01",
+            expense_date=datetime(2024, 1, 1),
             category="Office Supplies",
             vendor="Walmart",
             notes="Office supplies from Walmart",
@@ -38,7 +28,7 @@ def test_expenses(db_session: Session, test_user):
             user_id=test_user.id,
             amount=50.00,
             currency="USD",
-            expense_date="2024-01-02",
+            expense_date=datetime(2024, 1, 2),
             category="Groceries",
             vendor="Target",
             notes="Groceries",
@@ -48,7 +38,7 @@ def test_expenses(db_session: Session, test_user):
             user_id=test_user.id,
             amount=75.00,
             currency="USD",
-            expense_date="2024-01-03",
+            expense_date=datetime(2024, 1, 3),
             category="Office Supplies",
             vendor="Amazon",
             notes="Walmart gift card purchase",

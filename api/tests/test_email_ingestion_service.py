@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import MagicMock, patch, ANY
 from datetime import datetime, timezone, timedelta
 from commercial.integrations.email.service import EmailIngestionService
-from core.models.models_per_tenant import Settings, Expense
+from core.models.models_per_tenant import Settings, Expense, RawEmail
 from core.constants.expense_status import ExpenseStatus
 
 @pytest.fixture
@@ -62,7 +62,7 @@ def test_sync_emails_disabled(service, mock_db):
     result = service.sync_emails()
     assert result == {"downloaded": 0, "processed": 0}
 
-@patch("services.email_ingestion_service.EmailIngestionService._connect")
+@patch("commercial.integrations.email.service.EmailIngestionService._connect")
 def test_sync_emails_success(mock_connect, service, mock_db):
     service.settings = {
         "enabled": True,
@@ -74,9 +74,6 @@ def test_sync_emails_success(mock_connect, service, mock_db):
     
     mock_mail = MagicMock()
     mock_connect.return_value = mock_mail
-    
-    # Mock search response
-    mock_mail.search.return_value = ("OK", [b"1 2"])
     
     # Mock DB query to return None (email doesn't exist)
     mock_db.query.return_value.filter.return_value.first.return_value = None
@@ -92,12 +89,14 @@ def test_sync_emails_success(mock_connect, service, mock_db):
     raw_email = msg.as_bytes()
     
     # Mock side_effect for fetch to handle both header and body requests
-    def fetch_side_effect(email_id, part):
+    def uid_side_effect(command, email_id, part):
+        if command == "search":
+            return ("OK", [b"1 2"])
         if "HEADER" in part:
             return ("OK", [(b"1 (BODY.PEEK[HEADER] {100})", raw_email)])
         return ("OK", [(b"1 (RFC822 {100})", raw_email)])
-        
-    mock_mail.fetch.side_effect = fetch_side_effect
+
+    mock_mail.uid.side_effect = uid_side_effect
     
     result = service.sync_emails()
     
@@ -108,14 +107,13 @@ def test_sync_emails_success(mock_connect, service, mock_db):
     # We default to 7 days lookback (not 30 as comment said)
     from datetime import datetime, timedelta
     expected_date = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%d-%b-%Y")
-    mock_mail.search.assert_called_with(None, f'(SINCE "{expected_date}")')
+    mock_mail.uid.assert_any_call("search", None, f'SINCE "{expected_date}"')
     
-    # Verify expense creation
-    assert mock_db.add.call_count == 2
-    # Verify commit
-    assert mock_db.commit.call_count == 2
+    # Verify both emails were saved (sync progress is saved to the same session)
+    saved = [call.args[0] for call in mock_db.add.call_args_list if isinstance(call.args[0], RawEmail)]
+    assert len(saved) == 2
 
-@patch("services.email_ingestion_service.EmailIngestionService._connect")
+@patch("commercial.integrations.email.service.EmailIngestionService._connect")
 def test_sync_emails_filtered_sender(mock_connect, service, mock_db):
     service.settings = {
         "enabled": True,
@@ -128,7 +126,6 @@ def test_sync_emails_filtered_sender(mock_connect, service, mock_db):
     
     mock_mail = MagicMock()
     mock_connect.return_value = mock_mail
-    mock_mail.search.return_value = ("OK", [b"1"])
     
     # Email from blocked sender
     from email.mime.text import MIMEText
@@ -141,12 +138,14 @@ def test_sync_emails_filtered_sender(mock_connect, service, mock_db):
     raw_email = msg.as_bytes()
     
     # Mock side_effect for fetch to handle both header and body requests
-    def fetch_side_effect(email_id, part):
+    def uid_side_effect(command, email_id, part):
+        if command == "search":
+            return ("OK", [b"1"])
         if "HEADER" in part:
             return ("OK", [(b"1 (BODY.PEEK[HEADER] {100})", raw_email)])
         return ("OK", [(b"1 (RFC822 {100})", raw_email)])
-        
-    mock_mail.fetch.side_effect = fetch_side_effect
+
+    mock_mail.uid.side_effect = uid_side_effect
     
     result = service.sync_emails()
     
