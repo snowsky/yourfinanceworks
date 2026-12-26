@@ -585,7 +585,7 @@ const Invoices = () => {
                         </DropdownMenuItem>
                       </FeatureGate>
                       <DropdownMenuItem asChild>
-                        <Link to="/invoices/new-inventory" className="flex items-center w-full cursor-pointer">
+                        <Link to="/inventory/new-inventory" className="flex items-center w-full cursor-pointer">
                           <Package className="mr-2 h-4 w-4" />
                           <div className="flex flex-col">
                             <span>{t('invoices.create_with_inventory')}</span>

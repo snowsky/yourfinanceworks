@@ -94,7 +94,6 @@ export function InvoiceClientSection({
                         form.clearErrors("client");
                       }
                     }}
-                    onCreateNew={() => setShowNewClientDialog(true)}
                     placeholder={t('invoices.select_a_client')}
                     disabled={isInvoicePaid}
                   />

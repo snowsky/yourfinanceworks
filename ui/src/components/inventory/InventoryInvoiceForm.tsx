@@ -10,14 +10,14 @@ import { useTranslation } from "react-i18next";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SmartClientSelector } from "@/components/invoices/SmartClientSelector";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { cn, formatDateTime } from "@/lib/utils";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { clientApi, invoiceApi, paymentApi, Invoice, InvoiceItem, InvoiceStatus, INVOICE_STATUSES, isValidInvoiceStatus, formatStatus, settingsApi, discountRulesApi, DiscountCalculation, DiscountRule, tenantApi, API_BASE_URL, expenseApi, Expense, Settings } from "@/lib/api";
+import { Client, clientApi, invoiceApi, paymentApi, Invoice, InvoiceItem, InvoiceStatus, INVOICE_STATUSES, isValidInvoiceStatus, formatStatus, settingsApi, discountRulesApi, DiscountCalculation, DiscountRule, tenantApi, API_BASE_URL, expenseApi, Expense, Settings } from "@/lib/api";
 import { CurrencySelector } from "@/components/ui/currency-selector";
 import { apiRequest } from "@/lib/api";
 import { CurrencyDisplay } from "@/components/ui/currency-display";
@@ -145,7 +145,7 @@ export const InventoryInvoiceForm: React.FC<InventoryInvoiceFormProps> = ({
   const { t } = useTranslation();
   const { confirm, confirmDialog } = useConfirm();
   const navigate = useNavigate();
-  const [clients, setClients] = useState([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -580,20 +580,16 @@ export const InventoryInvoiceForm: React.FC<InventoryInvoiceFormProps> = ({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>{t('invoices.client')} *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder={t('invoices.select_client')} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {clients.map((client: any) => (
-                            <SelectItem key={client.id} value={client.id.toString()}>
-                              {client.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SmartClientSelector
+                        clients={clients}
+                        value={field.value}
+                        onValueChange={(value, client) => {
+                          field.onChange(value);
+                          // A client found by searching is not loaded yet; saving needs its details.
+                          setClients((loaded) => loaded.some((c) => c.id === client.id) ? loaded : [...loaded, client]);
+                        }}
+                        placeholder={t('invoices.select_client')}
+                      />
                       <FormMessage />
                     </FormItem>
                   )}

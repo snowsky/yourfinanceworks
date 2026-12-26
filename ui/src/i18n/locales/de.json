@@ -675,6 +675,13 @@
     "payment_update_note": "Sie können den gezahlten Betrag für diese genehmigte Rechnung aktualisieren, um Teilzahlungen zu erfassen."
   },
   "clients": {
+    "picker": {
+      "searching": "Suche läuft...",
+      "search_failed": "Kunden konnten nicht durchsucht werden. Bitte versuchen Sie es erneut.",
+      "owing": "Kunden mit offenem Saldo",
+      "others": "Andere Kunden",
+      "all": "Alle Kunden"
+    },
     "title": "Kunden",
     "description": "Kundeninformationen und Salden verwalten",
     "manage_clients_description": "Verwalten und verfolgen Sie alle Ihre Kunden an einem Ort",

@@ -1055,6 +1055,13 @@
     "clone_success": "Cloned as {{number}}"
   },
   "clients": {
+    "picker": {
+      "searching": "Searching...",
+      "search_failed": "Could not search clients. Please try again.",
+      "owing": "Clients with outstanding balance",
+      "others": "Other clients",
+      "all": "All clients"
+    },
     "adjust_filters": "Try a different search or label.",
     "no_search_results": "No matching clients",
     "title": "Clients",

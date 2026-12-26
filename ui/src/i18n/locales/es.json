@@ -697,6 +697,13 @@
     "payment_update_note": "Puedes actualizar el monto pagado para esta factura aprobada para registrar pagos parciales."
   },
   "clients": {
+    "picker": {
+      "searching": "Buscando...",
+      "search_failed": "No se pudieron buscar los clientes. Inténtelo de nuevo.",
+      "owing": "Clientes con saldo pendiente",
+      "others": "Otros clientes",
+      "all": "Todos los clientes"
+    },
     "title": "Clientes",
     "description": "Gestiona la información y saldos de tus clientes",
     "manage_clients_description": "Gestiona y rastrea todos tus clientes en un solo lugar",

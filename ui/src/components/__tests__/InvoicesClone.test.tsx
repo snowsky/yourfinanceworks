@@ -2,6 +2,7 @@ import React from 'react'
 import { describe, it, beforeEach, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@/test/test-utils'
 import Invoices from '@/pages/Invoices'
+import appSource from '@/App.tsx?raw'
 
 vi.mock('@/utils/auth', async (orig) => ({ ...(await orig<object>()), canPerformActions: () => true }))
 vi.mock('@/hooks/usePermissions', async (orig) => ({
@@ -65,5 +66,15 @@ describe('Invoices clone action', () => {
       expect(mockUpdateInvoice).toHaveBeenCalledWith(99, { due_date: '2026-06-02' })
       expect(mockNavigate).toHaveBeenCalledWith('/invoices/edit/99')
     })
+  })
+
+  it('links "with inventory" to a page that exists', async () => {
+    mockGetInvoices.mockResolvedValue({ total: 0, items: [] })
+    render(<Invoices />)
+
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More ways to create an invoice' }), { key: 'Enter' })
+
+    const href = (await screen.findByRole('menuitem', { name: /Create with Inventory/i })).getAttribute('href')
+    expect(appSource).toContain(`path="${href}"`)
   })
 })
