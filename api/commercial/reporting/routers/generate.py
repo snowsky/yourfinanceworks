@@ -390,14 +390,6 @@ async def generate_report(
                     detail=result.error_message or "Report generation failed"
                 )
 
-            if result.data:
-                result.data = security_service.apply_data_redaction(
-                    result.data,
-                    request.report_type,
-                    current_user,
-                    redaction_level="standard"
-                )
-
             execution_time_ms = int((time.time() - start_time) * 1000)
             record_count = len(result.data.data) if result.data else 0
 
@@ -427,7 +419,6 @@ async def generate_report(
                     "columns": request.columns,
                     "export_format": request.export_format,
                     "template_id": request.template_id,
-                    "redaction_level": "standard",
                     "security_filters_applied": bool(security_filters)
                 },
                 user_id=current_user.id,

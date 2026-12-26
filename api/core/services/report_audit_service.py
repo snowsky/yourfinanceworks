@@ -279,36 +279,6 @@ class ReportAuditService:
             error_message=reason if not access_granted else None
         )
     
-    def log_data_redaction(
-        self,
-        user_id: int,
-        user_email: str,
-        report_id: str,
-        redacted_fields: List[str],
-        redaction_reason: str,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None
-    ) -> AuditLog:
-        """Log data redaction operations for compliance."""
-        details = {
-            "redacted_fields": redacted_fields,
-            "redaction_reason": redaction_reason,
-            "redaction_applied": True
-        }
-        
-        return log_audit_event(
-            db=self.db,
-            user_id=user_id,
-            user_email=user_email,
-            action="DATA_REDACTION",
-            resource_type="report",
-            resource_id=report_id,
-            details=details,
-            ip_address=ip_address,
-            user_agent=user_agent,
-            status="success"
-        )
-    
     def get_user_report_activity(
         self,
         user_id: int,

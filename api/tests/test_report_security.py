@@ -3,7 +3,6 @@ Test Report Security Features
 
 Comprehensive tests for report security including:
 - Role-based access control
-- Data redaction
 - Rate limiting
 - Audit logging
 - Permission validation
@@ -149,79 +148,6 @@ class TestReportSecurityService:
             
             with pytest.raises(ReportAccessDeniedException):
                 security_service.validate_template_access(user, 1, 'view')
-    
-    def test_apply_data_redaction_admin(self, db_session: Session):
-        """Test that admins don't get data redaction."""
-        security_service = ReportSecurityService(db_session)
-        
-        admin_user = Mock()
-        admin_user.id = 1
-        admin_user.role = "admin"
-        
-        report_data = {
-            'data': [
-                {'client_name': 'John Doe', 'email': 'john@example.com', 'phone': '555-1234'},
-                {'client_name': 'Jane Smith', 'email': 'jane@example.com', 'phone': '555-5678'}
-            ]
-        }
-        
-        result = security_service.apply_data_redaction(
-            report_data, ReportType.CLIENT, admin_user, "standard"
-        )
-        
-        # Admin should see unredacted data
-        assert result['data'][0]['email'] == 'john@example.com'
-        assert result['data'][0]['phone'] == '555-1234'
-        assert '_redaction_applied' not in result
-    
-    def test_apply_data_redaction_standard(self, db_session: Session):
-        """Test standard data redaction."""
-        security_service = ReportSecurityService(db_session)
-        
-        user = Mock()
-        user.id = 2
-        user.role = "user"
-        
-        report_data = {
-            'data': [
-                {'client_name': 'John Doe', 'email': 'john@example.com', 'phone': '555-1234'},
-                {'client_name': 'Jane Smith', 'email': 'jane@example.com', 'phone': '555-5678'}
-            ]
-        }
-        
-        result = security_service.apply_data_redaction(
-            report_data, ReportType.CLIENT, user, "standard"
-        )
-        
-        # Should have partial redaction
-        assert result['data'][0]['email'] == 'j***@example.com'
-        assert result['data'][0]['phone'] == '***-***-1234'
-        assert '_redaction_applied' in result
-        assert result['_redaction_applied']['level'] == 'standard'
-    
-    def test_apply_data_redaction_strict(self, db_session: Session):
-        """Test strict data redaction."""
-        security_service = ReportSecurityService(db_session)
-        
-        user = Mock()
-        user.id = 2
-        user.role = "user"
-        
-        report_data = {
-            'data': [
-                {'client_name': 'John Doe', 'email': 'john@example.com', 'phone': '555-1234'}
-            ]
-        }
-        
-        result = security_service.apply_data_redaction(
-            report_data, ReportType.CLIENT, user, "strict"
-        )
-        
-        # Should have full redaction
-        assert result['data'][0]['email'] == '[REDACTED]'
-        assert result['data'][0]['phone'] == '[REDACTED]'
-        assert '_redaction_applied' in result
-        assert result['_redaction_applied']['level'] == 'strict'
     
     def test_get_allowed_export_formats_viewer(self, db_session: Session):
         """Test export format restrictions for viewers."""
@@ -405,29 +331,6 @@ class TestReportAuditService:
             assert call_args[1]['action'] == 'ACCESS_VIEW'
             assert call_args[1]['status'] == 'access_denied'
             assert call_args[1]['error_message'] == 'Insufficient permissions'
-    
-    def test_log_data_redaction(self, db_session: Session):
-        """Test logging data redaction."""
-        audit_service = ReportAuditService(db_session)
-        
-        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
-            mock_log.return_value = Mock()
-            
-            audit_service.log_data_redaction(
-                user_id=1,
-                user_email="test@example.com",
-                report_id="report_123",
-                redacted_fields=['email', 'phone'],
-                redaction_reason="Standard privacy protection"
-            )
-            
-            mock_log.assert_called_once()
-            call_args = mock_log.call_args
-            
-            assert call_args[1]['action'] == 'DATA_REDACTION'
-            assert call_args[1]['resource_type'] == 'report'
-            assert call_args[1]['resource_id'] == 'report_123'
-            assert 'redacted_fields' in call_args[1]['details']
 
 
 class TestReportSecurityIntegration:

@@ -16,58 +16,22 @@ The reporting module implements fine-grained role-based access control with thre
 - **Schedule Management**: Create and manage scheduled reports
 - **Audit Access**: View audit logs and security events
 - **Permission Management**: Manage user permissions and access levels
-- **Data Access**: No data redaction applied
 
 #### User Role
 - **Report Generation**: Can generate and download reports
 - **Template Management**: Create and manage own templates, share with others
 - **Schedule Management**: Create and manage own scheduled reports
 - **Limited Admin**: Cannot manage permissions or view audit logs
-- **Data Access**: Standard data redaction applied
 
 #### Viewer Role
 - **Read-Only Access**: Can generate and view reports
 - **Limited Export**: Restricted to JSON and CSV formats only
 - **No Management**: Cannot create templates or schedules
-- **Data Access**: Standard data redaction applied
 - **Rate Limiting**: Lower rate limits for report generation
 
-### 2. Data Redaction System
+### 2. Client Details in Reports
 
-The system automatically applies data redaction based on user roles and sensitivity levels:
-
-#### Sensitive Fields by Report Type
-
-**Client Reports:**
-- `email`, `phone`, `address`, `tax_id`, `bank_account`, `credit_card`, `ssn`, `personal_notes`
-
-**Invoice Reports:**
-- `client_email`, `client_phone`, `client_address`, `bank_details`, `payment_reference`
-
-**Payment Reports:**
-- `bank_account`, `credit_card`, `payment_reference`, `routing_number`, `account_number`
-
-**Expense Reports:**
-- `vendor_tax_id`, `credit_card`, `bank_account`, `personal_notes`, `receipt_details`
-
-**Statement Reports:**
-- `account_number`, `routing_number`, `bank_details`, `transaction_reference`, `merchant_details`
-
-#### Redaction Levels
-
-**None (Admin Only):**
-- No redaction applied
-- Full data visibility
-
-**Standard:**
-- Partial redaction with recognizable patterns
-- Email: `j***@example.com`
-- Phone: `***-***-1234`
-- General: `f***t` (first and last character)
-
-**Strict:**
-- Complete redaction with `[REDACTED]` placeholder
-- No partial information visible
+Reports show full client details, such as email, phone and address, to everyone allowed to generate them. This matches the client pages, which show the same details.
 
 ### 3. Rate Limiting
 
@@ -124,7 +88,6 @@ Comprehensive audit logging tracks all report-related activities:
 - Access attempts (granted/denied)
 - Permission violations
 - Rate limit violations
-- Data redaction applications
 
 #### Audit Log Fields
 
@@ -230,10 +193,6 @@ REPORT_RATE_LIMIT_REDIS_URL=redis://localhost:6379
 AUDIT_LOG_ENABLED=true
 AUDIT_LOG_RETENTION_DAYS=365
 
-# Data Redaction
-DATA_REDACTION_ENABLED=true
-DATA_REDACTION_DEFAULT_LEVEL=standard
-
 # Security Headers
 SECURITY_HEADERS_ENABLED=true
 ```
@@ -269,7 +228,6 @@ CREATE INDEX idx_audit_logs_status ON audit_logs(status);
 
 **Security Events:**
 - Permission escalation attempts
-- Data redaction bypasses
 - Audit log tampering
 - Suspicious user behavior
 
@@ -292,9 +250,7 @@ CREATE INDEX idx_audit_logs_status ON audit_logs(status);
 ### Data Protection Compliance
 
 **GDPR Compliance:**
-- Data redaction for privacy protection
 - Audit trails for data access
-- Right to be forgotten support (via data redaction)
 - Consent tracking in audit logs
 
 **SOX Compliance:**
@@ -304,7 +260,6 @@ CREATE INDEX idx_audit_logs_status ON audit_logs(status);
 - Change tracking for all operations
 
 **HIPAA Compliance (if applicable):**
-- PHI data redaction
 - Access logging and monitoring
 - Secure data transmission
 - User authentication tracking
@@ -337,7 +292,6 @@ CREATE INDEX idx_audit_logs_status ON audit_logs(status);
 
 3. **Data Classification:**
    - Classify sensitive data fields
-   - Configure appropriate redaction levels
    - Document data handling procedures
 
 ### For Users
@@ -373,12 +327,6 @@ CREATE INDEX idx_audit_logs_status ON audit_logs(status);
 3. Consider upgrading user role if needed
 4. Optimize report generation frequency
 
-**Data Redaction Issues:**
-1. Verify user role configuration
-2. Check redaction level settings
-3. Confirm sensitive field definitions
-4. Review redaction application logs
-
 ### Security Incident Response
 
 **Suspected Data Breach:**
@@ -412,16 +360,6 @@ GET /api/v1/reports/security/rate-limits
 
 GET /api/v1/reports/security/audit-logs
 # Returns user's audit log entries (admin only)
-```
-
-### Security Configuration Endpoints
-
-```http
-POST /api/v1/reports/security/redaction-test
-# Test data redaction for specific fields
-
-GET /api/v1/reports/security/sensitive-fields
-# Returns list of sensitive fields by report type
 ```
 
 ## Future Enhancements
