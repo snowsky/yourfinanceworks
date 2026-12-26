@@ -8,7 +8,6 @@ and graceful degradation for cloud storage failures.
 Requirements: 8.1, 8.2, 8.3, 8.4, 8.5
 """
 
-import asyncio
 import pytest
 import json
 from unittest.mock import Mock, AsyncMock, patch, MagicMock
@@ -39,6 +38,16 @@ from plugins.investments.schemas import HoldingCreate
 from core.exceptions.base import ValidationError, NotFoundError
 
 
+@pytest.fixture(autouse=True)
+def import_queue():
+    """Stand in for the message queue; without a broker every publish waits to time out."""
+    with patch(
+        "plugins.investments.services.portfolio_import_service.publish_holdings_import_task",
+        return_value=True,
+    ) as publish:
+        yield publish
+
+
 class TestFileValidationErrors:
     """Test file validation error handling"""
 
@@ -63,8 +72,8 @@ class TestFileValidationErrors:
     def portfolio_import_service(self, investment_db_session):
         """Create a PortfolioImportService with mocked dependencies"""
         service = PortfolioImportService(investment_db_session)
-        service.file_storage_service = Mock()
-        service.llm_extraction_service = Mock()
+        service._file_storage_service = Mock()
+        service._llm_extraction_service = Mock()
         service.holdings_service = Mock()
         return service
 
@@ -179,8 +188,8 @@ class TestAuthorizationErrors:
     def portfolio_import_service(self, investment_db_session):
         """Create a PortfolioImportService with mocked dependencies"""
         service = PortfolioImportService(investment_db_session)
-        service.file_storage_service = Mock()
-        service.llm_extraction_service = Mock()
+        service._file_storage_service = Mock()
+        service._llm_extraction_service = Mock()
         service.holdings_service = Mock()
         return service
 
@@ -256,8 +265,8 @@ class TestNotFoundErrors:
     def portfolio_import_service(self, investment_db_session):
         """Create a PortfolioImportService with mocked dependencies"""
         service = PortfolioImportService(investment_db_session)
-        service.file_storage_service = Mock()
-        service.llm_extraction_service = Mock()
+        service._file_storage_service = Mock()
+        service._llm_extraction_service = Mock()
         service.holdings_service = Mock()
         return service
 
@@ -290,11 +299,11 @@ class TestNotFoundErrors:
         """Test that deleting non-existent attachment returns 404"""
         # Execute & Assert
         with pytest.raises(NotFoundError) as exc_info:
-            asyncio.run(portfolio_import_service.delete_file_attachment(
+            await portfolio_import_service.delete_file_attachment(
                 attachment_id=999,
                 tenant_id=1,
                 user_id=1
-            ))
+            )
 
         assert "not found" in str(exc_info.value).lower()
 
@@ -362,8 +371,8 @@ class TestServerErrors:
     def portfolio_import_service(self, investment_db_session):
         """Create a PortfolioImportService with mocked dependencies"""
         service = PortfolioImportService(investment_db_session)
-        service.file_storage_service = Mock()
-        service.llm_extraction_service = Mock()
+        service._file_storage_service = Mock()
+        service._llm_extraction_service = Mock()
         service.holdings_service = Mock()
         return service
 
@@ -474,8 +483,8 @@ class TestCloudStorageGracefulDegradation:
     def portfolio_import_service(self, investment_db_session):
         """Create a PortfolioImportService with mocked dependencies"""
         service = PortfolioImportService(investment_db_session)
-        service.file_storage_service = Mock()
-        service.llm_extraction_service = Mock()
+        service._file_storage_service = Mock()
+        service._llm_extraction_service = Mock()
         service.holdings_service = Mock()
         return service
 
@@ -548,11 +557,11 @@ class TestCloudStorageGracefulDegradation:
         )
 
         # Execute - should not raise exception
-        result = asyncio.run(portfolio_import_service.delete_file_attachment(
+        result = await portfolio_import_service.delete_file_attachment(
             attachment_id=attachment.id,
             tenant_id=1,
             user_id=1
-        ))
+        )
 
         # Assert - deletion succeeded despite storage failure
         assert result is True
@@ -607,8 +616,8 @@ class TestPartialFailureHandling:
     def portfolio_import_service(self, investment_db_session):
         """Create a PortfolioImportService with mocked dependencies"""
         service = PortfolioImportService(investment_db_session)
-        service.file_storage_service = Mock()
-        service.llm_extraction_service = Mock()
+        service._file_storage_service = Mock()
+        service._llm_extraction_service = Mock()
         service.holdings_service = Mock()
         return service
 
@@ -652,13 +661,16 @@ class TestPartialFailureHandling:
         portfolio_import_service.holdings_service.create_holding = Mock()
 
         # Execute
-        created_count, failed_count = await portfolio_import_service.create_holdings_from_extracted_data(
+        result = await portfolio_import_service.create_holdings_from_extracted_data(
             portfolio_id=sample_portfolio.id,
             extracted_holdings=extracted_holdings,
+            extracted_transactions=[],
             attachment_id=1,
             tenant_id=1
         )
 
         # Assert - one failed, one succeeded
-        assert failed_count >= 1
-        assert created_count >= 0  # May be 0 or 1 depending on validation logic
+        assert result["holdings_failed"] == 1
+        assert result["holdings_created"] == 1
+        created = portfolio_import_service.holdings_service.create_holding.call_args[0][2]
+        assert created.security_symbol == "AAPL"

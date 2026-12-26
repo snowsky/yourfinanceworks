@@ -23,13 +23,6 @@ class TestTransactionRepository:
     """Test cases for TransactionRepository"""
 
     @pytest.fixture
-    def db_session(self):
-        """Create a test database session"""
-        # This would be set up with a test database
-        # For now, we'll assume the session is properly configured
-        pass
-
-    @pytest.fixture
     def transaction_repo(self, db_session):
         """Create a TransactionRepository instance"""
         return TransactionRepository(db_session)
@@ -168,7 +161,7 @@ class TestTransactionRepository:
         )
 
         # Retrieve all transactions
-        transactions = transaction_repo.get_by_portfolio(sample_portfolio.id)
+        transactions = transaction_repo.get_by_portfolio(sample_portfolio.id, sample_portfolio.tenant_id)
 
         assert len(transactions) == 2
         # Should be ordered by date descending (most recent first)
@@ -200,6 +193,7 @@ class TestTransactionRepository:
         # Get transactions in February (should be empty)
         feb_transactions = transaction_repo.get_by_date_range(
             sample_portfolio.id,
+            sample_portfolio.tenant_id,
             date(2024, 2, 1),
             date(2024, 2, 29)
         )
@@ -208,6 +202,7 @@ class TestTransactionRepository:
         # Get transactions from January to March (should get both)
         all_transactions = transaction_repo.get_by_date_range(
             sample_portfolio.id,
+            sample_portfolio.tenant_id,
             date(2024, 1, 1),
             date(2024, 3, 31)
         )
@@ -236,7 +231,7 @@ class TestTransactionRepository:
         )
 
         # Get only dividend transactions
-        dividend_transactions = transaction_repo.get_dividend_transactions(sample_portfolio.id)
+        dividend_transactions = transaction_repo.get_dividend_transactions(sample_portfolio.id, sample_portfolio.tenant_id)
 
         assert len(dividend_transactions) == 1
         assert dividend_transactions[0].transaction_type == TransactionType.DIVIDEND
@@ -263,7 +258,7 @@ class TestTransactionRepository:
         )
 
         # Calculate total dividends
-        total_dividends = transaction_repo.calculate_total_dividends(sample_portfolio.id)
+        total_dividends = transaction_repo.calculate_total_dividends(sample_portfolio.id, sample_portfolio.tenant_id)
 
         assert total_dividends == Decimal('250')
 
@@ -293,7 +288,7 @@ class TestTransactionRepository:
         )
 
         # Calculate total realized gains
-        total_gains = transaction_repo.calculate_total_realized_gains(sample_portfolio.id)
+        total_gains = transaction_repo.calculate_total_realized_gains(sample_portfolio.id, sample_portfolio.tenant_id)
 
         assert total_gains == Decimal('500')  # 1000 - 500
 
@@ -370,7 +365,7 @@ class TestTransactionRepository:
         )
 
         # Get transactions (should be ordered by date descending)
-        transactions = transaction_repo.get_by_portfolio(sample_portfolio.id)
+        transactions = transaction_repo.get_by_portfolio(sample_portfolio.id, sample_portfolio.tenant_id)
 
         assert len(transactions) == 3
         assert transactions[0].transaction_date == date(2024, 3, 15)  # Most recent first
@@ -380,6 +375,7 @@ class TestTransactionRepository:
         # Get transactions by date range (should be ordered ascending)
         date_range_transactions = transaction_repo.get_by_date_range(
             sample_portfolio.id,
+            sample_portfolio.tenant_id,
             date(2024, 1, 1),
             date(2024, 3, 31)
         )

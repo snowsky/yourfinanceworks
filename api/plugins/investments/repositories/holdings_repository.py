@@ -341,6 +341,7 @@ class HoldingsRepository:
         self,
         portfolio_id: int,
         security_symbol: str,
+        tenant_id: int,
         include_closed: bool = False
     ) -> List[InvestmentHolding]:
         """
@@ -349,6 +350,7 @@ class HoldingsRepository:
         Args:
             portfolio_id: Portfolio ID
             security_symbol: Security symbol to search for
+            tenant_id: Tenant ID for isolation
             include_closed: Whether to include closed holdings
 
         Returns:

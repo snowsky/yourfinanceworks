@@ -7,7 +7,7 @@ and provide clear API documentation.
 """
 
 from pydantic import BaseModel, Field, validator, root_validator
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Union
 from datetime import datetime, date
 from decimal import Decimal
 from enum import Enum
@@ -421,7 +421,7 @@ class FileAttachmentResponse(TimestampMixin):
 
 class FileAttachmentDetailResponse(FileAttachmentResponse):
     """Schema for detailed file attachment response with extracted data"""
-    extracted_data: Optional[Dict[str, Any]] = Field(None, description="Extracted holdings data")
+    extracted_data: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]] = Field(None, description="Extracted holdings data")
 
     @validator('extracted_data', pre=True)
     def parse_extracted_data(cls, v):

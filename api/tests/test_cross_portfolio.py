@@ -2,13 +2,14 @@
 Cross-Portfolio Analysis Tests
 
 Tests for the cross-portfolio analyzer calculator and service layer.
-Uses the existing conftest fixtures (db_session, investment_portfolio_service, etc.)
 """
 import pytest
 from decimal import Decimal
 from datetime import date, timedelta
 
 from plugins.investments.services.cross_portfolio_service import CrossPortfolioService
+from plugins.investments.services.holdings_service import HoldingsService
+from plugins.investments.services.portfolio_service import PortfolioService
 from plugins.investments.calculators.cross_portfolio_analyzer import CrossPortfolioAnalyzer
 from plugins.investments.models import (
     AssetClass, SecurityType, PortfolioType, TransactionType
@@ -27,6 +28,16 @@ TENANT_ID = 1
 @pytest.fixture
 def cross_portfolio_service(db_session):
     return CrossPortfolioService(db_session)
+
+
+@pytest.fixture
+def investment_portfolio_service(db_session):
+    return PortfolioService(db_session)
+
+
+@pytest.fixture
+def investment_holdings_service(db_session):
+    return HoldingsService(db_session)
 
 
 @pytest.fixture
