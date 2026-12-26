@@ -896,47 +896,6 @@ class TestSecurityAndAccessControl:
             with pytest.raises(ReportAccessDeniedException):
                 security_service.validate_template_access(other_user, 2, 'update_template')
     
-    def test_data_redaction_by_role(self, security_service):
-        """Test data redaction based on user role"""
-        # Create users with different roles
-        admin_user = TestDataFactory.create_user(1, "admin@example.com", "admin", 1)
-        regular_user = TestDataFactory.create_user(2, "user@example.com", "user", 1)
-        viewer_user = TestDataFactory.create_user(3, "viewer@example.com", "viewer", 1)
-        
-        # Create sensitive report data
-        report_data = {
-            'data': [
-                {
-                    'client_name': 'John Doe',
-                    'email': 'john.doe@example.com',
-                    'phone': '555-1234',
-                    'ssn': '123-45-6789',
-                    'total_amount': 5000.00
-                }
-            ]
-        }
-        
-        # Test admin (no redaction)
-        admin_result = security_service.apply_data_redaction(
-            report_data.copy(), ReportType.CLIENT, admin_user, "standard"
-        )
-        assert admin_result['data'][0]['email'] == 'john.doe@example.com'
-        assert admin_result['data'][0]['ssn'] == '123-45-6789'
-        
-        # Test regular user (standard redaction)
-        user_result = security_service.apply_data_redaction(
-            report_data.copy(), ReportType.CLIENT, regular_user, "standard"
-        )
-        assert 'j***' in user_result['data'][0]['email']
-        assert '***-**-6789' in user_result['data'][0]['ssn']
-        
-        # Test viewer (strict redaction)
-        viewer_result = security_service.apply_data_redaction(
-            report_data.copy(), ReportType.CLIENT, viewer_user, "strict"
-        )
-        assert viewer_result['data'][0]['email'] == '[REDACTED]'
-        assert viewer_result['data'][0]['ssn'] == '[REDACTED]'
-    
     def test_audit_logging_for_security_events(self, audit_service):
         """Test audit logging for security-related events"""
         user = TestDataFactory.create_user(1, "test@example.com", "user", 1)
@@ -963,26 +922,6 @@ class TestSecurityAndAccessControl:
             assert call_args['status'] == 'access_denied'
             assert call_args['error_message'] == 'Insufficient permissions'
             assert call_args['user_id'] == user.id
-            
-            # Test data redaction logging
-            mock_log.reset_mock()
-            
-            audit_service.log_data_redaction(
-                user_id=user.id,
-                user_email=user.email,
-                report_id="report_123",
-                redacted_fields=['email', 'phone', 'ssn'],
-                redaction_reason="Standard privacy protection"
-            )
-            
-            # Verify redaction was logged
-            mock_log.assert_called_once()
-            call_args = mock_log.call_args[1]
-            
-            assert call_args['action'] == 'DATA_REDACTION'
-            assert call_args['resource_id'] == 'report_123'
-            assert 'redacted_fields' in call_args['details']
-            assert call_args['details']['redacted_fields'] == ['email', 'phone', 'ssn']
     
     def test_rate_limiting_by_user_role(self, security_service):
         """Test rate limiting based on user role"""

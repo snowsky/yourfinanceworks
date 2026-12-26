@@ -35,7 +35,6 @@ The test suite addresses all requirements from task 15:
 - Scheduled report lifecycle testing
 - Multi-tenant data isolation testing
 - Role-based access control validation
-- Data redaction testing
 
 #### 2. `test_end_to_end_reporting.py`
 **End-to-end workflow tests simulating real user interactions**
@@ -199,7 +198,6 @@ The `TestDataFactory` provides consistent test data creation across all tests:
 
 **Data Isolation:**
 - Multi-tenant data filtering
-- Data redaction by role
 - Audit logging for security events
 - Access attempt logging
 - Permission validation
@@ -322,9 +320,6 @@ python validate_comprehensive_tests.py
 - Cross-tenant access prevention
 
 ### Data Protection Tests
-- Standard data redaction for regular users
-- Strict redaction for viewer users
-- No redaction for admin users
 - Audit logging for all security events
 
 ### Rate Limiting Tests

@@ -3,7 +3,6 @@ Report Security Service
 
 Comprehensive security service for reporting module including:
 - Role-based access control
-- Data redaction for sensitive information
 - Permission validation
 - Security policy enforcement
 """
@@ -31,30 +30,6 @@ class ReportSecurityService:
     
     def __init__(self, db: Session):
         self.db = db
-        
-        # Define sensitive fields that may need redaction
-        self.sensitive_fields = {
-            ReportType.CLIENT: {
-                'email', 'phone', 'address', 'tax_id', 'bank_account',
-                'credit_card', 'ssn', 'personal_notes'
-            },
-            ReportType.INVOICE: {
-                'client_email', 'client_phone', 'client_address', 
-                'bank_details', 'payment_reference'
-            },
-            ReportType.PAYMENT: {
-                'bank_account', 'credit_card', 'payment_reference',
-                'routing_number', 'account_number'
-            },
-            ReportType.EXPENSE: {
-                'vendor_tax_id', 'credit_card', 'bank_account',
-                'personal_notes', 'receipt_details'
-            },
-            ReportType.STATEMENT: {
-                'account_number', 'routing_number', 'bank_details',
-                'transaction_reference', 'merchant_details'
-            }
-        }
         
         # Define role-based permissions
         self.role_permissions = {
@@ -220,100 +195,6 @@ class ReportSecurityService:
                 "action": action
             }
         )
-    
-    def apply_data_redaction(
-        self,
-        report_data: Dict[str, Any],
-        report_type: ReportType,
-        user: Union[User, MasterUser],
-        redaction_level: str = "standard"
-    ) -> Dict[str, Any]:
-        """
-        Apply data redaction based on user role and redaction level.
-        
-        Args:
-            report_data: Original report data
-            report_type: Type of report
-            user: Current user
-            redaction_level: Level of redaction (none, standard, strict)
-            
-        Returns:
-            Report data with appropriate redaction applied
-        """
-        if redaction_level == "none" or is_admin(user):
-            # No redaction for admins or when explicitly disabled
-            return report_data
-        
-        sensitive_fields = self.sensitive_fields.get(report_type, set())
-        
-        if not sensitive_fields:
-            # No sensitive fields defined for this report type
-            return report_data
-        
-        redacted_data = report_data.copy()
-        redacted_fields = []
-        
-        # Apply redaction to data rows
-        if 'data' in redacted_data and isinstance(redacted_data['data'], list):
-            for row in redacted_data['data']:
-                if isinstance(row, dict):
-                    for field in sensitive_fields:
-                        if field in row:
-                            if redaction_level == "strict":
-                                row[field] = "[REDACTED]"
-                            else:  # standard redaction
-                                row[field] = self._partial_redact(row[field])
-                            redacted_fields.append(field)
-        
-        # Apply redaction to summary data if present
-        if 'summary' in redacted_data and isinstance(redacted_data['summary'], dict):
-            for field in sensitive_fields:
-                if field in redacted_data['summary']:
-                    if redaction_level == "strict":
-                        redacted_data['summary'][field] = "[REDACTED]"
-                    else:
-                        redacted_data['summary'][field] = self._partial_redact(
-                            redacted_data['summary'][field]
-                        )
-                    redacted_fields.append(f"summary.{field}")
-        
-        # Add redaction metadata
-        if redacted_fields:
-            redacted_data['_redaction_applied'] = {
-                'level': redaction_level,
-                'fields': list(set(redacted_fields)),
-                'user_role': user.role,
-                'applied_at': datetime.utcnow().isoformat()
-            }
-        
-        return redacted_data
-    
-    def _partial_redact(self, value: Any) -> str:
-        """Apply partial redaction to a value."""
-        if value is None:
-            return None
-        
-        str_value = str(value)
-        
-        # Email redaction: show first char and domain
-        if '@' in str_value:
-            parts = str_value.split('@')
-            if len(parts) == 2:
-                return f"{parts[0][0]}***@{parts[1]}"
-        
-        # Phone number redaction: show last 4 digits
-        if str_value.replace('-', '').replace(' ', '').replace('(', '').replace(')', '').isdigit():
-            clean_number = ''.join(filter(str.isdigit, str_value))
-            if len(clean_number) >= 4:
-                return f"***-***-{clean_number[-4:]}"
-        
-        # General redaction: show first and last character for strings > 4 chars
-        if len(str_value) > 4:
-            return f"{str_value[0]}***{str_value[-1]}"
-        elif len(str_value) > 1:
-            return f"{str_value[0]}***"
-        else:
-            return "***"
     
     def get_user_permissions(self, user: Union[User, MasterUser]) -> Dict[str, bool]:
         """Get all permissions for a user."""

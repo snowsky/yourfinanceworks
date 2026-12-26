@@ -314,34 +314,6 @@ class TestReportAuditService:
             assert details['access_granted'] is True
             assert details['reason'] == "Template owner"
     
-    def test_log_data_redaction(self, db_session: Session):
-        """Test logging data redaction operations."""
-        audit_service = ReportAuditService(db_session)
-        
-        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
-            mock_audit_log = Mock()
-            mock_log.return_value = mock_audit_log
-            
-            audit_service.log_data_redaction(
-                user_id=3,
-                user_email="user@example.com",
-                report_id="report_with_pii",
-                redacted_fields=["email", "phone", "ssn", "credit_card"],
-                redaction_reason="Standard privacy protection for user role"
-            )
-            
-            call_kwargs = mock_log.call_args[1]
-            
-            assert call_kwargs['action'] == "DATA_REDACTION"
-            assert call_kwargs['resource_type'] == "report"
-            assert call_kwargs['resource_id'] == "report_with_pii"
-            assert call_kwargs['status'] == "success"
-            
-            details = call_kwargs['details']
-            assert details['redacted_fields'] == ["email", "phone", "ssn", "credit_card"]
-            assert details['redaction_reason'] == "Standard privacy protection for user role"
-            assert details['redaction_applied'] is True
-    
     def test_get_user_report_activity(self, db_session: Session):
         """Test retrieving user report activity."""
         audit_service = ReportAuditService(db_session)

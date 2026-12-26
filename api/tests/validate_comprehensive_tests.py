@@ -288,8 +288,7 @@ class TestSuiteValidator:
                 coverage[req_id] = [
                     'TestSecurityAndAccessControl',
                     'test_tenant_data_isolation',
-                    'test_role_based_report_access',
-                    'test_data_redaction_by_role'
+                    'test_role_based_report_access'
                 ]
             
             print(f"    ✅ Covered by: {', '.join(coverage[req_id][:2])}...")
