@@ -14,17 +14,9 @@ from unittest.mock import Mock, patch, MagicMock, AsyncMock
 from datetime import datetime, timezone
 from typing import Dict, Any, List
 
-# Mock problematic imports before importing the modules
-with patch.dict('sys.modules', {
-    'workers.ocr_consumer': Mock(),
-    'services.tenant_database_manager': Mock(),
-    'models.models_per_tenant': Mock()
-}):
-    # Import the modules under test
-    from commercial.ai.services.enhanced_pdf_extractor import EnhancedPDFTextExtractor
-    from commercial.ai_bank_statement.services.bank_statement_ocr_processor import BankStatementOCRProcessor
-    from commercial.ai.settings.ocr_config import OCRConfig
-    from commercial.ai.exceptions.bank_ocr_exceptions import OCRTimeoutError, OCRProcessingError
+from commercial.ai.services.enhanced_pdf_extractor import EnhancedPDFTextExtractor
+from commercial.ai.settings.ocr_config import OCRConfig
+from commercial.ai.exceptions.bank_ocr_exceptions import OCRTimeoutError, OCRProcessingError
 
 
 class TestEndToEndOCRProcessing:
@@ -110,10 +102,10 @@ class TestEndToEndOCRProcessing:
             }
         ]
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
     def test_end_to_end_text_based_pdf_processing(self, mock_exists, mock_validate, 
                                                  mock_ocr_available, mock_get_config_extractor,
                                                  mock_ai_config, mock_ocr_config, 
@@ -152,10 +144,10 @@ class TestEndToEndOCRProcessing:
         assert result.word_count > 0
         assert "BANK STATEMENT" in result.text
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
     def test_end_to_end_scanned_pdf_processing(self, mock_exists, mock_validate, 
                                               mock_ocr_available, mock_get_config_extractor,
                                               mock_ai_config, mock_ocr_config, 
@@ -186,7 +178,7 @@ class TestEndToEndOCRProcessing:
         # Mock PDF extraction to return insufficient text
         with patch.object(extractor, '_extract_with_pdf_loaders', return_value=insufficient_text):
             # Mock OCR extraction to return sufficient text
-            with patch.object(extractor, 'ocr_processor') as mock_ocr_processor:
+            with patch.object(extractor, '_ocr_processor') as mock_ocr_processor:
                 mock_ocr_processor.extract_with_ocr.return_value = ocr_text
                 with patch.object(extractor, '_track_extraction_method'):
                     result = extractor.extract_text(temp_scanned_pdf)
@@ -199,10 +191,10 @@ class TestEndToEndOCRProcessing:
         assert result.word_count > 0
         assert "BANK STATEMENT" in result.text
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
     def test_end_to_end_ocr_failure_handling(self, mock_exists, mock_validate, 
                                             mock_ocr_available, mock_get_config_extractor,
                                             mock_ai_config, mock_ocr_config, temp_scanned_pdf):
@@ -221,7 +213,7 @@ class TestEndToEndOCRProcessing:
         # Mock PDF extraction to return insufficient text
         with patch.object(extractor, '_extract_with_pdf_loaders', return_value=insufficient_text):
             # Mock OCR extraction to fail
-            with patch.object(extractor, 'ocr_processor') as mock_ocr_processor:
+            with patch.object(extractor, '_ocr_processor') as mock_ocr_processor:
                 mock_ocr_processor.extract_with_ocr.side_effect = OCRProcessingError("OCR processing failed")
                 
                 # Should raise an exception when both PDF and OCR fail
@@ -412,15 +404,15 @@ class TestOCRIntegrationErrorScenarios:
         """Test behavior when OCR is disabled in configuration."""
         disabled_config = OCRConfig(enabled=False)
         
-        with patch('services.enhanced_pdf_extractor.get_ocr_config', return_value=disabled_config):
+        with patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config', return_value=disabled_config):
             extractor = EnhancedPDFTextExtractor(mock_ai_config)
             
             # Mock insufficient PDF text
             insufficient_text = "Page 1"
             
             with patch.object(extractor, '_extract_with_pdf_loaders', return_value=insufficient_text):
-                with patch('services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
-                    with patch('services.enhanced_pdf_extractor.Path.exists', return_value=True):
+                with patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
+                    with patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists', return_value=True):
                         with patch.object(extractor, '_track_extraction_method'):
                             result = extractor.extract_text("/test.pdf")
             
@@ -432,16 +424,16 @@ class TestOCRIntegrationErrorScenarios:
         """Test behavior when OCR dependencies are missing."""
         enabled_config = OCRConfig(enabled=True)
         
-        with patch('services.enhanced_pdf_extractor.get_ocr_config', return_value=enabled_config):
-            with patch('services.enhanced_pdf_extractor.is_ocr_available', return_value=False):
+        with patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config', return_value=enabled_config):
+            with patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available', return_value=False):
                 extractor = EnhancedPDFTextExtractor(mock_ai_config)
                 
                 # Mock insufficient PDF text
                 insufficient_text = "Page 1"
                 
                 with patch.object(extractor, '_extract_with_pdf_loaders', return_value=insufficient_text):
-                    with patch('services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
-                        with patch('services.enhanced_pdf_extractor.Path.exists', return_value=True):
+                    with patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
+                        with patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists', return_value=True):
                             with patch.object(extractor, '_track_extraction_method'):
                                 result = extractor.extract_text("/test.pdf")
                 
@@ -452,48 +444,39 @@ class TestOCRIntegrationErrorScenarios:
     def test_concurrent_ocr_processing(self, mock_ai_config):
         """Test concurrent OCR processing scenarios."""
         import threading
-        import time
-        
+
         enabled_config = OCRConfig(enabled=True, timeout_seconds=10)
-        
         results = []
         errors = []
-        
+
         def process_pdf_worker(worker_id: int):
             """Worker function for concurrent processing."""
             try:
-                with patch('services.enhanced_pdf_extractor.get_ocr_config', return_value=enabled_config):
-                    with patch('services.enhanced_pdf_extractor.is_ocr_available', return_value=True):
-                        extractor = EnhancedPDFTextExtractor(mock_ai_config)
-                        
-                        # Mock processing
-                        with patch.object(extractor, '_extract_with_pdf_loaders', return_value="Page 1"):
-                            with patch.object(extractor, 'ocr_processor') as mock_ocr:
-                                mock_ocr.extract_with_ocr.return_value = f"OCR text from worker {worker_id}"
-                                with patch('services.enhanced_pdf_extractor.validate_file_path', return_value=f"/test{worker_id}.pdf"):
-                                    with patch('services.enhanced_pdf_extractor.Path.exists', return_value=True):
-                                        with patch.object(extractor, '_track_extraction_method'):
-                                            result = extractor.extract_text(f"/test{worker_id}.pdf")
-                                            results.append((worker_id, result.method))
-                
+                extractor = EnhancedPDFTextExtractor(mock_ai_config)
+                extractor._extract_with_pdf_loaders = Mock(return_value="Page 1")
+                extractor._track_extraction_method = Mock()
+                extractor._ocr_processor = Mock()
+                extractor._ocr_processor.extract_with_ocr.return_value = f"OCR text from worker {worker_id}"
+                result = extractor.extract_text(f"/test{worker_id}.pdf")
+                results.append((worker_id, result.method, result.text))
             except Exception as e:
                 errors.append((worker_id, str(e)))
-        
-        # Create multiple threads
-        threads = []
-        for i in range(5):
-            thread = threading.Thread(target=process_pdf_worker, args=(i,))
-            threads.append(thread)
-            thread.start()
-        
-        # Wait for all threads to complete
-        for thread in threads:
-            thread.join()
-        
+
+        # Patch once, around all threads: patching inside each would interfere
+        module = 'commercial.ai.services.enhanced_pdf_extractor'
+        with patch(f'{module}.get_ocr_config', return_value=enabled_config), \
+                patch(f'{module}.is_ocr_available', return_value=True), \
+                patch(f'{module}.validate_file_path', side_effect=lambda path: path), \
+                patch(f'{module}.Path.exists', return_value=True):
+            threads = [threading.Thread(target=process_pdf_worker, args=(i,)) for i in range(5)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
         # Verify all operations completed successfully
         assert len(errors) == 0, f"Errors occurred: {errors}"
-        assert len(results) == 5
-        assert all(method == "ocr" for _, method in results)
+        assert sorted(results) == [(i, "ocr", f"OCR text from worker {i}") for i in range(5)]
 
 
 if __name__ == "__main__":

@@ -216,27 +216,9 @@ class TestExpirationEnforcement:
         
         assert result['valid'] is True
         
-    def test_license_expiring_today_accepted(self, license_service):
+    def test_license_expiring_today_accepted(self, license_service, sign_license):
         """Test that licenses expiring today are still accepted"""
-        keys_dir = os.path.join(os.path.dirname(__file__), '..', 'keys')
-        private_key_path = os.path.join(keys_dir, 'private_key.pem')
-        
-        with open(private_key_path, 'rb') as f:
-            private_key = f.read()
-        
-        now = datetime.now(timezone.utc)
-        # Expires in 1 hour
-        exp = now + timedelta(hours=1)
-        
-        payload = {
-            'customer_email': 'test@example.com',
-            'customer_name': 'Test Customer',
-            'features': ['ai_invoice'],
-            'iat': int(now.timestamp()),
-            'exp': int(exp.timestamp())
-        }
-        
-        license_key = jwt.encode(payload, private_key, algorithm='RS256')
+        license_key = sign_license(days=1 / 24)
         
         result = license_service.verify_license(license_key)
         
@@ -261,53 +243,18 @@ class TestExpirationEnforcement:
 class TestInvalidLicenseRejection:
     """Test invalid license rejection"""
     
-    def test_license_with_missing_fields_rejected(self, license_service):
+    def test_license_with_missing_fields_rejected(self, license_service, sign_license):
         """Test that licenses with missing required fields are rejected"""
-        keys_dir = os.path.join(os.path.dirname(__file__), '..', 'keys')
-        private_key_path = os.path.join(keys_dir, 'private_key.pem')
-        
-        with open(private_key_path, 'rb') as f:
-            private_key = f.read()
-        
-        now = datetime.now(timezone.utc)
-        exp = now + timedelta(days=365)
-        
-        # Missing customer_email
-        payload = {
-            'customer_name': 'Test Customer',
-            'features': ['ai_invoice'],
-            'iat': int(now.timestamp()),
-            'exp': int(exp.timestamp())
-        }
-        
-        license_key = jwt.encode(payload, private_key, algorithm='RS256')
+        license_key = sign_license(customer_email=None)
         
         result = license_service.verify_license(license_key)
         
         # Should still verify signature, but activation might fail
         assert result['valid'] is True  # Signature is valid
         
-    def test_license_with_invalid_features_format(self, license_service):
+    def test_license_with_invalid_features_format(self, license_service, sign_license):
         """Test that licenses with invalid features format are handled"""
-        keys_dir = os.path.join(os.path.dirname(__file__), '..', 'keys')
-        private_key_path = os.path.join(keys_dir, 'private_key.pem')
-        
-        with open(private_key_path, 'rb') as f:
-            private_key = f.read()
-        
-        now = datetime.now(timezone.utc)
-        exp = now + timedelta(days=365)
-        
-        # Features as string instead of list
-        payload = {
-            'customer_email': 'test@example.com',
-            'customer_name': 'Test Customer',
-            'features': 'ai_invoice',  # Should be a list
-            'iat': int(now.timestamp()),
-            'exp': int(exp.timestamp())
-        }
-        
-        license_key = jwt.encode(payload, private_key, algorithm='RS256')
+        license_key = sign_license(features='ai_invoice')
         
         result = license_service.verify_license(license_key)
         

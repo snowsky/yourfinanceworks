@@ -655,3 +655,38 @@ class InventoryTestHelper:
         db_session.refresh(expense)
 
         return expense
+
+@pytest.fixture(scope="session")
+def _license_keys():
+    """A throwaway key pair, so tests can sign licences the app will accept."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return (
+        private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                              serialization.NoEncryption()),
+        private.public_key().public_bytes(serialization.Encoding.PEM,
+                                          serialization.PublicFormat.SubjectPublicKeyInfo),
+    )
+
+
+@pytest.fixture
+def sign_license(_license_keys, monkeypatch):
+    """Return sign(days=365, **claims), giving a licence key the app accepts."""
+    from datetime import datetime, timedelta, timezone
+
+    import jwt
+    from core.services.license_service import DEFAULT_KEY_ID, PUBLIC_KEYS
+
+    private_pem, public_pem = _license_keys
+    monkeypatch.setitem(PUBLIC_KEYS, DEFAULT_KEY_ID, public_pem)
+
+    def sign(days=365, **claims):
+        now = datetime.now(timezone.utc)
+        payload = {"customer_email": "test@example.com", "customer_name": "Test Customer",
+                   "features": ["ai_invoice"], "iat": int(now.timestamp()),
+                   "exp": int((now + timedelta(days=days)).timestamp()), **claims}
+        return jwt.encode({k: v for k, v in payload.items() if v is not None}, private_pem, algorithm="RS256")
+
+    return sign

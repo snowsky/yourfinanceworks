@@ -158,6 +158,7 @@ class EnhancedPDFTextExtractor:
 
         # Try PDF loaders first
         start_time = time.time()
+        pdf_error = None
         try:
             text = self._extract_with_pdf_loaders(pdf_path)
             processing_time = time.time() - start_time
@@ -181,17 +182,24 @@ class EnhancedPDFTextExtractor:
                 return result
         except Exception as e:
             logger.warning(f"PDF extraction failed: {e}")
+            pdf_error = e
+
+        if pdf_error is not None and not (self.ocr_config.enabled and is_ocr_available()):
+            raise OCRProcessingError(
+                f"The PDF could not be read and OCR is not available: {pdf_error}",
+                details={"pdf_path": pdf_path}
+            )
 
         # Fallback to OCR if enabled
         if not self.ocr_config.enabled:
             logger.warning(f"OCR is disabled, cannot process scanned document: {pdf_path}")
             # Return the insufficient text with a warning rather than failing completely
             result = TextExtractionResult(
-                text=text if 'text' in locals() else "",
+                text=text,
                 method="pdf_loader_insufficient",
                 processing_time=processing_time,
-                text_length=len(text) if 'text' in locals() else 0,
-                word_count=len(text.split()) if 'text' in locals() else 0,
+                text_length=len(text),
+                word_count=len(text.split()),
                 metadata={
                     "pdf_path": pdf_path,
                     "warning": "OCR disabled, text may be insufficient for processing"
@@ -203,11 +211,11 @@ class EnhancedPDFTextExtractor:
             logger.warning(f"OCR dependencies not available, cannot process scanned document: {pdf_path}")
             # Return the insufficient text with a warning rather than failing completely
             result = TextExtractionResult(
-                text=text if 'text' in locals() else "",
+                text=text,
                 method="pdf_loader_insufficient",
                 processing_time=processing_time,
-                text_length=len(text) if 'text' in locals() else 0,
-                word_count=len(text.split()) if 'text' in locals() else 0,
+                text_length=len(text),
+                word_count=len(text.split()),
                 metadata={
                     "pdf_path": pdf_path,
                     "warning": "OCR dependencies not available, text may be insufficient for processing"

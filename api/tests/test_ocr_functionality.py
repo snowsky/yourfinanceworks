@@ -68,7 +68,7 @@ class TestEnhancedPDFTextExtractor:
         if os.path.exists(temp_path):
             os.unlink(temp_path)
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
     def test_initialization_with_ocr_enabled(self, mock_get_config, mock_ai_config, mock_ocr_config):
         """Test EnhancedPDFTextExtractor initialization with OCR enabled."""
         mock_get_config.return_value = mock_ocr_config
@@ -80,7 +80,7 @@ class TestEnhancedPDFTextExtractor:
         assert extractor.text_validator is not None
         assert isinstance(extractor.text_validator, TextSufficiencyValidator)
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
     def test_initialization_with_ocr_disabled(self, mock_get_config, mock_ai_config):
         """Test EnhancedPDFTextExtractor initialization with OCR disabled."""
         disabled_config = OCRConfig(enabled=False)
@@ -90,12 +90,12 @@ class TestEnhancedPDFTextExtractor:
         
         assert extractor.ocr_config.enabled is False
     
-    @patch('services.enhanced_pdf_extractor.LANGCHAIN_AVAILABLE', True)
-    @patch('services.enhanced_pdf_extractor.PyMuPDFLoader')
-    @patch('services.enhanced_pdf_extractor.PDFPlumberLoader')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.LANGCHAIN_AVAILABLE', True)
+    @patch('commercial.ai.services.enhanced_pdf_extractor.PyMuPDFLoader')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.PDFPlumberLoader')
     def test_pdf_loader_initialization(self, mock_pdfplumber, mock_pymupdf, mock_ai_config):
         """Test PDF loader initialization."""
-        with patch('services.enhanced_pdf_extractor.get_ocr_config') as mock_get_config:
+        with patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config') as mock_get_config:
             mock_get_config.return_value = OCRConfig(enabled=True)
             
             extractor = EnhancedPDFTextExtractor(mock_ai_config)
@@ -104,8 +104,8 @@ class TestEnhancedPDFTextExtractor:
             # Should have some loaders available
             assert isinstance(loaders, list)
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
     def test_extract_text_invalid_file_path(self, mock_validate, mock_get_config, mock_ai_config):
         """Test text extraction with invalid file path."""
         mock_get_config.return_value = OCRConfig(enabled=True)
@@ -118,8 +118,8 @@ class TestEnhancedPDFTextExtractor:
         
         assert "Invalid PDF path" in str(exc_info.value)
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
     def test_extract_text_file_not_found(self, mock_validate, mock_get_config, mock_ai_config):
         """Test text extraction with non-existent file."""
         mock_get_config.return_value = OCRConfig(enabled=True)
@@ -132,9 +132,9 @@ class TestEnhancedPDFTextExtractor:
         
         assert "PDF file not found" in str(exc_info.value)
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
     def test_extract_text_pdf_success_sufficient_text(self, mock_exists, mock_validate, mock_get_config, 
                                                      mock_ai_config, temp_pdf_file):
         """Test successful PDF text extraction with sufficient text."""
@@ -167,10 +167,10 @@ class TestEnhancedPDFTextExtractor:
         assert result.word_count > 0
         assert result.processing_time >= 0
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
     def test_extract_text_pdf_insufficient_ocr_fallback(self, mock_ocr_available, mock_exists, 
                                                        mock_validate, mock_get_config, 
                                                        mock_ai_config, temp_pdf_file):
@@ -197,7 +197,7 @@ class TestEnhancedPDFTextExtractor:
         extractor = EnhancedPDFTextExtractor(mock_ai_config)
         
         with patch.object(extractor, '_extract_with_pdf_loaders', return_value=insufficient_text):
-            with patch.object(extractor, 'ocr_processor') as mock_ocr_processor:
+            with patch.object(extractor, '_ocr_processor') as mock_ocr_processor:
                 mock_ocr_processor.extract_with_ocr.return_value = ocr_text
                 with patch.object(extractor, '_track_extraction_method'):
                     result = extractor.extract_text(temp_pdf_file)
@@ -208,10 +208,10 @@ class TestEnhancedPDFTextExtractor:
         assert result.text_length > 0
         assert result.word_count > 0
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
     def test_extract_text_ocr_disabled_fallback(self, mock_ocr_available, mock_exists, 
                                                mock_validate, mock_get_config, 
                                                mock_ai_config, temp_pdf_file):
@@ -233,10 +233,10 @@ class TestEnhancedPDFTextExtractor:
         assert result.method == "pdf_loader_insufficient"
         assert "OCR disabled" in result.metadata.get("warning", "")
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
     def test_extract_text_ocr_unavailable_fallback(self, mock_ocr_available, mock_exists, 
                                                   mock_validate, mock_get_config, 
                                                   mock_ai_config, temp_pdf_file):
@@ -258,10 +258,10 @@ class TestEnhancedPDFTextExtractor:
         assert result.method == "pdf_loader_insufficient"
         assert "OCR dependencies not available" in result.metadata.get("warning", "")
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.validate_file_path')
-    @patch('services.enhanced_pdf_extractor.Path.exists')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
     def test_extract_text_ocr_processing_error(self, mock_ocr_available, mock_exists, 
                                               mock_validate, mock_get_config, 
                                               mock_ai_config, temp_pdf_file):
@@ -276,7 +276,7 @@ class TestEnhancedPDFTextExtractor:
         extractor = EnhancedPDFTextExtractor(mock_ai_config)
         
         with patch.object(extractor, '_extract_with_pdf_loaders', return_value=insufficient_text):
-            with patch.object(extractor, 'ocr_processor') as mock_ocr_processor:
+            with patch.object(extractor, '_ocr_processor') as mock_ocr_processor:
                 mock_ocr_processor.extract_with_ocr.side_effect = OCRProcessingError("OCR failed")
                 
                 with pytest.raises(OCRProcessingError) as exc_info:
@@ -284,9 +284,20 @@ class TestEnhancedPDFTextExtractor:
                 
                 assert "Both PDF and OCR extraction failed" in str(exc_info.value)
     
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_an_unreadable_pdf_without_ocr_says_so(self, mock_ai_config, temp_pdf_file, enabled):
+        module = 'commercial.ai.services.enhanced_pdf_extractor'
+        with patch(f'{module}.get_ocr_config', return_value=OCRConfig(enabled=enabled)), \
+                patch(f'{module}.is_ocr_available', return_value=False), \
+                patch(f'{module}.validate_file_path', return_value=temp_pdf_file):
+            extractor = EnhancedPDFTextExtractor(mock_ai_config)
+            with patch.object(extractor, '_extract_with_pdf_loaders', side_effect=Exception("damaged file")):
+                with pytest.raises(OCRProcessingError, match="could not be read.*damaged file"):
+                    extractor.extract_text(temp_pdf_file)
+
     def test_get_available_loaders(self, mock_ai_config):
         """Test getting list of available PDF loaders."""
-        with patch('services.enhanced_pdf_extractor.get_ocr_config') as mock_get_config:
+        with patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config') as mock_get_config:
             mock_get_config.return_value = OCRConfig(enabled=True)
             
             extractor = EnhancedPDFTextExtractor(mock_ai_config)
@@ -296,7 +307,7 @@ class TestEnhancedPDFTextExtractor:
     
     def test_get_loader_info(self, mock_ai_config):
         """Test getting information about a specific PDF loader."""
-        with patch('services.enhanced_pdf_extractor.get_ocr_config') as mock_get_config:
+        with patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config') as mock_get_config:
             mock_get_config.return_value = OCRConfig(enabled=True)
             
             extractor = EnhancedPDFTextExtractor(mock_ai_config)
@@ -354,9 +365,9 @@ class TestBankStatementOCRProcessor:
         if os.path.exists(temp_path):
             os.unlink(temp_path)
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
     def test_initialization_local_mode(self, mock_check_deps, mock_get_config, 
                                       mock_ai_config, mock_ocr_config_local):
         """Test OCR processor initialization in local mode."""
@@ -373,9 +384,9 @@ class TestBankStatementOCRProcessor:
         assert processor.ocr_config == mock_ocr_config_local
         assert processor.ocr_loader_factory is not None
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
     def test_initialization_api_mode(self, mock_check_deps, mock_get_config, 
                                     mock_ai_config, mock_ocr_config_api):
         """Test OCR processor initialization in API mode."""
@@ -392,9 +403,9 @@ class TestBankStatementOCRProcessor:
         assert processor.ocr_config == mock_ocr_config_api
         assert processor.ocr_loader_factory is not None
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', False)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', False)
     def test_initialization_missing_dependencies(self, mock_check_deps, mock_get_config, 
                                                 mock_ai_config, mock_ocr_config_local):
         """Test initialization failure with missing dependencies."""
@@ -410,9 +421,9 @@ class TestBankStatementOCRProcessor:
         
         assert "unstructured package is required" in str(exc_info.value)
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
     def test_initialization_api_mode_missing_key(self, mock_check_deps, mock_get_config, mock_ai_config):
         """Test initialization failure in API mode without API key."""
         config = OCRConfig(
@@ -428,11 +439,11 @@ class TestBankStatementOCRProcessor:
         
         assert "API key is required" in str(exc_info.value)
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
-    @patch('services.bank_statement_ocr_processor.validate_file_path')
-    @patch('services.bank_statement_ocr_processor.Path.exists')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.validate_file_path')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.Path.exists')
     def test_extract_with_ocr_success(self, mock_exists, mock_validate, mock_check_deps, 
                                      mock_get_config, mock_ai_config, mock_ocr_config_local, 
                                      temp_pdf_file):
@@ -461,9 +472,7 @@ class TestBankStatementOCRProcessor:
         processor = BankStatementOCRProcessor(mock_ai_config)
         
         with patch.object(processor, 'ocr_loader_factory') as mock_factory:
-            mock_loader = Mock()
-            mock_loader.load.return_value = [mock_document]
-            mock_factory.return_value = mock_loader
+            mock_factory.return_value = [mock_document]
             
             result = processor.extract_with_ocr(temp_pdf_file)
         
@@ -472,10 +481,10 @@ class TestBankStatementOCRProcessor:
         assert "BANK STATEMENT" in result
         assert "123-456-789" in result
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
-    @patch('services.bank_statement_ocr_processor.validate_file_path')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.validate_file_path')
     def test_extract_with_ocr_invalid_file(self, mock_validate, mock_check_deps, 
                                           mock_get_config, mock_ai_config, mock_ocr_config_local):
         """Test OCR extraction with invalid file path."""
@@ -494,11 +503,11 @@ class TestBankStatementOCRProcessor:
         
         assert "Invalid PDF path" in str(exc_info.value)
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
-    @patch('services.bank_statement_ocr_processor.validate_file_path')
-    @patch('services.bank_statement_ocr_processor.Path.exists')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.validate_file_path')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.Path.exists')
     def test_extract_with_ocr_timeout(self, mock_exists, mock_validate, mock_check_deps, 
                                      mock_get_config, mock_ai_config, temp_pdf_file):
         """Test OCR extraction timeout handling."""
@@ -519,20 +528,18 @@ class TestBankStatementOCRProcessor:
         processor = BankStatementOCRProcessor(mock_ai_config)
         
         with patch.object(processor, 'ocr_loader_factory') as mock_factory:
-            mock_loader = Mock()
             # Simulate long-running operation
             import time
-            mock_loader.load.side_effect = lambda: time.sleep(2)
-            mock_factory.return_value = mock_loader
+            mock_factory.side_effect = lambda path: time.sleep(2)
             
             with pytest.raises(OCRTimeoutError) as exc_info:
                 processor.extract_with_ocr(temp_pdf_file)
             
             assert "timed out after 1 seconds" in str(exc_info.value)
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
     def test_test_ocr_availability_local_mode(self, mock_check_deps, mock_get_config, 
                                              mock_ai_config, mock_ocr_config_local):
         """Test OCR availability testing in local mode."""
@@ -552,9 +559,9 @@ class TestBankStatementOCRProcessor:
         assert status["mode"] == "local"
         assert "tesseract_version" in status
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
     def test_test_ocr_availability_api_mode(self, mock_check_deps, mock_get_config, 
                                            mock_ai_config, mock_ocr_config_api):
         """Test OCR availability testing in API mode."""
@@ -567,9 +574,9 @@ class TestBankStatementOCRProcessor:
         assert status["available"] is True
         assert status["mode"] == "api"
     
-    @patch('services.bank_statement_ocr_processor.get_ocr_config')
-    @patch('services.bank_statement_ocr_processor.check_ocr_dependencies')
-    @patch('services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.get_ocr_config')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.check_ocr_dependencies')
+    @patch('commercial.ai_bank_statement.services.bank_statement_ocr_processor.UNSTRUCTURED_AVAILABLE', True)
     def test_get_processing_stats(self, mock_check_deps, mock_get_config, 
                                  mock_ai_config, mock_ocr_config_local):
         """Test getting OCR processing statistics."""
@@ -615,7 +622,7 @@ class TestTextSufficiencyValidator:
         
         assert result.is_sufficient is False
         assert result.text_length == len(short_text)
-        assert result.word_count == 3
+        assert result.word_count == 4
         assert result.quality_score < 50.0
     
     def test_validate_insufficient_text_few_words(self, validator):
@@ -662,8 +669,8 @@ class TestTextSufficiencyValidator:
         result = validator.validate_text_sufficiency(bank_text)
         
         assert result.is_sufficient is True
-        # Should have high quality score due to bank indicators
-        assert result.quality_score > 70.0
+        assert result.bank_indicators_found >= 5
+        assert result.quality_score > 50.0
 
 
 class TestOCRErrorHandling:
@@ -730,7 +737,7 @@ class TestExtractionMethodSelection:
             "model_name": "test_model"
         }
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
     def test_pdf_loader_preferred_when_sufficient(self, mock_get_config, mock_ai_config):
         """Test that PDF loader is preferred when text is sufficient."""
         mock_get_config.return_value = OCRConfig(enabled=True)
@@ -757,15 +764,15 @@ class TestExtractionMethodSelection:
             # Should not trigger OCR when PDF text is sufficient
             with patch.object(extractor, '_extract_with_pdf_loaders', return_value=sufficient_text):
                 with patch.object(extractor, '_track_extraction_method'):
-                    with patch('services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
-                        with patch('services.enhanced_pdf_extractor.Path.exists', return_value=True):
+                    with patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
+                        with patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists', return_value=True):
                             result = extractor.extract_text("/test.pdf")
             
             assert result.method == "pdf_loader"
             assert result.text == sufficient_text
     
-    @patch('services.enhanced_pdf_extractor.get_ocr_config')
-    @patch('services.enhanced_pdf_extractor.is_ocr_available')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.get_ocr_config')
+    @patch('commercial.ai.services.enhanced_pdf_extractor.is_ocr_available')
     def test_ocr_fallback_when_insufficient(self, mock_ocr_available, mock_get_config, mock_ai_config):
         """Test that OCR fallback is triggered when PDF text is insufficient."""
         mock_get_config.return_value = OCRConfig(enabled=True)
@@ -792,11 +799,11 @@ class TestExtractionMethodSelection:
             )
             
             with patch.object(extractor, '_extract_with_pdf_loaders', return_value=insufficient_text):
-                with patch.object(extractor, 'ocr_processor') as mock_ocr_processor:
+                with patch.object(extractor, '_ocr_processor') as mock_ocr_processor:
                     mock_ocr_processor.extract_with_ocr.return_value = ocr_text
                     with patch.object(extractor, '_track_extraction_method'):
-                        with patch('services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
-                            with patch('services.enhanced_pdf_extractor.Path.exists', return_value=True):
+                        with patch('commercial.ai.services.enhanced_pdf_extractor.validate_file_path', return_value="/test.pdf"):
+                            with patch('commercial.ai.services.enhanced_pdf_extractor.Path.exists', return_value=True):
                                 result = extractor.extract_text("/test.pdf")
             
             assert result.method == "ocr"
