@@ -533,6 +533,8 @@ async def preview_report(
     except BaseReportException as e:
         logger.warning(f"Report preview exception: {e.error_code.value} - {e.message}")
         raise handle_report_exception(e)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to preview report: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")

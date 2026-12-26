@@ -8,7 +8,7 @@ import pytest
 import os
 import tempfile
 import shutil
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 from sqlalchemy.orm import Session
 
@@ -48,8 +48,8 @@ class TestReportHistoryService:
             generated_by=1,
             template_id=None,
             file_path=None,
-            generated_at=datetime.now(),
-            expires_at=datetime.now() + timedelta(days=30)
+            generated_at=datetime.now(timezone.utc),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=30)
         )
     
     def test_create_report_history_success(self, history_service, mock_db):
@@ -62,7 +62,7 @@ class TestReportHistoryService:
         mock_db.refresh.return_value = None
         
         # Mock the ReportHistory constructor
-        with patch('services.report_history_service.ReportHistory') as mock_history_class:
+        with patch('core.services.report_history_service.ReportHistory') as mock_history_class:
             mock_history_class.return_value = mock_report
             
             # Act
@@ -79,6 +79,9 @@ class TestReportHistoryService:
             mock_db.add.assert_called_once()
             mock_db.commit.assert_called_once()
             mock_db.refresh.assert_called_once_with(mock_report)
+            expires_at = mock_history_class.call_args.kwargs["expires_at"]
+            remaining = expires_at - datetime.now(timezone.utc)
+            assert timedelta(days=29) < remaining <= timedelta(days=30)
     
     def test_create_report_history_database_error(self, history_service, mock_db):
         """Test report history creation with database error"""
@@ -223,19 +226,13 @@ class TestReportHistoryService:
         # Arrange
         file_content = b"PDF content here"
         
-        # Make storage directory read-only to cause write error
-        os.chmod(temp_storage, 0o444)
-        
-        # Act & Assert
-        with pytest.raises(ReportHistoryError, match="Failed to store report file"):
-            history_service.store_report_file(
-                report_id=1,
-                file_content=file_content,
-                export_format=ExportFormat.PDF
-            )
-        
-        # Restore permissions for cleanup
-        os.chmod(temp_storage, 0o755)
+        with patch('core.services.report_history_service.open', side_effect=OSError("disk full"), create=True):
+            with pytest.raises(ReportHistoryError, match="Failed to store report file: disk full"):
+                history_service.store_report_file(
+                    report_id=1,
+                    file_content=file_content,
+                    export_format=ExportFormat.PDF
+                )
     
     def test_get_report_file_path_success(self, history_service, mock_db, sample_report_history, temp_storage):
         """Test successful report file path retrieval"""
@@ -246,7 +243,7 @@ class TestReportHistoryService:
         
         sample_report_history.status = ReportStatus.COMPLETED
         sample_report_history.file_path = test_file
-        sample_report_history.expires_at = datetime.now() + timedelta(days=1)  # Not expired
+        sample_report_history.expires_at = datetime.now(timezone.utc) + timedelta(days=1)  # Not expired
         
         mock_db.query.return_value.filter.return_value.first.return_value = sample_report_history
         
@@ -265,7 +262,7 @@ class TestReportHistoryService:
         
         sample_report_history.status = ReportStatus.COMPLETED
         sample_report_history.file_path = test_file
-        sample_report_history.expires_at = datetime.now() - timedelta(days=1)  # Expired
+        sample_report_history.expires_at = datetime.now(timezone.utc) - timedelta(days=1)  # Expired
         
         mock_db.query.return_value.filter.return_value.first.return_value = sample_report_history
         
@@ -348,8 +345,7 @@ class TestReportHistoryService:
         assert result["errors"] == 0
         
         # Check files were deleted
-        assert not os.path.exists(expired_report1.file_path)
-        assert not os.path.exists(expired_report2.file_path)
+        assert os.listdir(temp_storage) == []
         
         # Check file paths were cleared
         assert expired_report1.file_path is None
@@ -395,12 +391,13 @@ class TestReportHistoryService:
         test_file2 = os.path.join(temp_storage, "report2.csv")
         
         with open(test_file1, 'w') as f:
-            f.write("content1" * 100)  # Make it a bit larger
+            f.write("content1" * 10_000)  # Large enough to show in MB
         with open(test_file2, 'w') as f:
             f.write("content2" * 50)
         
         # Mock database queries
-        mock_db.query.return_value.count.side_effect = [10, 5, 2]  # total, with_files, expired
+        mock_db.query.return_value.count.return_value = 10
+        mock_db.query.return_value.filter.return_value.count.side_effect = [5, 2]  # with_files, expired
         
         # Act
         result = history_service.get_storage_stats()
@@ -455,28 +452,3 @@ class TestReportHistoryService:
         with pytest.raises(ReportHistoryError, match="Original report not found"):
             history_service.regenerate_report(report_id=999, user_id=1)
 
-
-class TestReportHistoryServiceIntegration:
-    """Integration tests for ReportHistoryService with real database operations"""
-    
-    @pytest.fixture
-    def db_session(self):
-        """Real database session for integration tests"""
-        # This would use your actual test database setup
-        # For now, we'll skip these tests in unit test runs
-        pytest.skip("Integration tests require database setup")
-    
-    def test_full_report_lifecycle(self, db_session):
-        """Test complete report lifecycle from creation to cleanup"""
-        # This would test the full lifecycle with a real database
-        pass
-    
-    def test_concurrent_access(self, db_session):
-        """Test concurrent access to report files"""
-        # This would test thread safety and concurrent file operations
-        pass
-    
-    def test_large_file_handling(self, db_session):
-        """Test handling of large report files"""
-        # This would test performance with large files
-        pass

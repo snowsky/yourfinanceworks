@@ -5,19 +5,25 @@ Comprehensive tests for audit logging functionality in the reporting module.
 Tests audit log creation, retrieval, and security monitoring features.
 """
 
+import asyncio
+from types import SimpleNamespace
+
 import pytest
-from fastapi.testclient import TestClient
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from unittest.mock import Mock, patch, MagicMock
 from datetime import datetime, timedelta
 import json
 
-from main import app
+from commercial.reporting.routers import generate
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import User, AuditLog
 from core.services.report_audit_service import ReportAuditService, extract_request_info
-from core.schemas.report import ReportType, ExportFormat
+from core.schemas.report import (
+    ExportFormat, ReportData, ReportGenerateRequest, ReportMetadata, ReportResult,
+    ReportSummary, ReportType,
+)
 
 
 class TestReportAuditService:
@@ -27,7 +33,7 @@ class TestReportAuditService:
         """Test logging successful report generation."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_audit_log.id = 1
             mock_log.return_value = mock_audit_log
@@ -78,7 +84,7 @@ class TestReportAuditService:
         """Test logging failed report generation."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -104,7 +110,7 @@ class TestReportAuditService:
         """Test logging report download activity."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -135,7 +141,7 @@ class TestReportAuditService:
         """Test logging template creation."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -164,7 +170,7 @@ class TestReportAuditService:
         """Test logging template sharing."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -188,7 +194,7 @@ class TestReportAuditService:
         """Test logging scheduled report operations."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -225,7 +231,7 @@ class TestReportAuditService:
         """Test logging automated scheduled report execution."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -256,7 +262,7 @@ class TestReportAuditService:
         """Test logging denied access attempts."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -285,7 +291,7 @@ class TestReportAuditService:
         """Test logging successful access attempts."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -312,7 +318,7 @@ class TestReportAuditService:
         """Test logging data redaction operations."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_audit_log = Mock()
             mock_log.return_value = mock_audit_log
             
@@ -348,7 +354,7 @@ class TestReportAuditService:
         ]
         
         with patch.object(db_session, 'query') as mock_query:
-            mock_query.return_value.filter.return_value.filter.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = mock_logs
+            mock_query.return_value.filter.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = mock_logs
             
             result = audit_service.get_user_report_activity(
                 user_id=1,
@@ -388,7 +394,7 @@ class TestReportAuditService:
         ]
         
         with patch.object(db_session, 'query') as mock_query:
-            mock_query.return_value.filter.return_value.filter.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = mock_failed_logs
+            mock_query.return_value.filter.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = mock_failed_logs
             
             result = audit_service.get_failed_operations(
                 start_date=datetime.utcnow() - timedelta(hours=24)
@@ -465,99 +471,53 @@ class TestExtractRequestInfo:
 
 
 class TestAuditLoggingIntegration:
-    """Integration tests for audit logging in report endpoints."""
-    
-    def test_report_generation_audit_logging(self, client: TestClient):
-        """Test that report generation creates audit logs."""
-        user = Mock()
-        user.id = 1
-        user.email = "test@example.com"
-        user.role = "user"
-        
-        with patch('routers.reports.get_current_user', return_value=user):
-            with patch('routers.reports.ReportAuditService') as mock_audit_service_class:
-                mock_audit_service = Mock()
-                mock_audit_service_class.return_value = mock_audit_service
-                
-                with patch('routers.reports.ReportSecurityService') as mock_security_service_class:
-                    mock_security_service = Mock()
-                    mock_security_service.validate_report_access.return_value = True
-                    mock_security_service.validate_export_format.return_value = True
-                    mock_security_service.can_access_report_type.return_value = True
-                    mock_security_service.get_data_access_filters.return_value = {}
-                    mock_security_service_class.return_value = mock_security_service
-                    
-                    with patch('routers.reports.ReportRateLimiter') as mock_rate_limiter_class:
-                        mock_rate_limiter = Mock()
-                        mock_rate_limiter.check_rate_limit.return_value = True
-                        mock_rate_limiter_class.return_value = mock_rate_limiter
-                        
-                        with patch('routers.reports.get_report_service') as mock_get_service:
-                            mock_service = Mock()
-                            mock_result = Mock()
-                            mock_result.success = True
-                            mock_result.data = {'data': [{'test': 'data'}]}
-                            mock_result.report_id = "test_report_123"
-                            mock_service.generate_report.return_value = mock_result
-                            mock_get_service.return_value = mock_service
-                            
-                            response = client.post("/api/v1/reports/generate", json={
-                                "report_type": "client",
-                                "export_format": "json",
-                                "filters": {"date_from": "2024-01-01"}
-                            })
-                            
-                            # Verify audit logging was called
-                            mock_audit_service.log_report_generation.assert_called()
-                            call_args = mock_audit_service.log_report_generation.call_args[1]
-                            assert call_args['user_id'] == 1
-                            assert call_args['user_email'] == "test@example.com"
-                            assert call_args['status'] == "success"
-    
-    def test_failed_report_generation_audit_logging(self, client: TestClient):
-        """Test that failed report generation creates error audit logs."""
-        user = Mock()
-        user.id = 1
-        user.email = "test@example.com"
-        user.role = "user"
-        
-        with patch('routers.reports.get_current_user', return_value=user):
-            with patch('routers.reports.ReportAuditService') as mock_audit_service_class:
-                mock_audit_service = Mock()
-                mock_audit_service_class.return_value = mock_audit_service
-                
-                with patch('routers.reports.ReportSecurityService') as mock_security_service_class:
-                    mock_security_service = Mock()
-                    mock_security_service.validate_report_access.return_value = True
-                    mock_security_service.validate_export_format.return_value = True
-                    mock_security_service.can_access_report_type.return_value = True
-                    mock_security_service.get_data_access_filters.return_value = {}
-                    mock_security_service_class.return_value = mock_security_service
-                    
-                    with patch('routers.reports.ReportRateLimiter') as mock_rate_limiter_class:
-                        mock_rate_limiter = Mock()
-                        mock_rate_limiter.check_rate_limit.return_value = True
-                        mock_rate_limiter_class.return_value = mock_rate_limiter
-                        
-                        with patch('routers.reports.get_report_service') as mock_get_service:
-                            mock_service = Mock()
-                            mock_result = Mock()
-                            mock_result.success = False
-                            mock_result.error_message = "Invalid date range"
-                            mock_service.generate_report.return_value = mock_result
-                            mock_get_service.return_value = mock_service
-                            
-                            response = client.post("/api/v1/reports/generate", json={
-                                "report_type": "client",
-                                "export_format": "json",
-                                "filters": {"date_from": "invalid_date"}
-                            })
-                            
-                            # Verify error audit logging was called
-                            mock_audit_service.log_report_generation.assert_called()
-                            call_args = mock_audit_service.log_report_generation.call_args[1]
-                            assert call_args['status'] == "error"
-                            assert call_args['error_message'] == "Invalid date range"
+    """Generating a report through its endpoint leaves an audit entry."""
+
+    @staticmethod
+    def _generate(monkeypatch, result):
+        audit = Mock()
+        report_service = Mock()
+        report_service.generate_report.return_value = result
+        monkeypatch.setattr(generate, "ReportAuditService", lambda db: audit)
+        monkeypatch.setattr(generate, "ReportRateLimiter", lambda db: Mock(check_rate_limit=Mock(return_value=True)))
+        monkeypatch.setattr(generate, "get_report_service", lambda db: report_service)
+        request = ReportGenerateRequest(
+            report_type="client", export_format="json", filters={"date_from": "2024-01-01"}
+        )
+        user = SimpleNamespace(id=1, email="test@example.com", role="admin", is_superuser=False)
+        outcome = None
+        try:
+            asyncio.run(generate.generate_report.__wrapped__(
+                request=request, background_tasks=Mock(), http_request=None, db=Mock(), current_user=user
+            ))
+        except HTTPException as exc:
+            outcome = exc
+        audit.log_report_generation.assert_called_once()
+        return outcome, audit.log_report_generation.call_args.kwargs
+
+    def test_report_generation_audit_logging(self, monkeypatch):
+        data = ReportData(
+            report_type="client",
+            summary=ReportSummary(total_records=1),
+            data=[{"client_name": "A"}],
+            metadata=ReportMetadata(generated_at=datetime.now(), generated_by=1, export_format="json"),
+        )
+        error, logged = self._generate(monkeypatch, ReportResult(success=True, data=data))
+
+        assert error is None
+        assert logged["user_id"] == 1
+        assert logged["user_email"] == "test@example.com"
+        assert logged["status"] == "success"
+        assert logged["record_count"] == 1
+
+    def test_failed_report_generation_audit_logging(self, monkeypatch):
+        error, logged = self._generate(
+            monkeypatch, ReportResult(success=False, error_message="Invalid date range")
+        )
+
+        assert error.status_code == 400 and error.detail == "Invalid date range"
+        assert logged["status"] == "error"
+        assert logged["error_message"] == "Invalid date range"
 
 
 @pytest.fixture
@@ -565,8 +525,3 @@ def db_session():
     """Mock database session."""
     return Mock(spec=Session)
 
-
-@pytest.fixture
-def client():
-    """Test client."""
-    return TestClient(app)

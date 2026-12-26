@@ -60,6 +60,8 @@ async def get_report_templates(
 
         return ReportTemplateListResponse(templates=templates, total=len(templates))
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to get report templates: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
@@ -109,6 +111,8 @@ async def create_report_template(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Template validation error: {e.message}"
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to create report template: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
@@ -169,6 +173,8 @@ async def update_report_template(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Template validation error: {e.message}"
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to update report template: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
@@ -214,6 +220,8 @@ async def delete_report_template(
     except (TemplateValidationError, TemplateAccessError) as e:
         logger.warning(f"Template deletion error: {str(e)}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to delete report template: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
