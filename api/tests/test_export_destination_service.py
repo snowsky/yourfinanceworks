@@ -40,8 +40,8 @@ def mock_encryption_service():
 @pytest.fixture
 def destination_service(mock_db, mock_encryption_service):
     """Create ExportDestinationService instance with mocks"""
-    with patch('services.export_destination_service.KeyManagementService'):
-        with patch('services.export_destination_service.EncryptionService', return_value=mock_encryption_service):
+    with patch('core.services.export_destination_service.KeyManagementService'):
+        with patch('core.services.export_destination_service.EncryptionService', return_value=mock_encryption_service):
             service = ExportDestinationService(mock_db, tenant_id=1)
             service.encryption_service = mock_encryption_service
             return service
@@ -196,151 +196,32 @@ class TestExportDestinationServiceCredentialEncryption:
         """Test credential masking for API responses"""
         masked = destination_service.mask_credentials(sample_s3_credentials)
         
-        # Verify all values are masked
-        assert masked["access_key_id"] == "****6789"
+        # Secrets show only their last four characters
         assert masked["secret_access_key"] == "****_123"
-        assert masked["bucket_name"] == "****cket"
-        
-        # Short values should be completely masked
-        short_creds = {"key": "abc"}
-        masked_short = destination_service.mask_credentials(short_creds)
-        assert masked_short["key"] == "****"
+
+        # Values that only identify the destination stay readable
+        assert masked["access_key_id"] == "AKIA123456789"
+        assert masked["bucket_name"] == "test-bucket"
+
+        # Short secrets are masked completely
+        assert destination_service.mask_credentials({"api_key": "abc"})["api_key"] == "****"
 
 
-class TestExportDestinationServiceEnvironmentFallback:
-    """Test fallback to environment variables"""
+class TestExportDestinationServiceWithoutCredentials:
+    """The platform's own cloud credentials are never used for a tenant's export."""
 
-    def test_s3_fallback_to_environment_variables(self, destination_service, mock_db):
-        """Test S3 credentials fallback to environment variables"""
-        # Create destination without credentials
-        destination = ExportDestinationConfig(
-            id=1,
-            tenant_id=1,
-            name="Test S3",
-            destination_type="s3",
-            encrypted_credentials=None
-        )
-        
-        # Setup mock
-        mock_db.query.return_value.filter.return_value.first.return_value = destination
-        
-        # Mock environment variables
+    @pytest.mark.parametrize("destination_type", ["s3", "azure", "gcs", "google_drive"])
+    def test_a_destination_without_credentials_is_refused(self, destination_service, mock_db, destination_type):
+        mock_db.query.return_value.filter.return_value.first.return_value = ExportDestinationConfig(
+            id=1, tenant_id=1, name="Test", destination_type=destination_type, encrypted_credentials=None)
+
         with patch.dict(os.environ, {
-            'AWS_ACCESS_KEY_ID': 'env_access_key',
-            'AWS_SECRET_ACCESS_KEY': 'env_secret_key',
-            'AWS_REGION': 'us-west-2',
-            'AWS_S3_BUCKET': 'env-bucket',
-            'AWS_S3_PATH_PREFIX': 'env-prefix/'
+            "AWS_ACCESS_KEY_ID": "platform", "AWS_SECRET_ACCESS_KEY": "platform", "AWS_S3_BUCKET": "platform",
+            "AZURE_STORAGE_CONNECTION_STRING": "platform", "AZURE_STORAGE_CONTAINER": "platform",
+            "GCS_BUCKET_NAME": "platform",
         }):
-            credentials = destination_service.get_decrypted_credentials(destination_id=1)
-        
-        # Verify fallback credentials
-        assert credentials["access_key_id"] == "env_access_key"
-        assert credentials["secret_access_key"] == "env_secret_key"
-        assert credentials["region"] == "us-west-2"
-        assert credentials["bucket_name"] == "env-bucket"
-        assert credentials["path_prefix"] == "env-prefix/"
-
-    def test_s3_fallback_missing_environment_variables(self, destination_service, mock_db):
-        """Test error when S3 environment variables are missing"""
-        # Create destination without credentials
-        destination = ExportDestinationConfig(
-            id=1,
-            tenant_id=1,
-            name="Test S3",
-            destination_type="s3",
-            encrypted_credentials=None
-        )
-        
-        # Setup mock
-        mock_db.query.return_value.filter.return_value.first.return_value = destination
-        
-        # Mock environment with missing variables
-        with patch.dict(os.environ, {
-            'AWS_ACCESS_KEY_ID': 'env_access_key',
-            # Missing AWS_SECRET_ACCESS_KEY and AWS_S3_BUCKET
-        }, clear=True):
-            with pytest.raises(ValueError, match="Missing required S3 environment variables"):
+            with pytest.raises(ValueError, match="No credentials are configured"):
                 destination_service.get_decrypted_credentials(destination_id=1)
-
-    def test_azure_fallback_to_environment_variables(self, destination_service, mock_db):
-        """Test Azure credentials fallback to environment variables"""
-        # Create destination without credentials
-        destination = ExportDestinationConfig(
-            id=1,
-            tenant_id=1,
-            name="Test Azure",
-            destination_type="azure",
-            encrypted_credentials=None
-        )
-        
-        # Setup mock
-        mock_db.query.return_value.filter.return_value.first.return_value = destination
-        
-        # Mock environment variables
-        with patch.dict(os.environ, {
-            'AZURE_STORAGE_CONNECTION_STRING': 'DefaultEndpointsProtocol=https;AccountName=test',
-            'AZURE_STORAGE_CONTAINER': 'env-container',
-            'AZURE_STORAGE_PATH_PREFIX': 'env-prefix/'
-        }):
-            credentials = destination_service.get_decrypted_credentials(destination_id=1)
-        
-        # Verify fallback credentials
-        assert credentials["connection_string"] == 'DefaultEndpointsProtocol=https;AccountName=test'
-        assert credentials["container_name"] == "env-container"
-
-    def test_gcs_fallback_to_environment_variables(self, destination_service, mock_db):
-        """Test GCS credentials fallback to environment variables"""
-        # Create destination without credentials
-        destination = ExportDestinationConfig(
-            id=1,
-            tenant_id=1,
-            name="Test GCS",
-            destination_type="gcs",
-            encrypted_credentials=None
-        )
-        
-        # Setup mock
-        mock_db.query.return_value.filter.return_value.first.return_value = destination
-        
-        # Create temporary service account file
-        import tempfile
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
-            json.dump({"type": "service_account", "project_id": "test"}, f)
-            temp_file = f.name
-        
-        try:
-            # Mock environment variables
-            with patch.dict(os.environ, {
-                'GOOGLE_APPLICATION_CREDENTIALS': temp_file,
-                'GCS_BUCKET_NAME': 'env-bucket',
-                'GCS_PATH_PREFIX': 'env-prefix/'
-            }):
-                credentials = destination_service.get_decrypted_credentials(destination_id=1)
-            
-            # Verify fallback credentials
-            assert "service_account_json" in credentials
-            assert credentials["bucket_name"] == "env-bucket"
-        finally:
-            # Clean up temp file
-            os.unlink(temp_file)
-
-    def test_google_drive_no_fallback(self, destination_service, mock_db):
-        """Test that Google Drive does not support environment fallback"""
-        # Create destination without credentials
-        destination = ExportDestinationConfig(
-            id=1,
-            tenant_id=1,
-            name="Test Drive",
-            destination_type="google_drive",
-            encrypted_credentials=None
-        )
-        
-        # Setup mock
-        mock_db.query.return_value.filter.return_value.first.return_value = destination
-        
-        with pytest.raises(ValueError, match="does not support environment variable fallback"):
-            destination_service.get_decrypted_credentials(destination_id=1)
 
 
 class TestExportDestinationServiceConnectionTesting:

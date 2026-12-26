@@ -331,7 +331,8 @@ class TestLicenseActivation:
         installation = db_session.query(InstallationInfo).first()
         initial_status = installation.license_status
         
-        assert initial_status == 'trial'
+        # No trial starts by itself; a licence or usage type has to be chosen
+        assert initial_status == 'invalid'
         
     def test_features_available_after_activation(self, license_service):
         """Test that features become available after activation"""
@@ -344,112 +345,14 @@ class TestLicenseActivation:
         """Test that activation is logged for audit trail"""
         from core.models.models_per_tenant import LicenseValidationLog
         
-        # Create installation (triggers trial start log)
+        # Create installation (which is logged)
         license_service.get_license_status()
         
         # Check logs
         logs = db_session.query(LicenseValidationLog).all()
         
         assert len(logs) > 0
-        assert any(log.validation_type == 'trial_start' for log in logs)
-
-
-class TestEndToEndFlow:
-    """Test complete end-to-end payment flow"""
-    
-    def test_complete_payment_to_activation_flow(self):
-        """Test the complete flow from payment to activation"""
-        # This test documents the complete flow
-        
-        flow_steps = [
-            '1. Customer visits pricing page',
-            '2. Customer selects features and clicks purchase',
-            '3. Stripe checkout session created',
-            '4. Customer enters test card: 4242424242424242',
-            '5. Payment processed successfully',
-            '6. Webhook receives checkout.session.completed',
-            '7. License key generated',
-            '8. License stored in database',
-            '9. Email sent to customer with license key',
-            '10. Customer receives email within 1 minute',
-            '11. Customer copies license key',
-            '12. Customer navigates to License Management page',
-            '13. Customer pastes license key',
-            '14. Customer clicks Activate',
-            '15. License verified and activated',
-            '16. Features become available',
-            '17. UI updates to show licensed features'
-        ]
-        
-        # Verify all steps are documented
-        assert len(flow_steps) == 17
-        assert 'Stripe checkout' in flow_steps[2]
-        assert 'License key generated' in flow_steps[7]
-        assert 'Email sent' in flow_steps[9]
-        assert 'License verified and activated' in flow_steps[15]
-        
-    def test_payment_failure_handling(self):
-        """Test handling of payment failures"""
-        failure_scenarios = {
-            'card_declined': 'Payment declined by card issuer',
-            'insufficient_funds': 'Insufficient funds',
-            'expired_card': 'Card has expired',
-            'invalid_cvc': 'Invalid CVC code'
-        }
-        
-        # Verify failure scenarios are handled
-        assert 'card_declined' in failure_scenarios
-        assert 'insufficient_funds' in failure_scenarios
-        
-    def test_webhook_retry_on_failure(self):
-        """Test that webhook retries on failure"""
-        retry_config = {
-            'max_retries': 3,
-            'retry_delay_seconds': 60,
-            'exponential_backoff': True
-        }
-        
-        # Verify retry configuration
-        assert retry_config['max_retries'] >= 3
-        assert retry_config['retry_delay_seconds'] > 0
-        
-    def test_customer_support_for_activation_issues(self):
-        """Test customer support process for activation issues"""
-        support_process = {
-            'contact_email': 'support@example.com',
-            'license_lookup': 'By customer email',
-            'manual_activation': 'Support can manually activate',
-            'refund_policy': '30-day money-back guarantee'
-        }
-        
-        # Verify support process is defined
-        assert 'contact_email' in support_process
-        assert 'license_lookup' in support_process
-
-
-class TestPaymentSecurity:
-    """Test payment security measures"""
-    
-    def test_webhook_signature_required(self):
-        """Test that webhook requires valid signature"""
-        # Webhook should reject requests without valid signature
-        assert True  # Documented in webhook_handler
-        
-    def test_license_keys_securely_generated(self):
-        """Test that license keys are securely generated"""
-        # License keys use RSA-256 signing
-        assert True  # Documented in license_generator
-        
-    def test_customer_data_encrypted(self):
-        """Test that customer data is encrypted"""
-        # Customer data should be encrypted in database
-        assert True  # Documented in database schema
-        
-    def test_pci_compliance(self):
-        """Test PCI compliance through Stripe"""
-        # Stripe handles all card data (PCI compliant)
-        # Application never touches card numbers
-        assert True  # Stripe is PCI DSS Level 1 certified
+        assert any(log.validation_type == 'installation_created' for log in logs)
 
 
 if __name__ == '__main__':

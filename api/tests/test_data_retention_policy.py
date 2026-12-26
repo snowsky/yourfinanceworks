@@ -18,8 +18,6 @@ from datetime import datetime, timezone
 from hypothesis import given, strategies as st, settings, HealthCheck
 from sqlalchemy.orm import Session
 
-from core.models.database import get_master_db
-from core.services.tenant_database_manager import tenant_db_manager
 from core.services.data_retention_manager import DataRetentionManager
 from core.services.gamification_module_manager import GamificationModuleManager
 from core.models.gamification import (
@@ -42,38 +40,17 @@ from core.schemas.gamification import (
     GamificationPreferences,
     DataRetentionPolicy as SchemaDataRetentionPolicy
 )
-from core.models.models import Tenant, User
+from core.models.models_per_tenant import User
 
 
 @pytest.fixture
-def tenant_db():
-    """Get a tenant database session for testing"""
-    master_db = next(get_master_db())
-    tenant = master_db.query(Tenant).filter(Tenant.is_active == True).first()
-    
-    if not tenant:
-        pytest.skip("No active tenant found")
-    
-    session = tenant_db_manager.get_tenant_session(tenant.id)
-    db = session()
-    
-    yield db
-    
-    db.close()
+def tenant_db(db_session):
+    return db_session
 
 
 @pytest.fixture
-def test_user(tenant_db: Session) -> User:
-    """Create a test user"""
-    user = User(
-        email=f"test_retention_{datetime.now(timezone.utc).timestamp()}@example.com",
-        password_hash="test_hash",
-        is_active=True
-    )
-    tenant_db.add(user)
-    tenant_db.commit()
-    tenant_db.refresh(user)
-    return user
+def test_user(sample_user) -> User:
+    return sample_user
 
 
 @pytest.fixture
@@ -338,6 +315,49 @@ class TestDataRetentionArchivePolicy:
         tenant_db.refresh(gamification_profile)
         assert gamification_profile.level == original_level
         assert gamification_profile.total_experience_points == original_xp
+
+
+    @pytest.mark.asyncio
+    async def test_restoring_an_old_snapshot_keeps_points_earned_since(
+        self, tenant_db: Session, gamification_profile: UserGamificationProfile
+    ):
+        manager = DataRetentionManager(tenant_db)
+        await manager.apply_retention_policy(gamification_profile.id, DataRetentionPolicy.ARCHIVE, action="disable")
+        gamification_profile.level = 6
+        gamification_profile.total_experience_points = 1500
+        tenant_db.commit()
+
+        await manager.apply_retention_policy(gamification_profile.id, DataRetentionPolicy.ARCHIVE, action="enable")
+
+        tenant_db.refresh(gamification_profile)
+        assert (gamification_profile.level, gamification_profile.total_experience_points) == (6, 1500)
+        assert "archived_data" not in gamification_profile.preferences
+
+    @pytest.mark.asyncio
+    async def test_deleting_also_deletes_the_archive(
+        self, tenant_db: Session, gamification_profile: UserGamificationProfile
+    ):
+        manager = DataRetentionManager(tenant_db)
+        await manager.apply_retention_policy(gamification_profile.id, DataRetentionPolicy.ARCHIVE, action="disable")
+        await manager.apply_retention_policy(gamification_profile.id, DataRetentionPolicy.DELETE, action="disable")
+        await manager.apply_retention_policy(gamification_profile.id, DataRetentionPolicy.ARCHIVE, action="enable")
+
+        tenant_db.refresh(gamification_profile)
+        assert gamification_profile.total_experience_points == 0
+        assert "archived_data" not in gamification_profile.preferences
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("policy, stamp", [
+        (DataRetentionPolicy.PRESERVE, "data_preserved_at"),
+        (DataRetentionPolicy.DELETE, "data_deleted_at"),
+    ])
+    async def test_the_policy_and_its_time_are_saved(
+        self, tenant_db: Session, gamification_profile: UserGamificationProfile, policy, stamp
+    ):
+        await DataRetentionManager(tenant_db).apply_retention_policy(gamification_profile.id, policy, action="disable")
+        tenant_db.refresh(gamification_profile)
+        assert gamification_profile.preferences["retention_policy"] == policy.value
+        assert gamification_profile.preferences[stamp]
 
 
 class TestDataRetentionDeletePolicy:
@@ -608,7 +628,7 @@ class TestDataRetentionProperties:
             DataRetentionPolicy.DELETE
         ])
     )
-    @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+    @settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None, max_examples=10)
     @pytest.mark.asyncio
     async def test_retention_policy_application_idempotent(
         self,

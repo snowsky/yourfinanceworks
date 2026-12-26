@@ -14,7 +14,7 @@ def test_invoice_endpoint_accepts_creator_filter():
     # Full integration tests would require extensive setup
     from fastapi import Query
     from typing import Optional
-    from core.routers.invoices import read_invoices
+    from core.routers.invoices.crud import read_invoices
     import inspect
     
     # Get the function signature
@@ -31,7 +31,7 @@ def test_invoice_endpoint_accepts_creator_filter():
 
 def test_expense_endpoint_accepts_creator_filter():
     """Test that expense endpoint accepts created_by_user_id parameter"""
-    from core.routers.expenses import list_expenses
+    from core.routers.expenses.crud import list_expenses
     import inspect
     
     # Get the function signature
@@ -48,7 +48,7 @@ def test_expense_endpoint_accepts_creator_filter():
 
 def test_statement_endpoint_accepts_creator_filter():
     """Test that statement endpoint accepts created_by_user_id parameter"""
-    from core.routers.statements import list_statements
+    from commercial.ai_bank_statement.routers.crud import list_statements
     import inspect
     
     # Get the function signature

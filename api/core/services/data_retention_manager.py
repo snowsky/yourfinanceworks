@@ -99,12 +99,12 @@ class DataRetentionManager:
             if not profile:
                 return False
             
-            # Mark data as preserved in preferences
-            if not profile.preferences:
-                profile.preferences = {}
-            
-            profile.preferences["data_preserved_at"] = datetime.now(timezone.utc).isoformat()
-            profile.preferences["retention_policy"] = DataRetentionPolicy.PRESERVE.value
+            # Mark data as preserved. Assign a new dict: edits inside the stored one are not saved.
+            profile.preferences = {
+                **(profile.preferences or {}),
+                "data_preserved_at": datetime.now(timezone.utc).isoformat(),
+                "retention_policy": DataRetentionPolicy.PRESERVE.value,
+            }
             
             self.db.commit()
             logger.info(f"Data preserved for profile {profile_id}")
@@ -129,9 +129,6 @@ class DataRetentionManager:
                 return False
             
             # Create archive snapshot in preferences
-            if not profile.preferences:
-                profile.preferences = {}
-            
             archive_data = {
                 "archived_at": datetime.now(timezone.utc).isoformat(),
                 "retention_policy": DataRetentionPolicy.ARCHIVE.value,
@@ -148,7 +145,7 @@ class DataRetentionManager:
                 }
             }
             
-            profile.preferences["archived_data"] = archive_data
+            profile.preferences = {**(profile.preferences or {}), "archived_data": archive_data}
             
             self.db.commit()
             logger.info(f"Data archived for profile {profile_id}")
@@ -172,12 +169,12 @@ class DataRetentionManager:
             if not profile:
                 return False
             
-            # Store deletion timestamp for audit purposes
-            if not profile.preferences:
-                profile.preferences = {}
-            
-            profile.preferences["data_deleted_at"] = datetime.now(timezone.utc).isoformat()
-            profile.preferences["retention_policy"] = DataRetentionPolicy.DELETE.value
+            # Store deletion timestamp for audit purposes, and drop any archived copy
+            preferences = dict(profile.preferences or {})
+            preferences.pop("archived_data", None)
+            preferences["data_deleted_at"] = datetime.now(timezone.utc).isoformat()
+            preferences["retention_policy"] = DataRetentionPolicy.DELETE.value
+            profile.preferences = preferences
             
             # Delete all related data
             deleted_counts = {
@@ -263,19 +260,20 @@ class DataRetentionManager:
             archived_data = profile.preferences.get("archived_data", {})
             snapshot = archived_data.get("snapshot", {})
             
-            # Restore profile data from snapshot
-            profile.level = snapshot.get("level", 1)
-            profile.total_experience_points = snapshot.get("total_experience_points", 0)
-            profile.current_level_progress = snapshot.get("current_level_progress", 0.0)
-            profile.financial_health_score = snapshot.get("financial_health_score", 0.0)
-            profile.statistics = snapshot.get("statistics", {})
-            
+            # Restore profile data from snapshot, unless points were earned since it was taken
+            if snapshot.get("total_experience_points", 0) >= (profile.total_experience_points or 0):
+                profile.level = snapshot.get("level", 1)
+                profile.total_experience_points = snapshot.get("total_experience_points", 0)
+                profile.current_level_progress = snapshot.get("current_level_progress", 0.0)
+                profile.financial_health_score = snapshot.get("financial_health_score", 0.0)
+                profile.statistics = snapshot.get("statistics", {})
+
             # Remove archived data marker
-            if "archived_data" in profile.preferences:
-                del profile.preferences["archived_data"]
-            
-            profile.preferences["data_restored_at"] = datetime.now(timezone.utc).isoformat()
-            
+            preferences = dict(profile.preferences)
+            del preferences["archived_data"]
+            preferences["data_restored_at"] = datetime.now(timezone.utc).isoformat()
+            profile.preferences = preferences
+
             self.db.commit()
             logger.info(f"Data restored for profile {profile_id}")
             return True

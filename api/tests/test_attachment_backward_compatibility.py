@@ -26,7 +26,7 @@ class TestAttachmentBackwardCompatibility:
     @pytest.fixture
     def attachment_service(self, mock_db):
         """Create attachment service instance."""
-        with patch('services.attachment_service.get_cloud_storage_config'):
+        with patch('commercial.cloud_storage.config.get_cloud_storage_config'):
             service = AttachmentService(mock_db)
             service.cloud_storage_service = Mock()
             return service
