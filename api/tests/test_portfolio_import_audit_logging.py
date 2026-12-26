@@ -8,6 +8,7 @@ Requirements: 20.1, 20.2, 20.3, 20.4, 20.5
 """
 
 import pytest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch, AsyncMock, MagicMock
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
@@ -16,7 +17,6 @@ from plugins.investments.services.portfolio_import_service import PortfolioImpor
 from plugins.investments.models import (
     InvestmentPortfolio, FileAttachment, AttachmentStatus, FileType
 )
-from core.models.models_per_tenant import AuditLog
 from core.utils.audit import log_audit_event
 
 
@@ -47,6 +47,23 @@ class TestHoldingsImportAuditLogging:
         return PortfolioImportService(investment_db_session)
 
     @pytest.fixture
+    def audit_events(self):
+        """Audit events the service records.
+
+        Inside a running event loop log_audit_event writes on a background thread
+        to the tenant's own database, so the events are captured at the call.
+        """
+        with patch(
+            "plugins.investments.services.portfolio_import_service.log_audit_event"
+        ) as recorder:
+            yield lambda action: [
+                SimpleNamespace(**call.kwargs)
+                for call in recorder.call_args_list
+                if call.kwargs["action"] == action
+                and call.kwargs["resource_type"] == "portfolio_file"
+            ]
+
+    @pytest.fixture
     def sample_portfolio(self, investment_db_session):
         """Create a sample portfolio for testing"""
         portfolio = InvestmentPortfolio(
@@ -61,7 +78,7 @@ class TestHoldingsImportAuditLogging:
 
     @pytest.mark.asyncio
     async def test_upload_files_creates_audit_log(
-        self, portfolio_import_service, investment_db_session, sample_portfolio
+        self, portfolio_import_service, investment_db_session, sample_portfolio, audit_events
     ):
         """Test that file upload creates an audit log entry"""
         # Arrange
@@ -97,10 +114,7 @@ class TestHoldingsImportAuditLogging:
         assert len(attachments) == 1
 
         # Check that audit log was created
-        audit_logs = investment_db_session.query(AuditLog).filter(
-            AuditLog.action == "UPLOAD",
-            AuditLog.resource_type == "holdings_file"
-        ).all()
+        audit_logs = audit_events("UPLOAD")
 
         assert len(audit_logs) == 1
         audit_log = audit_logs[0]
@@ -113,7 +127,7 @@ class TestHoldingsImportAuditLogging:
 
     @pytest.mark.asyncio
     async def test_process_file_creates_extraction_start_audit_log(
-        self, portfolio_import_service, investment_db_session, sample_portfolio
+        self, portfolio_import_service, investment_db_session, sample_portfolio, audit_events
     ):
         """Test that file processing creates extraction start audit log"""
         # Arrange
@@ -137,15 +151,15 @@ class TestHoldingsImportAuditLogging:
         # Mock extraction and holdings creation
         with patch.object(
             portfolio_import_service,
-            "extract_holdings_from_file",
+            "extract_portfolio_data_from_file",
             new_callable=AsyncMock,
-            return_value={"holdings": []}
+            return_value={"holdings": [], "transactions": []}
         ):
             with patch.object(
                 portfolio_import_service,
                 "create_holdings_from_extracted_data",
                 new_callable=AsyncMock,
-                return_value=(0, 0)
+                return_value={"holdings_created": 0, "holdings_failed": 0}
             ):
                 # Act
                 result = await portfolio_import_service.process_file(
@@ -155,10 +169,7 @@ class TestHoldingsImportAuditLogging:
                 )
 
         # Assert
-        audit_logs = investment_db_session.query(AuditLog).filter(
-            AuditLog.action == "EXTRACTION_START",
-            AuditLog.resource_type == "holdings_file"
-        ).all()
+        audit_logs = audit_events("EXTRACTION_START")
 
         assert len(audit_logs) == 1
         audit_log = audit_logs[0]
@@ -168,7 +179,7 @@ class TestHoldingsImportAuditLogging:
 
     @pytest.mark.asyncio
     async def test_process_file_creates_extraction_completed_audit_log(
-        self, portfolio_import_service, investment_db_session, sample_portfolio
+        self, portfolio_import_service, investment_db_session, sample_portfolio, audit_events
     ):
         """Test that successful file processing creates extraction completed audit log"""
         # Arrange
@@ -192,15 +203,15 @@ class TestHoldingsImportAuditLogging:
         # Mock extraction and holdings creation
         with patch.object(
             portfolio_import_service,
-            "extract_holdings_from_file",
+            "extract_portfolio_data_from_file",
             new_callable=AsyncMock,
-            return_value={"holdings": []}
+            return_value={"holdings": [], "transactions": []}
         ):
             with patch.object(
                 portfolio_import_service,
                 "create_holdings_from_extracted_data",
                 new_callable=AsyncMock,
-                return_value=(0, 0)
+                return_value={"holdings_created": 0, "holdings_failed": 0}
             ):
                 # Act
                 result = await portfolio_import_service.process_file(
@@ -210,10 +221,7 @@ class TestHoldingsImportAuditLogging:
                 )
 
         # Assert
-        audit_logs = investment_db_session.query(AuditLog).filter(
-            AuditLog.action == "EXTRACTION_COMPLETED",
-            AuditLog.resource_type == "holdings_file"
-        ).all()
+        audit_logs = audit_events("EXTRACTION_COMPLETED")
 
         assert len(audit_logs) == 1
         audit_log = audit_logs[0]
@@ -226,7 +234,7 @@ class TestHoldingsImportAuditLogging:
 
     @pytest.mark.asyncio
     async def test_process_file_creates_extraction_failed_audit_log(
-        self, portfolio_import_service, investment_db_session, sample_portfolio
+        self, portfolio_import_service, investment_db_session, sample_portfolio, audit_events
     ):
         """Test that failed file processing creates extraction failed audit log"""
         # Arrange
@@ -251,7 +259,7 @@ class TestHoldingsImportAuditLogging:
         # Mock extraction to fail
         with patch.object(
             portfolio_import_service,
-            "extract_holdings_from_file",
+            "extract_portfolio_data_from_file",
             new_callable=AsyncMock,
             side_effect=Exception(error_message)
         ):
@@ -263,10 +271,7 @@ class TestHoldingsImportAuditLogging:
             )
 
         # Assert
-        audit_logs = investment_db_session.query(AuditLog).filter(
-            AuditLog.action == "EXTRACTION_FAILED",
-            AuditLog.resource_type == "holdings_file"
-        ).all()
+        audit_logs = audit_events("EXTRACTION_FAILED")
 
         assert len(audit_logs) == 1
         audit_log = audit_logs[0]

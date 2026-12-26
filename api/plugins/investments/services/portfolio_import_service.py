@@ -393,7 +393,7 @@ class PortfolioImportService:
 
             # Create holdings and transactions from extracted data
             try:
-                created_count, failed_count = await self.create_holdings_from_extracted_data(
+                result = await self.create_holdings_from_extracted_data(
                     attachment.portfolio_id,
                     extracted_holdings,
                     extracted_transactions,
@@ -402,6 +402,8 @@ class PortfolioImportService:
                     user_email,
                     attachment.created_by
                 )
+                created_count = result["holdings_created"]
+                failed_count = result["holdings_failed"]
 
             except Exception as e:
                 logger.error(f"Failed to create holdings: {e}")
@@ -626,7 +628,7 @@ class PortfolioImportService:
         tenant_id: int,
         user_email: Optional[str] = None,
         user_id: Optional[int] = None
-    ) -> Tuple[int, int]:
+    ) -> Dict[str, int]:
         """
         Create holdings and transactions from extracted data.
 
@@ -643,7 +645,8 @@ class PortfolioImportService:
             user_id: User ID for audit logging
 
         Returns:
-            Tuple of (created_count, failed_count)
+            Counts: holdings_created, holdings_failed, transactions_created,
+            transactions_failed, total_created and total_failed
 
         Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 11.1, 11.2, 11.3, 11.4, 11.5, 12.1, 12.2, 12.3, 12.4, 12.5, 20.5, 8.1, 8.2, 8.3, 8.4, 8.5
         """

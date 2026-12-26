@@ -19,6 +19,8 @@ from plugins.investments.models import (
 from plugins.investments.repositories.holdings_repository import HoldingsRepository
 from plugins.investments.repositories.portfolio_repository import PortfolioRepository
 
+TENANT_ID = 1
+
 
 class TestHoldingsRepositoryIntegration:
     """Integration test suite for HoldingsRepository"""
@@ -58,6 +60,7 @@ class TestHoldingsRepositoryIntegration:
     def sample_portfolio(self, portfolio_repository):
         """Create a sample portfolio for testing"""
         return portfolio_repository.create(
+            tenant_id=TENANT_ID,
             name="Test Portfolio",
             portfolio_type=PortfolioType.TAXABLE
         )
@@ -149,7 +152,7 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act
-        holdings = holdings_repository.get_by_portfolio(sample_portfolio.id)
+        holdings = holdings_repository.get_by_portfolio(sample_portfolio.id, TENANT_ID)
 
         # Assert
         assert len(holdings) == 2
@@ -174,6 +177,7 @@ class TestHoldingsRepositoryIntegration:
         # Act
         updated_holding = holdings_repository.update(
             holding.id,
+            TENANT_ID,
             quantity=Decimal('15'),
             current_price=Decimal('850.00')
         )
@@ -198,7 +202,7 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act
-        updated_holding = holdings_repository.update_price(holding.id, Decimal('650.00'))
+        updated_holding = holdings_repository.update_price(holding.id, TENANT_ID, Decimal('650.00'))
 
         # Assert
         assert updated_holding is not None
@@ -222,6 +226,7 @@ class TestHoldingsRepositoryIntegration:
         # Act
         updated_holding = holdings_repository.adjust_quantity(
             holding.id,
+            TENANT_ID,
             quantity_delta=Decimal('50'),
             cost_delta=Decimal('8000.00')
         )
@@ -248,6 +253,7 @@ class TestHoldingsRepositoryIntegration:
         # Act
         updated_holding = holdings_repository.adjust_quantity(
             holding.id,
+            TENANT_ID,
             quantity_delta=Decimal('-50'),
             cost_delta=Decimal('-2500.00')
         )
@@ -275,6 +281,7 @@ class TestHoldingsRepositoryIntegration:
         with pytest.raises(ValueError, match="Insufficient quantity"):
             holdings_repository.adjust_quantity(
                 holding.id,
+                TENANT_ID,
                 quantity_delta=Decimal('-100'),  # Try to sell more than we have
                 cost_delta=Decimal('-30000.00')
             )
@@ -294,7 +301,7 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act
-        closed_holding = holdings_repository.close(holding.id)
+        closed_holding = holdings_repository.close(holding.id, TENANT_ID)
 
         # Assert
         assert closed_holding is not None
@@ -315,9 +322,10 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act
-        holdings = holdings_repository.get_by_symbol(sample_portfolio.id, "AMZN")
+        holdings = holdings_repository.get_by_symbol(sample_portfolio.id, "AMZN", TENANT_ID)
 
         # Assert
+        assert holdings_repository.get_by_symbol(sample_portfolio.id, "AMZN", TENANT_ID + 1) == []
         assert len(holdings) == 1
         assert holdings[0].security_symbol == "AMZN"
 
@@ -347,8 +355,8 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act
-        stock_holdings = holdings_repository.get_by_asset_class(sample_portfolio.id, AssetClass.STOCKS)
-        bond_holdings = holdings_repository.get_by_asset_class(sample_portfolio.id, AssetClass.BONDS)
+        stock_holdings = holdings_repository.get_by_asset_class(sample_portfolio.id, AssetClass.STOCKS, TENANT_ID)
+        bond_holdings = holdings_repository.get_by_asset_class(sample_portfolio.id, AssetClass.BONDS, TENANT_ID)
 
         # Assert
         assert len(stock_holdings) == 1
@@ -382,11 +390,11 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Update prices
-        holdings_repository.update_price(holding1.id, Decimal('450.00'))
-        holdings_repository.update_price(holding2.id, Decimal('380.00'))
+        holdings_repository.update_price(holding1.id, TENANT_ID, Decimal('450.00'))
+        holdings_repository.update_price(holding2.id, TENANT_ID, Decimal('380.00'))
 
         # Act
-        total_value = holdings_repository.get_portfolio_value(sample_portfolio.id)
+        total_value = holdings_repository.get_portfolio_value(sample_portfolio.id, TENANT_ID)
 
         # Assert
         expected_value = (Decimal('50') * Decimal('450.00')) + (Decimal('25') * Decimal('380.00'))
@@ -418,7 +426,7 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act
-        total_cost_basis = holdings_repository.get_portfolio_cost_basis(sample_portfolio.id)
+        total_cost_basis = holdings_repository.get_portfolio_cost_basis(sample_portfolio.id, TENANT_ID)
 
         # Assert
         assert total_cost_basis == Decimal('23250.00')  # 18000 + 5250
@@ -438,8 +446,8 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act & Assert
-        assert holdings_repository.validate_tenant_access(holding.id) == True
-        assert holdings_repository.validate_tenant_access(99999) == False
+        assert holdings_repository.validate_tenant_access(holding.id, TENANT_ID) == True
+        assert holdings_repository.validate_tenant_access(99999, TENANT_ID) == False
 
     def test_exists(self, holdings_repository, sample_portfolio):
         """Test checking if holding exists"""
@@ -456,8 +464,8 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Act & Assert
-        assert holdings_repository.exists(holding.id) == True
-        assert holdings_repository.exists(99999) == False
+        assert holdings_repository.exists(holding.id, TENANT_ID) == True
+        assert holdings_repository.exists(99999, TENANT_ID) == False
 
     def test_count_by_portfolio(self, holdings_repository, sample_portfolio):
         """Test counting holdings by portfolio"""
@@ -475,7 +483,7 @@ class TestHoldingsRepositoryIntegration:
             )
 
         # Act
-        count = holdings_repository.count_by_portfolio(sample_portfolio.id)
+        count = holdings_repository.count_by_portfolio(sample_portfolio.id, TENANT_ID)
 
         # Assert
         assert count == 3
@@ -508,11 +516,11 @@ class TestHoldingsRepositoryIntegration:
         )
 
         # Update prices
-        holdings_repository.update_price(stock_holding.id, Decimal('120.00'))
-        holdings_repository.update_price(bond_holding.id, Decimal('95.00'))
+        holdings_repository.update_price(stock_holding.id, TENANT_ID, Decimal('120.00'))
+        holdings_repository.update_price(bond_holding.id, TENANT_ID, Decimal('95.00'))
 
         # Act
-        summary = holdings_repository.get_asset_class_summary(sample_portfolio.id)
+        summary = holdings_repository.get_asset_class_summary(sample_portfolio.id, TENANT_ID)
 
         # Assert
         assert len(summary) == 2

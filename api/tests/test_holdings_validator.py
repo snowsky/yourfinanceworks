@@ -262,7 +262,7 @@ class TestHoldingsValidator:
 
     def test_detect_duplicate_found(self, validator, sample_portfolio, sample_holding):
         """Test duplicate detection when holding exists"""
-        duplicate = validator.detect_duplicate(sample_portfolio.id, "AAPL")
+        duplicate = validator.detect_duplicate(sample_portfolio.id, "AAPL", "USD", tenant_id=sample_portfolio.tenant_id)
 
         assert duplicate is not None
         assert duplicate.id == sample_holding.id
@@ -270,7 +270,7 @@ class TestHoldingsValidator:
 
     def test_detect_duplicate_not_found(self, validator, sample_portfolio):
         """Test duplicate detection when no holding exists"""
-        duplicate = validator.detect_duplicate(sample_portfolio.id, "GOOGL")
+        duplicate = validator.detect_duplicate(sample_portfolio.id, "GOOGL", "USD", tenant_id=sample_portfolio.tenant_id)
 
         assert duplicate is None
 
@@ -280,7 +280,7 @@ class TestHoldingsValidator:
         sample_holding.is_closed = True
         db_session.commit()
 
-        duplicate = validator.detect_duplicate(sample_portfolio.id, "AAPL")
+        duplicate = validator.detect_duplicate(sample_portfolio.id, "AAPL", "USD", tenant_id=sample_portfolio.tenant_id)
 
         assert duplicate is None
 
@@ -378,8 +378,10 @@ class TestHoldingsValidator:
         is_duplicate, action_data = validator.handle_duplicate(
             sample_portfolio.id,
             "AAPL",
+            "USD",
             Decimal("50"),
-            Decimal("7500")
+            Decimal("7500"),
+            tenant_id=sample_portfolio.tenant_id
         )
 
         assert is_duplicate is True
@@ -393,8 +395,10 @@ class TestHoldingsValidator:
         is_duplicate, action_data = validator.handle_duplicate(
             sample_portfolio.id,
             "AAPL",
+            "USD",
             Decimal("50"),
-            Decimal("7500")
+            Decimal("7500"),
+            tenant_id=sample_portfolio.tenant_id
         )
 
         assert is_duplicate is True
@@ -406,8 +410,10 @@ class TestHoldingsValidator:
         is_duplicate, action_data = validator.handle_duplicate(
             sample_portfolio.id,
             "GOOGL",
+            "USD",
             Decimal("50"),
-            Decimal("7500")
+            Decimal("7500"),
+            tenant_id=sample_portfolio.tenant_id
         )
 
         assert is_duplicate is False
@@ -453,8 +459,10 @@ class TestHoldingsValidator:
         is_duplicate, action_data = validator.handle_duplicate(
             sample_portfolio.id,
             holding_data["security_symbol"],
+            "USD",
             holding_data["quantity"],
-            holding_data["cost_basis"]
+            holding_data["cost_basis"],
+            tenant_id=sample_portfolio.tenant_id
         )
 
         assert is_duplicate is True

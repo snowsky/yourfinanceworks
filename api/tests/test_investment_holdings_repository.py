@@ -16,6 +16,8 @@ from plugins.investments.models import (
     InvestmentHolding, InvestmentPortfolio, SecurityType, AssetClass, PortfolioType
 )
 
+TENANT_ID = 1
+
 
 class TestHoldingsRepository:
     """Test cases for HoldingsRepository"""
@@ -148,7 +150,7 @@ class TestHoldingsRepository:
         mock_query.all.return_value = [sample_holding]
 
         # Act
-        result = holdings_repo.get_by_portfolio(portfolio_id, include_closed=False)
+        result = holdings_repo.get_by_portfolio(portfolio_id, TENANT_ID, include_closed=False)
 
         # Assert
         assert result == [sample_holding]
@@ -178,7 +180,7 @@ class TestHoldingsRepository:
         mock_query.all.return_value = [sample_holding, closed_holding]
 
         # Act
-        result = holdings_repo.get_by_portfolio(portfolio_id, include_closed=True)
+        result = holdings_repo.get_by_portfolio(portfolio_id, TENANT_ID, include_closed=True)
 
         # Assert
         assert len(result) == 2
@@ -199,7 +201,7 @@ class TestHoldingsRepository:
         holdings_repo.get_by_id = Mock(return_value=sample_holding)
 
         # Act
-        result = holdings_repo.update(holding_id, **updates)
+        result = holdings_repo.update(holding_id, TENANT_ID, **updates)
 
         # Assert
         assert result == sample_holding
@@ -219,7 +221,7 @@ class TestHoldingsRepository:
         holdings_repo.get_by_id = Mock(return_value=None)
 
         # Act
-        result = holdings_repo.update(holding_id, **updates)
+        result = holdings_repo.update(holding_id, TENANT_ID, **updates)
 
         # Assert
         assert result is None
@@ -235,7 +237,7 @@ class TestHoldingsRepository:
         holdings_repo.get_by_id = Mock(return_value=sample_holding)
 
         # Act
-        result = holdings_repo.update(holding_id, **updates)
+        result = holdings_repo.update(holding_id, TENANT_ID, **updates)
 
         # Assert
         assert result == sample_holding
@@ -252,13 +254,13 @@ class TestHoldingsRepository:
         holdings_repo.update = Mock(return_value=sample_holding)
 
         # Act
-        result = holdings_repo.update_price(holding_id, new_price)
+        result = holdings_repo.update_price(holding_id, TENANT_ID, new_price)
 
         # Assert
         assert result == sample_holding
         holdings_repo.update.assert_called_once()
         call_args = holdings_repo.update.call_args
-        assert call_args[0][0] == holding_id
+        assert call_args[0] == (holding_id, TENANT_ID)
         assert call_args[1]['current_price'] == new_price
         assert 'price_updated_at' in call_args[1]
 
@@ -274,13 +276,16 @@ class TestHoldingsRepository:
         holdings_repo.update = Mock(return_value=sample_holding)
 
         # Act
-        result = holdings_repo.adjust_quantity(holding_id, quantity_delta, cost_delta)
+        result = holdings_repo.adjust_quantity(holding_id, TENANT_ID, quantity_delta, cost_delta)
 
         # Assert
         holdings_repo.update.assert_called_once_with(
             holding_id,
+            TENANT_ID,
+            commit=True,
             quantity=Decimal('150'),  # 100 + 50
-            cost_basis=Decimal('24000.00')  # 15000 + 9000
+            cost_basis=Decimal('24000.00'),
+            is_closed=False  # 15000 + 9000
         )
 
     def test_adjust_quantity_sell_transaction(self, holdings_repo, mock_db_session, sample_holding):
@@ -295,13 +300,16 @@ class TestHoldingsRepository:
         holdings_repo.update = Mock(return_value=sample_holding)
 
         # Act
-        result = holdings_repo.adjust_quantity(holding_id, quantity_delta, cost_delta)
+        result = holdings_repo.adjust_quantity(holding_id, TENANT_ID, quantity_delta, cost_delta)
 
         # Assert
         holdings_repo.update.assert_called_once_with(
             holding_id,
+            TENANT_ID,
+            commit=True,
             quantity=Decimal('70'),  # 100 - 30
-            cost_basis=Decimal('10500.00')  # 15000 - 4500
+            cost_basis=Decimal('10500.00'),
+            is_closed=False  # 15000 - 4500
         )
 
     def test_adjust_quantity_insufficient_quantity(self, holdings_repo, mock_db_session, sample_holding):
@@ -316,7 +324,7 @@ class TestHoldingsRepository:
 
         # Act & Assert
         with pytest.raises(ValueError, match="Insufficient quantity"):
-            holdings_repo.adjust_quantity(holding_id, quantity_delta, cost_delta)
+            holdings_repo.adjust_quantity(holding_id, TENANT_ID, quantity_delta, cost_delta)
 
     def test_adjust_quantity_negative_cost_basis(self, holdings_repo, mock_db_session, sample_holding):
         """Test adjusting quantity with cost basis going too negative"""
@@ -330,7 +338,7 @@ class TestHoldingsRepository:
 
         # Act & Assert
         with pytest.raises(ValueError, match="Cost basis cannot be negative"):
-            holdings_repo.adjust_quantity(holding_id, quantity_delta, cost_delta)
+            holdings_repo.adjust_quantity(holding_id, TENANT_ID, quantity_delta, cost_delta)
 
     def test_close_holding(self, holdings_repo, mock_db_session, sample_holding):
         """Test closing a holding"""
@@ -339,10 +347,10 @@ class TestHoldingsRepository:
         holdings_repo.update = Mock(return_value=sample_holding)
 
         # Act
-        result = holdings_repo.close(holding_id)
+        result = holdings_repo.close(holding_id, TENANT_ID)
 
         # Assert
-        holdings_repo.update.assert_called_once_with(holding_id, is_closed=True)
+        holdings_repo.update.assert_called_once_with(holding_id, TENANT_ID, is_closed=True)
         assert result == sample_holding
 
     def test_get_by_symbol(self, holdings_repo, mock_db_session, sample_holding):
@@ -359,7 +367,7 @@ class TestHoldingsRepository:
         mock_query.all.return_value = [sample_holding]
 
         # Act
-        result = holdings_repo.get_by_symbol(portfolio_id, security_symbol)
+        result = holdings_repo.get_by_symbol(portfolio_id, security_symbol, TENANT_ID)
 
         # Assert
         assert result == [sample_holding]
@@ -378,7 +386,7 @@ class TestHoldingsRepository:
         mock_query.all.return_value = [sample_holding]
 
         # Act
-        result = holdings_repo.get_by_asset_class(portfolio_id, asset_class)
+        result = holdings_repo.get_by_asset_class(portfolio_id, asset_class, TENANT_ID)
 
         # Assert
         assert result == [sample_holding]
@@ -397,7 +405,7 @@ class TestHoldingsRepository:
         mock_query.all.return_value = [sample_holding]
 
         # Act
-        result = holdings_repo.get_by_security_type(portfolio_id, security_type)
+        result = holdings_repo.get_by_security_type(portfolio_id, security_type, TENANT_ID)
 
         # Assert
         assert result == [sample_holding]
@@ -409,7 +417,7 @@ class TestHoldingsRepository:
         holdings_repo.get_by_portfolio = Mock(return_value=[sample_holding])
 
         # Act
-        result = holdings_repo.get_portfolio_value(portfolio_id)
+        result = holdings_repo.get_portfolio_value(portfolio_id, TENANT_ID)
 
         # Assert
         expected_value = sample_holding.current_value  # 100 * 175.00 = 17500.00
@@ -428,7 +436,7 @@ class TestHoldingsRepository:
         mock_query.scalar.return_value = expected_cost_basis
 
         # Act
-        result = holdings_repo.get_portfolio_cost_basis(portfolio_id)
+        result = holdings_repo.get_portfolio_cost_basis(portfolio_id, TENANT_ID)
 
         # Assert
         assert result == expected_cost_basis
@@ -440,7 +448,7 @@ class TestHoldingsRepository:
         holdings_repo.get_by_id = Mock(return_value=sample_holding)
 
         # Act
-        result = holdings_repo.validate_tenant_access(holding_id)
+        result = holdings_repo.validate_tenant_access(holding_id, TENANT_ID)
 
         # Assert
         assert result == True
@@ -452,7 +460,7 @@ class TestHoldingsRepository:
         holdings_repo.get_by_id = Mock(return_value=None)
 
         # Act
-        result = holdings_repo.validate_tenant_access(holding_id)
+        result = holdings_repo.validate_tenant_access(holding_id, TENANT_ID)
 
         # Assert
         assert result == False
@@ -469,7 +477,7 @@ class TestHoldingsRepository:
         mock_query.first.return_value = Mock()  # Non-None result
 
         # Act
-        result = holdings_repo.exists(holding_id)
+        result = holdings_repo.exists(holding_id, TENANT_ID)
 
         # Assert
         assert result == True
@@ -486,7 +494,7 @@ class TestHoldingsRepository:
         mock_query.first.return_value = None
 
         # Act
-        result = holdings_repo.exists(holding_id)
+        result = holdings_repo.exists(holding_id, TENANT_ID)
 
         # Assert
         assert result == False
@@ -504,7 +512,7 @@ class TestHoldingsRepository:
         mock_query.scalar.return_value = expected_count
 
         # Act
-        result = holdings_repo.count_by_portfolio(portfolio_id)
+        result = holdings_repo.count_by_portfolio(portfolio_id, TENANT_ID)
 
         # Assert
         assert result == expected_count
@@ -540,7 +548,7 @@ class TestHoldingsRepository:
         holdings_repo.get_by_portfolio = Mock(return_value=[stock_holding, bond_holding])
 
         # Act
-        result = holdings_repo.get_asset_class_summary(portfolio_id)
+        result = holdings_repo.get_asset_class_summary(portfolio_id, TENANT_ID)
 
         # Assert
         assert len(result) == 2
@@ -554,11 +562,3 @@ class TestHoldingsRepository:
 
         assert bonds_summary['total_value'] == Decimal('17000')  # 200 * 85
         assert bonds_summary['holdings_count'] == 1
-
-    def test_close_session(self, holdings_repo, mock_db_session):
-        """Test closing database session"""
-        # Act
-        holdings_repo.close_session()
-
-        # Assert
-        mock_db_session.close.assert_called_once()

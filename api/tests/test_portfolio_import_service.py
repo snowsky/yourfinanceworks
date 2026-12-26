@@ -32,6 +32,16 @@ from plugins.investments.schemas import HoldingCreate
 from core.exceptions.base import ValidationError, NotFoundError
 
 
+@pytest.fixture(autouse=True)
+def import_queue():
+    """Stand in for the message queue; without a broker every publish waits to time out."""
+    with patch(
+        "plugins.investments.services.portfolio_import_service.publish_holdings_import_task",
+        return_value=True,
+    ) as publish:
+        yield publish
+
+
 class TestPortfolioImportService:
     """Test suite for PortfolioImportService"""
 
@@ -62,7 +72,7 @@ class TestPortfolioImportService:
         service = PortfolioImportService(investment_db_session)
 
         # Mock the file storage service
-        service.file_storage_service = Mock()
+        service._file_storage_service = Mock()
         service.file_storage_service.validate_file = Mock(
             return_value=(True, None, FileType.PDF)
         )
@@ -75,7 +85,7 @@ class TestPortfolioImportService:
         service.file_storage_service.delete_file = AsyncMock(return_value=True)
 
         # Mock the LLM extraction service
-        service.llm_extraction_service = Mock()
+        service._llm_extraction_service = Mock()
         service.llm_extraction_service.extract_holdings_from_pdf = AsyncMock(
             return_value=[
                 {
