@@ -166,16 +166,7 @@ class ExportService:
             
             logger.info(f"Actual document types in batch files: {actual_doc_types}")
             
-            # Choose column set based on primary document type
-            if 'invoice' in actual_doc_types:
-                default_columns = self.CSV_COLUMNS_INVOICE
-                logger.info("Using invoice columns")
-            elif 'statement' in actual_doc_types:
-                default_columns = self.CSV_COLUMNS_STATEMENT
-                logger.info("Using statement columns")
-            else:
-                default_columns = self.CSV_COLUMNS_EXPENSE
-                logger.info("Using expense columns (default)")
+            default_columns = self._columns_for(actual_doc_types)
             
             # Determine columns to include
             if custom_fields:
@@ -222,6 +213,21 @@ class ExportService:
             logger.error(f"Failed to generate CSV for job {job_id}: {e}")
             raise
 
+    @classmethod
+    def _columns_for(cls, document_types: set) -> List[str]:
+        """Columns for a batch: those of every document type in it, once each."""
+        column_sets = []
+        if 'invoice' in document_types:
+            column_sets.append(cls.CSV_COLUMNS_INVOICE)
+        if 'statement' in document_types:
+            column_sets.append(cls.CSV_COLUMNS_STATEMENT)
+        if not column_sets or 'expense' in document_types:
+            column_sets.append(cls.CSV_COLUMNS_EXPENSE)
+        
+        trailing = ['attachment_paths', 'error_message']
+        columns = dict.fromkeys(c for columns in column_sets for c in columns if c not in trailing)
+        return list(columns) + trailing
+
     def _build_csv_row(
         self,
         batch_file: BatchFileProcessing,
@@ -263,7 +269,9 @@ class ExportService:
             # Invoice fields
             'invoice_number': extracted_data.get('invoice_number', ''),
             'client_name': extracted_data.get('bills_to', extracted_data.get('client_name', '')),
-            'subtotal': self._format_number((extracted_data.get('total_amount') or 0) - (extracted_data.get('total_discount') or 0)),
+            'subtotal': '' if batch_file.document_type in ('expense', 'statement') else self._format_number(
+                (extracted_data.get('total_amount') or 0) - (extracted_data.get('total_discount') or 0)
+            ),
             'due_date': self._format_date(extracted_data.get('due_date')),
             'discount': self._format_number(extracted_data.get('total_discount')),
             'items': self._serialize_line_items(extracted_data.get('items', extracted_data.get('line_items'))),

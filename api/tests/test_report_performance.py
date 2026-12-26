@@ -8,7 +8,7 @@ including caching, query optimization, and large dataset handling.
 import pytest
 import time
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List
 from unittest.mock import Mock, patch, MagicMock
 
@@ -16,7 +16,10 @@ from core.services.report_service import ReportService
 from core.services.report_cache_service import ReportCacheService, CacheConfig, CacheStrategy
 from core.services.report_query_optimizer import ReportQueryOptimizer, OptimizationConfig
 from core.services.report_progress_service import ReportProgressService, ProgressStage
-from core.schemas.report import ReportType, ExportFormat, ClientReportFilters, InvoiceReportFilters
+from core.schemas.report import (
+    ReportType, ExportFormat, ClientReportFilters, InvoiceReportFilters,
+    ReportData, ReportMetadata, ReportSummary,
+)
 
 
 class TestReportCacheService:
@@ -131,6 +134,14 @@ class TestReportCacheService:
         # Invoice report should remain
         assert cache_service.get('invoice_report_1') == 'data2'
     
+    def test_cache_info_reports_time_left(self):
+        cache_service = ReportCacheService()
+        cache_service.set('test_key', 'test_data', ttl=60)
+
+        entry, = cache_service.get_cache_info()
+        assert entry['key'] == 'test_key'
+        assert 0 < entry['ttl_remaining'] <= 60
+
     def test_cache_stats(self):
         """Test cache statistics tracking"""
         cache_service = ReportCacheService()
@@ -139,7 +150,7 @@ class TestReportCacheService:
         stats = cache_service.get_stats()
         assert stats['hits'] == 0
         assert stats['misses'] == 0
-        assert stats['total_entries'] == 0
+        assert stats['memory_entries'] == 0
         
         # Add some data and access it
         cache_service.set('test_key', 'test_data')
@@ -150,7 +161,7 @@ class TestReportCacheService:
         stats = cache_service.get_stats()
         assert stats['hits'] == 1
         assert stats['misses'] == 1
-        assert stats['total_entries'] == 1
+        assert stats['memory_entries'] == 1
         assert stats['hit_rate'] == 0.5
 
 
@@ -236,21 +247,15 @@ class TestReportQueryOptimizer:
     
     def test_optimization_recommendations(self, query_optimizer):
         """Test optimization recommendations generation"""
-        mock_query = Mock()
-        mock_query.statement.compile.return_value.literal_binds = True
-        
-        # Mock query string with patterns that should trigger recommendations
-        query_str = "SELECT * FROM invoices WHERE created_at > '2024-01-01' AND amount > 1000"
-        
-        with patch('str', return_value=query_str):
-            recommendations = query_optimizer.get_optimization_recommendations(mock_query)
-            
-            # Should have recommendations for date and amount filtering
-            assert len(recommendations) > 0
-            
-            # Check for index recommendations
-            index_recs = [r for r in recommendations if r['type'] == 'index']
-            assert len(index_recs) > 0
+        from sqlalchemy.orm import Query
+        from core.models.models_per_tenant import Invoice
+
+        query = Query([Invoice]).filter(
+            Invoice.created_at > datetime(2024, 1, 1), Invoice.amount > 1000
+        )
+        recommendations = query_optimizer.get_optimization_recommendations(query)
+
+        assert [rec for rec in recommendations if rec['type'] == 'index']
 
 
 class TestReportProgressService:
@@ -348,7 +353,7 @@ class TestReportProgressService:
         
         # Manually set completion time to past
         tracker = progress_service.get_task(task_id)
-        tracker.completed_at = datetime.now() - timedelta(hours=25)
+        tracker.completed_at = datetime.now(timezone.utc) - timedelta(hours=25)
         
         # Run cleanup
         cleaned = progress_service.cleanup_old_tasks(max_age_hours=24)
@@ -383,13 +388,22 @@ class TestReportServicePerformance:
     def mock_db_session(self):
         """Mock database session"""
         return Mock()
-    
+
+    @pytest.fixture
+    def report_data(self):
+        return ReportData(
+            report_type=ReportType.CLIENT,
+            summary=ReportSummary(total_records=1),
+            data=[{'test': 'data'}],
+            metadata=ReportMetadata(generated_at=datetime.now(), generated_by=1, export_format='json'),
+        )
+
     @pytest.fixture
     def report_service(self, mock_db_session):
         """Report service instance for testing"""
-        with patch('services.report_service.ReportDataAggregator'):
-            with patch('services.report_service.ReportExportService'):
-                with patch('services.report_service.ReportValidationService'):
+        with patch('core.services.report_service.ReportDataAggregator'):
+            with patch('core.services.report_service.ReportExportService'):
+                with patch('core.services.report_service.ReportValidationService'):
                     service = ReportService(mock_db_session)
                     # Mock the validation service to return valid data
                     service.validation_service.validate_report_request.return_value = {
@@ -397,14 +411,16 @@ class TestReportServicePerformance:
                         'filters': {},
                         'export_format': ExportFormat.JSON
                     }
+                    # The cache is shared by the whole process
+                    service.cache_service = ReportCacheService()
                     return service
     
-    def test_cached_report_generation(self, report_service):
+    def test_cached_report_generation(self, report_service, report_data):
         """Test report generation with caching"""
         # Mock the internal generation method
         mock_result = Mock()
         mock_result.success = True
-        mock_result.data = {'test': 'data'}
+        mock_result.data = report_data
         
         with patch.object(report_service.retry_service, 'with_retry') as mock_retry:
             mock_retry.return_value.success = True
@@ -427,11 +443,11 @@ class TestReportServicePerformance:
             assert result1.success is True
             assert result2.success is True
     
-    def test_progress_tracking_integration(self, report_service):
+    def test_progress_tracking_integration(self, report_service, report_data):
         """Test report generation with progress tracking"""
         mock_result = Mock()
         mock_result.success = True
-        mock_result.data = {'test': 'data'}
+        mock_result.data = report_data
         
         with patch.object(report_service.retry_service, 'with_retry') as mock_retry:
             mock_retry.return_value.success = True
@@ -584,7 +600,7 @@ class TestPerformanceBenchmarks:
         
         # Cache should have data from all workers
         stats = cache_service.get_stats()
-        assert stats['total_entries'] > 0
+        assert stats['memory_entries'] > 0
 
 
 if __name__ == '__main__':

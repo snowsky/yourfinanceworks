@@ -9,21 +9,24 @@ Comprehensive tests for report security including:
 - Permission validation
 """
 
+import asyncio
+from types import SimpleNamespace
+
 import pytest
-from fastapi.testclient import TestClient
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from unittest.mock import Mock, patch
 from datetime import datetime, timedelta
 import json
 
-from main import app
+from commercial.reporting.routers import generate, history, templates
 from core.models.database import get_db
 from core.models.models import MasterUser
 from core.models.models_per_tenant import User, ReportTemplate, ScheduledReport, AuditLog
 from core.services.report_security_service import ReportSecurityService, ReportRateLimiter
 from core.services.report_audit_service import ReportAuditService
-from core.schemas.report import ReportType, ExportFormat
-from core.exceptions.report_exceptions import ReportAccessDeniedException, ReportErrorCode
+from core.schemas.report import ExportFormat, ReportGenerateRequest, ReportTemplateUpdate, ReportType
+from core.exceptions.report_exceptions import ReportAccessDeniedException, ReportErrorCode, TemplateAccessError
 
 
 class TestReportSecurityService:
@@ -328,7 +331,7 @@ class TestReportAuditService:
         """Test logging report generation."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_log.return_value = Mock()
             
             audit_service.log_report_generation(
@@ -359,7 +362,7 @@ class TestReportAuditService:
         """Test logging template operations."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_log.return_value = Mock()
             
             audit_service.log_template_operation(
@@ -383,7 +386,7 @@ class TestReportAuditService:
         """Test logging access attempts."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_log.return_value = Mock()
             
             audit_service.log_access_attempt(
@@ -407,7 +410,7 @@ class TestReportAuditService:
         """Test logging data redaction."""
         audit_service = ReportAuditService(db_session)
         
-        with patch('services.report_audit_service.log_audit_event') as mock_log:
+        with patch('core.services.report_audit_service.log_audit_event') as mock_log:
             mock_log.return_value = Mock()
             
             audit_service.log_data_redaction(
@@ -428,91 +431,91 @@ class TestReportAuditService:
 
 
 class TestReportSecurityIntegration:
-    """Integration tests for report security features."""
-    
-    def test_generate_report_with_rate_limiting(self, client: TestClient, db_session: Session):
-        """Test report generation with rate limiting."""
-        # Create a user with limited rate limits
-        user = Mock()
-        user.id = 1
-        user.email = "test@example.com"
-        user.role = "viewer"
-        
-        # Mock the rate limiter to return False (exceeded)
-        with patch('routers.reports.ReportRateLimiter') as mock_rate_limiter_class:
-            mock_rate_limiter = Mock()
-            mock_rate_limiter.check_rate_limit.return_value = False
-            mock_rate_limiter.get_rate_limit_info.return_value = {
-                'limit': 20,
-                'current_usage': 20,
-                'remaining': 0,
-                'reset_time': '2024-01-01T01:00:00',
-                'operation_type': 'report_generation',
-                'user_role': 'viewer'
-            }
-            mock_rate_limiter_class.return_value = mock_rate_limiter
-            
-            with patch('routers.reports.get_current_user', return_value=user):
-                response = client.post("/api/v1/reports/generate", json={
-                    "report_type": "client",
-                    "export_format": "json",
-                    "filters": {}
-                })
-                
-                assert response.status_code == 429
-                assert "rate limit exceeded" in response.json()["detail"]["message"].lower()
-    
-    def test_download_report_with_access_control(self, client: TestClient, db_session: Session):
-        """Test report download with access control."""
-        user = Mock()
-        user.id = 1
-        user.email = "test@example.com"
-        user.role = "user"
-        
-        # Mock the history service to return None (no access)
-        with patch('routers.reports.ReportHistoryService') as mock_history_service_class:
-            mock_history_service = Mock()
-            mock_history_service.get_report_history.return_value = None
-            mock_history_service_class.return_value = mock_history_service
-            
-            with patch('routers.reports.get_current_user', return_value=user):
-                response = client.get("/api/v1/reports/download/123")
-                
-                assert response.status_code == 404
-                assert "not found" in response.json()["detail"].lower()
-    
-    def test_template_access_validation(self, client: TestClient, db_session: Session):
-        """Test template access validation."""
-        user = Mock()
-        user.id = 2
-        user.email = "test@example.com"
-        user.role = "user"
-        
-        # Mock template service to simulate access denied
-        with patch('routers.reports.ReportTemplateService') as mock_template_service_class:
-            mock_template_service = Mock()
-            mock_template_service.get_template.side_effect = Exception("Access denied")
-            mock_template_service_class.return_value = mock_template_service
-            
-            with patch('routers.reports.get_current_user', return_value=user):
-                response = client.put("/api/v1/reports/templates/1", json={
-                    "name": "Updated Template"
-                })
-                
-                # Should get an error due to access control
-                assert response.status_code in [403, 404, 500]
+    """The report endpoints refuse what they should."""
+
+    USER = SimpleNamespace(id=1, email="test@example.com", role="user", is_superuser=False)
+
+    @staticmethod
+    def _refusal(coroutine):
+        with pytest.raises(HTTPException) as refused:
+            asyncio.run(coroutine)
+        return refused.value
+
+    def test_generate_report_with_rate_limiting(self, monkeypatch):
+        limiter = Mock()
+        limiter.check_rate_limit.return_value = False
+        limiter.get_rate_limit_info.return_value = {
+            'limit': 20, 'current_usage': 20, 'remaining': 0, 'reset_time': '2024-01-01T01:00:00',
+        }
+        report_service = Mock()
+        monkeypatch.setattr(generate, "ReportRateLimiter", lambda db: limiter)
+        monkeypatch.setattr(generate, "ReportAuditService", lambda db: Mock())
+        monkeypatch.setattr(generate, "get_report_service", lambda db: report_service)
+
+        error = self._refusal(generate.generate_report.__wrapped__(
+            request=ReportGenerateRequest(report_type="client", export_format="json", filters={}),
+            background_tasks=Mock(), http_request=None, db=Mock(), current_user=self.USER,
+        ))
+
+        assert error.status_code == 429
+        assert "rate limit exceeded" in error.detail["message"].lower()
+        report_service.generate_report.assert_not_called()
+
+    def test_download_of_a_report_the_user_cannot_see(self, monkeypatch):
+        service = Mock()
+        service.get_report_history.return_value = None
+        monkeypatch.setattr(history, "ReportHistoryService", lambda db: service)
+        monkeypatch.setattr(history, "ReportAuditService", lambda db: Mock())
+
+        error = self._refusal(history.download_report.__wrapped__(
+            report_id=123, http_request=None, db=Mock(), current_user=self.USER,
+        ))
+
+        assert error.status_code == 404
+        service.get_report_history.assert_called_once_with(123, self.USER.id)
+
+    def test_update_of_a_template_the_user_cannot_see(self, monkeypatch):
+        service = Mock()
+        service.get_template.side_effect = TemplateAccessError("Access denied")
+        monkeypatch.setattr(templates, "ReportTemplateService", lambda db: service)
+
+        error = self._refusal(templates.update_report_template.__wrapped__(
+            template_id=1, template=ReportTemplateUpdate(name="Updated Template"),
+            db=Mock(), current_user=self.USER,
+        ))
+
+        assert error.status_code == 404
+        service.update_template.assert_not_called()
+
+    def test_delete_of_a_template_the_user_cannot_see(self, monkeypatch):
+        service = Mock()
+        service.get_template.side_effect = TemplateAccessError("Access denied")
+        monkeypatch.setattr(templates, "ReportTemplateService", lambda db: service)
+
+        error = self._refusal(templates.delete_report_template.__wrapped__(
+            template_id=1, db=Mock(), current_user=self.USER,
+        ))
+
+        assert error.status_code == 404
+        service.delete_template.assert_not_called()
+
+    def test_delete_of_a_report_the_user_cannot_see(self, monkeypatch):
+        service = Mock()
+        service.delete_report_file.return_value = False
+        monkeypatch.setattr(history, "require_component_permission", lambda *a, **k: None, raising=False)
+        monkeypatch.setattr(history, "ReportHistoryService", lambda db: service)
+
+        error = self._refusal(history.delete_report_file.__wrapped__(
+            report_id=123, db=Mock(), current_user=self.USER,
+        ))
+
+        assert error.status_code == 404
 
 
 @pytest.fixture
 def db_session():
     """Mock database session."""
     return Mock(spec=Session)
-
-
-@pytest.fixture
-def client():
-    """Test client."""
-    return TestClient(app)
 
 
 # Additional test utilities

@@ -90,7 +90,7 @@ class ReportHistoryService:
             Created ReportHistory instance
         """
         try:
-            expires_at = datetime.now() + timedelta(days=expires_in_days)
+            expires_at = datetime.now(timezone.utc) + timedelta(days=expires_in_days)
             
             report_history = ReportHistory(
                 report_type=report_type,
@@ -372,7 +372,7 @@ class ReportHistoryService:
             Dictionary with cleanup statistics
         """
         try:
-            now = datetime.now()
+            now = datetime.now(timezone.utc)
 
             # Find expired reports
             expired_reports = self.db.query(ReportHistory).filter(
@@ -495,7 +495,7 @@ class ReportHistoryService:
             ).count()
 
             # Count expired reports
-            now = datetime.now()
+            now = datetime.now(timezone.utc)
             stats["expired_reports"] = self.db.query(ReportHistory).filter(
                 ReportHistory.expires_at < now
             ).count()

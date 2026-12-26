@@ -675,7 +675,7 @@ class ReportCacheService:
                     'access_count': entry.access_count,
                     'last_accessed': entry.last_accessed.isoformat() if entry.last_accessed else None,
                     'compressed': entry.compressed,
-                    'ttl_remaining': max(0, (entry.expires_at - datetime.now()).total_seconds())
+                    'ttl_remaining': max(0, (entry.expires_at - datetime.now(timezone.utc)).total_seconds())
                 })
             
             return entries

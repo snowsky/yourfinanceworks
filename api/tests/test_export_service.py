@@ -131,19 +131,35 @@ class TestExportServiceCSVGeneration:
         reader = csv.DictReader(io.StringIO(csv_text))
         rows = list(reader)
         
-        # Verify header
-        assert 'file_name' in reader.fieldnames
-        assert 'document_type' in reader.fieldnames
-        assert 'vendor' in reader.fieldnames
-        assert 'amount' in reader.fieldnames
+        # A mixed batch has the columns of every document type in it, once each
+        for column in ('file_name', 'vendor', 'category', 'client_name', 'subtotal', 'transactions'):
+            assert reader.fieldnames.count(column) == 1
+        assert reader.fieldnames[-2:] == ['attachment_paths', 'error_message']
         
         # Verify data
         assert len(rows) == 3
         assert rows[0]['file_name'] == 'invoice_001.pdf'
-        assert rows[0]['vendor'] == 'Acme Corp'
         assert rows[0]['amount'] == '1250.00'
+        assert rows[1]['vendor'] == 'Office Depot'
+        assert rows[1]['category'] == 'Office Supplies'
+        assert rows[1]['date'] == '2025-11-02'
+        assert rows[1]['subtotal'] == ''
         assert rows[2]['status'] == 'failed'
         assert rows[2]['error_message'] == 'OCR extraction failed: Image quality too low'
+
+    @pytest.mark.parametrize("index, expected", [
+        (0, ExportService.CSV_COLUMNS_INVOICE),
+        (1, ExportService.CSV_COLUMNS_EXPENSE),
+        (2, ExportService.CSV_COLUMNS_STATEMENT),
+    ])
+    def test_a_single_type_batch_keeps_its_own_columns(
+        self, export_service, mock_db, sample_batch_job, sample_batch_files, index, expected
+    ):
+        mock_db.query.return_value.filter.return_value.first.return_value = sample_batch_job
+        mock_db.query.return_value.filter.return_value.order_by.return_value.all.return_value = [sample_batch_files[index]]
+
+        header = export_service.generate_csv(job_id="test-job-123").decode().splitlines()[0]
+        assert header.split(',') == expected
 
     def test_generate_csv_custom_fields(self, export_service, mock_db, sample_batch_job, sample_batch_files):
         """Test CSV generation with custom field selection"""
@@ -188,7 +204,7 @@ class TestExportServiceCSVGeneration:
     def test_build_csv_row_with_line_items(self, export_service, sample_batch_files):
         """Test CSV row building with line items serialization"""
         batch_file = sample_batch_files[0]  # Has line_items
-        columns = export_service.CSV_COLUMNS
+        columns = export_service.CSV_COLUMNS_EXPENSE
         
         row = export_service._build_csv_row(batch_file, columns)
         
@@ -200,7 +216,7 @@ class TestExportServiceCSVGeneration:
     def test_build_csv_row_with_attachment_paths(self, export_service, sample_batch_files):
         """Test CSV row building with comma-separated attachment paths"""
         batch_file = sample_batch_files[0]
-        columns = export_service.CSV_COLUMNS
+        columns = export_service.CSV_COLUMNS_EXPENSE
         
         row = export_service._build_csv_row(batch_file, columns)
         
@@ -273,7 +289,7 @@ class TestExportServiceS3Upload:
             mock_s3_client.generate_presigned_url.return_value = "https://s3.amazonaws.com/test-bucket/file.csv"
             mock_boto3_client.return_value = mock_s3_client
             
-            with patch('services.export_service.ExportDestinationService', return_value=mock_dest_service):
+            with patch('core.services.export_service.ExportDestinationService', return_value=mock_dest_service):
                 url = await export_service.upload_to_s3(
                     csv_content=csv_content,
                     destination_config=sample_s3_destination,
@@ -298,7 +314,7 @@ class TestExportServiceS3Upload:
             # Missing secret_access_key and bucket_name
         }
         
-        with patch('services.export_service.ExportDestinationService', return_value=mock_dest_service):
+        with patch('core.services.export_service.ExportDestinationService', return_value=mock_dest_service):
             with pytest.raises(ValueError, match="Missing required S3 credentials"):
                 await export_service.upload_to_s3(
                     csv_content=csv_content,
@@ -409,6 +425,12 @@ class TestExportServiceGoogleDriveUpload:
 class TestExportServiceRetryLogic:
     """Test retry logic for upload failures"""
 
+    @pytest.fixture(autouse=True)
+    def waits(self):
+        """Record the waits between attempts instead of sitting through them"""
+        with patch('asyncio.sleep', new_callable=AsyncMock) as sleep:
+            yield sleep
+
     @pytest.mark.asyncio
     async def test_upload_with_retry_success_first_attempt(self, export_service, mock_db, sample_s3_destination):
         """Test successful upload on first attempt"""
@@ -426,7 +448,7 @@ class TestExportServiceRetryLogic:
         assert url == "https://s3.url"
 
     @pytest.mark.asyncio
-    async def test_upload_with_retry_success_after_failures(self, export_service, mock_db, sample_s3_destination):
+    async def test_upload_with_retry_success_after_failures(self, export_service, mock_db, sample_s3_destination, waits):
         """Test successful upload after initial failures"""
         csv_content = b"test"
         
@@ -449,6 +471,7 @@ class TestExportServiceRetryLogic:
         
         assert url == "https://s3.url"
         assert call_count == 3
+        assert [call.args[0] for call in waits.await_args_list] == ExportService.RETRY_DELAYS[:2]
 
     @pytest.mark.asyncio
     async def test_upload_with_retry_all_attempts_fail(self, export_service, mock_db, sample_s3_destination):

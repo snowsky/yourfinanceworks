@@ -73,6 +73,8 @@ async def get_report_history(
             total=total
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to get report history: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
@@ -264,6 +266,8 @@ async def delete_report_file(
     except ReportHistoryError as e:
         logger.warning(f"Report deletion error: {str(e)}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to delete report file: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
@@ -285,6 +289,8 @@ async def get_storage_stats(
         history_service = ReportHistoryService(db)
         return history_service.get_storage_stats()
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to get storage stats: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
@@ -321,6 +327,8 @@ async def cleanup_expired_reports(
     except ReportHistoryError as e:
         logger.warning(f"Cleanup error: {str(e)}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to cleanup expired reports: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
@@ -357,6 +365,8 @@ async def cleanup_orphaned_files(
     except ReportHistoryError as e:
         logger.warning(f"Cleanup error: {str(e)}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to cleanup orphaned files: {str(e)}")
         logger.error(f"Traceback: {traceback.format_exc()}")
