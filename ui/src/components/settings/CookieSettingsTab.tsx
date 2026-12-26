@@ -51,8 +51,9 @@ export const CookieSettingsTab: React.FC = () => {
   // Mutations
   const saveMutation = useMutation({
     mutationFn: async (newPrefs: typeof preferences) => {
-      consentManager.setCategoryConsent('analytics', newPrefs.analytics);
-      consentManager.setCategoryConsent('marketing', newPrefs.marketing);
+      // Saving here answers the consent banner too, so it must not ask again.
+      consentManager.setConsentStatus('custom');
+      consentManager.setConsentPreferences({ analytics: newPrefs.analytics, marketing: newPrefs.marketing });
 
       // Dispatch event for other components to react to changes
       window.dispatchEvent(new CustomEvent('cookieConsentChange', {

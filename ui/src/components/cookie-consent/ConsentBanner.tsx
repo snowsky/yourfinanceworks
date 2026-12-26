@@ -77,7 +77,8 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
       document.addEventListener('keydown', handleKeyDown);
       // Auto-focus on the banner when it becomes visible for screen readers
       const focusTimer = setTimeout(() => {
-        bannerRef.current?.focus();
+        // Not while a dialog (such as the preferences) has the keyboard
+        if (!document.activeElement?.closest('[aria-modal="true"]')) bannerRef.current?.focus();
       }, 350); // Wait for animation to complete
 
       return () => {
