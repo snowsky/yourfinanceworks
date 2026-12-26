@@ -14,7 +14,7 @@
 - ✅ `src/hooks/__tests__/useNotifications.test.ts`
 
 ### 3. Integration Test Example
-- ✅ `src/__tests__/InvoiceWorkflow.integration.test.tsx`
+- ✅ `src/__tests__/ExpenseApprovalIntegration.test.tsx`
 
 ### 4. Documentation (4 guides)
 - ✅ `TEST_IMPROVEMENTS.md` - Comprehensive improvement guide

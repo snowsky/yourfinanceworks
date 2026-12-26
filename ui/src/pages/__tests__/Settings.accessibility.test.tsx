@@ -27,7 +27,7 @@ describe('settings navigation', () => {
 
     await user.keyboard('{ArrowDown}');
 
-    const selected = screen.getByRole('tab', { name: 'settings.tabs.appearance', selected: true });
+    const selected = await screen.findByRole('tab', { name: 'settings.tabs.appearance', selected: true });
     expect(selected).toHaveFocus();
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', selected.id);
   });
