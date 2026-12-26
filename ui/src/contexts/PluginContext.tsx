@@ -1256,7 +1256,7 @@ export const PluginProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const initError = pluginInitializationErrors[plugin.id];
     let status: Plugin['status'] = 'inactive';
 
-    if (initError) {
+    if (initError || plugin.initializationError) {
       status = 'error';
     } else if (enabledPlugins.includes(plugin.id)) {
       status = 'active';
@@ -1267,7 +1267,8 @@ export const PluginProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return {
       ...plugin,
       enabled: enabledPlugins.includes(plugin.id),
-      initializationError: initError?.error,
+      // Discovery sets its own error when the server could not load the plugin.
+      initializationError: initError?.error ?? plugin.initializationError,
       lastInitAttempt: initError?.lastAttempt,
       status
     };

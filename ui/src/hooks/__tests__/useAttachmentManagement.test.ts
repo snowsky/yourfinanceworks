@@ -1,57 +1,65 @@
 import { renderHook, waitFor, act } from '@testing-library/react'
-import { vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { useAttachmentManagement } from '../useAttachmentManagement'
 
-vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+const invoiceApi = vi.hoisted(() => ({
+  uploadAttachment: vi.fn(), deleteAttachment: vi.fn(), previewAttachmentBlob: vi.fn(),
 }))
+vi.mock('@/lib/api', () => ({ invoiceApi, API_BASE_URL: '' }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+
+const pdf = (name = 'test.pdf') => new File(['pdf'], name, { type: 'application/pdf' })
+const invoice = { id: 7, attachments: [{ id: 1, filename: 'old.pdf' }, { id: 2, filename: 'keep.pdf' }] } as any
 
 describe('useAttachmentManagement', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+  beforeEach(() => vi.clearAllMocks())
+
+  it('starts empty for a new invoice', () => {
+    const { result } = renderHook(() => useAttachmentManagement({}))
+
+    expect(result.current.invoiceAttachments).toEqual([])
+    expect(result.current.existingAttachments).toEqual([])
   })
 
-  it('initializes with no attachment', () => {
-    const { result } = renderHook(() => useAttachmentManagement())
-    expect(result.current.invoiceAttachment).toBeNull()
+  it('starts with the file a new invoice was created from', async () => {
+    const file = pdf()
+    const { result } = renderHook(() => useAttachmentManagement({ attachment: file }))
+
+    await waitFor(() => expect(result.current.invoiceAttachments).toEqual([file]))
   })
 
-  it('handles file selection', async () => {
-    const { result } = renderHook(() => useAttachmentManagement())
-    const file = new File(['pdf content'], 'test.pdf', { type: 'application/pdf' })
+  it('adds and removes files before saving', () => {
+    const { result } = renderHook(() => useAttachmentManagement({}))
 
-    await act(async () => {
-      result.current.handleFileSelect(file)
-    })
+    act(() => result.current.addFiles([pdf('a.pdf'), pdf('b.pdf')]))
+    act(() => result.current.removeNewFile(0))
 
-    await waitFor(() => {
-      expect(result.current.invoiceAttachment).toBeDefined()
-    })
+    expect(result.current.invoiceAttachments.map((f) => f.name)).toEqual(['b.pdf'])
   })
 
-  it('validates file type', async () => {
-    const { result } = renderHook(() => useAttachmentManagement())
-    const invalidFile = new File(['content'], 'test.txt', { type: 'text/plain' })
+  it('uploads every file, and names the one that failed', async () => {
+    invoiceApi.uploadAttachment.mockRejectedValueOnce(new Error('too big')).mockResolvedValueOnce({ id: 9 })
+    const { result } = renderHook(() => useAttachmentManagement({}))
+    act(() => result.current.addFiles([pdf('a.pdf'), pdf('b.pdf')]))
 
-    await act(async () => {
-      result.current.handleFileSelect(invalidFile)
-    })
+    let uploaded: unknown
+    await act(async () => { uploaded = await result.current.uploadAttachments(7) })
 
-    expect(result.current.invoiceAttachment).toBeNull()
+    expect(uploaded).toEqual([{ id: 9 }])
+    expect(toast.error).toHaveBeenCalledWith('Failed to upload a.pdf')
+    expect(result.current.isUploading).toBe(false)
   })
 
-  it('clears attachment', async () => {
-    const { result } = renderHook(() => useAttachmentManagement())
-    const file = new File(['pdf'], 'test.pdf', { type: 'application/pdf' })
+  it('takes a saved file off the list only once the server has deleted it', async () => {
+    invoiceApi.deleteAttachment.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})
+    const { result } = renderHook(() => useAttachmentManagement({ invoice, isEdit: true }))
 
-    await act(async () => {
-      result.current.handleFileSelect(file)
-    })
+    await act(async () => { await result.current.deleteAttachment(1) })
+    expect(result.current.existingAttachments).toHaveLength(2)
 
-    await act(async () => {
-      result.current.deleteAttachment()
-    })
-
-    expect(result.current.invoiceAttachment).toBeNull()
+    await act(async () => { await result.current.deleteAttachment(1) })
+    expect(invoiceApi.deleteAttachment).toHaveBeenLastCalledWith(7, 1)
+    expect(result.current.existingAttachments.map((a) => a.id)).toEqual([2])
   })
 })

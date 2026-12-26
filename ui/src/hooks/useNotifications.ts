@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { Notification } from '@/components/notifications/NotificationBell';
 
 const MAX_NOTIFICATIONS = 50;
+let added = 0; // keeps ids apart when several arrive in the same millisecond
 
 export function useNotifications() {
   // Notifications are now ephemeral - they don't persist across page reloads
@@ -22,7 +23,7 @@ export function useNotifications() {
     actionUrl?: string
   ) => {
     const notification: Notification = {
-      id: Date.now().toString(),
+      id: `${Date.now()}-${added++}`,
       type,
       title,
       message,

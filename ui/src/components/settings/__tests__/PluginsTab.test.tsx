@@ -1,411 +1,160 @@
-import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
-import { userEvent } from '@testing-library/user-event';
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PluginsTab } from '../PluginsTab';
 import { PluginProvider } from '@/contexts/PluginContext';
 
-// Mock the translation hook
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-  }),
+const state = vi.hoisted(() => ({
+  enabled: [] as string[],
+  available: undefined as string[] | undefined,
+  registry: [] as object[],
+  superuser: false,
+  licensed: true,
+  request: vi.fn(),
 }));
 
-// Mock sonner toast
-vi.mock('sonner', () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-  },
-}));
-
-// Mock FeatureContext
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig<object>()), apiRequest: state.request }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { is_superuser: state.superuser } }) }));
 vi.mock('@/contexts/FeatureContext', () => ({
-  FeatureProvider: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="mock-feature-provider">{children}</div>
-  ),
   useFeatures: () => ({
-    isFeatureEnabled: vi.fn(() => true),
-    isFeatureExpired: vi.fn(() => false),
-    features: [],
+    isFeatureEnabled: (id: string) => id === 'plugin_management' || state.licensed,
+    isFeatureExpired: () => false,
+    isFeatureReadOnly: () => false,
     loading: false,
-    error: null,
-    refreshFeatures: vi.fn(),
+    refetch: vi.fn(),
   }),
 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 
-describe('PluginsTab Enhanced Metadata Display', () => {
-  let mockLocalStorage: any;
+const show = async (isAdmin = true) => {
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BrowserRouter>
+        <PluginProvider><PluginsTab isAdmin={isAdmin} /></PluginProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
+  );
+  await screen.findByText('Investment Management');
+  return view;
+};
+const toggle = () => screen.getByRole('switch', { name: 'Investment Management' });
+const posts = () => state.request.mock.calls.filter(([, options]) => options?.method === 'POST').map(([path]) => path);
 
+describe('PluginsTab', () => {
   beforeEach(() => {
-    // Mock localStorage
-    mockLocalStorage = {
-      getItem: vi.fn(),
-      setItem: vi.fn(),
-      removeItem: vi.fn(),
-      clear: vi.fn(),
-      length: 0,
-      key: vi.fn(),
-    };
-    Object.defineProperty(window, 'localStorage', {
-      value: mockLocalStorage,
-      writable: true,
+    Object.assign(state, { enabled: [], available: undefined, registry: [], superuser: false, licensed: true });
+    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === 'user' ? '{"id":1}' : null));
+    state.request.mockReset().mockImplementation((path: string) => {
+      if (path === '/plugins/settings') return Promise.resolve({ enabled_plugins: state.enabled, available_plugins: state.available });
+      const change = path.match(/^\/plugins\/settings\/(.+)\/(enable|disable)$/);
+      if (change) state.enabled = change[2] === 'enable' ? [change[1]] : [];
+      return Promise.resolve({ plugins: state.registry });
     });
-
-    // Mock window.dispatchEvent
-    vi.spyOn(window, 'dispatchEvent').mockImplementation(() => true);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  it('describes each plugin', async () => {
+    await show();
 
-  it('should display enhanced plugin metadata including icons, status, and additional info', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
-
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Check that plugin name is displayed
-    expect(screen.getByText('Investment Management')).toBeInTheDocument();
-
-    // Check that plugin description is displayed
-    expect(screen.getByText(/Track portfolios, holdings, transactions, and investment performance analytics/)).toBeInTheDocument();
-
-    // Check that version badge is displayed
-    expect(screen.getByText('v1.0.0')).toBeInTheDocument();
-
-    // Check that author is displayed
-    expect(screen.getByText('YourFinanceWORKS')).toBeInTheDocument();
-
-    // Check that category badge is displayed
-    expect(screen.getByText('finance')).toBeInTheDocument();
-
-    // Check that license requirement badge is displayed
-    expect(screen.getByText('commercial')).toBeInTheDocument();
-
-    // Check that status indicator is displayed
-    expect(screen.getByText('Inactive')).toBeInTheDocument();
-
-    // Check that rating is displayed
-    expect(screen.getByText('4.8')).toBeInTheDocument();
-
-    // Check that download count is displayed
-    expect(screen.getByText('1,250 downloads')).toBeInTheDocument();
-
-    // Check that last updated date is displayed
-    expect(screen.getByText(/Updated/)).toBeInTheDocument();
-
-    // Check that homepage and repository buttons are displayed
+    expect(screen.getByText(/Track portfolios, holdings, transactions/)).toBeInTheDocument();
+    expect(screen.getAllByText('v1.0.0')).toHaveLength(2);
+    expect(screen.getByText('Projects & Time Tracking')).toBeInTheDocument();
+    expect(screen.getAllByText('Inactive')).toHaveLength(2);
     expect(screen.getByText('Homepage')).toBeInTheDocument();
-    expect(screen.getByText('Repository')).toBeInTheDocument();
   });
 
-  it('should display proper status colors and icons for different plugin states', async () => {
-    mockLocalStorage.getItem.mockReturnValue('["investments"]'); // Plugin enabled
+  it('turns a plugin on, saves it on the server, and still shows it next time', async () => {
+    const { unmount } = await show();
+    expect(toggle()).not.toBeChecked();
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
+    fireEvent.click(toggle());
 
-    // Wait for plugins to load and initialize
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Check that the plugin card has the enabled styling (blue ring)
-    const pluginCard = screen.getByText('Investment Management').closest('.ring-2');
-    expect(pluginCard).toBeInTheDocument();
-
-    // Check that status shows as Active when enabled and initialized
-    await waitFor(() => {
-      expect(screen.getByText('Active')).toBeInTheDocument();
-    });
+    await waitFor(() => expect(toggle()).toBeChecked());
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(posts()).toEqual(['/plugins/settings/investments/enable']);
+    unmount();
+    await show();
+    expect(toggle()).toBeChecked();
   });
 
-  it('should show admin access warning for non-admin users', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
+  it('turns a plugin off', async () => {
+    state.enabled = ['investments'];
+    await show();
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={false} />
-      </PluginProvider>
-    );
+    fireEvent.click(toggle());
 
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(posts()).toEqual(['/plugins/settings/investments/disable']);
+  });
 
-    // Check that admin access warning is displayed (use getAllByText since there are multiple instances)
-    expect(screen.getAllByText(/Administrator Access Required/)).toHaveLength(2); // One general warning, one per plugin
+  it('puts the switch back and says why when the server refuses', async () => {
+    await show();
+    state.request.mockRejectedValue(new Error('Plugin limit reached'));
+
+    fireEvent.click(toggle());
+
+    expect(await screen.findByText(/Plugin limit reached/)).toBeInTheDocument();
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+  });
+
+  it('lets only administrators change plugins', async () => {
+    await show(false);
+
     expect(screen.getByText(/Plugin management is restricted to administrators only/)).toBeInTheDocument();
+    expect(toggle()).toBeDisabled();
+    expect(screen.queryByText('Manage Data Access')).not.toBeInTheDocument();
   });
 
-  it('should display license requirement messaging when license is not available', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
+  it('locks a commercial plugin without a license', async () => {
+    state.licensed = false;
+    state.registry = [{ name: 'payroll', description: 'Pay your staff', version: '1.0.0', author: 'Acme', license_tier: 'commercial' }];
+    await show();
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Since we mocked isFeatureEnabled to return true, the license should be available
-    // To test license requirement, we would need to mock it differently
-    // For now, just verify the component renders correctly
-    expect(screen.getByText('Investment Management')).toBeInTheDocument();
+    expect(screen.getByText(/requires a commercial license/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'payroll' })).toBeDisabled();
+    expect(toggle()).toBeEnabled();
   });
 
-  it('should show initialization error when plugin fails to initialize', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
+  it('locks a plugin the organization was not given', async () => {
+    state.available = ['time-tracking'];
+    await show();
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // The test environment should show successful initialization by default
-    // To test error states, we would need to mock the initialization to fail
-    // For now, we'll just verify the component renders without errors
-    expect(screen.getByText('Investment Management')).toBeInTheDocument();
+    expect(screen.getByText(/has not been granted to your organization/)).toBeInTheDocument();
+    expect(toggle()).toBeDisabled();
   });
 
-  it('should display refresh button and handle plugin discovery refresh', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
+  it('shows why a plugin on the server could not load', async () => {
+    state.registry = [{ name: 'payroll', description: 'Pay your staff', version: '1.0.0', author: 'Acme', load_error: 'missing module' }];
+    await show();
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Check that refresh button is displayed
-    expect(screen.getByText('Refresh Plugins')).toBeInTheDocument();
-
-    // Check that the refresh icon is present
-    const refreshButton = screen.getByText('Refresh Plugins').closest('button');
-    expect(refreshButton).toBeInTheDocument();
+    expect(screen.getByText(/missing module/)).toBeInTheDocument();
   });
 
-  it('should handle empty plugin state gracefully', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
+  it('finds newly installed plugins when refreshed', async () => {
+    await show();
+    state.registry = [{ name: 'payroll', description: 'Pay your staff', version: '1.0.0', author: 'Acme' }];
 
-    // Mock empty plugin discovery
-    vi.spyOn(React, 'useEffect').mockImplementation((effect, deps) => {
-      if (deps && deps.length === 0) {
-        // Mock empty plugin discovery
-        effect();
-      }
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh Plugins' }));
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // The component should still render the header and refresh button
-    await waitFor(() => {
-      expect(screen.getByText('Plugin Management')).toBeInTheDocument();
-    });
-
-    expect(screen.getByText('Refresh Plugins')).toBeInTheDocument();
+    expect(await screen.findByText('payroll')).toBeInTheDocument();
   });
 
-  it('should handle plugin toggle operations correctly', async () => {
-    const user = userEvent.setup();
-    mockLocalStorage.getItem.mockReturnValue('[]');
+  it('searches by name', async () => {
+    await show();
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Find the toggle switch
-    const toggleSwitch = screen.getByRole('switch');
-    expect(toggleSwitch).toBeInTheDocument();
-    expect(toggleSwitch).not.toBeChecked();
-
-    // Toggle the plugin on
-    await user.click(toggleSwitch);
-
-    // Wait for the toggle to complete
-    await waitFor(() => {
-      expect(toggleSwitch).toBeChecked();
-    });
+    fireEvent.change(screen.getByPlaceholderText('Search plugins...'), { target: { value: 'time' } });
+    expect(screen.queryByText('Investment Management')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Search plugins...'), { target: { value: 'zzz' } });
+    expect(screen.getByText('No plugins match your search')).toBeInTheDocument();
   });
 
-  it('should disable toggle for non-admin users', async () => {
-    const user = userEvent.setup();
-    mockLocalStorage.getItem.mockReturnValue('[]');
+  it('offers installing from Git to super administrators only', async () => {
+    const { unmount } = await show();
+    expect(screen.queryByText('Install from Git')).not.toBeInTheDocument();
+    unmount();
 
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={false} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Find the toggle switch
-    const toggleSwitch = screen.getByRole('switch');
-    expect(toggleSwitch).toBeInTheDocument();
-    expect(toggleSwitch).toBeDisabled();
-
-    // Attempt to toggle should not work
-    await user.click(toggleSwitch);
-    expect(toggleSwitch).not.toBeChecked();
-  });
-
-  it('should show loading state during plugin operations', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
-
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Initially should show loading
-    expect(screen.getByText('Loading plugins...')).toBeInTheDocument();
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Loading should be gone
-    expect(screen.queryByText('Loading plugins...')).not.toBeInTheDocument();
-  });
-
-  it('should handle storage errors and display appropriate warnings', async () => {
-    mockLocalStorage.getItem.mockImplementation(() => {
-      throw new Error('Storage error');
-    });
-
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Should show storage warning
-    await waitFor(() => {
-      expect(screen.getByText(/Storage Issue/)).toBeInTheDocument();
-    });
-  });
-
-  it('should handle discovery errors and display appropriate warnings', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
-
-    // Mock discovery errors by modifying the context behavior
-    const originalConsoleWarn = console.warn;
-    console.warn = vi.fn();
-
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Restore console.warn
-    console.warn = originalConsoleWarn;
-  });
-
-  it('should handle refresh button click correctly', async () => {
-    const user = userEvent.setup();
-    mockLocalStorage.getItem.mockReturnValue('[]');
-
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Find and click refresh button
-    const refreshButton = screen.getByText('Refresh Plugins');
-    await user.click(refreshButton);
-
-    // Button should still be present (refresh completed)
-    expect(screen.getByText('Refresh Plugins')).toBeInTheDocument();
-  });
-
-  it('should display plugin metadata links correctly', async () => {
-    mockLocalStorage.getItem.mockReturnValue('[]');
-
-    render(
-      <PluginProvider>
-        <PluginsTab isAdmin={true} />
-      </PluginProvider>
-    );
-
-    // Wait for plugins to load
-    await waitFor(() => {
-      expect(screen.getByText('Investment Management')).toBeInTheDocument();
-    });
-
-    // Check that homepage and repository buttons are clickable
-    const homepageButton = screen.getByText('Homepage');
-    const repositoryButton = screen.getByText('Repository');
-
-    expect(homepageButton).toBeInTheDocument();
-    expect(repositoryButton).toBeInTheDocument();
-
-    // These buttons should be clickable
-    expect(homepageButton.closest('button')).not.toBeDisabled();
-    expect(repositoryButton.closest('button')).not.toBeDisabled();
+    state.superuser = true;
+    await show();
+    expect(screen.getByText('Install from Git')).toBeInTheDocument();
   });
 });

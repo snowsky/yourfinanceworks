@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { CurrencyDisplay } from '@/components/ui/currency-display';
 import { Separator } from '@/components/ui/separator';
 import {
     Plus,
@@ -41,7 +42,8 @@ interface PendingItem {
     id: number;
     type: 'expense' | 'invoice' | 'approval';
     title: string;
-    amount?: string;
+    amount?: number;
+    currency?: string;
     daysOverdue?: number;
     priority?: 'high' | 'medium' | 'low';
 }
@@ -73,7 +75,8 @@ export function QuickActions() {
                             id: approval.id,
                             type: 'approval' as const,
                             title: `Expense #${approval.expense_id}`,
-                            amount: `$${approval.expense?.amount || 0}`,
+                            amount: approval.expense?.amount,
+                            currency: approval.expense?.currency,
                             priority: 'high' as const
                         }));
 
@@ -328,8 +331,10 @@ export function QuickActions() {
                                         </div>
                                         <div>
                                             <div className="font-medium text-sm">{item.title}</div>
-                                            {item.amount && (
-                                                <div className="text-xs text-muted-foreground">{item.amount}</div>
+                                            {item.amount != null && (
+                                                <div className="text-xs text-muted-foreground">
+                                                    <CurrencyDisplay amount={item.amount} currency={item.currency} />
+                                                </div>
                                             )}
                                         </div>
                                     </div>
@@ -337,7 +342,7 @@ export function QuickActions() {
                                         {item.priority === 'high' && (
                                             <Badge variant="destructive" className="text-xs">High</Badge>
                                         )}
-                                        <Button size="sm" variant="outline" className="text-xs">
+                                        <Button size="sm" variant="outline" className="text-xs" onClick={() => navigate('/approvals')}>
                                             {t('dashboard.pending_items.review')}
                                         </Button>
                                     </div>

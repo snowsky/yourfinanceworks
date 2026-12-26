@@ -23,7 +23,7 @@ vi.mock('sonner', () => ({
 describe('useInvoiceForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    ;(api.clientApi.getClients as any).mockResolvedValue([])
+    ;(api.clientApi.getClients as any).mockResolvedValue({ items: [], total: 0 })
     ;(api.settingsApi.getSettings as any).mockResolvedValue({})
     ;(api.discountRulesApi.getDiscountRules as any).mockResolvedValue([])
     ;(api.tenantApi.getTenantInfo as any).mockResolvedValue({ default_currency: 'USD' })
@@ -39,7 +39,7 @@ describe('useInvoiceForm', () => {
     const mockClients = [
       { id: 1, name: 'Client A', email: 'a@example.com' },
     ]
-    ;(api.clientApi.getClients as any).mockResolvedValue(mockClients)
+    ;(api.clientApi.getClients as any).mockResolvedValue({ items: mockClients, total: 1 })
 
     const { result } = renderHook(() => useInvoiceForm({}))
 

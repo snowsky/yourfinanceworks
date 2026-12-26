@@ -1,5 +1,5 @@
-import { renderHook, waitFor, act } from '@testing-library/react'
-import { vi } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNotifications } from '../useNotifications'
 
 vi.mock('sonner', () => ({
@@ -16,47 +16,45 @@ describe('useNotifications', () => {
     expect(result.current.notifications).toEqual([])
   })
 
-  it('adds notification', async () => {
+  it('adds the newest notification first, unread', () => {
     const { result } = renderHook(() => useNotifications())
 
-    await act(async () => {
-      result.current.addNotification('Test message', 'info')
-    })
+    act(() => { result.current.addNotification('success', 'First', 'one') })
+    act(() => { result.current.addNotification('error', 'Second', 'two', '/expenses') })
 
-    await waitFor(() => {
-      expect(result.current.notifications.length).toBeGreaterThan(0)
-    })
+    expect(result.current.notifications).toMatchObject([
+      { type: 'error', title: 'Second', message: 'two', actionUrl: '/expenses', read: false },
+      { type: 'success', title: 'First', message: 'one', read: false },
+    ])
   })
 
-  it('removes notification', async () => {
+  it('marks only the chosen one as read, even when several arrive at once', () => {
     const { result } = renderHook(() => useNotifications())
-
-    await act(async () => {
-      result.current.addNotification('Test', 'info')
+    let first = ''
+    act(() => {
+      first = result.current.addNotification('error', 'First', 'one')
+      result.current.addNotification('error', 'Second', 'two')
     })
 
-    const notificationId = result.current.notifications[0]?.id
+    act(() => { result.current.markAsRead(first) })
 
-    await act(async () => {
-      result.current.removeNotification(notificationId)
-    })
-
-    await waitFor(() => {
-      expect(result.current.notifications).toEqual([])
-    })
+    expect(result.current.notifications.map((n) => [n.title, n.read])).toEqual([['Second', false], ['First', true]])
   })
 
-  it('clears all notifications', async () => {
+  it('keeps the latest 50', () => {
     const { result } = renderHook(() => useNotifications())
 
-    await act(async () => {
-      result.current.addNotification('Test 1', 'info')
-      result.current.addNotification('Test 2', 'error')
-    })
+    act(() => { for (let i = 1; i <= 51; i++) result.current.addNotification('success', `n${i}`, '') })
 
-    await act(async () => {
-      result.current.clearNotifications()
-    })
+    expect(result.current.notifications).toHaveLength(50)
+    expect(result.current.notifications[0].title).toBe('n51')
+  })
+
+  it('clears all notifications', () => {
+    const { result } = renderHook(() => useNotifications())
+    act(() => { result.current.addNotification('success', 'Test', '') })
+
+    act(() => { result.current.clearAll() })
 
     expect(result.current.notifications).toEqual([])
   })

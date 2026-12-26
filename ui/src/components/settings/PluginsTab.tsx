@@ -538,6 +538,10 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
           {plugin.description}
         </CardDescription>
 
+        {plugin.initializationError && (
+          <p role="alert" className="text-sm text-destructive mb-3 break-words">{plugin.initializationError}</p>
+        )}
+
         <div className="space-y-2">
           {plugin.author && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
