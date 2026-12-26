@@ -20,6 +20,7 @@ Object.defineProperty(window, 'cancelAnimationFrame', {
 describe('ConsentBanner', () => {
   const defaultProps: ConsentBannerProps = {
     onAcceptAll: vi.fn(),
+    onRejectAll: vi.fn(),
     onManagePreferences: vi.fn(),
     visible: true,
   };

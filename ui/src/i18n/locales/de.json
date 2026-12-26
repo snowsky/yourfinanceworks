@@ -3679,8 +3679,10 @@
   },
   "cookieConsent": {
     "banner": {
-      "message": "Wir verwenden Cookies, um Ihre Erfahrung zu verbessern. Durch die Fortsetzung stimmen Sie der Verwendung von Cookies zu.",
+      "message": "Wir verwenden Cookies, um Ihre Erfahrung zu verbessern. Optionale Cookies können Sie akzeptieren oder ablehnen.",
       "acceptAll": "Alle Akzeptieren",
+      "rejectAll": "Alle Ablehnen",
+      "rejectAriaLabel": "Alle optionalen Cookies ablehnen und Banner schließen",
       "managePreferences": "Einstellungen Verwalten",
       "ariaLabel": "Cookie-Einverständnis-Benachrichtigung",
       "acceptAriaLabel": "Alle Cookies akzeptieren und Banner schließen",

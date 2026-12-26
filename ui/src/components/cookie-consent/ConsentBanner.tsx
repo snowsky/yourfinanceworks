@@ -8,6 +8,7 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
   primaryColor,
   darkMode = false,
   onAcceptAll,
+  onRejectAll,
   onManagePreferences,
   visible
 }) => {
@@ -162,6 +163,16 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
             data-action="manage"
           >
             {t('cookieConsent.banner.managePreferences')}
+          </button>
+          <button
+            type="button"
+            className="cookie-banner__button cookie-banner__button--primary"
+            onClick={onRejectAll}
+            aria-label={t('cookieConsent.banner.rejectAriaLabel')}
+            aria-describedby="cookie-message"
+            data-action="reject"
+          >
+            {t('cookieConsent.banner.rejectAll')}
           </button>
           <button
             ref={acceptButtonRef}

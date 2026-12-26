@@ -226,6 +226,11 @@ export const CookieConsentBanner = forwardRef<CookieConsentRef, CookieConsentPro
     }
   }, [currentPreferences, consentManager, handleConsentChange]);
 
+  // Handle "Reject All" button click: saved like any other choice, with nothing optional
+  const handleRejectAll = useCallback(() => {
+    handlePreferenceSave({ analytics: false, marketing: false });
+  }, [handlePreferenceSave]);
+
   // Programmatic control methods
   const clearConsent = useCallback(() => {
     try {
@@ -303,6 +308,7 @@ export const CookieConsentBanner = forwardRef<CookieConsentRef, CookieConsentPro
         primaryColor={primaryColor}
         darkMode={effectiveDarkMode}
         onAcceptAll={handleAcceptAll}
+        onRejectAll={handleRejectAll}
         onManagePreferences={handleManagePreferences}
         visible={showBanner}
       />

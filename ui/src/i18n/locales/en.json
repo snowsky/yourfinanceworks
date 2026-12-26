@@ -4916,8 +4916,10 @@
   },
   "cookieConsent": {
     "banner": {
-      "message": "We use cookies to improve your experience. By continuing, you agree to our use of cookies.",
+      "message": "We use cookies to improve your experience. You can accept or reject the optional ones.",
       "acceptAll": "Accept All",
+      "rejectAll": "Reject All",
+      "rejectAriaLabel": "Reject all optional cookies and dismiss this banner",
       "managePreferences": "Manage Preferences",
       "ariaLabel": "Cookie consent notification",
       "acceptAriaLabel": "Accept all cookies and dismiss this banner",

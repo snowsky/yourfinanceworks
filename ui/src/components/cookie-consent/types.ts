@@ -46,6 +46,8 @@ export interface ConsentBannerProps {
   primaryColor?: string;
   darkMode?: boolean;
   onAcceptAll: () => void;
+  /** Refuses every optional cookie; the answer counts as given. */
+  onRejectAll: () => void;
   onManagePreferences: () => void;
   visible: boolean;
 }
