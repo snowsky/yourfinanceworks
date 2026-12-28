@@ -8,6 +8,7 @@ import { DiscountRule } from "@/lib/api";
 import { FormValues } from "@/hooks/useInvoiceForm";
 import { ProfessionalCard } from "@/components/ui/professional-card";
 import { Tag, Percent, Info } from "lucide-react";
+import { formatCurrencyAmount } from "@/lib/money";
 import { InvoiceSectionHeader } from "./InvoiceSectionHeader";
 import { Badge } from "@/components/ui/badge";
 
@@ -40,13 +41,7 @@ export function InvoiceDiscountSection({
 }: InvoiceDiscountSectionProps) {
   const { t } = useTranslation();
   const currencyCode = (form.watch("currency") || "USD").trim().toUpperCase();
-  const money = (amount: number) => {
-    try {
-      return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode }).format(amount);
-    } catch {
-      return `${currencyCode} ${amount.toFixed(2)}`;
-    }
-  };
+  const money = (amount: number) => formatCurrencyAmount(amount, currencyCode);
   const currencySymbol = (() => {
     try {
       return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode })

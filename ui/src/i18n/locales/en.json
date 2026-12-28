@@ -1121,8 +1121,20 @@
       "items": "At least one item is required",
       "paid_amount": "Paid amount cannot be negative",
       "tax_amount": "Tax amount cannot be negative",
-      "tax_rate": "Tax rate cannot be negative"
-    }
+      "tax_rate": "Tax rate cannot be negative",
+      "overpaid": "Paid amount can't be more than the invoice total",
+      "partial_payment": "For a partial payment, enter more than 0 and less than the invoice total"
+    },
+    "status_has_payments": "To go back to Draft or Pending, set the paid amount to 0.",
+    "paid_amount_hint": "Change this to record or remove a payment.",
+    "payment_will_be_recorded": "Saving will record a payment of {{amount}}.",
+    "payment_will_be_removed": "Saving will remove {{amount}} of recorded payments.",
+    "view_recorded_payments": "View recorded payments",
+    "overpaid_by": "Overpaid by",
+    "remove_payments_title": "Remove recorded payments?",
+    "remove_payments_description": "This removes {{amount}} from this invoice's payments, newest first. It can't be undone.",
+    "remove_payments_confirm": "Remove and save",
+    "status_before_payment": "Status from before the payment"
   },
   "clients": {
     "picker": {

@@ -766,7 +766,9 @@
       "items": "Se requiere al menos un artículo",
       "paid_amount": "El importe pagado no puede ser negativo",
       "tax_amount": "El importe del impuesto no puede ser negativo",
-      "tax_rate": "El tipo de impuesto no puede ser negativo"
+      "tax_rate": "El tipo de impuesto no puede ser negativo",
+      "overpaid": "El importe pagado no puede superar el total de la factura",
+      "partial_payment": "Para un pago parcial, introduce más de 0 y menos del total de la factura"
     },
     "discount_and_summary": "Descuento y total",
     "approval_notes": "Notas",
@@ -812,7 +814,17 @@
     "submitted_for_approval": "¡Factura enviada para aprobación!",
     "this_invoice_will_be_submitted_for_approval": "Esta factura se enviará para aprobación",
     "trigger_review": "Iniciar revisión",
-    "waiting_for_approval_from": "Esperando la aprobación de"
+    "waiting_for_approval_from": "Esperando la aprobación de",
+    "status_has_payments": "Para volver a Borrador o Pendiente, pon el importe pagado en 0.",
+    "paid_amount_hint": "Cámbialo para registrar o eliminar un pago.",
+    "payment_will_be_recorded": "Al guardar se registrará un pago de {{amount}}.",
+    "payment_will_be_removed": "Al guardar se eliminarán {{amount}} de los pagos registrados.",
+    "view_recorded_payments": "Ver pagos registrados",
+    "overpaid_by": "Pagado de más",
+    "remove_payments_title": "¿Eliminar pagos registrados?",
+    "remove_payments_description": "Se eliminarán {{amount}} de los pagos de esta factura, empezando por los más recientes. No se puede deshacer.",
+    "remove_payments_confirm": "Eliminar y guardar",
+    "status_before_payment": "Estado anterior al pago"
   },
   "clients": {
     "picker": {

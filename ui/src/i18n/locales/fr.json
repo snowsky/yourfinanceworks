@@ -786,7 +786,9 @@
       "items": "Au moins un article est requis",
       "paid_amount": "Le montant payé ne peut pas être négatif",
       "tax_amount": "Le montant de la taxe ne peut pas être négatif",
-      "tax_rate": "Le taux de taxe ne peut pas être négatif"
+      "tax_rate": "Le taux de taxe ne peut pas être négatif",
+      "overpaid": "Le montant payé ne peut pas dépasser le total de la facture",
+      "partial_payment": "Pour un paiement partiel, saisissez plus de 0 et moins que le total de la facture"
     },
     "approval_notes": "Notes",
     "approved_by": "Approuvée par",
@@ -829,7 +831,17 @@
     "submitted_for_approval": "Facture soumise pour approbation !",
     "this_invoice_will_be_submitted_for_approval": "Cette facture sera soumise pour approbation",
     "trigger_review": "Lancer la vérification",
-    "waiting_for_approval_from": "En attente de l'approbation de"
+    "waiting_for_approval_from": "En attente de l'approbation de",
+    "status_has_payments": "Pour revenir à Brouillon ou En attente, mettez le montant payé à 0.",
+    "paid_amount_hint": "Modifiez ce montant pour enregistrer ou supprimer un paiement.",
+    "payment_will_be_recorded": "L'enregistrement ajoutera un paiement de {{amount}}.",
+    "payment_will_be_removed": "L'enregistrement supprimera {{amount}} de paiements enregistrés.",
+    "view_recorded_payments": "Voir les paiements enregistrés",
+    "overpaid_by": "Trop-perçu",
+    "remove_payments_title": "Supprimer des paiements enregistrés ?",
+    "remove_payments_description": "{{amount}} seront retirés des paiements de cette facture, en commençant par les plus récents. Cette action est irréversible.",
+    "remove_payments_confirm": "Supprimer et enregistrer",
+    "status_before_payment": "Statut d'avant le paiement"
   },
   "clients": {
     "picker": {

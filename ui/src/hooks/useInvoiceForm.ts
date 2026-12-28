@@ -29,7 +29,7 @@ const buildFormSchema = (t: (key: string) => string) => {
     date,
     dueDate: date,
     status: z.enum(["draft", "pending", "paid", "partially_paid", "overdue", "cancelled", "pending_approval", "approved", "rejected", "sent"] as const),
-    paidAmount: z.number().min(0, t("invoices.validation.paid_amount")).optional(),
+    paidAmount: optionalNumber(t("invoices.validation.paid_amount")),
     items: z.array(z.object({
       description: required(t("invoices.validation.item_description")),
       quantity: positive(t("invoices.validation.item_quantity")),
