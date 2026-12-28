@@ -70,4 +70,42 @@ describe('InvoiceForm dates', () => {
     await waitFor(() => expect(save.create).toHaveBeenCalled())
     expect(save.create.mock.calls[0][0]).toMatchObject({ date: '2026-03-01', due_date: '2026-03-31' })
   })
+
+  const saved = (over = {}) => ({
+    id: 23, number: 'INV-0023', client_id: 1, client_name: 'Client A',
+    created_at: '2026-03-01T00:00:00+00:00', date: '2026-03-01T00:00:00+00:00', due_date: '2026-03-31T00:00:00',
+    amount: 10, currency: 'USD', paid_amount: 0, status: 'draft', notes: '', items, is_recurring: false, ...over,
+  }) as any
+
+  it.each(['Europe/Berlin', 'America/New_York'])('shows the stored dates, and sends the invoice date only once changed, in %s', async (zone) => {
+    vi.stubEnv('TZ', zone)
+    save.update.mockReset().mockRejectedValue(new Error('stop here'))
+
+    render(<InvoiceForm invoice={saved()} isEdit />)
+    await waitFor(() => expect(screen.getByText('Client A')).toBeInTheDocument())
+    expect(screen.getByLabelText('Invoice Date')).toHaveValue('2026-03-01')
+    expect(screen.getByLabelText('Due Date')).toHaveValue('2026-03-31')
+
+    fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '2026-04-15' } })
+    await submit()
+    await waitFor(() => expect(save.update).toHaveBeenCalledTimes(1))
+    expect(save.update.mock.calls[0][1].due_date).toBe('2026-04-15')
+    expect(save.update.mock.calls[0][1]).not.toHaveProperty('date')
+
+    fireEvent.change(screen.getByLabelText('Invoice Date'), { target: { value: '2026-03-02' } })
+    await waitFor(() => { fireEvent.submit(document.querySelector('form')!); expect(save.update).toHaveBeenCalledTimes(2) })
+    expect(save.update.mock.calls[1][1].date).toBe('2026-03-02')
+  })
+
+  it('will not save without a due date', async () => {
+    save.update.mockReset()
+    render(<InvoiceForm invoice={saved()} isEdit />)
+    await waitFor(() => expect(screen.getByText('Client A')).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText('Due Date'), { target: { value: '' } })
+    await submit()
+
+    expect(await screen.findByText('Enter a valid date')).toBeInTheDocument()
+    expect(save.update).not.toHaveBeenCalled()
+  })
 })

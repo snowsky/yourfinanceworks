@@ -1,16 +1,14 @@
-import React, { useState } from "react";
-import { ProfessionalButton } from "@/components/ui/professional-button";
-import { ChevronLeft, Save, Loader2, FileText } from "lucide-react";
+import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import { FileText, Loader2, Paperclip } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 
-// Custom hooks
-import { useInvoiceForm } from "@/hooks/useInvoiceForm";
+import { FormValues, useInvoiceForm } from "@/hooks/useInvoiceForm";
 import { useClientManagement } from "@/hooks/useClientManagement";
 import { useAttachmentManagement } from "@/hooks/useAttachmentManagement";
 
-// Sub-components
 import { InvoiceClientSection } from "./InvoiceClientSection";
 import { InvoiceItemsSection } from "./InvoiceItemsSection";
 import { InvoiceDiscountSection } from "./InvoiceDiscountSection";
@@ -19,19 +17,24 @@ import { InvoiceNotesSection } from "./InvoiceNotesSection";
 import { InvoiceTaxSection } from "./InvoiceTaxSection";
 import { InvoiceAttachmentSection } from "./InvoiceAttachmentSection";
 import { InvoicePaymentSection } from "./InvoicePaymentSection";
+import { NewClientDialog } from "./NewClientDialog";
 
-// UI Components
 import { Form } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { CurrencySelector } from "@/components/ui/currency-selector";
 import { invoiceApi, Invoice, approvalApi, getErrorMessage } from "@/lib/api";
 import { canEditInvoice } from "@/utils/auth";
-import { useQueryClient } from "@tanstack/react-query";
 import { useFeatures } from "@/contexts/FeatureContext";
-import { todayDateString } from '@/lib/utils';
+import { todayDateString } from "@/lib/utils";
+
+/** Submit buttons outside the form point at it with `form={INVOICE_FORM_ID}`. */
+export const INVOICE_FORM_ID = "invoice-form";
+
+export interface InvoiceFormState {
+  /** Loaded, with at least one client to invoice. */
+  ready: boolean;
+  dirty: boolean;
+  submitting: boolean;
+}
 
 interface InvoiceFormProps {
   invoice?: Invoice;
@@ -41,14 +44,11 @@ interface InvoiceFormProps {
   attachment?: File | null;
   prefillNewClient?: { name?: string; email?: string; address?: string; phone?: string } | null;
   openNewClientOnInit?: boolean;
-  renderButtons?: boolean;
-  onFormSubmit?: () => Promise<void>;
-  onFormCancel?: () => void;
-  onClientCreated?: () => void;
   submitForApproval?: boolean;
   approverIdForApproval?: number;
-  submitButtonRef?: React.RefObject<HTMLButtonElement | null>;
-  onSubmitStateChange?: (isSubmitting: boolean) => void;
+  onStateChange?: (state: InvoiceFormState) => void;
+  /** Filled with a function that returns the current values for the preview endpoint. */
+  previewRef?: MutableRefObject<(() => Record<string, unknown>) | null>;
   canEditPayment?: boolean;
 }
 
@@ -60,32 +60,16 @@ export function InvoiceForm({
   attachment,
   prefillNewClient,
   openNewClientOnInit,
-  renderButtons = true,
-  onFormSubmit,
-  onFormCancel,
-  onClientCreated,
   submitForApproval = false,
   approverIdForApproval,
-  submitButtonRef,
-  onSubmitStateChange,
+  onStateChange,
+  previewRef,
   canEditPayment = false
 }: InvoiceFormProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const { isFeatureEnabled } = useFeatures();
-
-  // Form state
-  // Monotonic counter for stable React keys on new (non-persisted) line items
-  const [itemKeyCounter, setItemKeyCounter] = useState(0);
-  const [selectedTemplate, setSelectedTemplate] = useState<string>(() => {
-    return localStorage.getItem('invoice-template') || 'modern';
-  });
-
-  // Persist template selection
-  React.useEffect(() => {
-    localStorage.setItem('invoice-template', selectedTemplate);
-  }, [selectedTemplate]);
 
   // Custom hooks
   const invoiceForm = useInvoiceForm({
@@ -104,22 +88,11 @@ export function InvoiceForm({
     tenantInfo: invoiceForm.tenantInfo
   });
 
-  // Wrapper for client creation that calls the callback
-  const handleCreateClientWithCallback = async () => {
-    try {
-      const newClient = await clientManagement.handleCreateClient();
-      // Auto-select the newly created client in the dropdown
-      if (newClient && newClient.id) {
-        invoiceForm.form.setValue('client', newClient.id.toString());
-        invoiceForm.form.trigger('client');
-      }
-      // Call the onClientCreated callback if provided
-      if (onClientCreated) {
-        onClientCreated();
-      }
-    } catch (error) {
-      // Error is already handled in the hook, but we re-throw to maintain behavior
-      throw error;
+  // Select the new client straight away
+  const createClient = async () => {
+    const newClient = await clientManagement.handleCreateClient();
+    if (newClient?.id) {
+      invoiceForm.form.setValue('client', newClient.id.toString(), { shouldDirty: true, shouldValidate: true });
     }
   };
 
@@ -129,232 +102,175 @@ export function InvoiceForm({
     isEdit
   });
 
-  // Form submission
-  const onSubmit = async (data: any) => {
-    // Prevent double submission
-    if (invoiceForm.submitting) {
-      return;
-    }
+  const { form, loading, submitting } = invoiceForm;
+  const ready = !loading && invoiceForm.clients.length > 0;
+  const dirty = form.formState.isDirty || attachmentManagement.invoiceAttachments.length > 0;
 
+  useEffect(() => {
+    onStateChange?.({ ready, dirty, submitting });
+  }, [onStateChange, ready, dirty, submitting]);
+
+  // An imported PDF can name a client who isn't in the list yet: offer to add them.
+  const { setNewClientForm, setShowNewClientDialog } = clientManagement;
+  const offeredClient = useRef(false);
+  useEffect(() => {
+    if (loading || !openNewClientOnInit || !prefillNewClient || offeredClient.current) return;
+    offeredClient.current = true;
+    setNewClientForm({
+      name: prefillNewClient.name || "",
+      email: prefillNewClient.email || "",
+      phone: prefillNewClient.phone || "",
+      address: prefillNewClient.address || "",
+      preferred_currency: "",
+    });
+    setShowNewClientDialog(true);
+  }, [loading, openNewClientOnInit, prefillNewClient, setNewClientForm, setShowNewClientDialog]);
+
+  // Everything create, update and preview have in common
+  const buildPayload = (data: FormValues) => {
+    const customFields: Record<string, unknown> = {};
+    for (const { key, value } of data.customFields || []) {
+      if (key?.trim()) customFields[key.trim()] = value;
+    }
+    if (data.taxAmount !== undefined && data.taxAmount !== null) customFields.tax_amount = Number(data.taxAmount);
+    if (data.taxRate !== undefined && data.taxRate !== null) customFields.tax_rate = Number(data.taxRate);
+
+    const items = data.items.map((item) => ({
+      id: item.id,
+      description: item.description || '',
+      quantity: Number(item.quantity) || 1,
+      price: Number(item.price) || 0,
+      inventory_item_id: item.inventory_item_id,
+      unit_of_measure: item.unit_of_measure,
+    }));
+    const rule = data.discountType === "rule" ? invoiceForm.appliedDiscountRule : null;
+
+    return {
+      amount: invoiceForm.calculateTotal(items),
+      subtotal: invoiceForm.calculateSubtotal(items),
+      discount_type: rule ? rule.discount_type : data.discountType,
+      discount_value: rule ? rule.discount_value : (data.discountValue || 0),
+      currency: data.currency,
+      due_date: data.dueDate ? todayDateString(data.dueDate) : '',
+      notes: data.notes || "",
+      status: data.status,
+      client_id: Number(data.client),
+      paid_amount: data.paidAmount || 0,
+      items,
+      is_recurring: data.isRecurring,
+      recurring_frequency: data.recurringFrequency,
+      custom_fields: customFields,
+      show_discount_in_pdf: data.showDiscountInPdf,
+      payer: data.payer,
+      labels: (data.labels || []).filter((label) => label.trim()).slice(0, 10),
+    };
+  };
+
+  useEffect(() => {
+    if (!previewRef) return;
+    previewRef.current = () => {
+      const data = form.getValues();
+      const payload = buildPayload(data);
+      return {
+        ...payload,
+        number: data.invoiceNumber || undefined,
+        date: data.date ? todayDateString(data.date) : undefined,
+        due_date: payload.due_date || undefined,
+        client_id: payload.client_id || undefined,
+        items: payload.items.map(({ id: _itemId, ...item }) => item),
+      };
+    };
+    return () => { previewRef.current = null; };
+  });
+
+  const uploadPending = async (invoiceId: number) => {
+    const files = attachmentManagement.invoiceAttachments.length;
+    if (!files) return;
+    // Files that fail are each named in their own message.
+    const uploaded = await attachmentManagement.uploadAttachments(invoiceId);
+    if (uploaded.length === files) toast.success(t('invoices.attachments_uploaded'));
+  };
+
+  const submitToApprover = async (invoiceId: number, notes: string) => {
+    if (!submitForApproval || !approverIdForApproval) return;
+    try {
+      await approvalApi.submitInvoiceForApproval(invoiceId, { approver_id: approverIdForApproval, notes });
+      toast.success(t('invoices.submitted_for_approval'));
+    } catch (error) {
+      console.error('Failed to submit invoice for approval:', error);
+      toast.error(t('invoices.failed_to_submit_for_approval'));
+    }
+  };
+
+  // handleSubmit has already validated the values and moved focus to the first problem.
+  const onSubmit = async (data: FormValues) => {
+    if (submitting) return;
     invoiceForm.setSubmitting(true);
-    onSubmitStateChange?.(true);
 
-    // Check if this is a payment-only update (approved invoice with payment editing allowed)
-    const isPaymentOnlyUpdate = isEdit && invoice && canEditPayment && !canEditInvoice(invoice);
-
-    // For payment-only updates, skip full form validation and only validate paid amount
-    if (isPaymentOnlyUpdate) {
-      const paidAmount = invoiceForm.form.getValues("paidAmount") || 0;
-      if (paidAmount < 0) {
-        toast.error("Paid amount cannot be negative");
-        invoiceForm.setSubmitting(false);
-        onSubmitStateChange?.(false);
-        return;
-      }
-    } else {
-      // Validate after setting submitting state (full validation for normal updates)
-      const isValid = await invoiceForm.form.trigger();
-      if (!isValid) {
-        toast.error("Please fix validation errors before submitting");
-        invoiceForm.setSubmitting(false);
-        onSubmitStateChange?.(false);
-        return;
-      }
-    }
     try {
       if (isEdit && invoice) {
-        const customFields = (data.customFields || []).reduce((acc: Record<string, any>, { key, value }: any) => {
-          if (key?.trim()) acc[key.trim()] = value;
-          return acc;
-        }, {});
-        if (data.taxAmount !== undefined && data.taxAmount !== null) {
-          customFields.tax_amount = Number(data.taxAmount);
-        }
-        if (data.taxRate !== undefined && data.taxRate !== null) {
-          customFields.tax_rate = Number(data.taxRate);
-        }
+        const paymentOnly = canEditPayment && !canEditInvoice(invoice);
+        const { savedDate } = invoiceForm;
+        const payload = buildPayload(data);
 
-        // Check if this is a payment-only update (approved invoice with payment editing allowed)
-        const isPaymentOnlyUpdate = canEditPayment && !canEditInvoice(invoice);
+        await invoiceApi.updateInvoice(invoice.id, paymentOnly
+          ? { paid_amount: data.paidAmount || 0 }
+          : {
+            ...payload,
+            items: payload.items.map((item) => ({ ...item, amount: item.quantity * item.price })),
+            // The server keeps the invoice date in created_at, so leave it alone unless it changed.
+            ...(savedDate && todayDateString(savedDate) !== todayDateString(data.date) && { date: todayDateString(data.date) }),
+          } as any);
 
-        if (isPaymentOnlyUpdate) {
-          // For payment-only updates, only send the paid_amount field
-          const paymentUpdateData = {
-            paid_amount: data.paidAmount || 0
-          };
+        if (!paymentOnly) await uploadPending(invoice.id);
+        toast.success(t(paymentOnly ? 'invoices.payment_updated' : 'invoices.invoice_updated'));
 
-          await invoiceApi.updateInvoice(invoice.id, paymentUpdateData);
-          toast.success("Payment updated successfully!");
-
-          if (onInvoiceUpdate) {
-            const updatedInvoice = await invoiceApi.getInvoice(invoice.id);
-            onInvoiceUpdate(updatedInvoice);
-          }
-
-          await queryClient.invalidateQueries({ queryKey: ['invoices'] });
-          navigate("/invoices");
-          return;
-        }
-
-        // Update existing invoice (full update)
-        const submittedItems = data.items.map((item: any) => ({
-          description: item.description || '',
-          quantity: Number(item.quantity) || 1,
-          price: Number(item.price) || 0,
-          amount: (Number(item.quantity) || 1) * (Number(item.price) || 0),
-          id: item.id,
-          inventory_item_id: item.inventory_item_id,
-          unit_of_measure: item.unit_of_measure
-        }));
-
-        const updateData = {
-          amount: invoiceForm.calculateTotal(submittedItems),
-          subtotal: invoiceForm.calculateSubtotal(submittedItems),
-          discount_type: data.discountType === "rule" && invoiceForm.appliedDiscountRule ?
-            invoiceForm.appliedDiscountRule.discount_type : data.discountType,
-          discount_value: data.discountType === "rule" && invoiceForm.appliedDiscountRule ?
-            invoiceForm.appliedDiscountRule.discount_value : (data.discountValue || 0),
-          currency: data.currency,
-          due_date: data.dueDate ? todayDateString(data.dueDate) : '',
-          notes: data.notes || "",
-          status: data.status,
-          client_id: Number(data.client),
-          paid_amount: data.paidAmount || 0,
-          items: submittedItems,
-          is_recurring: data.isRecurring,
-          recurring_frequency: data.recurringFrequency,
-          custom_fields: customFields,
-          show_discount_in_pdf: data.showDiscountInPdf,
-          payer: data.payer,
-          labels: (data.labels || []).filter((label: string) => label.trim()).slice(0, 10),
-        };
-
-        await invoiceApi.updateInvoice(invoice.id, updateData);
-
-        // Handle attachment upload for updates
-        if (attachmentManagement.invoiceAttachments.length > 0) {
-          try {
-            await attachmentManagement.uploadAttachments(invoice.id);
-            toast.success("Invoice updated with attachments successfully!");
-          } catch {
-            toast.success("Invoice updated successfully, but some attachments failed to upload");
-          }
-        } else {
-          toast.success("Invoice updated successfully!");
-        }
-
-        if (onInvoiceUpdate) {
-          const updatedInvoice = await invoiceApi.getInvoice(invoice.id);
-          onInvoiceUpdate(updatedInvoice);
-        }
-
-        // Handle approval submission if requested (for edited invoices)
-        if (submitForApproval && approverIdForApproval) {
-          try {
-            await approvalApi.submitInvoiceForApproval(invoice.id, {
-              approver_id: approverIdForApproval,
-              notes: t('invoices.auto_submitted_for_approval_after_edit')
-            });
-            toast.success(t('invoices.submitted_for_approval'));
-          } catch (approvalError) {
-            console.error('Failed to submit invoice for approval:', approvalError);
-            toast.error(t('invoices.failed_to_submit_for_approval', 'Invoice updated but failed to submit for approval'));
-          }
-        }
-
-        await queryClient.invalidateQueries({ queryKey: ['invoices'] });
-        navigate("/invoices");
+        if (onInvoiceUpdate) onInvoiceUpdate(await invoiceApi.getInvoice(invoice.id));
+        if (!paymentOnly) await submitToApprover(invoice.id, t('invoices.auto_submitted_for_approval_after_edit'));
       } else {
-        const customFields = (data.customFields || []).reduce((acc: Record<string, any>, { key, value }: any) => {
-          if (key?.trim()) acc[key.trim()] = value;
-          return acc;
-        }, {});
-        if (data.taxAmount !== undefined && data.taxAmount !== null) {
-          customFields.tax_amount = Number(data.taxAmount);
-        }
-        if (data.taxRate !== undefined && data.taxRate !== null) {
-          customFields.tax_rate = Number(data.taxRate);
-        }
-
-        // Create new invoice
-        const submittedItems = data.items.map((item: any) => ({
-          description: item.description || '',
-          quantity: Number(item.quantity) || 1,
-          price: Number(item.price) || 0,
-          inventory_item_id: item.inventory_item_id,
-          unit_of_measure: item.unit_of_measure
-        }));
-
-        const invoiceData = {
+        const payload = buildPayload(data);
+        const newInvoice = await invoiceApi.createInvoice({
+          ...payload,
           number: data.invoiceNumber || undefined,
-          client_id: Number(data.client),
-          date: data.date ? todayDateString(data.date) : '',
-          due_date: data.dueDate ? todayDateString(data.dueDate) : '',
-          amount: invoiceForm.calculateTotal(submittedItems),
-          subtotal: invoiceForm.calculateSubtotal(submittedItems),
-          discount_type: data.discountType === "rule" && invoiceForm.appliedDiscountRule ?
-            invoiceForm.appliedDiscountRule.discount_type : data.discountType,
-          discount_value: data.discountType === "rule" && invoiceForm.appliedDiscountRule ?
-            invoiceForm.appliedDiscountRule.discount_value : (data.discountValue || 0),
-          currency: data.currency,
-          paid_amount: data.paidAmount || 0,
-          status: data.status,
-          notes: data.notes || "",
-          items: submittedItems,
-          is_recurring: data.isRecurring,
-          recurring_frequency: data.recurringFrequency,
-          custom_fields: customFields,
-          show_discount_in_pdf: data.showDiscountInPdf,
-          payer: data.payer,
-          labels: (data.labels || []).filter((label: string) => label.trim()).slice(0, 10),
-        };
+          date: todayDateString(data.date),
+          items: payload.items.map(({ id: _id, ...item }) => item),
+        } as any);
 
-        const newInvoice = await invoiceApi.createInvoice(invoiceData);
-
-        // Handle attachment upload
-        if (attachmentManagement.invoiceAttachments.length > 0) {
-          try {
-            await attachmentManagement.uploadAttachments(newInvoice.id);
-            toast.success("Invoice created with attachments successfully!");
-          } catch {
-            toast.success("Invoice created successfully, but some attachments failed to upload");
-          }
-        } else {
-          toast.success("Invoice created successfully!");
-        }
-
-        // Handle approval submission if requested
-        if (submitForApproval && approverIdForApproval) {
-          try {
-            await approvalApi.submitInvoiceForApproval(newInvoice.id, {
-              approver_id: approverIdForApproval,
-              notes: t('invoices.auto_submitted_for_approval')
-            });
-            toast.success(t('invoices.submitted_for_approval'));
-          } catch (approvalError) {
-            console.error('Failed to submit invoice for approval:', approvalError);
-            toast.error(t('invoices.failed_to_submit_for_approval', 'Invoice created but failed to submit for approval'));
-          }
-        }
-
-        await queryClient.invalidateQueries({ queryKey: ['invoices'] });
-        navigate("/invoices");
+        await uploadPending(newInvoice.id);
+        toast.success(t('invoices.create_success'));
+        await submitToApprover(newInvoice.id, t('invoices.auto_submitted_for_approval'));
       }
+
+      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      navigate("/invoices");
     } catch (error) {
       console.error(`Failed to ${isEdit ? 'update' : 'create'} invoice:`, error);
       toast.error(getErrorMessage(error, t));
       invoiceForm.setSubmitting(false);
-      onSubmitStateChange?.(false);
     }
   };
 
-  if (invoiceForm.loading) {
+  const openNewClient = useCallback(() => setShowNewClientDialog(true), [setShowNewClientDialog]);
+
+  const newClientDialog = (
+    <NewClientDialog
+      open={clientManagement.showNewClientDialog}
+      onOpenChange={(open) => {
+        setShowNewClientDialog(open);
+        if (!open) clientManagement.resetNewClientForm();
+      }}
+      form={clientManagement.newClientForm}
+      onFormChange={setNewClientForm}
+      defaultCurrency={invoiceForm.tenantInfo?.default_currency}
+      onCreate={createClient}
+    />
+  );
+
+  if (loading) {
     return (
-      <div className="w-full px-6 py-6">
-        <div className="flex items-center justify-center h-[50vh]">
-          <Loader2 className="h-8 w-8 animate-spin mr-2" />
-          <p>Loading invoice data...</p>
-        </div>
+      <div role="status" className="flex h-[50vh] items-center justify-center">
+        <Loader2 className="mr-2 h-8 w-8 animate-spin" />
+        <p>{t('editInvoice.loadingInvoiceData')}</p>
       </div>
     );
   }
@@ -362,145 +278,49 @@ export function InvoiceForm({
   if (!invoiceForm.clients.length) {
     return (
       <>
-        <div className="w-full px-6 py-6">
-          <div className="flex flex-col items-center justify-center h-[50vh] space-y-4">
-            <p className="text-lg">{t('invoices.no_clients_found')}</p>
-            <Button onClick={() => clientManagement.setShowNewClientDialog(true)}>
-              <FileText className="h-4 w-4 mr-2" />
-              {t('invoices.add_new_client')}
-            </Button>
-          </div>
+        <div className="flex h-[50vh] flex-col items-center justify-center space-y-4 text-center">
+          <p className="text-lg">{t('invoices.no_clients_found')}</p>
+          <Button type="button" onClick={openNewClient}>
+            <FileText className="mr-2 h-4 w-4" />
+            {t('invoices.add_new_client')}
+          </Button>
         </div>
-
-        {/* Client Creation Dialog - rendered even when no clients exist */}
-        <Dialog
-          open={clientManagement.showNewClientDialog}
-          onOpenChange={(open) => {
-            clientManagement.setShowNewClientDialog(open);
-            if (!open) {
-              clientManagement.resetNewClientForm();
-            }
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t('invoices.add_new_client')}</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="name">{t('invoices.name')}</Label>
-                <Input
-                  id="name"
-                  value={clientManagement.newClientForm.name}
-                  onChange={(e) => clientManagement.setNewClientForm({ ...clientManagement.newClientForm, name: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label htmlFor="email">{t('invoices.email')}</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={clientManagement.newClientForm.email}
-                  onChange={(e) => clientManagement.setNewClientForm({ ...clientManagement.newClientForm, email: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label htmlFor="phone">{t('invoices.phone')}</Label>
-                <Input
-                  id="phone"
-                  value={clientManagement.newClientForm.phone || ''}
-                  onChange={(e) => clientManagement.setNewClientForm({ ...clientManagement.newClientForm, phone: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label htmlFor="address">{t('invoices.address')}</Label>
-                <Input
-                  id="address"
-                  value={clientManagement.newClientForm.address || ''}
-                  onChange={(e) => clientManagement.setNewClientForm({ ...clientManagement.newClientForm, address: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label htmlFor="preferred_currency">{t('invoices.preferred_currency')}</Label>
-                <CurrencySelector
-                  value={clientManagement.newClientForm.preferred_currency || invoiceForm.tenantInfo?.default_currency || 'USD'}
-                  onValueChange={(val) => clientManagement.setNewClientForm({ ...clientManagement.newClientForm, preferred_currency: val })}
-                  placeholder={t('invoices.select_preferred_currency')}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => {
-                clientManagement.setShowNewClientDialog(false);
-                clientManagement.resetNewClientForm();
-              }}>
-                {t('invoices.cancel')}
-              </Button>
-              <Button onClick={handleCreateClientWithCallback}>{t('invoices.add_client')}</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {newClientDialog}
       </>
     );
   }
 
   return (
-    <div className="w-full px-6 py-6 space-y-6">
-      {/* Global attachment indicator */}
+    <>
       {attachmentManagement.invoiceAttachments.length > 0 && !isEdit && (
-        <div className="mb-4 p-4 bg-gradient-to-r from-blue-50 to-green-50 border border-blue-200 rounded-lg shadow-sm">
-          <div className="flex items-center gap-3">
-            <FileText className="h-6 w-6 text-primary" />
-            <div className="flex-1">
-              <h4 className="text-sm font-semibold text-foreground">
-                📄 {attachmentManagement.invoiceAttachments.length} {attachmentManagement.invoiceAttachments.length === 1 ? 'File' : 'Files'} Ready to Upload
-              </h4>
-              <p className="text-sm text-muted-foreground">
-                <span className="font-medium">
-                  {attachmentManagement.invoiceAttachments.map(f => f.name).join(', ')}
-                </span>
-              </p>
-            </div>
-          </div>
+        <div className="mb-6 flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-foreground">
+          <Paperclip className="h-5 w-5 shrink-0 text-primary" />
+          <p className="min-w-0 break-words">
+            {t('invoices.files_attached', { names: attachmentManagement.invoiceAttachments.map((file) => file.name).join(', ') })}
+          </p>
         </div>
       )}
 
-      <Form {...invoiceForm.form}>
-        <form onSubmit={invoiceForm.form.handleSubmit(onSubmit, (errors) => {
-          console.error("Form validation errors:", errors);
-          toast.error("Please fix validation errors before submitting");
-          invoiceForm.setSubmitting(false);
-        })} className="space-y-12 pb-20">
-
-          {/* Client Section */}
+      <Form {...form}>
+        {/* The scroll margins keep a field focused by validation clear of the header and the action bar. */}
+        <form
+          id={INVOICE_FORM_ID}
+          noValidate
+          onSubmit={form.handleSubmit(onSubmit, () => toast.error(t('invoices.fix_errors')))}
+          className="space-y-8 [&_button]:scroll-my-32 [&_input]:scroll-my-32 [&_textarea]:scroll-my-32"
+        >
           <InvoiceClientSection
-            form={invoiceForm.form}
+            form={form}
             clients={invoiceForm.clients}
             isEdit={isEdit}
             isInvoicePaid={isInvoicePaid}
-            tenantInfo={invoiceForm.tenantInfo}
-            showNewClientDialog={clientManagement.showNewClientDialog}
-            setShowNewClientDialog={clientManagement.setShowNewClientDialog}
-            newClientForm={clientManagement.newClientForm}
-            setNewClientForm={clientManagement.setNewClientForm}
-            resetNewClientForm={clientManagement.resetNewClientForm}
-            handleCreateClient={handleCreateClientWithCallback}
+            onNewClient={openNewClient}
           />
 
-          {/* Items Section */}
-          <InvoiceItemsSection
-            form={invoiceForm.form}
-            isEdit={isEdit}
-            isInvoicePaid={isInvoicePaid}
-            submitting={invoiceForm.submitting}
-            itemKeyCounter={itemKeyCounter}
-            setItemKeyCounter={setItemKeyCounter}
-          />
+          <InvoiceItemsSection form={form} isInvoicePaid={isInvoicePaid} submitting={submitting} />
 
-          {/* Discount Section */}
           <InvoiceDiscountSection
-            form={invoiceForm.form}
-            isEdit={isEdit}
+            form={form}
             isInvoicePaid={isInvoicePaid}
             availableDiscountRules={invoiceForm.availableDiscountRules}
             appliedDiscountRule={invoiceForm.appliedDiscountRule}
@@ -510,26 +330,12 @@ export function InvoiceForm({
             applyDiscountRule={invoiceForm.applyDiscountRule}
           />
 
-          {/* Notes Section */}
-          <InvoiceNotesSection
-            form={invoiceForm.form}
-            isEdit={isEdit}
-          />
+          <InvoiceNotesSection form={form} />
+          <InvoiceTaxSection form={form} />
 
-          {/* Tax and Custom Fields Section */}
-          <InvoiceTaxSection
-            form={invoiceForm.form}
-          />
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            {/* Labels Section */}
-            <InvoiceLabelsSection
-              form={invoiceForm.form}
-            />
-
-            {/* Attachment Section */}
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+            <InvoiceLabelsSection form={form} />
             <InvoiceAttachmentSection
-              isEdit={isEdit}
               invoiceAttachments={attachmentManagement.invoiceAttachments}
               existingAttachments={attachmentManagement.existingAttachments}
               attachmentPreview={attachmentManagement.attachmentPreview}
@@ -544,44 +350,18 @@ export function InvoiceForm({
             />
           </div>
 
-          {/* Payment Section - Only show for approved invoices or when payment editing is allowed */}
+          {/* Only for approved invoices, or when payment editing is allowed */}
           {isEdit && (invoice?.status === 'approved' || canEditPayment) && (
             <InvoicePaymentSection
-              form={invoiceForm.form}
+              form={form}
               canEditPayment={canEditPayment}
               savedStatus={invoice?.status}
               approvalSettings={isFeatureEnabled('approvals') ? invoiceForm.settings?.invoice_settings : undefined}
             />
           )}
-
-          {/* Form Actions */}
-          {renderButtons && !isEdit && (
-            <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 p-4 bg-background/80 backdrop-blur-2xl border border-border/50 rounded-3xl shadow-2xl flex items-center gap-6 animate-in slide-in-from-bottom-10 duration-500">
-              <ProfessionalButton
-                type="button"
-                variant="outline"
-                onClick={() => onFormCancel ? onFormCancel() : navigate('/invoices')}
-                leftIcon={<ChevronLeft className="h-4 w-4" />}
-                className="rounded-2xl"
-              >
-                {t('invoices.cancel')}
-              </ProfessionalButton>
-              <ProfessionalButton
-                type="submit"
-                variant="gradient"
-                loading={invoiceForm.submitting}
-                leftIcon={<Save className="h-4 w-4" />}
-                className="rounded-2xl px-8"
-              >
-                {t('invoices.create_invoice')}
-              </ProfessionalButton>
-            </div>
-          )}
-
-          {/* Hidden submit button for external triggering */}
-          <button type="submit" style={{ display: 'none' }} ref={submitButtonRef} />
         </form>
       </Form>
-    </div>
+      {newClientDialog}
+    </>
   );
 }

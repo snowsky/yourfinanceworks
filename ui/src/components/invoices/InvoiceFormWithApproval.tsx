@@ -1,11 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
-import { InvoiceForm } from './InvoiceForm';
-import { Invoice, clientApi, approvalApi } from '@/lib/api';
-import { Loader2, AlertCircle, Users, CheckCircle, XCircle } from 'lucide-react';
+import { useState, useEffect, type MutableRefObject, type ReactNode } from 'react';
+import { INVOICE_FORM_ID, InvoiceForm, InvoiceFormState } from './InvoiceForm';
+import { InvoiceSectionHeader } from './InvoiceSectionHeader';
+import { Invoice, approvalApi } from '@/lib/api';
+import { Loader2, AlertCircle, CheckCircle, ShieldCheck, XCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ProfessionalCard } from '@/components/ui/professional-card';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -23,7 +24,9 @@ interface InvoiceFormWithApprovalProps {
   openNewClientOnInit?: boolean;
   existingApproval?: { approver_id: number };
   canEditPayment?: boolean;
-  onSubmitStateChange?: (isSubmitting: boolean) => void;
+  previewRef?: MutableRefObject<(() => Record<string, unknown>) | null>;
+  /** More of the page, shown between the form and the save bar. */
+  children?: ReactNode;
 }
 
 export function InvoiceFormWithApproval({
@@ -36,38 +39,21 @@ export function InvoiceFormWithApproval({
   openNewClientOnInit,
   existingApproval,
   canEditPayment = false,
-  onSubmitStateChange
+  previewRef,
+  children
 }: InvoiceFormWithApprovalProps) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { isFeatureEnabled } = useFeatures();
   const isApprovalsEnabled = isFeatureEnabled('approvals');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [hasClients, setHasClients] = useState(true);
-  const [loadingClients, setLoadingClients] = useState(true);
+  const [{ ready, dirty, submitting }, setFormState] = useState<InvoiceFormState>({ ready: false, dirty: false, submitting: false });
+  // Once a save is under way there is nothing left to warn about.
+  const { leave, unsavedDialog } = useUnsavedChanges(dirty && !submitting);
   const [submitForApproval, setSubmitForApproval] = useState(false);
   const [selectedApproverId, setSelectedApproverId] = useState<string>('');
   const [availableApprovers, setAvailableApprovers] = useState<Array<{ id: number; name: string; email: string }>>([]);
   const [approvalsNotLicensed, setApprovalsNotLicensed] = useState(false);
   const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryEntry | null>(null);
   const [loadingApprovalHistory, setLoadingApprovalHistory] = useState(false);
-  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const checkClients = async () => {
-      try {
-        const clientsResponse = await clientApi.getClients();
-        const clients = clientsResponse.items;
-        setHasClients(Array.isArray(clients) && clients.length > 0);
-      } catch (error) {
-        console.error('Failed to fetch clients:', error);
-        setHasClients(false);
-      } finally {
-        setLoadingClients(false);
-      }
-    };
-    checkClients();
-  }, []);
 
   useEffect(() => {
     const fetchApprovers = async () => {
@@ -80,10 +66,6 @@ export function InvoiceFormWithApproval({
         if (existingApproval && existingApproval.approver_id) {
           setSubmitForApproval(true);
           setSelectedApproverId(existingApproval.approver_id.toString());
-          console.log('🔍 Pre-populated approval state:', {
-            submitForApproval: true,
-            selectedApproverId: existingApproval.approver_id
-          });
         }
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -111,7 +93,6 @@ export function InvoiceFormWithApproval({
       try {
         setLoadingApprovalHistory(true);
         const historyResponse = await approvalApi.getInvoiceApprovalHistory(invoice.id);
-        console.log('Invoice approval history response:', historyResponse);
 
         if (invoice.status === 'pending_approval') {
           // Get pending approval
@@ -120,7 +101,6 @@ export function InvoiceFormWithApproval({
             .sort((a: any, b: any) => new Date(b.submitted_at || b.timestamp).getTime() - new Date(a.submitted_at || a.timestamp).getTime())[0];
 
           if (pendingApproval) {
-            console.log('Found pending approval:', pendingApproval);
             setApprovalHistory(pendingApproval);
           }
         } else {
@@ -130,7 +110,6 @@ export function InvoiceFormWithApproval({
             .sort((a: any, b: any) => new Date(b.decided_at || b.timestamp).getTime() - new Date(a.decided_at || a.timestamp).getTime())[0];
 
           if (completedApproval) {
-            console.log('Found completed approval:', completedApproval);
             setApprovalHistory(completedApproval);
           }
         }
@@ -145,73 +124,33 @@ export function InvoiceFormWithApproval({
     fetchApprovalHistory();
   }, [invoice?.id, invoice?.status, isEdit]);
 
-  const checkClientsAgain = async () => {
-    try {
-      setLoadingClients(true);
-      const clientsResponse = await clientApi.getClients();
-      const clients = clientsResponse.items;
-      setHasClients(Array.isArray(clients) && clients.length > 0);
-    } catch (error) {
-      console.error('Failed to fetch clients:', error);
-    } finally {
-      setLoadingClients(false);
-    }
-  };
-
-  const handleInvoiceUpdate = async (updatedInvoice: Invoice) => {
-    // Call the original callback if provided
-    if (onInvoiceUpdate) {
-      onInvoiceUpdate(updatedInvoice);
-    }
-  };
-
-  const handleFormSubmit = async () => {
-    if (submitButtonRef.current) {
-      submitButtonRef.current.click();
-    }
-  };
-
-  const handleCancel = () => {
-    navigate('/invoices');
-  };
+  const approvalIncomplete = submitForApproval && !approvalsNotLicensed && (!selectedApproverId || !isApprovalsEnabled);
 
   return (
-    <>
-      <div>
-        <InvoiceForm
-          invoice={invoice}
-          isEdit={isEdit}
-          onInvoiceUpdate={handleInvoiceUpdate}
-          initialData={initialData}
-          attachment={attachment}
-          prefillNewClient={prefillNewClient}
-          openNewClientOnInit={openNewClientOnInit}
-          renderButtons={false}
-          onFormCancel={handleCancel}
-          onClientCreated={checkClientsAgain}
-          submitForApproval={submitForApproval && !approvalsNotLicensed}
-          approverIdForApproval={selectedApproverId ? parseInt(selectedApproverId) : undefined}
-          submitButtonRef={submitButtonRef}
-          onSubmitStateChange={(val) => {
-            setIsSubmitting(val);
-            if (onSubmitStateChange) onSubmitStateChange(val);
-          }}
-          canEditPayment={canEditPayment}
-        />
-      </div>
+    <div>
+      <InvoiceForm
+        invoice={invoice}
+        isEdit={isEdit}
+        onInvoiceUpdate={onInvoiceUpdate}
+        initialData={initialData}
+        attachment={attachment}
+        prefillNewClient={prefillNewClient}
+        openNewClientOnInit={openNewClientOnInit}
+        submitForApproval={submitForApproval && !approvalsNotLicensed}
+        approverIdForApproval={selectedApproverId ? parseInt(selectedApproverId) : undefined}
+        onStateChange={setFormState}
+        previewRef={previewRef}
+        canEditPayment={canEditPayment}
+      />
 
       {/* Approval Workflow Section */}
-      {!loadingClients && hasClients && (
-        <div className="w-full px-6 py-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('invoices.approval_workflow')}</CardTitle>
-            </CardHeader>
-            <CardContent>
+      {ready && (
+        <ProfessionalCard variant="elevated" className="mt-8">
+          <InvoiceSectionHeader icon={ShieldCheck} title={t('invoices.approval_workflow')} />
               {loadingApprovalHistory ? (
                 <div className="flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span className="text-sm text-muted-foreground">Loading approval status...</span>
+                  <span className="text-sm text-muted-foreground">{t('invoices.loading_approval_status')}</span>
                 </div>
               ) : invoice?.status === 'approved' && approvalHistory ? (
                 // Show approval information for approved invoices
@@ -227,7 +166,7 @@ export function InvoiceFormWithApproval({
                         {approvalHistory.approved_by_username ||
                           approvalHistory.approver?.name ||
                           approvalHistory.approver?.email ||
-                          'Unknown'}
+                          t('common.unknown')}
                       </p>
                       {approvalHistory.decided_at && (
                         <p className="text-xs text-success mt-1">
@@ -259,7 +198,7 @@ export function InvoiceFormWithApproval({
                         {approvalHistory.rejected_by_username ||
                           approvalHistory.approver?.name ||
                           approvalHistory.approver?.email ||
-                          'Unknown'}
+                          t('common.unknown')}
                       </p>
                       {approvalHistory.decided_at && (
                         <p className="text-xs text-destructive mt-1">
@@ -296,7 +235,7 @@ export function InvoiceFormWithApproval({
                       </p>
                       <p className="text-sm text-warning">
                         {t('invoices.waiting_for_approval_from')}: {' '}
-                        {approvalHistory.approver?.name || approvalHistory.approver?.email || 'Unknown'}
+                        {approvalHistory.approver?.name || approvalHistory.approver?.email || t('common.unknown')}
                       </p>
                       {approvalHistory.submitted_at && (
                         <p className="text-xs text-warning mt-1">
@@ -321,7 +260,7 @@ export function InvoiceFormWithApproval({
                     <Alert className="mb-4 border-warning/30 bg-warning/10">
                       <AlertCircle className="h-4 w-4 text-warning" />
                       <AlertDescription className="text-warning">
-                        <strong>Note:</strong> Approval workflows are not available in your current plan. Please submit invoices directly.
+                        {t('invoices.approvals_not_in_plan')}
                       </AlertDescription>
                     </Alert>
                   )}
@@ -359,12 +298,11 @@ export function InvoiceFormWithApproval({
                           </div>
 
                           <div className="space-y-2">
-                            <Label htmlFor="approver-select" className="flex items-center gap-2 text-sm font-medium">
-                              <Users className="h-4 w-4" />
-                              {t('invoices.select_approver')} *
+                            <Label htmlFor="approver-select" >
+                              {t('invoices.select_approver')}
                             </Label>
                             <Select value={selectedApproverId} onValueChange={setSelectedApproverId}>
-                              <SelectTrigger>
+                              <SelectTrigger id="approver-select">
                                 <SelectValue placeholder={t('invoices.choose_an_approver')} />
                               </SelectTrigger>
                               <SelectContent>
@@ -382,36 +320,28 @@ export function InvoiceFormWithApproval({
                   )}
                 </>
               )}
-            </CardContent>
-          </Card>
-        </div>
+        </ProfessionalCard>
       )}
 
-      {/* Form Actions */}
-      {!isEdit && (
-        <div className="w-full px-6 py-6">
-          <div className="flex justify-end gap-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleCancel}
-              disabled={isSubmitting}
-            >
-              {t('invoices.cancel')}
-            </Button>
-            <Button
-              type="button"
-              onClick={handleFormSubmit}
-              disabled={isSubmitting || (submitForApproval && !approvalsNotLicensed && (!selectedApproverId || !isApprovalsEnabled))}
-            >
-              {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('invoices.create_invoice')}
-            </Button>
-          </div>
+      {children}
+
+      {/* Stays in reach on a long form. Actions sit on the left: the assistant button owns the right corner.
+          The negative margins cancel the page padding, so it also sits flush at the very end. */}
+      {ready && (
+        <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-8 flex flex-wrap items-center gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:-mb-8 md:px-8">
+          <Button type="submit" form={INVOICE_FORM_ID} disabled={submitting || approvalIncomplete}>
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {isEdit ? t('editInvoice.saveChanges') : t('invoices.create_invoice')}
+          </Button>
+          <Button type="button" variant="outline" onClick={() => leave('/invoices')} disabled={submitting}>
+            {t('invoices.cancel')}
+          </Button>
+          <p role="status" className="text-sm text-muted-foreground">
+            {approvalIncomplete ? t('invoices.choose_approver_to_continue') : dirty ? t('invoices.unsaved_status') : ''}
+          </p>
         </div>
       )}
-
-
-    </>
+      {unsavedDialog}
+    </div>
   );
 }

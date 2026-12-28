@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { Invoice, invoiceApi, API_BASE_URL, InvoiceAttachmentMeta } from "@/lib/api";
+import { Invoice, invoiceApi, InvoiceAttachmentMeta } from "@/lib/api";
+import { attachmentProblem } from "@/lib/invoiceAttachments";
 
 interface UseAttachmentManagementProps {
   invoice?: Invoice;
@@ -120,32 +121,32 @@ export function useAttachmentManagement({ invoice, attachment, isEdit }: UseAtta
     if (invoiceAttachments.length === 0) return [];
 
     setIsUploading(true);
-    console.log("✅ STARTING ATTACHMENTS UPLOAD for invoice:", invoiceId);
     const results = [];
     for (const file of invoiceAttachments) {
       try {
         const result = await invoiceApi.uploadAttachment(invoiceId, file);
         results.push(result);
       } catch (error) {
-        console.error(`❌ ATTACHMENT UPLOAD FAILED for ${file.name}:`, error);
-        toast.error(`Failed to upload ${file.name}`);
+        console.error("Attachment upload failed:", error);
+        toast.error(t('invoices.attachment_upload_failed', { name: file.name }));
       }
     }
 
     setInvoiceAttachments([]);
     setIsUploading(false);
-    if (results.length > 0) {
-      toast.success(t('invoices.attachments_uploaded', { count: results.length }));
-    }
     return results;
   }, [invoiceAttachments, t]);
 
   // Add file(s)
   const addFiles = useCallback((files: FileList | File[] | null) => {
     if (!files) return;
-    const newFiles = Array.from(files);
+    const newFiles = Array.from(files).filter((file) => {
+      const problem = attachmentProblem(file);
+      if (problem) toast.error(t(problem, { name: file.name }));
+      return !problem;
+    });
     setInvoiceAttachments(prev => [...prev, ...newFiles]);
-  }, []);
+  }, [t]);
 
   // Remove new file
   const removeNewFile = useCallback((index: number) => {

@@ -38,6 +38,18 @@ describe('useAttachmentManagement', () => {
     expect(result.current.invoiceAttachments.map((f) => f.name)).toEqual(['b.pdf'])
   })
 
+  it('refuses files the server would reject, and keeps the rest', () => {
+    const { result } = renderHook(() => useAttachmentManagement({}))
+    const big = pdf('big.pdf')
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
+
+    act(() => result.current.addFiles([pdf('ok.pdf'), new File(['x'], 'tool.exe'), big]))
+
+    expect(result.current.invoiceAttachments.map((f) => f.name)).toEqual(['ok.pdf'])
+    expect(toast.error).toHaveBeenCalledTimes(2)
+    expect(toast.error).toHaveBeenCalledWith('big.pdf is larger than 10 MB')
+  })
+
   it('uploads every file, and names the one that failed', async () => {
     invoiceApi.uploadAttachment.mockRejectedValueOnce(new Error('too big')).mockResolvedValueOnce({ id: 9 })
     const { result } = renderHook(() => useAttachmentManagement({}))

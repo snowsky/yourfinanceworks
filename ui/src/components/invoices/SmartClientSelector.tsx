@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { forwardRef, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronsUpDown } from "lucide-react";
@@ -27,15 +27,20 @@ interface SmartClientSelectorProps {
   onValueChange: (value: string, client: Client) => void;
   placeholder?: string;
   disabled?: boolean;
+  /** Set by FormControl, so the label and error message reach the button. */
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }
 
-export function SmartClientSelector({
+export const SmartClientSelector = forwardRef<HTMLButtonElement, SmartClientSelectorProps>(function SmartClientSelector({
   clients,
   value,
   onValueChange,
-  placeholder = "Select a client...",
-  disabled = false
-}: SmartClientSelectorProps) {
+  placeholder,
+  disabled = false,
+  ...fieldProps
+}, ref) {
   const { t } = useTranslation();
 
   const [open, setOpen] = useState(false);
@@ -117,23 +122,26 @@ export function SmartClientSelector({
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <Button
+          ref={ref}
+          {...fieldProps}
+          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn("w-full justify-between", disabled && "opacity-50 cursor-not-allowed")}
+          className={cn("w-full justify-between", fieldProps["aria-invalid"] && "border-destructive", disabled && "opacity-50 cursor-not-allowed")}
           disabled={disabled}
         >
           {selectedClient ? (
-            <div className="flex items-center space-x-2">
-              <span>{selectedClient.name}</span>
+            <div className="flex min-w-0 items-center space-x-2">
+              <span className="truncate">{selectedClient.name}</span>
               {selectedClient.balance > 0 && (
                 <Badge variant="secondary" className="text-xs">
-                  {outstandingLabel(selectedClient)} due
+                  {t("clients.picker.due", { amount: outstandingLabel(selectedClient) })}
                 </Badge>
               )}
             </div>
           ) : (
-            placeholder
+            placeholder ?? t("invoices.select_a_client")
           )}
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
@@ -159,4 +167,4 @@ export function SmartClientSelector({
       </PopoverContent>
     </Popover>
   );
-}
+});

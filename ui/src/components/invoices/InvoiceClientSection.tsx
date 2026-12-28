@@ -1,109 +1,104 @@
-import React from "react";
 import { UseFormReturn } from "react-hook-form";
-import { Plus, Users, FileText as FileTextIcon } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { CurrencySelector } from "@/components/ui/currency-selector";
 import { SmartClientSelector } from "./SmartClientSelector";
+import { InvoiceSectionHeader } from "./InvoiceSectionHeader";
 import { HelpTooltip } from "@/components/onboarding/HelpTooltip";
-import { Badge } from "@/components/ui/badge";
 import { FormField, FormItem, FormLabel, FormControl, FormMessage, FormDescription } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormValues } from "@/hooks/useInvoiceForm";
 import { ProfessionalCard } from "@/components/ui/professional-card";
 import { ProfessionalButton } from "@/components/ui/professional-button";
+import { Client } from "@/lib/api";
 
 interface InvoiceClientSectionProps {
   form: UseFormReturn<FormValues>;
-  clients: any[];
+  clients: Client[];
   isEdit: boolean;
   isInvoicePaid: boolean;
-  tenantInfo: { default_currency: string } | null;
-
-  // Client management
-  showNewClientDialog: boolean;
-  setShowNewClientDialog: (show: boolean) => void;
-  newClientForm: {
-    name: string;
-    email: string;
-    phone: string;
-    address: string;
-    preferred_currency: string;
-  };
-  setNewClientForm: (form: any) => void;
-  resetNewClientForm: () => void;
-  handleCreateClient: () => Promise<any>;
+  onNewClient: () => void;
 }
 
-export function InvoiceClientSection({
-  form,
-  clients,
-  isEdit,
-  isInvoicePaid,
-  tenantInfo,
-  showNewClientDialog,
-  setShowNewClientDialog,
-  newClientForm,
-  setNewClientForm,
-  resetNewClientForm,
-  handleCreateClient,
-}: InvoiceClientSectionProps) {
+// The year keeps its leading zeros: while someone types 2026 the input reports 0002, 0020, 0202.
+const toInputValue = (date?: Date) =>
+  date
+    ? [String(date.getFullYear()).padStart(4, "0"), date.getMonth() + 1, date.getDate()]
+        .map((part) => String(part).padStart(2, "0"))
+        .join("-")
+    : "";
+
+const fromInputValue = (value: string) => {
+  if (!value) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(2000, 0, 1);
+  date.setFullYear(year, month - 1, day);
+  return date;
+};
+
+export function InvoiceClientSection({ form, clients, isEdit, isInvoicePaid, onNewClient }: InvoiceClientSectionProps) {
   const { t } = useTranslation();
 
-  return (
-    <ProfessionalCard variant="elevated" className="overflow-hidden border-0">
-      <div className="pb-6 border-b border-border/50 mb-8">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-primary/10 rounded-xl">
-            <Users className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold text-foreground tracking-tight">{t('invoices.client_info')}</h2>
-            <p className="text-sm text-muted-foreground">
-              {t('invoices.client_section_description')}
-            </p>
-          </div>
-        </div>
-      </div>
+  const dateField = (name: "date" | "dueDate", label: string) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{label}</FormLabel>
+          <FormControl>
+            <Input
+              {...field}
+              type="date"
+              value={toInputValue(field.value)}
+              onChange={(e) => field.onChange(fromInputValue(e.target.value))}
+              disabled={isInvoicePaid}
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
 
-      <div className="grid grid-cols-1 gap-8">
+  return (
+    <ProfessionalCard variant="elevated">
+      <InvoiceSectionHeader
+        icon={Users}
+        title={t('invoices.client_and_dates')}
+        description={t('invoices.client_and_dates_description')}
+      />
+
+      <div className="grid grid-cols-1 gap-6">
         <FormField
           control={form.control}
           name="client"
           render={({ field }) => (
             <FormItem data-tour="client-selector">
-              <div className="flex items-center gap-2 mb-2">
-                <FormLabel className="text-sm font-bold text-muted-foreground uppercase tracking-wider">{t('invoices.client')}</FormLabel>
-                <HelpTooltip
-                  content={t('invoices.client_help_content')}
-                  title={t('invoices.client_help_title')}
-                />
+              <div className="flex items-center gap-2">
+                <FormLabel>{t('invoices.client')}</FormLabel>
+                <HelpTooltip content={t('invoices.client_help_content')} title={t('invoices.client_help_title')} />
               </div>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <div className="flex-1">
-                  <SmartClientSelector
-                    clients={clients}
-                    value={field.value}
-                    onValueChange={(value) => {
-                      field.onChange(value);
-                      form.trigger("client");
-                      if (value && value.trim() !== "") {
-                        form.clearErrors("client");
-                      }
-                    }}
-                    placeholder={t('invoices.select_a_client')}
-                    disabled={isInvoicePaid}
-                  />
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="min-w-0 flex-1">
+                  <FormControl>
+                    <SmartClientSelector
+                      ref={field.ref}
+                      clients={clients}
+                      value={field.value}
+                      onValueChange={(value) => field.onChange(value)}
+                      placeholder={t('invoices.select_a_client')}
+                      disabled={isInvoicePaid}
+                    />
+                  </FormControl>
                 </div>
                 {!isInvoicePaid && (
                   <ProfessionalButton
                     type="button"
                     variant="outline"
-                    onClick={() => setShowNewClientDialog(true)}
-                    className="h-11 rounded-xl"
+                    size="lg"
+                    onClick={onNewClient}
                     leftIcon={<Plus className="h-4 w-4" />}
                   >
                     {t('invoices.new_client')}
@@ -115,29 +110,21 @@ export function InvoiceClientSection({
           )}
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          {dateField("date", t('invoices.invoice_date'))}
+          {dateField("dueDate", t('invoices.due_date'))}
+
           <FormField
             control={form.control}
             name="invoiceNumber"
             render={({ field }) => (
               <FormItem>
-                <div className="flex items-center gap-2 mb-2">
-                  <FormLabel className="text-sm font-bold text-muted-foreground uppercase tracking-wider">{t('invoices.invoice_number')}</FormLabel>
-                  <Badge variant="outline" className="text-[10px] font-bold uppercase tracking-widest bg-muted/50">
-                    {t('common.optional')}
-                  </Badge>
-                </div>
+                <FormLabel>{t('invoices.invoice_number')}</FormLabel>
                 <FormControl>
-                  <Input
-                    {...field}
-                    className="h-11 rounded-xl bg-muted/30 border-border/50 focus:bg-background transition-all"
-                    placeholder={t('invoices.invoice_number_placeholder')}
-                    disabled={isInvoicePaid}
-                  />
+                  {/* The number is fixed once the invoice exists; the update endpoint ignores it. */}
+                  <Input {...field} disabled={isEdit} />
                 </FormControl>
-                <FormDescription className="text-[11px] font-medium text-muted-foreground">
-                  {t('invoices.invoice_number_auto_generate')}
-                </FormDescription>
+                {!isEdit && <FormDescription>{t('invoices.invoice_number_auto_generate')}</FormDescription>}
                 <FormMessage />
               </FormItem>
             )}
@@ -148,14 +135,12 @@ export function InvoiceClientSection({
             name="currency"
             render={({ field }) => (
               <FormItem>
-                <div className="flex items-center gap-2 mb-2">
-                  <FormLabel className="text-sm font-bold text-muted-foreground uppercase tracking-wider">{t('invoices.currency')}</FormLabel>
-                </div>
+                <FormLabel>{t('invoices.currency')}</FormLabel>
                 <FormControl>
                   <CurrencySelector
                     value={field.value || ""}
                     onValueChange={field.onChange}
-                    placeholder="Select currency"
+                    placeholder={t('invoices.select_currency')}
                     disabled={isInvoicePaid}
                   />
                 </FormControl>
@@ -169,20 +154,16 @@ export function InvoiceClientSection({
             name="payer"
             render={({ field }) => (
               <FormItem>
-                <div className="flex items-center gap-2 mb-2">
-                  <FormLabel className="text-sm font-bold text-muted-foreground uppercase tracking-wider">
-                    {t('invoices.payer')}
-                  </FormLabel>
-                </div>
+                <FormLabel>{t('invoices.payer')}</FormLabel>
                 <Select value={field.value || "Client"} onValueChange={field.onChange} disabled={isInvoicePaid}>
                   <FormControl>
-                    <SelectTrigger className="h-11 rounded-xl bg-muted/30 border-border/50">
+                    <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                   </FormControl>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="You" className="rounded-lg">{t('invoices.payer_you')}</SelectItem>
-                    <SelectItem value="Client" className="rounded-lg">{t('invoices.payer_client')}</SelectItem>
+                  <SelectContent>
+                    <SelectItem value="You">{t('invoices.payer_you')}</SelectItem>
+                    <SelectItem value="Client">{t('invoices.payer_client')}</SelectItem>
                   </SelectContent>
                 </Select>
                 <FormMessage />
@@ -191,85 +172,6 @@ export function InvoiceClientSection({
           />
         </div>
       </div>
-
-      {/* Client Creation Dialog */}
-      <Dialog open={showNewClientDialog} onOpenChange={(open) => {
-        setShowNewClientDialog(open);
-        if (!open) {
-          resetNewClientForm();
-        }
-      }}>
-        <DialogContent className="max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-2xl">
-              <div className="p-2 bg-primary/10 rounded-lg">
-                <Plus className="h-5 w-5 text-primary" />
-              </div>
-              {t('invoices.add_new_client')}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-5 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="name" className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{t('invoices.name')}</Label>
-              <Input
-                id="name"
-                className="h-11 rounded-xl"
-                value={newClientForm.name}
-                onChange={(e) => setNewClientForm({ ...newClientForm, name: e.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{t('invoices.email')}</Label>
-              <Input
-                id="email"
-                type="email"
-                className="h-11 rounded-xl"
-                value={newClientForm.email}
-                onChange={(e) => setNewClientForm({ ...newClientForm, email: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="phone" className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{t('invoices.phone')}</Label>
-                <Input
-                  id="phone"
-                  className="h-11 rounded-xl"
-                  value={newClientForm.phone || ''}
-                  onChange={(e) => setNewClientForm({ ...newClientForm, phone: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="preferred_currency" className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{t('invoices.currency')}</Label>
-                <CurrencySelector
-                  value={newClientForm.preferred_currency || tenantInfo?.default_currency || 'USD'}
-                  onValueChange={(val) => setNewClientForm({ ...newClientForm, preferred_currency: val })}
-                  placeholder={t('invoices.select_preferred_currency')}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="address" className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{t('invoices.address')}</Label>
-              <Input
-                id="address"
-                className="h-11 rounded-xl"
-                value={newClientForm.address || ''}
-                onChange={(e) => setNewClientForm({ ...newClientForm, address: e.target.value })}
-              />
-            </div>
-          </div>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <ProfessionalButton variant="minimal" onClick={() => {
-              setShowNewClientDialog(false);
-              resetNewClientForm();
-            }} className="rounded-xl">
-              {t('invoices.cancel')}
-            </ProfessionalButton>
-            <ProfessionalButton variant="gradient" onClick={handleCreateClient} className="rounded-xl px-8 shadow-lg shadow-blue-500/20">
-              {t('invoices.add_client')}
-            </ProfessionalButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </ProfessionalCard>
   );
 }

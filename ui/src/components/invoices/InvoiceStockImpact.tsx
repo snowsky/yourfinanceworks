@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ProfessionalCard } from "@/components/ui/professional-card";
+import { InvoiceSectionHeader } from "./InvoiceSectionHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader2, Package, TrendingDown, TrendingUp, ExternalLink, Info } from "lucide-react";
+import { Package, TrendingDown, TrendingUp, ExternalLink, Info } from "lucide-react";
 import { inventoryApi, StockMovement, invoiceApi, Invoice } from "@/lib/api";
 import { getErrorMessage } from "@/lib/api";
 import { toast } from "sonner";
@@ -15,12 +16,15 @@ interface InvoiceStockImpactProps {
   invoiceId: number;
   invoiceNumber: string;
   invoiceStatus: string;
+  /** The invoice, when the page has it already; fetched otherwise. */
+  invoice?: Invoice;
 }
 
 export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
   invoiceId,
   invoiceNumber,
-  invoiceStatus
+  invoiceStatus,
+  invoice: loadedInvoice
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -39,7 +43,7 @@ export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
       // Fetch stock movements and invoice data
       const [movements, invoiceData] = await Promise.all([
         inventoryApi.getStockMovementsByReference("invoice", invoiceId),
-        invoiceApi.getInvoice(invoiceId)
+        loadedInvoice ?? invoiceApi.getInvoice(invoiceId)
       ]);
       
       setStockMovements(movements);
@@ -106,53 +110,36 @@ export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
 
   if (loading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Package className="h-5 w-5" />
-            {t('inventory.stock_impact')}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex justify-center items-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin mr-2" />
-            <p>{t('common.loading')}</p>
-          </div>
-        </CardContent>
-      </Card>
+      <ProfessionalCard variant="elevated">
+        <InvoiceSectionHeader icon={Package} title={t('inventory.stock_impact')} />
+        <p role="status" className="text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+      </ProfessionalCard>
     );
   }
 
   const totalImpact = stockMovements.reduce((sum, movement) => sum + movement.quantity, 0);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Package className="h-5 w-5" />
-          {t('inventory.stock_impact')}
-        </CardTitle>
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            {t('inventory.how_invoice_affected_stock')}
-          </p>
-          <div className="text-right">
-            <div className="text-sm text-muted-foreground">
-              {t('inventory.total_stock_impact')}
-            </div>
-            <div className={`font-semibold ${totalImpact < 0 ? 'text-destructive' : 'text-success'}`}>
-              {totalImpact > 0 ? '+' : ''}{totalImpact}
-            </div>
-          </div>
+    <ProfessionalCard variant="elevated">
+      <InvoiceSectionHeader
+        icon={Package}
+        title={t('inventory.stock_impact')}
+        description={t('inventory.how_invoice_affected_stock')}
+      >
+        <div className="flex items-baseline gap-2">
+          <span className="text-sm text-muted-foreground">{t('inventory.total_stock_impact')}</span>
+          <span className={`font-semibold tabular-nums ${totalImpact < 0 ? 'text-destructive' : 'text-success'}`}>
+            {totalImpact > 0 ? '+' : ''}{totalImpact}
+          </span>
         </div>
-      </CardHeader>
-      <CardContent>
+      </InvoiceSectionHeader>
+      <div>
         {/* Inventory Items Information */}
         {inventoryItems.length > 0 && (
           <div className="mb-6">
             <div className="flex items-center gap-2 mb-4">
               <Info className="h-4 w-4 text-primary" />
-              <h4 className="font-medium">Inventory Items in this Invoice</h4>
+              <h3 className="text-base font-medium">{t('inventory.impact.items_in_invoice')}</h3>
             </div>
             <div className="space-y-3">
               {inventoryItems.map((item, index) => {
@@ -175,7 +162,7 @@ export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
                         size="sm"
                         onClick={() => navigate(`/inventory/view/${invoiceItem.inventory_item_id}`)}
                         className="h-8 w-8 p-0"
-                        title="View inventory item details"
+                        aria-label={t('inventory.view_item_details')}
                       >
                         <ExternalLink className="h-4 w-4" />
                       </Button>
@@ -184,15 +171,15 @@ export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
                     {inventoryItem ? (
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                         <div>
-                          <span className="text-muted-foreground">Unit Price:</span>
+                          <span className="text-muted-foreground">{t('inventory.impact.unit_price')}</span>
                           <div className="font-medium">${(inventoryItem.unit_price || 0).toFixed(2)}</div>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Quantity Sold:</span>
+                          <span className="text-muted-foreground">{t('inventory.impact.quantity_sold')}</span>
                           <div className="font-medium">{invoiceItem.quantity} {inventoryItem.unit_of_measure || 'units'}</div>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Current Stock:</span>
+                          <span className="text-muted-foreground">{t('inventory.impact.current_stock')}</span>
                           <div className="font-medium">
                             {inventoryItem.track_stock 
                               ? `${inventoryItem.current_stock || 0} ${inventoryItem.unit_of_measure || 'units'}`
@@ -201,7 +188,7 @@ export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
                           </div>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Total Value:</span>
+                          <span className="text-muted-foreground">{t('inventory.impact.total_value')}</span>
                           <div className="font-medium">${((invoiceItem.quantity || 0) * (invoiceItem.price || 0)).toFixed(2)}</div>
                         </div>
                       </div>
@@ -291,9 +278,9 @@ export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
 
             {/* Summary */}
             <div className="mt-6 p-4 bg-muted/50 rounded-lg">
-              <h4 className="font-medium mb-2">
+              <h3 className="text-base font-medium mb-2">
                 {t('inventory.stock_impact_summary')}
-              </h4>
+              </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                 <div>
                   <span className="text-muted-foreground">
@@ -323,7 +310,7 @@ export const InvoiceStockImpact: React.FC<InvoiceStockImpactProps> = ({
             </div>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </ProfessionalCard>
   );
 };

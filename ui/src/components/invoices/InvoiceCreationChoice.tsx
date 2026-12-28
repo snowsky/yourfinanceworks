@@ -1,13 +1,12 @@
-import React, { useState, useEffect } from "react";
-import { Upload, FileText, Loader2, AlertCircle, Package } from "lucide-react";
-import { CardContent } from "@/components/ui/card";
+import { ReactNode, useState } from "react";
+import { Upload, FileText, Loader2, LucideIcon, Package, Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { ProfessionalCard } from "@/components/ui/professional-card";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "@/lib/api";
-
+import { ATTACHMENT_ACCEPT, attachmentProblem } from "@/lib/invoiceAttachments";
+import { cn } from "@/lib/utils";
 import { FeatureGate } from "@/components/FeatureGate";
 
 interface InvoiceCreationChoiceProps {
@@ -16,305 +15,174 @@ interface InvoiceCreationChoiceProps {
   onInventoryCreate?: () => void;
 }
 
-export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventoryCreate }: InvoiceCreationChoiceProps) {
+const POLL_INTERVAL_MS = 3000;
+const MAX_POLLS = 60; // three minutes
+
+interface FilePickerProps {
+  id: string;
+  accept: string;
+  prompt: string;
+  icon: LucideIcon;
+  file: File | null;
+  onFile: (file: File) => void;
+  disabled?: boolean;
+}
+
+/** One file, picked with the mouse or keyboard, or dropped on it. */
+function FilePicker({ id, accept, prompt, icon: Icon, file, onFile, disabled }: FilePickerProps) {
   const { t } = useTranslation();
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [processing, setProcessing] = useState(false);
-  const [llmStatus, setLlmStatus] = useState<{ configured: boolean; config_source: string; message: string } | null>(null);
-  const [manualAttachment, setManualAttachment] = useState<File | null>(null);
 
-
-  const checkLlmConfiguration = async () => {
-    try {
-      const response = await apiRequest<{ configured: boolean; config_source: string; message: string }>('/invoices/ai-status');
-      return response;
-    } catch (error) {
-      console.error('Failed to check LLM configuration:', error);
-      return { configured: false, config_source: 'none', message: 'Failed to check configuration' };
-    }
+  const take = (files: FileList | null) => {
+    const picked = files?.[0];
+    if (!picked || disabled) return;
+    const problem = attachmentProblem(picked, accept);
+    if (problem) toast.error(t(problem, { name: picked.name }));
+    else onFile(picked);
   };
 
-  // Check AI status on component mount and log to console
-  useEffect(() => {
-    const checkInitialStatus = async () => {
-      const status = await checkLlmConfiguration();
-      console.log('AI Status:', status);
-      setLlmStatus(status);
-    };
-    checkInitialStatus();
-  }, []);
+  return (
+    <div
+      className={cn(
+        "rounded-lg border border-dashed border-border text-sm transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 hover:border-primary/40",
+        file && "border-solid border-primary/30 bg-primary/5",
+        disabled && "opacity-50",
+      )}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        take(e.dataTransfer.files);
+      }}
+    >
+      {/* sr-only, not hidden: a hidden input can't be reached with the keyboard. */}
+      <input
+        id={id}
+        type="file"
+        accept={accept}
+        disabled={disabled}
+        className="sr-only"
+        onChange={(e) => {
+          take(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <label htmlFor={id} className={cn("flex min-h-11 items-center justify-center gap-2 px-3 py-2", !disabled && "cursor-pointer")}>
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 break-words">{file?.name ?? prompt}</span>
+      </label>
+    </div>
+  );
+}
 
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>, isManual = false) => {
-    const file = event.target.files?.[0];
-    if (file && file.type === 'application/pdf') {
-      if (isManual) {
-        setManualAttachment(file);
-      } else {
-        setSelectedFile(file);
+function Choice({ icon: Icon, title, description, children }: { icon: LucideIcon; title: string; description: string; children: ReactNode }) {
+  return (
+    <ProfessionalCard variant="elevated" className="flex h-full flex-col gap-6">
+      <div className="flex-1 space-y-2">
+        <h2 className="flex items-center gap-3 text-xl font-semibold text-foreground">
+          <Icon className="h-6 w-6 shrink-0 text-primary" />
+          {title}
+        </h2>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <div className="space-y-3">{children}</div>
+    </ProfessionalCard>
+  );
+}
+
+export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventoryCreate }: InvoiceCreationChoiceProps) {
+  const { t } = useTranslation();
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const [processing, setProcessing] = useState(false);
+
+  const waitForResult = async (taskId: string) => {
+    for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+      let result: any;
+      try {
+        result = await apiRequest<any>(`/invoices/process-status/${taskId}`);
+      } catch (error) {
+        console.error('Error polling status:', error); // a single failed poll is not the end of it
+        continue;
       }
-    } else {
-      toast.error(t('invoices.please_select_pdf_file'));
+      if (result.status === 'completed') return result.data;
+      if (result.status === 'failed') throw new Error(result.error || t('invoices.pdf_processing_failed'));
     }
+    throw new Error(t('invoices.pdf_processing_timeout'));
   };
 
   const processPdfImport = async () => {
-    if (!selectedFile) return;
-
+    if (!pdf) return;
     setProcessing(true);
 
-    // Add processing notification
+    const fileName = pdf.name;
     const addNotification = (window as any).addAINotification;
-    const notificationId = addNotification?.('processing', t('invoices.processing_invoice_pdf'), t('invoices.analyzing_with_ai', { fileName: selectedFile.name }));
+    addNotification?.('processing', t('invoices.processing_invoice_pdf'), t('invoices.analyzing_with_ai', { fileName }));
 
     try {
-      // Check LLM configuration status
-      const status = await checkLlmConfiguration();
-      console.log('PDF Processing - AI Status:', status);
-      setLlmStatus(status);
-
-      // Upload PDF and get task_id
       const formData = new FormData();
-      formData.append('pdf_file', selectedFile);
+      formData.append('pdf_file', pdf);
+      const upload = await apiRequest<any>('/invoices/process-pdf', { method: 'POST', body: formData });
+      if (!upload.success || !upload.task_id) throw new Error(upload.message || t('invoices.pdf_processing_failed'));
 
-      const uploadResponse = await apiRequest<any>('/invoices/process-pdf', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!uploadResponse.success || !uploadResponse.task_id) {
-        throw new Error(uploadResponse.message || 'Failed to queue PDF for processing');
-      }
-
-      const taskId = uploadResponse.task_id;
-      console.log('PDF queued for processing, task_id:', taskId);
-
-      // Poll for processing status
-      const maxAttempts = 60; // 3 minutes with 3-second intervals
-      let attempts = 0;
-
-      while (attempts < maxAttempts) {
-        await new Promise(resolve => setTimeout(resolve, 3000)); // Wait 3 seconds
-
-        try {
-          const statusResponse = await apiRequest<any>(`/invoices/process-status/${taskId}`);
-          console.log('Processing status:', statusResponse.status);
-
-          if (statusResponse.status === 'completed') {
-            // Success! Extract the data
-            addNotification?.('success', t('invoices.invoice_pdf_processed'), t('invoices.successfully_extracted_data', { fileName: selectedFile.name }));
-            toast.success(t('invoices.pdf_processed_successfully'));
-
-            const payload = statusResponse.data?.invoice_data || statusResponse.data;
-            onPdfImport(payload, selectedFile);
-            return;
-          } else if (statusResponse.status === 'failed') {
-            throw new Error(statusResponse.error || 'Processing failed');
-          }
-
-          // Still processing, continue polling
-          attempts++;
-        } catch (pollError) {
-          console.error('Error polling status:', pollError);
-          attempts++;
-        }
-      }
-
-      // Timeout
-      throw new Error('Processing timeout - please try again');
-
+      const result = await waitForResult(upload.task_id);
+      addNotification?.('success', t('invoices.invoice_pdf_processed'), t('invoices.successfully_extracted_data', { fileName }));
+      toast.success(t('invoices.pdf_processed_successfully'));
+      // The whole result: the matched or suggested client sits beside invoice_data.
+      onPdfImport(result, pdf);
     } catch (error) {
       console.error('PDF processing error:', error);
-      // Update notification to error
-      addNotification?.('error', t('invoices.pdf_processing_failed'), t('invoices.failed_to_process_file', { fileName: selectedFile.name, error: error instanceof Error ? error.message : 'Unknown error' }));
+      addNotification?.('error', t('invoices.pdf_processing_failed'), t('invoices.failed_to_process_file', {
+        fileName, error: error instanceof Error ? error.message : t('common.unknown_error'),
+      }));
       toast.error(t('invoices.failed_to_process_pdf_proceeding_manual'));
-      onManualCreate(selectedFile);
+      onManualCreate(pdf);
     } finally {
       setProcessing(false);
     }
   };
 
-  const handleManualCreate = () => {
-    onManualCreate(manualAttachment || undefined);
-  };
-
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-8 animate-fade-in-up">
+    <div className="mx-auto w-full max-w-5xl">
       {/* Flex, not a fixed 3-column grid: one option is licence-gated and another is optional, and whatever shows should sit centred */}
-      <div className="flex flex-wrap items-stretch justify-center gap-8 [&>*]:!h-auto [&>*]:w-full [&>*]:max-w-xs">
-        {/* PDF Import Option */}
+      <div className="flex flex-wrap items-stretch justify-center gap-6 [&>*]:!h-auto [&>*]:w-full [&>*]:max-w-xs">
         <FeatureGate feature="ai_invoice">
-          <div
-            className="professional-card group cursor-pointer relative overflow-hidden h-full interactive-lift"
-            onClick={() => !processing && document.getElementById('pdf-upload')?.click()}
-          >
-            <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-            <CardContent className="p-8 space-y-6 relative z-10 flex flex-col h-full">
-              <div className="mx-auto w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
-                <Upload className="w-10 h-10 text-primary" />
-              </div>
-
-              <div className="text-center space-y-2 flex-grow">
-                <h3 className="text-xl font-bold text-foreground group-hover:text-primary transition-colors">
-                  {t('invoices.import_from_pdf')}
-                </h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {t('invoices.upload_pdf_to_extract_invoice_details')}
-                </p>
-              </div>
-
-              <div className="space-y-4 mt-auto">
-                <div className="hidden">
-                  <Input
-                    id="pdf-upload"
-                    type="file"
-                    accept=".pdf"
-                    onChange={(e) => handleFileSelect(e)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </div>
-
-                {selectedFile ? (
-                  <div className="text-sm text-primary bg-primary/10 border border-primary/30 p-3 rounded-lg flex items-center justify-center gap-2">
-                    <FileText className="w-4 h-4" />
-                    <span className="truncate max-w-[200px]">{selectedFile.name}</span>
-                  </div>
-                ) : (
-                  <div className="h-[46px] flex items-center justify-center text-sm text-muted-foreground/60 border border-dashed border-border rounded-lg bg-muted/20">
-                    Drag & drop or click to upload
-                  </div>
-                )}
-
-                <Button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    processPdfImport();
-                  }}
-                  disabled={!selectedFile || processing}
-                  className="w-full"
-                >
-                  {processing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {processing ? t('invoices.processing_pdf') : t('invoices.import_from_pdf')}
-                </Button>
-              </div>
-            </CardContent>
-          </div>
+          <Choice icon={Upload} title={t('invoices.import_from_pdf')} description={t('invoices.upload_pdf_to_extract_invoice_details')}>
+            <FilePicker
+              id="pdf-upload"
+              accept=".pdf"
+              prompt={t('invoices.choose_or_drop_pdf')}
+              icon={FileText}
+              file={pdf}
+              onFile={setPdf}
+              disabled={processing}
+            />
+            <Button type="button" onClick={processPdfImport} disabled={!pdf || processing} className="w-full">
+              {processing && <Loader2 className="h-4 w-4 animate-spin" />}
+              {processing ? t('invoices.processing_pdf') : t('invoices.import_from_pdf')}
+            </Button>
+          </Choice>
         </FeatureGate>
 
-        {/* Manual Creation Option */}
-        <div
-          className="professional-card group cursor-pointer relative overflow-hidden h-full interactive-lift"
-          onClick={() => handleManualCreate()}
-        >
-          <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+        <Choice icon={FileText} title={t('invoices.create_manually')} description={t('invoices.create_manually_description')}>
+          <FilePicker
+            id="manual-attachment"
+            accept={ATTACHMENT_ACCEPT}
+            prompt={t('invoices.optional_attachment')}
+            icon={Paperclip}
+            file={attachment}
+            onFile={setAttachment}
+          />
+          <Button type="button" onClick={() => onManualCreate(attachment ?? undefined)} className="w-full">
+            {t('invoices.create_manually')}
+          </Button>
+        </Choice>
 
-          <CardContent className="p-8 space-y-6 relative z-10 flex flex-col h-full">
-            <div className="mx-auto w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
-              <FileText className="w-10 h-10 text-primary" />
-            </div>
-
-            <div className="text-center space-y-2 flex-grow">
-              <h3 className="text-xl font-bold text-foreground group-hover:text-primary transition-colors">
-                {t('invoices.create_manually')}
-              </h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {t('invoices.quick_create_guided_create_manual_description')}
-              </p>
-            </div>
-
-            <div className="space-y-4 mt-auto">
-              <div onClick={(e) => e.stopPropagation()}>
-                <Label htmlFor="manual-attachment" className="sr-only">{t('invoices.optional_attachment')}</Label>
-                <div className="relative">
-                  <Input
-                    id="manual-attachment"
-                    type="file"
-                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                    onChange={(e) => handleFileSelect(e, true)}
-                    className="cursor-pointer opacity-0 absolute inset-0 w-full h-full z-20"
-                  />
-                  <div className="h-10 w-full border border-input rounded-md bg-background flex items-center px-3 text-sm text-muted-foreground">
-                    {manualAttachment ? (
-                      <span className="text-success flex items-center gap-2">
-                        <FileText className="w-4 h-4" />
-                        {manualAttachment.name}
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-2">
-                        <Upload className="w-4 h-4" />
-                        {t('invoices.optional_attachment')}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <Button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleManualCreate();
-                }}
-                className="w-full"
-              >
-                {t('invoices.create_manually')}
-              </Button>
-            </div>
-          </CardContent>
-        </div>
-
-        {/* Inventory Integration Option */}
         {onInventoryCreate && (
-          <div
-            className="professional-card group cursor-pointer relative overflow-hidden h-full interactive-lift"
-            onClick={onInventoryCreate}
-          >
-            <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-            <CardContent className="p-8 space-y-6 relative z-10 flex flex-col h-full">
-              <div className="mx-auto w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center transform group-hover:scale-110 transition-transform duration-300">
-                <Package className="w-10 h-10 text-primary" />
-              </div>
-
-              <div className="text-center space-y-2 flex-grow">
-                <h3 className="text-xl font-bold text-foreground group-hover:text-primary transition-colors">
-                  {t('invoices.create_with_inventory')}
-                </h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {t('invoices.inventory_catalog_description')}
-                </p>
-              </div>
-
-              <div className="space-y-4 mt-auto">
-                <div className="bg-muted/50 border border-border rounded-xl p-4">
-                  <ul className="text-xs text-muted-foreground space-y-2">
-                    <li className="flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                      {t('invoices.select_from_inventory_catalog')}
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                      {t('invoices.automatic_stock_validation')}
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                      {t('invoices.real_time_pricing_updates')}
-                    </li>
-                  </ul>
-                </div>
-
-                <Button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onInventoryCreate();
-                  }}
-                  className="w-full"
-                >
-                  <Package className="w-4 h-4 mr-2" />
-                  {t('invoices.create_with_inventory')}
-                </Button>
-              </div>
-            </CardContent>
-          </div>
+          <Choice icon={Package} title={t('invoices.create_with_inventory')} description={t('invoices.inventory_catalog_description')}>
+            <Button type="button" onClick={onInventoryCreate} className="w-full">
+              {t('invoices.create_with_inventory')}
+            </Button>
+          </Choice>
         )}
       </div>
     </div>
