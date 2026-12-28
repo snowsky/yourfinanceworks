@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Package, Search, AlertTriangle, CheckCircle, X } from "lucide-react";
+import { Package, Search, AlertTriangle, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -10,25 +10,30 @@ import { getErrorMessage } from "@/lib/api";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
+export interface SelectedInventoryItem {
+  inventory_item_id: number;
+  description: string;
+  price: number;
+  unit_of_measure?: string;
+  current_stock?: number;
+  track_stock?: boolean;
+}
+
 interface InventoryItemSelectorProps {
-  onItemSelect: (item: {
-    inventory_item_id: number;
-    description: string;
-    price: number;
-    unit_of_measure?: string;
-    current_stock?: number;
-    track_stock?: boolean;
-  }) => void;
+  onItemSelect: (item: SelectedInventoryItem) => void;
   selectedItemId?: number;
   className?: string;
   compact?: boolean; // New prop for compact mode
+  /** Replaces the default button that opens the picker. */
+  trigger?: React.ReactElement;
 }
 
 export const InventoryItemSelector: React.FC<InventoryItemSelectorProps> = ({
   onItemSelect,
   selectedItemId,
   className = "",
-  compact = false
+  compact = false,
+  trigger
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -143,11 +148,13 @@ export const InventoryItemSelector: React.FC<InventoryItemSelectorProps> = ({
     <div className={className}>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogTrigger asChild>
-          <Button
+          {trigger ?? <Button
+            type="button"
+            aria-label={compact ? t('inventory.select_item') : undefined}
             variant={compact ? "ghost" : (currentlySelectedItem ? "default" : "outline")}
             size={compact ? "sm" : "default"}
             className={compact
-              ? `h-6 w-6 p-0 ${className}`
+              ? `h-8 w-8 p-0 ${className}`
               : `w-full min-w-0 justify-start gap-2 ${className}`
             }
             title={compact ? (currentlySelectedItem ? `${t('common.selected')}: ${currentlySelectedItem.name}` : t('inventory.select_item')) : undefined}
@@ -168,7 +175,7 @@ export const InventoryItemSelector: React.FC<InventoryItemSelectorProps> = ({
                 <span className="ml-auto shrink-0 text-muted-foreground">({t('common.optional')})</span>
               </>
             )}
-          </Button>
+          </Button>}
         </DialogTrigger>
 
         <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden">
@@ -225,10 +232,19 @@ export const InventoryItemSelector: React.FC<InventoryItemSelectorProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className={`p-4 cursor-pointer hover:bg-muted/50 transition-colors ${
-                          isSelected ? 'bg-primary/5 border-l-4 border-l-primary' : ''
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
+                        className={`p-4 cursor-pointer hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                          isSelected ? 'bg-primary/10' : ''
                         }`}
                         onClick={() => handleItemSelect(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleItemSelect(item);
+                          }
+                        }}
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex-1 min-w-0">

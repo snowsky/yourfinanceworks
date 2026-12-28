@@ -1,79 +1,61 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { z } from "zod";
-import { useForm } from "react-hook-form";
+import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { addMonths, parseISO, isValid } from "date-fns";
+import { addMonths, isValid } from "date-fns";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { Invoice, Client, Settings, DiscountRule, Expense } from "@/lib/api";
-import { clientApi, settingsApi, discountRulesApi, tenantApi, expenseApi } from "@/lib/api";
+import { Invoice, Client, Settings, DiscountRule } from "@/lib/api";
+import { clientApi, settingsApi, discountRulesApi, tenantApi } from "@/lib/api";
+import { parseDateOnly } from "@/lib/utils";
 import { isAdmin } from "@/utils/auth";
 
-const invoiceItemSchema = z.object({
-  description: z.string().min(1, "Description is required"),
-  quantity: z.preprocess(
-    (val) => {
-      if (val === "" || val === null || val === undefined) return undefined;
-      const num = Number(val);
-      return isNaN(num) ? undefined : num;
-    },
-    z.number().min(0.01, "Quantity must be greater than 0")
-  ),
-  price: z.preprocess(
-    (val) => {
-      if (val === "" || val === null || val === undefined) return undefined;
-      const num = Number(val);
-      return isNaN(num) ? undefined : num;
-    },
-    z.number().min(0.01, "Price must be greater than 0")
-  ),
-  id: z.number().optional(),
-  inventory_item_id: z.number().optional().nullable(),
-  unit_of_measure: z.string().optional().nullable(),
-});
+const toNumber = (val: unknown) => {
+  if (val === "" || val === null || val === undefined) return undefined;
+  const num = Number(val);
+  return Number.isNaN(num) ? undefined : num;
+};
 
-const customFieldSchema = z.object({
-  key: z.string().min(1, "Field name is required"),
-  value: z.string().optional(),
-});
+const buildFormSchema = (t: (key: string) => string) => {
+  const required = (error: string) => z.string({ error }).min(1, error);
+  const positive = (error: string) => z.preprocess(toNumber, z.number({ error }).min(0.01, error));
+  const optionalNumber = (error: string) => z.preprocess(toNumber, z.number().min(0, error).optional());
+  const date = z.date({ error: t("invoices.validation.date") }).min(new Date(1900, 0, 1), t("invoices.validation.date"));
 
-const formSchema = z.object({
-  client: z.string().min(1, "Client is required"),
-  invoiceNumber: z.string().optional(),
-  currency: z.string().min(1, "Currency is required"),
-  date: z.date(),
-  dueDate: z.date(),
-  status: z.enum(["draft", "pending", "paid", "partially_paid", "overdue", "cancelled", "pending_approval", "approved", "rejected", "sent"] as const),
-  paidAmount: z.number().min(0, "Paid amount cannot be negative").optional(),
-  items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
-  notes: z.string().optional(),
-  isRecurring: z.boolean().optional(),
-  recurringFrequency: z.string().optional(),
-  discountType: z.enum(["percentage", "fixed", "rule"] as const).default("percentage"),
-  discountValue: z.number().min(0, "Discount value cannot be negative").default(0),
-  taxAmount: z.preprocess(
-    (val) => {
-      if (val === "" || val === null || val === undefined) return undefined;
-      const num = Number(val);
-      return Number.isNaN(num) ? undefined : num;
-    },
-    z.number().min(0, "Tax amount cannot be negative").optional()
-  ),
-  taxRate: z.preprocess(
-    (val) => {
-      if (val === "" || val === null || val === undefined) return undefined;
-      const num = Number(val);
-      return Number.isNaN(num) ? undefined : num;
-    },
-    z.number().min(0, "Tax rate cannot be negative").optional()
-  ),
-  customFields: z.array(customFieldSchema).default([]),
-  showDiscountInPdf: z.boolean().optional().default(false),
-  payer: z.enum(["You", "Client"] as const).default("Client"),
-  labels: z.array(z.string()).default([]),
-});
+  return z.object({
+    client: required(t("invoices.validation.client")),
+    invoiceNumber: z.string().optional(),
+    currency: required(t("invoices.validation.currency")),
+    date,
+    dueDate: date,
+    status: z.enum(["draft", "pending", "paid", "partially_paid", "overdue", "cancelled", "pending_approval", "approved", "rejected", "sent"] as const),
+    paidAmount: z.number().min(0, t("invoices.validation.paid_amount")).optional(),
+    items: z.array(z.object({
+      description: required(t("invoices.validation.item_description")),
+      quantity: positive(t("invoices.validation.item_quantity")),
+      price: positive(t("invoices.validation.item_price")),
+      id: z.number().optional(),
+      inventory_item_id: z.number().optional().nullable(),
+      unit_of_measure: z.string().optional().nullable(),
+    })).min(1, t("invoices.validation.items")),
+    notes: z.string().optional(),
+    isRecurring: z.boolean().optional(),
+    recurringFrequency: z.string().optional(),
+    discountType: z.enum(["percentage", "fixed", "rule"] as const).default("percentage"),
+    discountValue: z.number().min(0, t("invoices.validation.discount")).default(0),
+    taxAmount: optionalNumber(t("invoices.validation.tax_amount")),
+    taxRate: optionalNumber(t("invoices.validation.tax_rate")),
+    customFields: z.array(z.object({
+      key: required(t("invoices.validation.custom_field")),
+      value: z.string().optional(),
+    })).default([]),
+    showDiscountInPdf: z.boolean().optional().default(false),
+    payer: z.enum(["You", "Client"] as const).default("Client"),
+    labels: z.array(z.string()).default([]),
+  });
+};
 
-export type FormValues = z.infer<typeof formSchema>;
+export type FormValues = z.infer<ReturnType<typeof buildFormSchema>>;
 
 const defaultItem = {
   id: undefined,
@@ -134,7 +116,7 @@ interface UseInvoiceFormProps {
 export function useInvoiceForm({
   invoice,
   isEdit = false,
-  initialData,
+  initialData: prefill,
   prefillNewClient
 }: UseInvoiceFormProps) {
   const { t } = useTranslation();
@@ -153,19 +135,11 @@ export function useInvoiceForm({
     discount_type: 'percentage' | 'fixed';
     discount_value: number;
   } | null>(null);
-  const [unlinkedExpenses, setUnlinkedExpenses] = useState<Expense[]>([]);
 
   // Form initialization
-  const safeParseDateString = (dateString?: string): Date => {
-    if (!dateString) return new Date();
-
-    try {
-      const parsedDate = parseISO(dateString);
-      return isValid(parsedDate) ? parsedDate : new Date();
-    } catch (error) {
-      console.warn('Failed to parse date:', dateString, error);
-      return new Date();
-    }
+  const parseDate = (value?: string): Date => {
+    const date = value ? parseDateOnly(value) : new Date();
+    return isValid(date) ? date : new Date();
   };
 
   const safeItems = useMemo(() => {
@@ -190,37 +164,40 @@ export function useInvoiceForm({
   );
 
   const formDefaultValues = {
-    client: initialData?.client || (invoice ? invoice.client_id.toString() : ""),
-    invoiceNumber: initialData?.invoiceNumber || (invoice ? invoice.number : ""),
-    currency: initialData?.currency || invoice?.currency || tenantInfo?.default_currency || "USD",
-    date: initialData?.date || (invoice ? safeParseDateString(invoice.date || invoice.created_at) : new Date()),
-    dueDate: initialData?.dueDate || (invoice ? safeParseDateString(invoice.due_date) : defaultDueDate()),
-    status: initialData?.status || (invoice ? (invoice.status as any) : "pending"),
-    paidAmount: initialData?.paidAmount ?? (invoice?.paid_amount || 0),
-    items: initialData?.items || safeItems,
-    notes: initialData?.notes || invoice?.notes || "",
-    isRecurring: initialData?.isRecurring ?? (invoice?.is_recurring || false),
-    recurringFrequency: initialData?.recurringFrequency || invoice?.recurring_frequency || "monthly",
-    discountType: initialData?.discountType || "percentage" as const,
-    discountValue: initialData?.discountValue ?? (invoice?.discount_value || 0),
-    taxAmount: initialData?.taxAmount ?? invoiceTaxValues.taxAmount,
-    taxRate: initialData?.taxRate ?? invoiceTaxValues.taxRate,
-    customFields: initialData?.customFields || mapEditableCustomFields(invoice?.custom_fields),
-    showDiscountInPdf: initialData?.showDiscountInPdf ?? (invoice?.show_discount_in_pdf || false),
-    payer: initialData?.payer || (invoice as any)?.payer || "Client",
-    labels: initialData?.labels || invoice?.labels || [],
+    client: prefill?.client || (invoice ? invoice.client_id.toString() : ""),
+    invoiceNumber: prefill?.invoiceNumber || (invoice ? invoice.number : ""),
+    currency: prefill?.currency || invoice?.currency || tenantInfo?.default_currency || "USD",
+    date: prefill?.date || (invoice ? parseDate(invoice.date || invoice.created_at) : new Date()),
+    dueDate: prefill?.dueDate || (invoice ? parseDate(invoice.due_date) : defaultDueDate()),
+    status: prefill?.status || (invoice ? (invoice.status as any) : "pending"),
+    paidAmount: prefill?.paidAmount ?? (invoice?.paid_amount || 0),
+    items: prefill?.items || safeItems,
+    notes: prefill?.notes || invoice?.notes || "",
+    isRecurring: prefill?.isRecurring ?? (invoice?.is_recurring || false),
+    recurringFrequency: prefill?.recurringFrequency || invoice?.recurring_frequency || "monthly",
+    discountType: prefill?.discountType || "percentage" as const,
+    discountValue: prefill?.discountValue ?? (invoice?.discount_value || 0),
+    taxAmount: prefill?.taxAmount ?? invoiceTaxValues.taxAmount,
+    taxRate: prefill?.taxRate ?? invoiceTaxValues.taxRate,
+    customFields: prefill?.customFields || mapEditableCustomFields(invoice?.custom_fields),
+    showDiscountInPdf: prefill?.showDiscountInPdf ?? (invoice?.show_discount_in_pdf || false),
+    payer: prefill?.payer || (invoice as any)?.payer || "Client",
+    labels: prefill?.labels || invoice?.labels || [],
   };
+
+  const formSchema = useMemo(() => buildFormSchema(t), [t]);
 
   const form = useForm<FormValues>({
     // Form state uses populated values; the schema also accepts omitted defaults.
-    resolver: (values, context, options) => zodResolver(formSchema)(values, context, options),
+    resolver: zodResolver(formSchema) as Resolver<FormValues>,
     defaultValues: formDefaultValues,
     mode: "onChange"
   });
 
-  // Reset form when initialData changes (e.g., PDF upload)
+  // A new invoice starts from the prefilled values, in the organization's currency
   useEffect(() => {
-    if (initialData && !invoice) {
+    if (!invoice && (prefill || tenantInfo)) {
+      const initialData = prefill ?? {};
       const mergedValues = {
         client: initialData.client || "",
         invoiceNumber: initialData.invoiceNumber || "",
@@ -244,7 +221,7 @@ export function useInvoiceForm({
       };
       form.reset(mergedValues);
     }
-  }, [initialData, invoice, form, tenantInfo]);
+  }, [prefill, invoice, form, tenantInfo]);
 
   // Data fetching
   useEffect(() => {
@@ -263,8 +240,6 @@ export function useInvoiceForm({
         setAvailableDiscountRules(discountRulesData);
         setTenantInfo(tenantData);
         
-        console.log("InvoiceForm - Clients loaded:", clientsData.items);
-        console.log("InvoiceForm - Clients length:", clientsData.items?.length);
 
         if (isAdminUser) {
           try {
@@ -284,15 +259,9 @@ export function useInvoiceForm({
             enable_ai_assistant: false
           });
         }
-
-        try {
-          const list = await expenseApi.getExpensesFiltered({ unlinkedOnly: true });
-          const onlyUnlinked = (list || []).filter(e => e.invoice_id == null);
-          setUnlinkedExpenses(onlyUnlinked);
-        } catch { }
       } catch (error) {
         console.error("Failed to fetch data:", error);
-        toast.error("Failed to load data");
+        toast.error(t("invoices.form_load_failed"));
       } finally {
         setLoading(false);
       }
@@ -345,8 +314,8 @@ export function useInvoiceForm({
         client: invoice.client_id.toString(),
         invoiceNumber: invoice.number,
         currency: invoice.currency || "USD",
-        date: safeParseDateString(invoice.date || invoice.created_at),
-        dueDate: safeParseDateString(invoice.due_date),
+        date: parseDate(invoice.date || invoice.created_at),
+        dueDate: parseDate(invoice.due_date),
         status: invoice.status as any,
         paidAmount: invoice.paid_amount || 0,
         items: safeItems,
@@ -401,16 +370,6 @@ export function useInvoiceForm({
     return Math.max(0, subtotal - discount);
   }, [calculateSubtotal, calculateDiscount]);
 
-  // Client management
-  const refreshClientList = useCallback(async () => {
-    try {
-      const clientsData = await clientApi.getClients();
-      setClients(clientsData.items);
-    } catch (error) {
-      console.error("Failed to refresh client list:", error);
-    }
-  }, []);
-
   // Discount rule application
   const applyDiscountRule = useCallback((rule: DiscountRule) => {
     setAppliedDiscountRule({
@@ -420,10 +379,10 @@ export function useInvoiceForm({
       discount_type: rule.discount_type,
       discount_value: rule.discount_value
     });
-    form.setValue("discountType", "rule");
-    form.setValue("discountValue", rule.discount_value);
-    toast.success(`Applied ${rule.name}: ${rule.discount_value}${rule.discount_type === 'percentage' ? '%' : '$'} discount`);
-  }, [form]);
+    form.setValue("discountType", "rule", { shouldDirty: true });
+    form.setValue("discountValue", rule.discount_value, { shouldDirty: true });
+    toast.success(t("invoices.discount_rule_applied", { name: rule.name }));
+  }, [form, t]);
 
   return {
     // State
@@ -435,7 +394,6 @@ export function useInvoiceForm({
     tenantInfo,
     availableDiscountRules,
     appliedDiscountRule,
-    unlinkedExpenses,
 
     // Form
     form,
@@ -447,13 +405,14 @@ export function useInvoiceForm({
     calculateTotal,
 
     // Actions
-    refreshClientList,
     applyDiscountRule,
     setSubmitting,
     setAppliedDiscountRule,
 
     // Initial data
-    initialData,
-    prefillNewClient
+    initialData: prefill,
+    prefillNewClient,
+    /** The invoice date as stored, to tell whether the user changed it. */
+    savedDate: invoice ? parseDate(invoice.date || invoice.created_at) : undefined,
   };
 }

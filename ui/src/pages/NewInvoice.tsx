@@ -1,18 +1,23 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { PageHeader } from '@/components/ui/professional-layout';
 import { InvoiceFormWithApproval } from "@/components/invoices/InvoiceFormWithApproval";
 import { InvoiceCreationChoice } from "@/components/invoices/InvoiceCreationChoice";
-import { InventoryInvoiceForm } from "@/components/inventory/InventoryInvoiceForm";
 import { useTranslation } from "react-i18next";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { parseDateOnly } from "@/lib/utils";
+
+// The extracted date may be missing or unreadable.
+const importedDate = (value?: string | null) => {
+  const date = value ? parseDateOnly(value) : undefined;
+  return date && !Number.isNaN(date.getTime()) ? date : undefined;
+};
 
 const NewInvoice = () => {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
-  const [showInventoryForm, setShowInventoryForm] = useState(false);
   const [initialData, setInitialData] = useState<any>(null);
   const [attachment, setAttachment] = useState<File | null>(null);
   const [prefillNewClient, setPrefillNewClient] = useState<{ name?: string; email?: string; address?: string; phone?: string } | null>(null);
@@ -30,23 +35,9 @@ const NewInvoice = () => {
       const description = searchParams.get('description');
       const notes = searchParams.get('notes');
 
-      // Normalize YYYY-MM-DD from query as UTC midnight to avoid off-by-one
-      const parseDateOnly = (s: string | null) => {
-        if (!s) return new Date();
-        const m = s.match(/^\d{4}-(\d{2})-(\d{2})$/);
-        if (m) {
-          const [y, mth, d] = s.split('-').map(n => parseInt(n, 10));
-          return new Date(Date.UTC(y, mth - 1, d));
-        }
-        return new Date(s);
-      };
-      const parsedDate = parseDateOnly(date);
-      const parsedDueDate = parseDateOnly(dueDate);
-      console.log('Bank statement dates:', { date, dueDate, parsedDate, parsedDueDate });
-
       setInitialData({
-        date: parsedDate,
-        dueDate: parsedDueDate,
+        date: date ? parseDateOnly(date) : new Date(),
+        dueDate: dueDate ? parseDateOnly(dueDate) : new Date(),
         status: status || 'paid',
         paidAmount: paidAmount ? parseFloat(paidAmount) : 0,
         notes: notes || '',
@@ -105,14 +96,11 @@ const NewInvoice = () => {
         client: clientId?.toString() || '',
         items: formattedItems,
         notes: t('invoices.imported_from_pdf', { fileName: pdfFile.name }),
-        date: invoiceData?.date ? new Date(invoiceData.date) : new Date(),
+        date: importedDate(invoiceData?.date) ?? new Date(),
+        dueDate: importedDate(invoiceData?.due_date),
+        currency: /^[A-Z]{3}$/.test(invoiceData?.currency ?? '') ? invoiceData.currency : undefined,
       });
 
-      console.log('📄 PDF IMPORT - Setting attachment:', {
-        fileName: pdfFile.name,
-        fileSize: pdfFile.size,
-        fileType: pdfFile.type
-      });
       setAttachment(pdfFile);
       setShowForm(true);
 
@@ -129,7 +117,7 @@ const NewInvoice = () => {
         <div className="h-full space-y-6 fade-in">
           <PageHeader
             title={t("invoices.new_invoice")}
-            description={fromBankStatement ? t('invoices.create_invoice_from_bank_statement') : t('invoices.quick_create_guided_create_description')}
+            description={fromBankStatement ? t('invoices.create_invoice_from_bank_statement') : t('invoices.enter_invoice_details_manually')}
           />
 
           <div className="slide-in">

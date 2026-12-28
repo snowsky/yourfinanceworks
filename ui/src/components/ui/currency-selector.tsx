@@ -22,6 +22,8 @@ interface CurrencySelectorProps {
   disabled?: boolean;
   className?: string;
   onCurrenciesLoaded?: () => void;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }
 
 const FALLBACK_CURRENCIES: Currency[] = [
@@ -37,6 +39,7 @@ export function CurrencySelector({
   disabled = false,
   className = "",
   onCurrenciesLoaded,
+  ...fieldProps
 }: CurrencySelectorProps) {
   // Handle empty/null values by using fallback - ensure we always have a value
   const effectiveValue = value || "USD";
@@ -79,7 +82,7 @@ export function CurrencySelector({
     return (
       <div className={className}>
         <Select value={effectiveValue} onValueChange={onValueChange} disabled>
-          <SelectTrigger id={id} aria-label={id ? undefined : label}>
+          <SelectTrigger {...fieldProps} id={id} aria-label={id ? undefined : label}>
             <SelectValue placeholder="Loading currencies..." />
           </SelectTrigger>
         </Select>
@@ -90,7 +93,7 @@ export function CurrencySelector({
   return (
     <div className={className}>
       <Select key={effectiveValue} value={effectiveValue} onValueChange={onValueChange} disabled={disabled}>
-        <SelectTrigger id={id} aria-label={id ? undefined : label}>
+        <SelectTrigger {...fieldProps} id={id} aria-label={id ? undefined : label}>
           <SelectValue placeholder={placeholder}>
             {effectiveValue && activeCurrencies.find(c => c.code === effectiveValue) 
               ? formatCurrency(activeCurrencies.find(c => c.code === effectiveValue)!)
@@ -106,7 +109,7 @@ export function CurrencySelector({
         </SelectContent>
       </Select>
       {error && (
-        <div className="text-xs text-yellow-600 mt-1">
+        <div className="text-xs text-warning mt-1">
           {error}
         </div>
       )}

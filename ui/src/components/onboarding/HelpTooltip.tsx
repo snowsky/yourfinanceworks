@@ -1,7 +1,7 @@
-import React from 'react';
 import { HelpCircle } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 interface HelpTooltipProps {
   content: string;
@@ -15,10 +15,13 @@ export function HelpTooltip({ content, title, side = 'top', className }: HelpToo
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
+          {/* type="button": these sit inside forms, where the default type submits. */}
           <Button
+            type="button"
             variant="ghost"
             size="sm"
-            className={`h-5 w-5 p-0 text-muted-foreground hover:text-foreground ${className}`}
+            aria-label={title || content}
+            className={cn("relative h-6 w-6 p-0 text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:text-foreground", className)}
           >
             <HelpCircle className="h-4 w-4" />
           </Button>

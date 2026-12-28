@@ -40,7 +40,7 @@ export function useClientManagement({ clients, setClients, tenantInfo }: UseClie
   const handleCreateClient = useCallback(async () => {
     try {
       if (!localStorage.getItem('user')) {
-        toast.error("Please log in to create a client");
+        toast.error(t("invoices.log_in_to_create_client"));
         return;
       }
 
@@ -51,9 +51,7 @@ export function useClientManagement({ clients, setClients, tenantInfo }: UseClie
         paid_amount: 0,
       };
 
-      console.log("Creating client with data:", clientData);
       const newClient = await clientApi.createClient(clientData);
-      console.log("✅ Created client:", newClient);
 
       // Update clients list
       const updatedClients = [...clients, newClient];
@@ -61,7 +59,7 @@ export function useClientManagement({ clients, setClients, tenantInfo }: UseClie
 
       setShowNewClientDialog(false);
       resetNewClientForm();
-      toast.success("Client created successfully!");
+      toast.success(t("invoices.client_created_successfully"));
 
       return newClient;
     } catch (error) {

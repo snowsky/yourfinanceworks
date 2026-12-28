@@ -1,0 +1,51 @@
+import { useCallback, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+
+/**
+ * Asks before unsaved edits are lost. Covers closing or reloading the tab,
+ * links inside the app, and `leave()`. The browser's Back button is not
+ * covered: React Router only offers that with a data router.
+ * Render `unsavedDialog` once.
+ */
+export function useUnsavedChanges(dirty: boolean) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { confirm, confirmDialog } = useConfirm();
+
+  const leave = useCallback(async (to: string) => {
+    const ok = !dirty || await confirm({
+      title: t("invoices.unsaved_title"),
+      description: t("invoices.unsaved_description"),
+      confirmText: t("invoices.unsaved_leave"),
+      cancelText: t("invoices.unsaved_stay"),
+      destructive: true,
+    });
+    if (ok) navigate(to);
+  }, [dirty, confirm, navigate, t]);
+
+  useEffect(() => {
+    if (!dirty) return;
+
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+      if (link.origin !== window.location.origin) return;
+      e.preventDefault();
+      e.stopPropagation();
+      leave(link.pathname + link.search + link.hash);
+    };
+
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty, leave]);
+
+  return { leave, unsavedDialog: confirmDialog };
+}

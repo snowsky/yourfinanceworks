@@ -1,16 +1,14 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ProfessionalCard } from "@/components/ui/professional-card";
-import { ProfessionalButton, ButtonGroup } from "@/components/ui/professional-button";
-import { Paperclip, Download, CloudUpload, AlertCircle, FileText, Eye, Trash, Plus } from "lucide-react";
+import { ProfessionalButton } from "@/components/ui/professional-button";
+import { Paperclip, Download, CloudUpload, AlertCircle, FileText, Eye, Trash } from "lucide-react";
 import { InvoiceAttachmentMeta } from "@/lib/api";
+import { ATTACHMENT_ACCEPT } from "@/lib/invoiceAttachments";
+import { InvoiceSectionHeader } from "./InvoiceSectionHeader";
 
 interface InvoiceAttachmentSectionProps {
-  isEdit: boolean;
   invoiceAttachments: File[];
   existingAttachments: InvoiceAttachmentMeta[];
   attachmentPreview: {
@@ -33,7 +31,6 @@ interface InvoiceAttachmentSectionProps {
 }
 
 export function InvoiceAttachmentSection({
-  isEdit,
   invoiceAttachments,
   existingAttachments,
   attachmentPreview,
@@ -49,64 +46,52 @@ export function InvoiceAttachmentSection({
   const { t } = useTranslation();
 
   return (
-    <ProfessionalCard variant="elevated" className="overflow-hidden border-0">
-      <div className="pb-6 border-b border-border/50 mb-8">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-primary/10 rounded-xl">
-            <Paperclip className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold text-foreground tracking-tight">{t('invoices.attachments')}</h2>
-            <p className="text-sm text-muted-foreground">
-              {t('invoices.attachment_section_description')}
-            </p>
-          </div>
-        </div>
-      </div>
+    <ProfessionalCard variant="elevated">
+      <InvoiceSectionHeader
+        icon={Paperclip}
+        title={t('invoices.attachments')}
+        description={t('invoices.attachment_section_description')}
+      />
 
       <div className="space-y-8">
         <div
-          className="relative group border-2 border-dashed border-border/50 rounded-3xl p-10 text-center hover:bg-muted/10 hover:border-primary/30 transition-all duration-300"
+          className="group rounded-xl border-2 border-dashed border-border text-center transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 hover:border-primary/40 hover:bg-muted/10"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
             onAddFiles(e.dataTransfer.files);
           }}
         >
-          <Input
+          {/* sr-only, not hidden: a hidden input can't be reached with the keyboard. */}
+          <input
             id="attachment"
             type="file"
             multiple
-            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-            onChange={(e) => onAddFiles(e.target.files)}
-            className="hidden"
+            accept={ATTACHMENT_ACCEPT}
+            aria-describedby="attachment-formats"
+            onChange={(e) => {
+              onAddFiles(e.target.files);
+              e.target.value = ""; // so the same file can be picked again after removing it
+            }}
+            className="sr-only"
           />
-          <Label
-            htmlFor="attachment"
-            className="cursor-pointer flex flex-col items-center gap-4"
-          >
-            <div className="p-5 bg-primary/5 rounded-full group-hover:scale-110 transition-transform duration-300">
-              <CloudUpload className="h-10 w-10 text-primary/60" />
-            </div>
-            <div>
-              <p className="text-lg font-bold text-foreground mb-1">
-                {t('invoices.click_or_drag_to_upload')}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {t('invoices.supported_formats_limit')}
-              </p>
-            </div>
-          </Label>
+          <label htmlFor="attachment" className="flex cursor-pointer flex-col items-center gap-3 p-8">
+            <CloudUpload className="h-8 w-8 text-primary" />
+            <span className="font-medium text-foreground">{t('invoices.click_or_drag_to_upload')}</span>
+          </label>
+          <p id="attachment-formats" className="px-4 pb-6 text-sm text-muted-foreground">
+            {t('invoices.supported_formats_limit')}
+          </p>
         </div>
 
         {/* Selected Files (New) */}
         {invoiceAttachments.length > 0 && (
           <div className="space-y-3">
-            <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider px-2">
+            <h3 className="text-sm font-medium text-muted-foreground">
               {t('invoices.new_attachments')}
             </h3>
             {invoiceAttachments.map((file, index) => (
-              <div key={`new-${index}`} className="p-4 rounded-2xl bg-primary/5 border border-primary/20 animate-in fade-in slide-in-from-top-2 duration-300">
+              <div key={`new-${index}`} className="rounded-xl border border-primary/20 bg-primary/5 p-4">
                 <div className="flex items-center gap-4">
                   <div className="p-3 bg-primary/10 rounded-xl">
                     <FileText className="h-6 w-6 text-primary" />
@@ -114,10 +99,10 @@ export function InvoiceAttachmentSection({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-foreground truncate">{file.name}</p>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                      <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
                         {t('invoices.ready_to_upload')}
                       </span>
-                      <span className="text-xs text-muted-foreground italic">
+                      <span className="text-xs text-muted-foreground">
                         {(file.size / 1024 / 1024).toFixed(2)} MB
                       </span>
                     </div>
@@ -126,7 +111,8 @@ export function InvoiceAttachmentSection({
                     <ProfessionalButton
                       type="button"
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon-lg"
+                      aria-label={t('invoices.preview_file', { name: file.name })}
                       onClick={() => onPreviewNew(index)}
                       loading={attachmentPreviewLoading.id === `new-${index}` && attachmentPreviewLoading.loading}
                       className="text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-xl"
@@ -136,7 +122,8 @@ export function InvoiceAttachmentSection({
                     <ProfessionalButton
                       type="button"
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon-lg"
+                      aria-label={t('invoices.remove_file', { name: file.name })}
                       onClick={() => onRemoveNewFile(index)}
                       className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-xl"
                     >
@@ -152,24 +139,23 @@ export function InvoiceAttachmentSection({
         {/* Existing Attachments */}
         {existingAttachments.length > 0 && (
           <div className="space-y-4">
-            <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider px-2">
+            <h3 className="text-sm font-medium text-muted-foreground">
               {t('invoices.existing_attachments')}
             </h3>
             <div className="grid grid-cols-1 gap-4">
               {existingAttachments.map((att) => (
-                <div key={att.id} className="p-6 rounded-3xl bg-secondary/30 border border-border/50 shadow-sm animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  <div className="flex flex-col md:flex-row items-center gap-6">
-                    <div className="p-4 bg-primary/10 rounded-2xl">
-                      <FileText className="h-8 w-8 text-primary" />
+                <div key={att.id} className="rounded-xl border border-border/50 p-4">
+                  <div className="flex flex-col items-center gap-4">
+                    <div className="p-3 bg-primary/10 rounded-xl">
+                      <FileText className="h-6 w-6 text-primary" />
                     </div>
 
-                    <div className="flex-1 text-center md:text-left min-w-0">
-                      <h4 className="text-lg font-bold text-foreground truncate">
+                    <div className="w-full min-w-0 text-center">
+                      <h4 className="font-semibold text-foreground truncate">
                         {att.filename}
                       </h4>
-                      <div className="flex items-center justify-center md:justify-start gap-4 mt-1 italic text-sm text-muted-foreground">
+                      <div className="flex items-center justify-center gap-4 mt-1 text-sm text-muted-foreground">
                         <span className="flex items-center gap-1">
-                          <AlertCircle className="h-3 w-3" />
                           {t('invoices.attachment_uploaded')}
                         </span>
                         <span>
@@ -178,7 +164,7 @@ export function InvoiceAttachmentSection({
                       </div>
                     </div>
 
-                    <ButtonGroup size="sm">
+                    <div className="flex flex-wrap justify-center gap-2">
                       <ProfessionalButton
                         type="button"
                         variant="outline"
@@ -209,9 +195,9 @@ export function InvoiceAttachmentSection({
                             {t('common.delete')}
                           </ProfessionalButton>
                         </AlertDialogTrigger>
-                        <AlertDialogContent className="rounded-3xl">
+                        <AlertDialogContent className="rounded-xl">
                           <AlertDialogHeader>
-                            <AlertDialogTitle className="text-2xl font-black">
+                            <AlertDialogTitle className="text-2xl font-semibold">
                               {t('invoices.delete_attachment_confirm_title')}
                             </AlertDialogTitle>
                             <AlertDialogDescription className="text-base">
@@ -229,7 +215,7 @@ export function InvoiceAttachmentSection({
                           </AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
-                    </ButtonGroup>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -242,9 +228,9 @@ export function InvoiceAttachmentSection({
       <Dialog open={attachmentPreview.open} onOpenChange={(open) => {
         if (!open) onClosePreview();
       }}>
-        <DialogContent className="max-w-4xl rounded-3xl overflow-hidden border-0 shadow-2xl p-0">
+        <DialogContent className="max-w-4xl rounded-xl overflow-hidden border-0 shadow-2xl p-0">
           <DialogHeader className="p-6 bg-muted/30 border-b border-border/50">
-            <DialogTitle className="flex items-center gap-3 text-xl font-black">
+            <DialogTitle className="flex items-center gap-3 text-xl font-semibold">
               <div className="p-2 bg-primary/10 rounded-lg">
                 <FileText className="h-5 w-5 text-primary" />
               </div>
@@ -266,7 +252,7 @@ export function InvoiceAttachmentSection({
               <iframe
                 src={attachmentPreview.url}
                 className="w-full h-[70vh] rounded-xl border border-border/50 shadow-inner"
-                title="PDF Preview"
+                title={t('invoices.preview')}
               />
             )}
             {attachmentPreview.url && attachmentPreview.contentType && !((attachmentPreview.contentType || '').startsWith('image/') || attachmentPreview.contentType === 'application/pdf') && (
@@ -283,7 +269,7 @@ export function InvoiceAttachmentSection({
           {attachmentPreview.url && (
             <div className="p-6 bg-muted/30 border-t border-border/50 flex justify-end">
               <ProfessionalButton
-                variant="gradient"
+                variant="default"
                 onClick={() => {
                   const a = document.createElement('a');
                   a.href = attachmentPreview.url!;

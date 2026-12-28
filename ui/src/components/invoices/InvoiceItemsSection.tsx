@@ -1,342 +1,250 @@
-import React from "react";
 import { UseFormReturn } from "react-hook-form";
-import { Plus, Trash } from "lucide-react";
+import { CheckCircle2, Package, Plus, ShoppingCart, Trash } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { HelpTooltip } from "@/components/onboarding/HelpTooltip";
-import { FormField, FormItem, FormControl, FormMessage } from "@/components/ui/form";
 import { toast } from "sonner";
-import { inventoryApi } from "@/lib/api";
-import { InventoryItemSelector } from "@/components/inventory/InventoryItemSelector";
-import { FormValues } from "@/hooks/useInvoiceForm";
+import { Input } from "@/components/ui/input";
+import { FormField, FormItem, FormControl, FormMessage } from "@/components/ui/form";
 import { ProfessionalCard } from "@/components/ui/professional-card";
-import { ProfessionalButton, ButtonGroup } from "@/components/ui/professional-button";
-import { ShoppingCart, CheckCircle2, Zap } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ProfessionalButton } from "@/components/ui/professional-button";
+import { HelpTooltip } from "@/components/onboarding/HelpTooltip";
+import { InventoryItemSelector, SelectedInventoryItem } from "@/components/inventory/InventoryItemSelector";
+import { inventoryApi } from "@/lib/api";
+import { FormValues } from "@/hooks/useInvoiceForm";
+import { InvoiceSectionHeader } from "./InvoiceSectionHeader";
 
 interface InvoiceItemsSectionProps {
   form: UseFormReturn<FormValues>;
-  isEdit: boolean;
   isInvoicePaid: boolean;
   submitting: boolean;
-  itemKeyCounter: number;
-  setItemKeyCounter: (counter: number | ((prev: number) => number)) => void;
 }
 
-const defaultItem = {
-  id: undefined,
-  description: "",
-  quantity: 1,
-  price: 0,
-  amount: 0,
-  inventory_item_id: undefined,
-  unit_of_measure: undefined
+type Item = FormValues["items"][number];
+
+const blankItem: Item = { description: "", quantity: 1, price: 0 };
+
+const fromInventory = (item: SelectedInventoryItem) => ({
+  description: item.description,
+  price: item.price,
+  unit_of_measure: item.unit_of_measure,
+  inventory_item_id: item.inventory_item_id,
+});
+
+const parseNumber = (value: string) => {
+  const number = parseFloat(value);
+  return Number.isNaN(number) ? '' : number;
 };
 
-export function InvoiceItemsSection({
-  form,
-  isEdit,
-  isInvoicePaid,
-  submitting,
-  itemKeyCounter,
-  setItemKeyCounter,
-}: InvoiceItemsSectionProps) {
+export function InvoiceItemsSection({ form, isInvoicePaid, submitting }: InvoiceItemsSectionProps) {
   const { t } = useTranslation();
   const items = form.watch("items");
+  const stockedItems = items.filter((item) => item.inventory_item_id);
+
+  const setItems = (next: Item[]) => form.setValue("items", next, { shouldDirty: true });
 
   const addItem = () => {
-    const currentItems = form.getValues("items");
-    const newItem = { ...defaultItem };
-    const updatedItems = [...currentItems, newItem];
-    form.setValue("items", updatedItems);
-    setItemKeyCounter(prev => prev + 1);
+    const current = form.getValues("items");
+    setItems([...current, { ...blankItem }]);
+    // The new row has to be on the page before it can take focus.
+    setTimeout(() => form.setFocus(`items.${current.length}.description`));
+  };
+
+  const addFromInventory = (picked: SelectedInventoryItem) => {
+    const current = form.getValues("items");
+    const blank = current.findIndex((item) => !item.description?.trim() && !Number(item.price));
+    setItems(blank === -1
+      ? [...current, { ...blankItem, ...fromInventory(picked) }]
+      : current.map((item, i) => (i === blank ? { ...item, ...fromInventory(picked) } : item)));
   };
 
   const removeItem = (index: number) => {
-    if (items.length > 1) {
-      const newItems = items.filter((_, i) => i !== index);
+    if (items.length <= 1) return;
+    form.clearErrors("items");
+    setItems(items.filter((_, i) => i !== index));
+    if (form.formState.isSubmitted) requestAnimationFrame(() => form.trigger("items"));
+  };
 
-      // Clear all errors for the items array first
-      form.clearErrors("items");
+  const checkStock = async () => {
+    try {
+      const { validation_results: results } = await inventoryApi.validateInvoiceStock(stockedItems) as any;
+      const short = results.filter((r: any) => !r.sufficient);
+      const low = results.filter((r: any) => r.sufficient && r.current_stock <= (r.minimum_stock || 0) * 1.2);
 
-      // Update the items with validation disabled initially
-      form.setValue("items", newItems, { shouldValidate: false });
-
-      // Force re-render and re-validation after state update
-      requestAnimationFrame(() => {
-        form.trigger("items");
-      });
+      if (short.length > 0) {
+        toast.error(t('invoices.stock_insufficient'), {
+          description: short.map((r: any) => t('invoices.stock_insufficient_line', {
+            name: r.item_name, requested: r.requested_quantity, available: r.current_stock,
+          })).join('; '),
+          duration: 8000,
+        });
+      } else if (low.length > 0) {
+        toast.warning(t('invoices.stock_low'), {
+          description: low.map((r: any) => t('invoices.stock_low_line', {
+            name: r.item_name, available: r.current_stock,
+          })).join('; '),
+          duration: 6000,
+        });
+      } else {
+        toast.success(t('invoices.stock_ok'));
+      }
+    } catch (error) {
+      console.error("Stock check failed:", error);
+      toast.error(t('invoices.stock_check_failed'));
     }
   };
-  return (
-    <ProfessionalCard variant="elevated" className="overflow-hidden border-0">
-      <div className="pb-6 border-b border-border/50 mb-8">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-primary/10 rounded-xl">
-              <ShoppingCart className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-2xl font-bold text-foreground tracking-tight">{t('invoices.items')}</h2>
-                <HelpTooltip
-                  content="Add products or services to your invoice. Include detailed descriptions, quantities, and prices for accurate billing."
-                  title="Invoice Items"
-                />
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t('invoices.items_section_description')}
-              </p>
-            </div>
-          </div>
 
-          <ButtonGroup size="sm">
-            <ProfessionalButton
-              type="button"
-              variant="outline"
-              onClick={async () => {
-                const inventoryItems = items.filter(item => item.inventory_item_id);
-                if (inventoryItems.length === 0) {
-                  toast.info("No inventory items to validate");
-                  return;
-                }
+  const lineLabel = (field: string, index: number) => t('invoices.line_field', { field, line: index + 1 });
 
-                try {
-                  const validationResult = await inventoryApi.validateInvoiceStock(inventoryItems);
-                  const results = (validationResult as any).validation_results;
-
-                  const insufficient = results.filter((r: any) => !r.sufficient);
-                  const warnings = results.filter((r: any) => r.sufficient && r.current_stock <= (r.minimum_stock || 0) * 1.2);
-
-                  if (insufficient.length > 0) {
-                    const messages = insufficient.map((item: any) =>
-                      `${item.item_name}: ${item.requested_quantity} requested, ${item.current_stock} available`
-                    );
-                    toast.error(`Insufficient stock:\n${messages.join('\n')}`, { duration: 8000 });
-                  } else if (warnings.length > 0) {
-                    const messages = warnings.map((item: any) =>
-                      `${item.item_name}: ${item.current_stock} remaining`
-                    );
-                    toast.warning(`Low stock warnings:\n${messages.join('\n')}`, { duration: 6000 });
-                  } else {
-                    toast.success(`All ${inventoryItems.length} inventory items validated successfully`);
-                  }
-                } catch (error) {
-                  console.error("Bulk inventory validation failed:", error);
-                  toast.error("Failed to validate inventory stock");
-                }
-              }}
-              disabled={isInvoicePaid || submitting}
-              leftIcon={<CheckCircle2 className="h-4 w-4" />}
-            >
-              Validate
-            </ProfessionalButton>
-
-            <ProfessionalButton
-              type="button"
-              variant="outline"
-              onClick={async () => {
-                try {
-                  const inventoryResponse = await inventoryApi.getItems({ limit: 100 });
-                  const availableInventory = inventoryResponse.items.filter(invItem =>
-                    !items.some(invoiceItem => invoiceItem.inventory_item_id === invItem.id)
-                  );
-
-                  if (availableInventory.length === 0) {
-                    toast.info("No additional inventory items available to add");
-                    return;
-                  }
-
-                  const itemsToAdd = availableInventory.slice(0, 3);
-                  const currentItems = form.getValues("items");
-
-                  const newItems = itemsToAdd.map(invItem => ({
-                    description: invItem.name,
-                    quantity: 1,
-                    price: invItem.unit_price,
-                    inventory_item_id: invItem.id,
-                    unit_of_measure: invItem.unit_of_measure,
-                    id: undefined
-                  }));
-
-                  const updatedItems = [...currentItems, ...newItems];
-                  form.setValue("items", updatedItems);
-
-                  toast.success(`Added ${itemsToAdd.length} inventory items to invoice`);
-                } catch (error) {
-                  console.error("Failed to populate from inventory:", error);
-                  toast.error("Failed to add inventory items");
-                }
-              }}
-              disabled={isInvoicePaid || submitting}
-              leftIcon={<Zap className="h-4 w-4" />}
-            >
-              Quick Add
-            </ProfessionalButton>
-
-            <ProfessionalButton
-              type="button"
-              variant="gradient"
-              onClick={addItem}
+  const numberField = (index: number, name: "quantity" | "price", label: string, min: string) => (
+    <FormField
+      control={form.control}
+      name={`items.${index}.${name}`}
+      render={({ field }) => (
+        <FormItem>
+          <FormControl>
+            <Input
+              {...field}
+              type="number"
+              min={min}
+              step="any"
+              aria-label={lineLabel(label, index)}
+              value={field.value ?? ''}
+              onChange={(e) => field.onChange(parseNumber(e.target.value))}
+              // A focused number input steps its value on mouse wheel.
+              onWheel={(e) => e.currentTarget.blur()}
               disabled={isInvoicePaid}
+              className="text-right tabular-nums"
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+
+  return (
+    <ProfessionalCard variant="elevated">
+      <InvoiceSectionHeader
+        icon={ShoppingCart}
+        title={t('invoices.items')}
+        description={t('invoices.items_section_description')}
+        help={<HelpTooltip title={t('invoices.items_help_title')} content={t('invoices.items_help_content')} />}
+      >
+        {!isInvoicePaid && (
+          <div className="flex flex-wrap gap-2">
+            {stockedItems.length > 0 && (
+              <ProfessionalButton
+                type="button"
+                variant="outline"
+                size="lg"
+                className="px-4"
+                onClick={checkStock}
+                disabled={submitting}
+                leftIcon={<CheckCircle2 className="h-4 w-4" />}
+              >
+                {t('invoices.check_stock')}
+              </ProfessionalButton>
+            )}
+            <InventoryItemSelector
+              onItemSelect={addFromInventory}
+              trigger={
+                <ProfessionalButton
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="px-4"
+                  disabled={submitting}
+                  leftIcon={<Package className="h-4 w-4" />}
+                >
+                  {t('invoices.add_from_inventory')}
+                </ProfessionalButton>
+              }
+            />
+            <ProfessionalButton
+              type="button"
+              size="lg"
+              className="px-4"
+              onClick={addItem}
               leftIcon={<Plus className="h-4 w-4" />}
             >
               {t('invoices.add_item')}
             </ProfessionalButton>
-          </ButtonGroup>
-        </div>
-      </div>
-
-      <div className="space-y-4" data-tour="invoice-items">
-        {/* Column headers for items */}
-        <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-muted/30 rounded-lg text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4">
-          <div className="col-span-12 md:col-span-6">{t('invoices.item_description')}</div>
-          <div className="hidden md:block md:col-span-2 text-center">{t('invoices.quantity')}</div>
-          <div className="hidden md:block md:col-span-3 text-right pr-4">{t('invoices.price')}</div>
-          <div className="hidden md:block md:col-span-1 text-center">{t('invoices.actions')}</div>
-        </div>
-
-        <div className="space-y-3">
-          {items.map((item, index) => (
-            <div
-              key={item.id ? `existing-${item.id}` : `new-${itemKeyCounter}-${index}`}
-              className="grid grid-cols-12 gap-4 p-4 items-start border border-border/50 rounded-2xl bg-muted/5 hover:bg-background hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 group"
-            >
-              <div className="col-span-12 md:col-span-6">
-                <FormField
-                  control={form.control}
-                  name={`items.${index}.description`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <div className="relative">
-                          <Input
-                            placeholder={t('invoices.item_description')}
-                            {...field}
-                            value={field.value || ''}
-                            disabled={isInvoicePaid}
-                            className="h-11 rounded-xl bg-background border-border/50 focus:ring-primary/20"
-                          />
-                          <div className="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center gap-1">
-                            {!isInvoicePaid && (
-                              <InventoryItemSelector
-                                onItemSelect={(inventoryItem) => {
-                                  const currentItems = form.getValues("items");
-                                  const updatedItems = [...currentItems];
-                                  updatedItems[index] = {
-                                    ...updatedItems[index],
-                                    description: inventoryItem.description,
-                                    price: inventoryItem.price,
-                                    unit_of_measure: inventoryItem.unit_of_measure,
-                                    inventory_item_id: inventoryItem.inventory_item_id,
-                                  };
-                                  form.setValue("items", updatedItems);
-                                }}
-                                selectedItemId={item.inventory_item_id}
-                                compact={true}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="col-span-6 md:col-span-2">
-                <div className="md:hidden text-center text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1">
-                  {t('invoices.quantity')}
-                </div>
-                <FormField
-                  control={form.control}
-                  name={`items.${index}.quantity`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          min="0.01"
-                          step="any"
-                          placeholder={t('invoices.qty')}
-                          {...field}
-                          value={field.value ?? ''}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            field.onChange(value === '' ? '' : parseFloat(value) || '');
-                          }}
-                          disabled={isInvoicePaid}
-                          className="h-11 rounded-xl bg-background border-border/50 text-center font-medium"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="col-span-4 md:col-span-3">
-                <div className="md:hidden text-right text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1">
-                  {t('invoices.price')}
-                </div>
-                <FormField
-                  control={form.control}
-                  name={`items.${index}.price`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <div className="relative">
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            placeholder={t('invoices.price')}
-                            {...field}
-                            value={field.value ?? ''}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              field.onChange(value === '' ? '' : parseFloat(value) || '');
-                            }}
-                            disabled={isInvoicePaid}
-                            className="h-11 rounded-xl bg-background border-border/50 text-right font-bold pr-4"
-                          />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="col-span-2 md:col-span-1 flex justify-center pt-2">
-                <ProfessionalButton
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => removeItem(index)}
-                  disabled={items.length === 1 || isInvoicePaid}
-                  className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-xl"
-                >
-                  <Trash className="h-4 w-4" />
-                </ProfessionalButton>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {items.length === 0 && (
-          <div className="text-center py-12 px-6 rounded-2xl border-2 border-dashed border-border/50 bg-muted/10">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-muted mb-4">
-              <ShoppingCart className="h-8 w-8 text-muted-foreground/40" />
-            </div>
-            <h3 className="text-lg font-bold text-foreground mb-1">{t('invoices.no_items_yet')}</h3>
-            <p className="text-sm text-muted-foreground">
-              {t('invoices.click_add_to_start')}
-            </p>
           </div>
         )}
+      </InvoiceSectionHeader>
+
+      <div className="space-y-3" data-tour="invoice-items">
+        {/* The inputs carry their own names; these headings are for the eye. */}
+        <div aria-hidden="true" className="hidden grid-cols-12 gap-4 px-4 text-sm font-medium text-muted-foreground md:grid">
+          <div className="col-span-6">{t('invoices.item_description')}</div>
+          <div className="col-span-2 text-right">{t('invoices.quantity')}</div>
+          <div className="col-span-3 text-right">{t('invoices.price')}</div>
+        </div>
+
+        {items.map((item, index) => (
+          <div
+            key={item.id ? `existing-${item.id}` : `new-${index}`}
+            className="grid grid-cols-12 items-start gap-x-3 gap-y-4 rounded-xl border border-border/50 p-4 md:gap-4"
+          >
+            <div className="col-span-12 md:col-span-6">
+              <FormField
+                control={form.control}
+                name={`items.${index}.description`}
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="relative">
+                      <FormControl>
+                        <Input
+                          {...field}
+                          aria-label={lineLabel(t('invoices.item_description'), index)}
+                          placeholder={t('invoices.item_description')}
+                          value={field.value || ''}
+                          disabled={isInvoicePaid}
+                          className="pr-11"
+                        />
+                      </FormControl>
+                      {!isInvoicePaid && (
+                        <div className="absolute right-1 top-1/2 -translate-y-1/2">
+                          <InventoryItemSelector
+                            compact
+                            selectedItemId={item.inventory_item_id ?? undefined}
+                            onItemSelect={(picked) => setItems(
+                              form.getValues("items").map((row, i) => (i === index ? { ...row, ...fromInventory(picked) } : row)),
+                            )}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <div className="col-span-4 md:col-span-2">
+              <div aria-hidden="true" className="mb-1 text-right text-xs text-muted-foreground md:hidden">{t('invoices.quantity')}</div>
+              {numberField(index, "quantity", t('invoices.quantity'), "0.01")}
+            </div>
+
+            <div className="col-span-5 md:col-span-3">
+              <div aria-hidden="true" className="mb-1 text-right text-xs text-muted-foreground md:hidden">{t('invoices.price')}</div>
+              {numberField(index, "price", t('invoices.price'), "0")}
+            </div>
+
+            <div className="col-span-3 flex justify-end pt-5 md:col-span-1 md:justify-center md:pt-0">
+              <ProfessionalButton
+                type="button"
+                variant="ghost"
+                size="icon-lg"
+                aria-label={t('invoices.remove_line', { line: index + 1 })}
+                onClick={() => removeItem(index)}
+                disabled={items.length === 1 || isInvoicePaid}
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash className="h-4 w-4" />
+              </ProfessionalButton>
+            </div>
+          </div>
+        ))}
       </div>
     </ProfessionalCard>
   );
