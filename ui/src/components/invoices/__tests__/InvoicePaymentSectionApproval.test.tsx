@@ -7,11 +7,11 @@ import { InvoicePaymentSection } from '@/components/invoices/InvoicePaymentSecti
 
 const policy = { require_approval_before_send: true, approval_threshold_amount: 1000 }
 
-function Harness({ savedStatus, price }: { savedStatus: string; price: number }) {
+function Harness({ savedStatus, price, savedPaid = 0, total = price }: { savedStatus: string; price: number; savedPaid?: number; total?: number }) {
   const form = useForm<any>({
     defaultValues: {
       status: savedStatus,
-      paidAmount: 0,
+      paidAmount: savedPaid,
       currency: 'USD',
       items: [{ description: 'Work', quantity: 1, price }],
     },
@@ -21,6 +21,8 @@ function Harness({ savedStatus, price }: { savedStatus: string; price: number })
       <InvoicePaymentSection
         form={form}
         canEditPayment
+        total={total}
+        savedPaid={savedPaid}
         savedStatus={savedStatus}
         approvalSettings={policy}
       />
@@ -86,5 +88,66 @@ describe('InvoicePaymentSection paid amount', () => {
 
     render(<Harness savedStatus="draft" price={5475} />)
     expect(screen.queryByText(NOTE)).toBeNull()
+  })
+})
+
+describe('InvoicePaymentSection status and amount', () => {
+  const pick = (status: keyof typeof en.invoices.status) => {
+    openStatusList()
+    fireEvent.click(screen.getByRole('option', { name: en.invoices.status[status] }))
+  }
+  const paid = () => screen.getByRole('spinbutton') as HTMLInputElement
+  const type = (value: string) => fireEvent.change(paid(), { target: { value } })
+  const status = () => screen.getByRole('combobox').textContent
+
+  it('keeps recorded payments when an invoice is marked overdue', () => {
+    render(<Harness savedStatus="partially_paid" price={100} savedPaid={40} />)
+    pick('overdue')
+
+    expect(paid()).toHaveValue(40)
+    expect(screen.queryByText(/Saving will remove/)).toBeNull()
+  })
+
+  it('fills in the discounted total for Paid, and takes it back when another status is picked', () => {
+    render(<Harness savedStatus="pending" price={500} total={400} />)
+    pick('paid')
+    expect(paid()).toHaveValue(400)
+    expect(screen.getByText(/Saving will record a payment of .*400\.00/)).toBeInTheDocument()
+
+    pick('overdue')
+    expect(paid()).toHaveValue(null)
+  })
+
+  it('moves the status along with the amount typed', () => {
+    render(<Harness savedStatus="overdue" price={100} />)
+    type('45')
+    expect(status()).toBe('Partially Paid')
+    type('100')
+    expect(status()).toBe('Paid')
+    type('')
+    expect(paid()).toHaveValue(null)
+    expect(status()).toBe('Overdue')
+  })
+
+  it('shows an overpayment as one, not as settled', () => {
+    render(<Harness savedStatus="pending" price={100} />)
+    type('250')
+
+    expect(screen.getByText('Overpaid by')).toBeInTheDocument()
+    expect(screen.getByText(/150\.00/, { selector: 'dd' }).className).toContain('text-warning')
+  })
+
+  it('shows a status that was set elsewhere', () => {
+    render(<Harness savedStatus="sent" price={100} />)
+    expect(status()).toBe('Sent')
+  })
+
+  it('does not offer Draft or Pending while payments are recorded', () => {
+    render(<Harness savedStatus="partially_paid" price={100} savedPaid={40} />)
+    openStatusList()
+
+    expect(isDisabled('draft')).toBe(true)
+    expect(isDisabled('pending')).toBe(true)
+    expect(isDisabled('overdue')).toBe(false)
   })
 })

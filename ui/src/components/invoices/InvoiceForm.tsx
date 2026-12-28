@@ -25,6 +25,9 @@ import { invoiceApi, Invoice, approvalApi, getErrorMessage } from "@/lib/api";
 import { canEditInvoice } from "@/utils/auth";
 import { useFeatures } from "@/contexts/FeatureContext";
 import { todayDateString } from "@/lib/utils";
+import { formatCurrencyAmount, roundMoney } from "@/lib/money";
+import { paymentProblem, statusToSend } from "@/lib/invoicePayment";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 /** Submit buttons outside the form point at it with `form={INVOICE_FORM_ID}`. */
 export const INVOICE_FORM_ID = "invoice-form";
@@ -126,6 +129,8 @@ export function InvoiceForm({
     setShowNewClientDialog(true);
   }, [loading, openNewClientOnInit, prefillNewClient, setNewClientForm, setShowNewClientDialog]);
 
+  const { confirm, confirmDialog } = useConfirm();
+
   // Everything create, update and preview have in common
   const buildPayload = (data: FormValues) => {
     const customFields: Record<string, unknown> = {};
@@ -205,6 +210,25 @@ export function InvoiceForm({
   // handleSubmit has already validated the values and moved focus to the first problem.
   const onSubmit = async (data: FormValues) => {
     if (submitting) return;
+
+    const next = { status: data.status, paid: data.paidAmount || 0 };
+    const saved = { status: invoice?.status ?? data.status, paid: invoice?.paid_amount || 0 };
+    if (isEdit) {
+      const problem = paymentProblem(next, saved, roundMoney(invoiceForm.calculateTotal()));
+      if (problem) {
+        form.setError("paidAmount", { message: t(problem) }, { shouldFocus: true });
+        toast.error(t('invoices.fix_errors'));
+        return;
+      }
+      const removed = roundMoney(saved.paid - next.paid);
+      if (removed > 0 && !await confirm({
+        title: t('invoices.remove_payments_title'),
+        description: t('invoices.remove_payments_description', { amount: formatCurrencyAmount(removed, data.currency) }),
+        confirmText: t('invoices.remove_payments_confirm'),
+        destructive: true,
+      })) return;
+    }
+
     invoiceForm.setSubmitting(true);
 
     try {
@@ -217,6 +241,7 @@ export function InvoiceForm({
           ? { paid_amount: data.paidAmount || 0 }
           : {
             ...payload,
+            status: statusToSend(next, saved),
             items: payload.items.map((item) => ({ ...item, amount: item.quantity * item.price })),
             // The server keeps the invoice date in created_at, so leave it alone unless it changed.
             ...(savedDate && todayDateString(savedDate) !== todayDateString(data.date) && { date: todayDateString(data.date) }),
@@ -355,12 +380,16 @@ export function InvoiceForm({
             <InvoicePaymentSection
               form={form}
               canEditPayment={canEditPayment}
+              total={invoiceForm.calculateTotal()}
               savedStatus={invoice?.status}
+              savedPaid={invoice?.paid_amount || 0}
+              invoiceNumber={invoice?.number}
               approvalSettings={isFeatureEnabled('approvals') ? invoiceForm.settings?.invoice_settings : undefined}
             />
           )}
         </form>
       </Form>
+      {confirmDialog}
       {newClientDialog}
     </>
   );

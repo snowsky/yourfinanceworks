@@ -745,7 +745,9 @@
       "items": "Mindestens eine Position ist erforderlich",
       "paid_amount": "Der bezahlte Betrag darf nicht negativ sein",
       "tax_amount": "Der Steuerbetrag darf nicht negativ sein",
-      "tax_rate": "Der Steuersatz darf nicht negativ sein"
+      "tax_rate": "Der Steuersatz darf nicht negativ sein",
+      "overpaid": "Der bezahlte Betrag darf den Rechnungsbetrag nicht übersteigen",
+      "partial_payment": "Geben Sie für eine Teilzahlung mehr als 0 und weniger als den Rechnungsbetrag ein"
     },
     "discount_and_summary": "Rabatt und Gesamtbetrag",
     "analyzing_with_ai": "{{fileName}} wird mit KI analysiert...",
@@ -805,7 +807,16 @@
     "this_invoice_will_be_submitted_for_approval": "Diese Rechnung wird zur Genehmigung eingereicht",
     "trigger_review": "Prüfung starten",
     "using_existing_client": "Bestehender Kunde wird verwendet: {{clientName}}",
-    "waiting_for_approval_from": "Wartet auf Genehmigung von"
+    "waiting_for_approval_from": "Wartet auf Genehmigung von",
+    "status_has_payments": "Um zu Entwurf oder Ausstehend zurückzukehren, setzen Sie den bezahlten Betrag auf 0.",
+    "paid_amount_hint": "Ändern Sie diesen Betrag, um eine Zahlung zu erfassen oder zu entfernen.",
+    "payment_will_be_recorded": "Beim Speichern wird eine Zahlung von {{amount}} erfasst.",
+    "payment_will_be_removed": "Beim Speichern werden erfasste Zahlungen in Höhe von {{amount}} entfernt.",
+    "view_recorded_payments": "Erfasste Zahlungen anzeigen",
+    "overpaid_by": "Überzahlt um",
+    "remove_payments_title": "Erfasste Zahlungen entfernen?",
+    "remove_payments_description": "Dadurch werden {{amount}} von den Zahlungen dieser Rechnung entfernt, die neuesten zuerst. Dies kann nicht rückgängig gemacht werden.",
+    "remove_payments_confirm": "Entfernen und speichern"
   },
   "clients": {
     "picker": {

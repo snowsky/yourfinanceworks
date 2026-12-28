@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, Filter, Loader2, CreditCard, ChevronLeft, ChevronRight, MoreHorizontal, Share2, Settings, Sparkles, ExternalLink, DollarSign, Activity } from "lucide-react";
@@ -116,7 +116,8 @@ const Payments = () => {
   const [stripeSettingsLoading, setStripeSettingsLoading] = useState(isAdmin);
   const [recentStripePayments, setRecentStripePayments] = useState<Payment[]>([]);
   const [recentStripePaymentLoading, setRecentStripePaymentLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchParams] = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(searchParams.get("search") ?? "");
   const [methodFilter, setMethodFilter] = useState("all");
   const [currentTenantId, setCurrentTenantId] = useState<string | null>(null);
 

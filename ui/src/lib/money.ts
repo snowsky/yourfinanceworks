@@ -25,3 +25,12 @@ export function formatMoney(value: number): string {
     maximumFractionDigits: 2,
   });
 }
+
+/** An amount in its currency, in the reader's own number format. */
+export function formatCurrencyAmount(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
+  }
+}
