@@ -752,6 +752,26 @@ def test_a_stand_in_sees_what_they_can_decide(world):
     assert queue_of(world, world.approver, "/invoices")[0]["on_behalf_of"] is None
 
 
+@pytest.mark.parametrize("decide, count, listed", [
+    (approve, "approved_today", True), (reject, "rejected_today", False),
+])
+def test_a_stand_ins_decisions_show_for_them_and_the_approver(world, decide, count, listed):
+    expense, expense_approval = pending_expense(world)
+    invoice, invoice_approval = pending_invoice(world)
+    delegate(world, world.approver, world.other)
+    assert decide(world, world.other, expense_approval).status_code == 200
+    assert decide(world, world.other, invoice_approval, kind="/invoices").status_code == 200
+
+    for who in (world.other, world.approver):
+        get = lambda path: world.call(who, "GET", path).json()
+        assert get("/dashboard-stats")[count] == 2
+        assert [e["id"] for e in get("/processed-expenses")["expenses"]] == [expense.id]
+        assert [e["id"] for e in get("/approved-expenses")["expenses"]] == ([expense.id] if listed else [])
+        assert [i["id"] for i in get("/invoices/processed")["invoices"]] == [invoice.id]
+    # An uninvolved approver sees none of it.
+    assert world.call(world.admin, "GET", "/processed-expenses").json()["total"] == 0
+
+
 @pytest.mark.parametrize("days", [(-10, -5), (5, 10)])
 def test_a_stand_in_sees_nothing_outside_the_delegation_dates(world, days):
     pending_expense(world)

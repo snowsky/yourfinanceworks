@@ -16,8 +16,9 @@ vi.mock('@/hooks/useOrganizations', () => ({
   useOrganizations: () => ({ data: [] })
 }));
 
+const me = vi.hoisted(() => ({ role: 'user' }));
 vi.mock('@/hooks/useMe', () => ({
-  useMe: () => ({ data: { role: 'user' }, isLoading: false })
+  useMe: () => ({ data: me, isLoading: false })
 }));
 
 vi.mock('@/utils/auth', () => ({
@@ -140,6 +141,15 @@ describe('AppSidebar Plugin Integration', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each([['user', true], ['viewer', false]])('for the %s role, shows Approvals: %s', (role, shown) => {
+    me.role = role;
+    render(<TestWrapper><AppSidebar /></TestWrapper>);
+    me.role = 'user';
+
+    expect(screen.getByText('Expenses')).toBeInTheDocument();
+    expect(screen.queryByText('Approvals') !== null).toBe(shown);
   });
 
   it('should not show plugins section when no plugins are enabled', async () => {

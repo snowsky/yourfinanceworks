@@ -353,12 +353,13 @@ export function AppSidebar() {
       icon: <Receipt className="w-5 h-5" />,
       tourId: 'nav-expenses'
     },
-    {
+    // Viewers cannot decide or submit approvals, so the page has nothing for them.
+    ...(effectiveRole !== 'viewer' ? [{
       path: '/approvals',
       label: t('navigation.approvals'),
       icon: <ListChecks className="w-5 h-5" />,
       tourId: 'nav-approvals'
-    },
+    }] : []),
     {
       path: '/inventory',
       label: t('navigation.inventory'),

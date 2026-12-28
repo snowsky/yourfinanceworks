@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { canPerformActions } from '@/utils/auth';
 import { QuickActions } from '../QuickActions';
 
 // Mock the API
@@ -143,5 +144,13 @@ describe('QuickActions', () => {
     
     // Should show loading skeleton initially
     expect(document.querySelector('.animate-pulse')).toBeInTheDocument();
+  });
+
+  it('has no approvals shortcut for viewers, who cannot open that page', async () => {
+    vi.mocked(canPerformActions).mockReturnValue(false);
+    renderWithProviders(<QuickActions />);
+
+    expect(await screen.findByText('Inventory')).toBeInTheDocument();
+    expect(screen.queryByText('Pending Approvals')).not.toBeInTheDocument();
   });
 });
