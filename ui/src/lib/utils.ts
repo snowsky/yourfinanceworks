@@ -77,10 +77,11 @@ export function formatDate(dateString: string | Date | undefined): string {
 /**
  * Parse a calendar date. `new Date('2026-12-01')` is UTC midnight, which shows
  * as Nov 30 west of UTC; a bare YYYY-MM-DD is read as local midnight instead.
+ * So is midnight UTC, which is how the API sends some calendar dates.
  */
 export function parseDateOnly(value: string | Date): Date {
   if (value instanceof Date) return value;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00)?)?$/.exec(value);
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
 }
 
