@@ -94,7 +94,7 @@ export function SmartClientSelector({
         <Check className={cn("h-4 w-4", value === client.id.toString() ? "opacity-100" : "opacity-0")} />
         <div>
           <p className="font-medium">{client.name}</p>
-          <p className="text-xs text-muted-foreground">{client.email}</p>
+          <p className="text-xs opacity-75">{client.email}</p>
         </div>
       </div>
       {client.balance > 0 && (
@@ -138,7 +138,7 @@ export function SmartClientSelector({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-full p-0" align="start">
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[16rem] p-0" align="start">
         {/* Filtering is done above, because the server finds clients that are not loaded. */}
         <Command shouldFilter={false}>
           <CommandInput value={search} onValueChange={setSearch} placeholder={t("clients.search_placeholder")} />
