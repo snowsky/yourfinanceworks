@@ -1,3 +1,4 @@
+import { parseDateOnly } from '@/lib/utils';
 import React, { useState, useEffect } from 'react';
 import {
   Card,
@@ -876,7 +877,7 @@ export default function ApprovalReportsPage() {
                             <td className="p-2 text-right">${violation.amount.toLocaleString()}</td>
                             <td className="p-2 capitalize">{violation.category || 'N/A'}</td>
                             <td className="p-2">
-                              {format(new Date(violation.expense_date), 'MMM dd, yyyy')}
+                              {format(parseDateOnly(violation.expense_date), 'MMM dd, yyyy')}
                             </td>
                             <td className="p-2">
                               <Badge variant="destructive">

@@ -8,6 +8,11 @@ describe('parseDateOnly', () => {
     expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 11, 1]);
   });
 
+  it.each(['2026-12-28T00:00:00Z', '2026-12-28T00:00:00+00:00', '2026-12-28T00:00:00'])('reads %s, how the API sends a calendar date, as that day', (value) => {
+    const d = parseDateOnly(value);
+    expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 11, 28]);
+  });
+
   it('leaves full timestamps to Date', () => {
     expect(parseDateOnly('2026-12-01T10:00:00Z').toISOString()).toBe('2026-12-01T10:00:00.000Z');
   });

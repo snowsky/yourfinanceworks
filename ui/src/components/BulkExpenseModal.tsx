@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { todayDateString } from '@/lib/utils';
+import { parseDateOnly, todayDateString } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -192,13 +192,13 @@ export function BulkExpenseModal({ open, onOpenChange, onSuccess }: BulkExpenseM
                     <PopoverTrigger asChild>
                       <Button variant="outline" className="w-full justify-start text-left font-normal">
                         <CalendarIcon className="mr-2 h-4 w-4" />
-                        {expense.expense_date ? format(new Date(expense.expense_date), 'PPP') : 'Pick a date'}
+                        {expense.expense_date ? format(parseDateOnly(expense.expense_date), 'PPP') : 'Pick a date'}
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0" align="start">
                       <Calendar
                         mode="single"
-                        selected={expense.expense_date ? new Date(expense.expense_date) : undefined}
+                        selected={expense.expense_date ? parseDateOnly(expense.expense_date) : undefined}
                         onSelect={(date) => {
                           if (date) {
                             updateExpense(index, 'expense_date', formatDateToISO(date));
