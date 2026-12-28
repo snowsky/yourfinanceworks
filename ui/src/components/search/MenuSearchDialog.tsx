@@ -109,7 +109,9 @@ export function MenuSearchDialog() {
       label: t('navigation.expenses'),
       icon: <DollarSign className="h-4 w-4" />,
     },
-    { path: '/approvals', label: 'Approvals', icon: <ListChecks className="h-4 w-4" /> },
+    ...((me?.role || currentUser?.role) !== 'viewer'
+      ? [{ path: '/approvals', label: t('navigation.approvals'), icon: <ListChecks className="h-4 w-4" /> }]
+      : []),
     {
       path: '/inventory',
       label: t('navigation.inventory'),

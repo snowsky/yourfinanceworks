@@ -25,6 +25,15 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["approvals"])
 
 
+def _handled_by(model, user_id: int):
+    """Approvals assigned to the user, and those they decided standing in for someone."""
+    return or_(
+        model.approver_id == user_id,
+        model.approved_by_user_id == user_id,
+        model.rejected_by_user_id == user_id,
+    )
+
+
 @router.get("/metrics", response_model=ApprovalMetrics)
 async def get_approval_metrics(
     approver_id: Optional[int] = Query(None, description="Filter by specific approver ID"),
@@ -61,10 +70,10 @@ async def get_dashboard_stats(
         today_end = today_start + timedelta(days=1)
         three_days_ago = datetime.now() - timedelta(days=3)
 
-        expense_q = db.query(ExpenseApproval).filter(ExpenseApproval.approver_id == current_user.id)
-        invoice_q = db.query(InvoiceApproval).filter(InvoiceApproval.approver_id == current_user.id)
+        expense_q = db.query(ExpenseApproval).filter(_handled_by(ExpenseApproval, current_user.id))
+        invoice_q = db.query(InvoiceApproval).filter(_handled_by(InvoiceApproval, current_user.id))
 
-        # Pending items include those the user stands in for; decisions are their own.
+        # Pending items include those the user stands in for.
         pending_expenses = db.query(ExpenseApproval).filter(approval_service.pending_expense_filter(current_user.id))
         pending_invoices = db.query(InvoiceApproval).filter(approval_service.pending_invoice_filter(current_user.id))
 
@@ -151,7 +160,7 @@ async def get_approved_expenses(
             ExpenseApproval,
             and_(
                 ExpenseApproval.expense_id == Expense.id,
-                ExpenseApproval.approver_id == current_user.id,
+                _handled_by(ExpenseApproval, current_user.id),
                 ExpenseApproval.status == "approved",
             ),
         ).order_by(ExpenseApproval.decided_at.desc())
@@ -191,7 +200,7 @@ async def get_processed_expenses(
             ExpenseApproval.expense_id,
             func.max(ExpenseApproval.decided_at).label("decided_at"),
         ).filter(
-            ExpenseApproval.approver_id == current_user.id,
+            _handled_by(ExpenseApproval, current_user.id),
             or_(ExpenseApproval.status == "approved", ExpenseApproval.status == "rejected"),
         ).group_by(ExpenseApproval.expense_id).subquery()
 
@@ -269,7 +278,7 @@ async def get_processed_invoices(
             Client, Invoice.client_id == Client.id
         ).filter(
             and_(
-                InvoiceApproval.approver_id == current_user.id,
+                _handled_by(InvoiceApproval, current_user.id),
                 or_(InvoiceApproval.status == "approved", InvoiceApproval.status == "rejected"),
             )
         ).order_by(InvoiceApproval.decided_at.desc())

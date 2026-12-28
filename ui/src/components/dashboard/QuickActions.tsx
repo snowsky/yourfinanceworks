@@ -138,15 +138,15 @@ export function QuickActions() {
     ];
 
     const secondaryActions: QuickAction[] = [
-        {
+        ...(canPerform ? [{
             id: 'pending-approvals',
             title: t('dashboard.quick_actions.pending_approvals'),
             description: t('dashboard.quick_actions.pending_approvals_desc'),
             icon: ListChecks,
             href: '/approvals',
             badge: pendingApprovals > 0 ? pendingApprovals : undefined,
-            variant: pendingApprovals > 0 ? 'warning' : 'default'
-        },
+            variant: pendingApprovals > 0 ? 'warning' as const : 'default' as const
+        }] : []),
         {
             id: 'inventory',
             title: t('dashboard.quick_actions.inventory'),

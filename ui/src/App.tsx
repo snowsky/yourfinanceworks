@@ -313,7 +313,7 @@ const AppContent = () => {
                     <Route path="/cashflow" element={<Navigate to="/finances" replace />} />
                     <Route path="/subscriptions" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><Subscriptions /></RoleProtectedRoute>} />
                     <Route path="/subscriptions/:id" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><SubscriptionDetail /></RoleProtectedRoute>} />
-                    <Route path="/approvals" element={<ApprovalDashboard />} />
+                    <Route path="/approvals" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><ApprovalDashboard /></RoleProtectedRoute>} />
                     <Route path="/approvals/reports" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><ApprovalReportsPage /></RoleProtectedRoute>} />
                     <Route path="/approvals/delegations" element={<RoleProtectedRoute allowedRoles={['admin', 'user']}><ApprovalDelegationManager /></RoleProtectedRoute>} />
 
