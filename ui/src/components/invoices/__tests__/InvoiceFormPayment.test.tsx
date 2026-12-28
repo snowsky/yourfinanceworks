@@ -61,6 +61,16 @@ describe('InvoiceForm payments', () => {
     expect(update.mock.calls[0][1].paid_amount).toBe(120)
   })
 
+  it.each(['paid', 'partially_paid'])('lets the server restore the earlier status when payments on a %s invoice are cleared', async (status) => {
+    const paid = await open({ status, paid_amount: status === 'paid' ? 100 : 40 })
+    fireEvent.change(paid, { target: { value: '' } })
+    submit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove and save' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    expect(update.mock.calls[0][1]).toMatchObject({ status, paid_amount: 0 })
+  })
+
   it('leaves working out the status of a payment to the server', async () => {
     const paid = await open({ status: 'overdue' })
     fireEvent.change(paid, { target: { value: '45' } })

@@ -11,7 +11,7 @@ import { Wallet, CheckCircle2, AlertCircle } from "lucide-react";
 import { InvoiceSectionHeader } from "./InvoiceSectionHeader";
 import { Badge } from "@/components/ui/badge";
 import { isSendBlockedByApproval } from "@/lib/invoiceSendPolicy";
-import { contradictsPayments, paidAfterStatus, PAYMENT_LOCKED, statusAfterPaid } from "@/lib/invoicePayment";
+import { contradictsPayments, paidAfterStatus, PAYMENT_LOCKED, restoresStatus, statusAfterPaid } from "@/lib/invoicePayment";
 import { formatCurrencyAmount, roundMoney } from "@/lib/money";
 import type { InvoiceSettings } from "@/lib/api/settings";
 
@@ -57,6 +57,7 @@ export function InvoicePaymentSection({
   const outstanding = roundMoney(totalAmount - paidAmount);
   const change = roundMoney(paidAmount - savedPaid);
   const saved = { status: savedStatus, paid: savedPaid };
+  const restoring = restoresStatus({ status, paid: paidAmount }, saved);
   const money = (amount: number) => formatCurrencyAmount(amount, form.watch("currency") || "USD");
   const needsApproval = isSendBlockedByApproval({ status: savedStatus, amount: totalAmount }, approvalSettings);
 
@@ -67,7 +68,7 @@ export function InvoicePaymentSection({
 
   const isUnavailable = (option: string) =>
     option !== savedStatus && option !== status && (
-      (needsApproval && NEEDS_APPROVAL_STATUSES.has(option)) || contradictsPayments(option, savedPaid, totalAmount)
+      (needsApproval && NEEDS_APPROVAL_STATUSES.has(option)) || contradictsPayments(option, Math.min(paidAmount, savedPaid), totalAmount)
     );
 
   // An emptied field is "", not undefined, which react-hook-form would swap for the saved amount.
@@ -98,12 +99,12 @@ export function InvoicePaymentSection({
                     field.onChange(value);
                     setPaid(paidAfterStatus(value, paidAmount, saved, totalAmount));
                   }}
-                  value={field.value}
+                  value={restoring ? "" : field.value}
                   disabled={!canEditPayment}
                 >
                   <FormControl>
                     <SelectTrigger className="h-11 md:h-10">
-                      <SelectValue placeholder={t('invoices.select_status')} />
+                      <SelectValue placeholder={restoring ? t('invoices.status_before_payment') : t('invoices.select_status')} />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>

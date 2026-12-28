@@ -12,32 +12,39 @@ export interface PaymentState {
   paid: number;
 }
 
-/** The paid amount after the user picks a status. Only "Paid" may change what is already recorded. */
+/** The paid amount after the user picks a status. It never drops recorded payments the user hasn't cleared. */
 export function paidAfterStatus(status: string, current: number, saved: PaymentState, total: number): number {
   if (status === "paid") return Math.max(total, saved.paid);
-  if (status === "partially_paid" && current > 0 && current < total) return current;
-  return saved.paid;
+  if (status === "partially_paid") return current > 0 && current < total ? current : saved.paid;
+  return Math.min(current, saved.paid);
 }
 
 /** The status after the user types a paid amount. */
 export function statusAfterPaid(paid: number, current: string, saved: PaymentState, total: number): string {
   if (paid === saved.paid) return saved.status;
   if (paid > 0) return paid >= total ? "paid" : "partially_paid";
-  if (!PAYMENT_DRIVEN.includes(current)) return current;
-  return PAYMENT_DRIVEN.includes(saved.status) ? "pending" : saved.status;
+  return PAYMENT_DRIVEN.includes(current) ? saved.status : current;
 }
 
-/** Statuses that would contradict the payments already recorded. */
-export function contradictsPayments(status: string, savedPaid: number, total: number): boolean {
-  if (savedPaid <= 0) return false;
-  return status === "draft" || status === "pending" || (status === "overdue" && savedPaid >= total);
+/**
+ * All payments cleared and no other status picked: the server puts back the
+ * status from before the payment, which this page doesn't know.
+ */
+export function restoresStatus(next: PaymentState, saved: PaymentState): boolean {
+  return next.paid === 0 && saved.paid > 0 && next.status === saved.status && PAYMENT_DRIVEN.includes(saved.status);
+}
+
+/** Statuses that would contradict the payments left on the invoice. */
+export function contradictsPayments(status: string, paid: number, total: number): boolean {
+  if (paid <= 0) return false;
+  return status === "draft" || status === "pending" || (status === "overdue" && paid >= total);
 }
 
 /** Translation key for why the payment can't be saved, or null. An invoice that already was this way still saves. */
 export function paymentProblem(next: PaymentState, saved: PaymentState, total: number): string | null {
   if (next.paid > total && next.paid > saved.paid) return "invoices.validation.overpaid";
   const unchanged = next.status === saved.status && next.paid === saved.paid;
-  if (next.status === "partially_paid" && !unchanged && !(next.paid > 0 && next.paid < total)) {
+  if (next.status === "partially_paid" && !unchanged && !restoresStatus(next, saved) && !(next.paid > 0 && next.paid < total)) {
     return "invoices.validation.partial_payment";
   }
   return null;

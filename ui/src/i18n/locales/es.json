@@ -823,7 +823,8 @@
     "overpaid_by": "Pagado de más",
     "remove_payments_title": "¿Eliminar pagos registrados?",
     "remove_payments_description": "Se eliminarán {{amount}} de los pagos de esta factura, empezando por los más recientes. No se puede deshacer.",
-    "remove_payments_confirm": "Eliminar y guardar"
+    "remove_payments_confirm": "Eliminar y guardar",
+    "status_before_payment": "Estado anterior al pago"
   },
   "clients": {
     "picker": {

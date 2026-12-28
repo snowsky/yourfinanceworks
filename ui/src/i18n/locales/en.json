@@ -1133,7 +1133,8 @@
     "overpaid_by": "Overpaid by",
     "remove_payments_title": "Remove recorded payments?",
     "remove_payments_description": "This removes {{amount}} from this invoice's payments, newest first. It can't be undone.",
-    "remove_payments_confirm": "Remove and save"
+    "remove_payments_confirm": "Remove and save",
+    "status_before_payment": "Status from before the payment"
   },
   "clients": {
     "picker": {

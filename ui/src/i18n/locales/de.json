@@ -816,7 +816,8 @@
     "overpaid_by": "Überzahlt um",
     "remove_payments_title": "Erfasste Zahlungen entfernen?",
     "remove_payments_description": "Dadurch werden {{amount}} von den Zahlungen dieser Rechnung entfernt, die neuesten zuerst. Dies kann nicht rückgängig gemacht werden.",
-    "remove_payments_confirm": "Entfernen und speichern"
+    "remove_payments_confirm": "Entfernen und speichern",
+    "status_before_payment": "Status vor der Zahlung"
   },
   "clients": {
     "picker": {

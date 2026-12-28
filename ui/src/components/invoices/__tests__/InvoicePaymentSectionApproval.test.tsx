@@ -142,6 +142,17 @@ describe('InvoicePaymentSection status and amount', () => {
     expect(status()).toBe('Sent')
   })
 
+  it('offers Draft once the recorded amount is cleared, and keeps it cleared', () => {
+    render(<Harness savedStatus="paid" price={100} savedPaid={100} />)
+    type('')
+    expect(status()).toBe('Status from before the payment')
+    fireEvent.blur(paid())
+
+    pick('draft')
+    expect(status()).toBe('Draft')
+    expect(paid()).toHaveValue(null)
+  })
+
   it('does not offer Draft or Pending while payments are recorded', () => {
     render(<Harness savedStatus="partially_paid" price={100} savedPaid={40} />)
     openStatusList()
