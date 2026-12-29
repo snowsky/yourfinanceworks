@@ -18,6 +18,9 @@ const ProfessionalTextarea = React.forwardRef<HTMLTextAreaElement, ProfessionalT
         label,
         ...props
     }, ref) => {
+        const generatedId = React.useId();
+        const textareaId = props.id ?? generatedId;
+        const hasError = error || props["aria-invalid"] === true;
 
         const variants = {
             default: "border border-input bg-background hover:border-ring/50 focus:border-ring",
@@ -29,26 +32,29 @@ const ProfessionalTextarea = React.forwardRef<HTMLTextAreaElement, ProfessionalT
         return (
             <div className="space-y-2">
                 {label && (
-                    <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                    <label htmlFor={textareaId} className="block text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                         {label}
+                        {props["aria-required"] && <span aria-hidden="true"> *</span>}
                     </label>
                 )}
 
                 <textarea
                     className={cn(
-                        "flex min-h-[80px] w-full rounded-lg font-normal transition-all duration-200 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+                        "flex min-h-[80px] w-full rounded-lg font-normal transition-[border-color,box-shadow] duration-200 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
                         variants[variant],
-                        error && "border-destructive focus:border-destructive focus:ring-destructive",
+                        hasError && "border-destructive hover:border-destructive focus:border-destructive focus:ring-destructive",
                         className
                     )}
                     ref={ref}
                     {...props}
+                    aria-invalid={hasError || undefined}
+                    id={textareaId}
                 />
 
                 {helperText && (
                     <p className={cn(
                         "text-xs",
-                        error ? "text-destructive" : "text-muted-foreground"
+                        hasError ? "text-destructive" : "text-muted-foreground"
                     )}>
                         {helperText}
                     </p>

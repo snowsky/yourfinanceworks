@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 import core.routers.clients as clients_router
 import core.services.client_balances as cb
 from core.models.models_per_tenant import Client, Invoice, Payment
-from core.schemas.client import ClientUpdate
+from core.schemas.client import Client as ClientSchema, ClientCreate, ClientUpdate
 from core.services import payment_predictor
 
 
@@ -96,6 +96,38 @@ def test_client_update_no_longer_accepts_balance_fields():
     update = ClientUpdate(name="A", balance=999, paid_amount=999)
     assert "balance" not in update.model_dump(exclude_unset=True)
     assert "paid_amount" not in update.model_dump(exclude_unset=True)
+
+
+@pytest.mark.parametrize("schema", [ClientCreate, ClientUpdate])
+def test_blank_client_name_is_refused_and_padding_trimmed(schema):
+    for blank in ("", "   "):
+        with pytest.raises(ValueError, match="Name is required"):
+            schema(name=blank)
+    assert schema(name="  Acme  ").name == "Acme"
+
+
+def test_partial_update_does_not_need_a_name():
+    assert ClientUpdate(phone="1").model_dump(exclude_unset=True) == {"phone": "1"}
+
+
+def test_clients_already_saved_with_a_blank_name_still_load():
+    now = datetime.now(timezone.utc)
+    assert ClientSchema(id=1, name=" ", created_at=now, updated_at=now).name == " "
+
+
+def test_invoice_activity_carries_what_the_page_needs_to_translate_it():
+    from core.services.client_record_service import ClientRecordService
+
+    invoice = SimpleNamespace(
+        id=7, number="INV-7", status="overdue", amount=120.0, currency="EUR", created_by=None,
+        created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
+    )
+    items = ClientRecordService(MagicMock())._build_recent_activity(
+        notes=[], invoices=[invoice], payments=[], reminders=[], audit_logs=[],
+    )
+    assert {item.type for item in items} == {"invoice_created", "invoice_overdue"}
+    for item in items:
+        assert item.metadata == {"number": "INV-7", "amount": 120.0, "currency": "EUR", "status": "overdue"}
 
 
 def test_report_balance_filter_uses_computed_balances(monkeypatch):

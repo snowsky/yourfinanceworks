@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 import { Label } from './label';
 import { currencyApi } from '@/lib/api';
@@ -22,6 +23,8 @@ interface CurrencySelectorProps {
   disabled?: boolean;
   className?: string;
   onCurrenciesLoaded?: () => void;
+  /** Show the placeholder for an empty value instead of USD. */
+  allowEmpty?: boolean;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
 }
@@ -39,10 +42,11 @@ export function CurrencySelector({
   disabled = false,
   className = "",
   onCurrenciesLoaded,
+  allowEmpty = false,
   ...fieldProps
 }: CurrencySelectorProps) {
-  // Handle empty/null values by using fallback - ensure we always have a value
-  const effectiveValue = value || "USD";
+  const { t } = useTranslation();
+  const effectiveValue = value || (allowEmpty ? "" : "USD");
 
   // Fetch currencies with React Query for better caching
   const { data: currenciesData = FALLBACK_CURRENCIES, isLoading: loading, error: apiError } = useQuery({
@@ -58,11 +62,11 @@ export function CurrencySelector({
 
   useEffect(() => {
     if (apiError) {
-      setError('API unavailable - using default currencies');
+      setError(t('currency.load_failed'));
     } else {
       setError(null);
     }
-  }, [apiError]);
+  }, [apiError, t]);
 
   useEffect(() => {
     if (!loading && !hasNotifiedRef.current && onCurrenciesLoaded) {
@@ -83,7 +87,7 @@ export function CurrencySelector({
       <div className={className}>
         <Select value={effectiveValue} onValueChange={onValueChange} disabled>
           <SelectTrigger {...fieldProps} id={id} aria-label={id ? undefined : label}>
-            <SelectValue placeholder="Loading currencies..." />
+            <SelectValue placeholder={t('currency.loading')} />
           </SelectTrigger>
         </Select>
       </div>

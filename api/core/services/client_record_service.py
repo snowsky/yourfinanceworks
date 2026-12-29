@@ -238,6 +238,7 @@ class ClientRecordService:
                     entity_type="invoice",
                     entity_id=str(invoice.id),
                     metadata={
+                        "number": invoice.number,
                         "amount": invoice.amount,
                         "currency": invoice.currency,
                         "status": invoice.status,
@@ -256,7 +257,12 @@ class ClientRecordService:
                         actor_name=None,
                         entity_type="invoice",
                         entity_id=str(invoice.id),
-                        metadata={"status": invoice.status},
+                        metadata={
+                            "number": invoice.number,
+                            "amount": invoice.amount,
+                            "currency": invoice.currency,
+                            "status": invoice.status,
+                        },
                     )
                 )
 

@@ -39,6 +39,7 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
     const [internalValue, setInternalValue] = React.useState((value ?? '') || '');
     
     const inputValue = value !== undefined ? (value ?? '') : internalValue;
+    const hasError = error || props["aria-invalid"] === true;
     const isPassword = type === 'password';
     const actualType = isPassword && showPassword ? 'text' : type;
 
@@ -93,6 +94,7 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
             className="block text-sm font-medium leading-none text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
           >
             {label}
+            {props["aria-required"] && <span aria-hidden="true"> *</span>}
           </label>
         )}
         
@@ -113,13 +115,14 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
               sizes[inputSize],
               leftIcon && "pl-10",
               (rightIcon || clearable || isPassword) && "pr-10",
-              error && "border-destructive focus:border-destructive focus:ring-destructive",
+              hasError && "border-destructive hover:border-destructive focus:border-destructive focus:ring-destructive",
               className
             )}
             ref={ref}
             value={inputValue}
             onChange={handleChange}
             {...props}
+            aria-invalid={hasError || undefined}
             id={inputId}
           />
           
@@ -163,7 +166,7 @@ const ProfessionalInput = React.forwardRef<HTMLInputElement, ProfessionalInputPr
         {helperText && (
           <p className={cn(
             "text-xs",
-            error ? "text-destructive" : "text-muted-foreground"
+            hasError ? "text-destructive" : "text-muted-foreground"
           )}>
             {helperText}
           </p>
