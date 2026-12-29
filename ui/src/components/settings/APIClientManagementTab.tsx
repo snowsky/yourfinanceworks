@@ -223,11 +223,11 @@ const APIClientManagementContent: React.FC = () => {
         expires_in_days: undefined
       });
       queryClient.invalidateQueries({ queryKey: ['api-clients'] });
-      toast.success('API key created successfully');
+      toast.success(t('settings.api_keys.ui.created'));
     },
     onError: (error) => {
       console.error('Failed to create API key:', error);
-      toast.error('Failed to create API key');
+      toast.error(t('settings.api_keys.ui.create_failed'));
     }
   });
 
@@ -235,12 +235,12 @@ const APIClientManagementContent: React.FC = () => {
     mutationFn: (clientId: string) => api.delete(`/external-auth/api-keys/${clientId}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-clients'] });
-      toast.success('API key revoked successfully');
+      toast.success(t('settings.api_keys.ui.revoked'));
       setShowRevokeConfirm(null);
     },
     onError: (error) => {
       console.error('Failed to revoke API key:', error);
-      toast.error('Failed to revoke API key');
+      toast.error(t('settings.api_keys.ui.revoke_failed'));
     }
   });
 
@@ -249,12 +249,12 @@ const APIClientManagementContent: React.FC = () => {
     onSuccess: (data: APIKeyResponse) => {
       setShowApiKey(data);
       queryClient.invalidateQueries({ queryKey: ['api-clients'] });
-      toast.success('API key regenerated successfully');
+      toast.success(t('settings.api_keys.ui.regenerated'));
       setShowRegenerateConfirm(null);
     },
     onError: (error) => {
       console.error('Failed to regenerate API key:', error);
-      toast.error('Failed to regenerate API key');
+      toast.error(t('settings.api_keys.ui.regenerate_failed'));
     }
   });
 
@@ -274,17 +274,17 @@ const APIClientManagementContent: React.FC = () => {
 
   const createApiKey = () => {
     if (clients.length >= 2) {
-      toast.error('Maximum of 2 API keys allowed per user');
+      toast.error(t('settings.api_keys.ui.max_keys'));
       return;
     }
 
     if (!createForm.client_name.trim()) {
-      toast.error('Client name is required');
+      toast.error(t('settings.api_keys.ui.name_required'));
       return;
     }
 
     if (createForm.allowed_document_types.length === 0) {
-      toast.error('At least one document type is required');
+      toast.error(t('settings.api_keys.ui.type_required'));
       return;
     }
 
@@ -312,9 +312,9 @@ const APIClientManagementContent: React.FC = () => {
   const copyToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success('Copied to clipboard');
+      toast.success(t('settings.api_keys.ui.copied'));
     } catch (error) {
-      toast.error('Failed to copy to clipboard');
+      toast.error(t('settings.api_keys.ui.copy_failed'));
     }
   };
 
@@ -428,7 +428,7 @@ const APIClientManagementContent: React.FC = () => {
                         label={t('settings.api_keys.client_name')}
                         value={createForm.client_name}
                         onChange={(e) => setCreateForm({ ...createForm, client_name: e.target.value })}
-                        placeholder="My Accounting System"
+                        placeholder={t('settings.api_keys.ui.name_example')}
                       />
 
                       <div className="flex flex-col justify-end pb-2">
@@ -446,7 +446,7 @@ const APIClientManagementContent: React.FC = () => {
                       label={t('settings.api_keys.description')}
                       value={createForm.client_description}
                       onChange={(e) => setCreateForm({ ...createForm, client_description: e.target.value })}
-                      placeholder="Integration with accounting software"
+                      placeholder={t('settings.api_keys.ui.description_example')}
                       rows={2}
                     />
 
@@ -713,21 +713,21 @@ const APIClientManagementContent: React.FC = () => {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-destructive">
                 <Trash2 className="w-5 h-5" />
-                Revoke API Key
+                {t('settings.api_keys.ui.revoke_title')}
               </DialogTitle>
               <DialogDescription>
-                This action cannot be undone. The API key will be immediately disabled and cannot be recovered.
+                {t('settings.api_keys.ui.revoke_description')}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <Alert variant="destructive">
                 <AlertDescription>
-                  <strong>Warning:</strong> This action cannot be undone. The API key will be permanently revoked and any applications using it will lose access immediately.
+                  <strong>{t('settings.api_keys.ui.warning')}</strong> {t('settings.api_keys.ui.revoke_warning')}
                 </AlertDescription>
               </Alert>
 
               <div className="bg-muted p-4 rounded-lg border">
-                <p className="text-sm text-muted-foreground mb-1">Revoking key for:</p>
+                <p className="text-sm text-muted-foreground mb-1">{t('settings.api_keys.ui.revoking_for')}</p>
                 <p className="font-bold text-lg">{showRevokeConfirm.clientName}</p>
                 <p className="text-xs font-mono text-muted-foreground mt-1">{showRevokeConfirm.clientId}</p>
               </div>
@@ -737,13 +737,13 @@ const APIClientManagementContent: React.FC = () => {
                   variant="ghost"
                   onClick={() => setShowRevokeConfirm(null)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </ProfessionalButton>
                 <ProfessionalButton
                   variant="destructive"
                   onClick={confirmRevokeApiKey}
                 >
-                  Revoke API Key
+                  {t('settings.api_keys.ui.revoke_title')}
                 </ProfessionalButton>
               </DialogFooter>
             </div>
@@ -758,21 +758,21 @@ const APIClientManagementContent: React.FC = () => {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-warning">
                 <RotateCcw className="w-5 h-5" />
-                Regenerate API Key
+                {t('settings.api_keys.ui.regenerate_title')}
               </DialogTitle>
               <DialogDescription>
-                This will create a new API key and invalidate the current one. Make sure to update any applications using the old key.
+                {t('settings.api_keys.ui.regenerate_description')}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <Alert className="bg-warning/10 border-warning/30 text-warning">
                 <AlertDescription>
-                  <strong>Warning:</strong> This will generate a new API key and invalidate the current one. Any applications using the current key will lose access immediately.
+                  <strong>{t('settings.api_keys.ui.warning')}</strong> {t('settings.api_keys.ui.regenerate_warning')}
                 </AlertDescription>
               </Alert>
 
               <div className="bg-muted p-4 rounded-lg border">
-                <p className="text-sm text-muted-foreground mb-1">Regenerating key for:</p>
+                <p className="text-sm text-muted-foreground mb-1">{t('settings.api_keys.ui.regenerating_for')}</p>
                 <p className="font-bold text-lg">{showRegenerateConfirm.clientName}</p>
                 <p className="text-xs font-mono text-muted-foreground mt-1">{showRegenerateConfirm.clientId}</p>
               </div>
@@ -782,13 +782,13 @@ const APIClientManagementContent: React.FC = () => {
                   variant="ghost"
                   onClick={() => setShowRegenerateConfirm(null)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </ProfessionalButton>
                 <ProfessionalButton
                   className="bg-warning hover:bg-warning/90 text-warning-foreground"
                   onClick={confirmRegenerateApiKey}
                 >
-                  Regenerate Key
+                  {t('settings.api_keys.ui.regenerate_key')}
                 </ProfessionalButton>
               </DialogFooter>
             </div>
@@ -801,7 +801,7 @@ const APIClientManagementContent: React.FC = () => {
         <Alert className="bg-warning/10 border-warning/30">
           <Shield className="h-4 w-4 text-warning" />
           <AlertDescription className="text-warning">
-            <strong>API Key Limit Reached:</strong> You have reached the maximum limit of 2 API keys per account. To create a new API key, you must first revoke an existing one.
+            <strong>{t('settings.api_keys.ui.limit_title')}</strong> {t('settings.api_keys.ui.limit_description')}
           </AlertDescription>
         </Alert>
       )}
@@ -843,11 +843,11 @@ const APIClientManagementContent: React.FC = () => {
                         <h3 className="text-xl font-bold">{client.client_name}</h3>
                         {client.is_sandbox && (
                           <Badge variant="secondary" className="bg-warning/10 text-warning hover:bg-warning/15 border-warning/20">
-                            Sandbox
+                            {t('settings.api_keys.ui.sandbox')}
                           </Badge>
                         )}
                         <Badge variant={client.is_active ? "default" : "destructive"} className={cn(client.is_active ? "bg-success hover:bg-success/90" : "")}>
-                          {client.is_active ? 'Active' : 'Inactive'}
+                          {client.is_active ? t('common.active') : t('common.inactive')}
                         </Badge>
                       </div>
                       {client.client_description && (
@@ -869,7 +869,7 @@ const APIClientManagementContent: React.FC = () => {
                         onClick={() => handleRegenerateClick(client.client_id, client.client_name)}
                       >
                         <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                        Regenerate
+                        {t('settings.api_keys.ui.regenerate')}
                       </ProfessionalButton>
                     )}
 
@@ -880,7 +880,7 @@ const APIClientManagementContent: React.FC = () => {
                       onClick={() => handleRevokeClick(client.client_id, client.client_name)}
                     >
                       <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                      Revoke
+                      {t('settings.api_keys.ui.revoke')}
                     </ProfessionalButton>
                   </div>
                 </div>
@@ -890,25 +890,25 @@ const APIClientManagementContent: React.FC = () => {
                 {/* Client Statistics */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
                   <MetricCard
-                    title="API Key Prefix"
+                    title={t('settings.api_keys.ui.prefix')}
                     value={client.api_key_prefix}
                     icon={Key}
                     variant="default"
                   />
                   <MetricCard
-                    title="Total Requests"
+                    title={t('settings.api_keys.ui.total_requests')}
                     value={client.total_requests.toLocaleString()}
                     icon={Activity}
                     variant="default"
                   />
                   <MetricCard
-                    title="Last Used"
-                    value={client.last_used_at ? new Date(client.last_used_at).toLocaleDateString() : 'Never'}
+                    title={t('settings.api_keys.ui.last_used')}
+                    value={client.last_used_at ? new Date(client.last_used_at).toLocaleDateString() : t('settings.api_keys.ui.never')}
                     icon={Clock}
                     variant={client.last_used_at ? "success" : "default"}
                   />
                   <MetricCard
-                    title="Created On"
+                    title={t('settings.api_keys.ui.created_on')}
                     value={new Date(client.created_at).toLocaleDateString()}
                     icon={Calendar}
                     variant="default"
@@ -918,18 +918,18 @@ const APIClientManagementContent: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
                   <div className="space-y-3">
                     <h4 className="font-semibold flex items-center gap-2 text-muted-foreground">
-                      <Activity className="h-4 w-4" /> Rate Limits
+                      <Activity className="h-4 w-4" /> {t('settings.api_keys.ui.rate_limits')}
                     </h4>
                     <div className="bg-muted/40 rounded-lg p-3 border border-border/50 space-y-2">
-                      <div className="flex justify-between"><span>Per minute:</span> <span className="font-mono">{client.rate_limit_per_minute}</span></div>
-                      <div className="flex justify-between"><span>Per hour:</span> <span className="font-mono">{client.rate_limit_per_hour}</span></div>
-                      <div className="flex justify-between"><span>Per day:</span> <span className="font-mono">{client.rate_limit_per_day}</span></div>
+                      <div className="flex justify-between"><span>{t('settings.api_keys.ui.per_minute')}</span> <span className="font-mono">{client.rate_limit_per_minute}</span></div>
+                      <div className="flex justify-between"><span>{t('settings.api_keys.ui.per_hour')}</span> <span className="font-mono">{client.rate_limit_per_hour}</span></div>
+                      <div className="flex justify-between"><span>{t('settings.api_keys.ui.per_day')}</span> <span className="font-mono">{client.rate_limit_per_day}</span></div>
                     </div>
                   </div>
 
                   <div className="space-y-3">
                     <h4 className="font-semibold flex items-center gap-2 text-muted-foreground">
-                      <Database className="h-4 w-4" /> Document Types
+                      <Database className="h-4 w-4" /> {t('settings.api_keys.ui.document_types')}
                     </h4>
                     <div className="flex flex-wrap gap-2">
                       {client.allowed_document_types.map((type) => (
@@ -942,18 +942,18 @@ const APIClientManagementContent: React.FC = () => {
 
                   <div className="space-y-3">
                     <h4 className="font-semibold flex items-center gap-2 text-muted-foreground">
-                      <Shield className="h-4 w-4" /> Security Limits
+                      <Shield className="h-4 w-4" /> {t('settings.api_keys.ui.security_limits')}
                     </h4>
                     <div className="space-y-2">
                       {client.max_transaction_amount && (
                         <div className="flex items-center justify-between text-muted-foreground">
-                          <span>Max Amount:</span>
+                          <span>{t('settings.api_keys.ui.max_amount')}</span>
                           <span className="font-medium text-foreground">${client.max_transaction_amount.toLocaleString()}</span>
                         </div>
                       )}
                       {client.allowed_ip_addresses && client.allowed_ip_addresses.length > 0 && (
                         <div>
-                          <span className="text-muted-foreground mb-1 block">Allowed IPs:</span>
+                          <span className="text-muted-foreground mb-1 block">{t('settings.api_keys.ui.allowed_ips')}</span>
                           <div className="flex flex-wrap gap-1">
                             {client.allowed_ip_addresses.map((ip) => (
                               <Badge key={ip} variant="outline" className="text-[10px] font-mono">
@@ -965,7 +965,7 @@ const APIClientManagementContent: React.FC = () => {
                       )}
                       {client.webhook_url && (
                         <div>
-                          <span className="text-muted-foreground mb-1 block">Webhook:</span>
+                          <span className="text-muted-foreground mb-1 block">{t('settings.api_keys.ui.webhook')}</span>
                           <code className="text-xs bg-muted px-1.5 py-0.5 rounded break-all">{client.webhook_url}</code>
                           <div className="mt-2 flex flex-wrap items-center gap-2">
                             <Badge variant={client.has_webhook_secret ? 'secondary' : 'outline'} className="text-xs">

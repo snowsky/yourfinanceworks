@@ -166,7 +166,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
           }),
         );
       } else {
-        toast.error(t("plugins.plugin_initialization_failed_message", { error: "Unknown" }));
+        toast.error(t("plugins.plugin_initialization_failed_message", { error: t("common.unknown") }));
       }
 
       await loadPluginAccessData();
@@ -174,7 +174,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
       const errorMessage =
         error instanceof Error
           ? error.message
-          : "Failed to allow plugin access";
+          : t('plugins.manage.allow_failed');
       toast.error(errorMessage);
     } finally {
       setIsUpdatingAccess(false);
@@ -200,7 +200,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
       const errorMessage =
         error instanceof Error
           ? error.message
-          : `Failed to ${action} access request`;
+          : t(action === "approve" ? "plugins.manage.approve_failed" : "plugins.manage.deny_failed");
       toast.error(errorMessage);
     } finally {
       setIsUpdatingAccess(false);
@@ -246,7 +246,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
 
         <div className="space-y-6 py-4">
           <div className="text-xs text-muted-foreground">
-            Need help?{" "}
+            {t("plugins.manage.need_help")}{" "}
             <a
               href="/docs/user-guide/PLUGIN_DATA_ACCESS_APPROVALS_USER_GUIDE.md"
               target="_blank"
@@ -360,7 +360,7 @@ export const PluginAccessModal: React.FC<PluginAccessModalProps> = ({
                     type="text"
                     value={accessAllowedPaths}
                     onChange={(e) => setAccessAllowedPaths(e.target.value)}
-                    placeholder="e.g. /api/v1/investments/stats*, /api/v1/investments/summary"
+                    placeholder={t('plugins.manage.paths_example')}
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     disabled={!isAdmin}
                   />

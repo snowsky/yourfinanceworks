@@ -53,6 +53,7 @@ const PROVIDERS = [
 
 export const EmailIntegrationSettingsTab: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
     return (
         <FeatureGate
             feature="email_integration"
@@ -62,32 +63,31 @@ export const EmailIntegrationSettingsTab: React.FC = () => {
                         <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
                             <Mail className="w-8 h-8 text-primary" />
                         </div>
-                        <h3 className="text-2xl font-bold text-foreground mb-3">Business License Required</h3>
+                        <h3 className="text-2xl font-bold text-foreground mb-3">{t('settings.search_settings.business_license_required')}</h3>
                         <p className="text-muted-foreground mb-8 max-w-lg mx-auto leading-relaxed">
-                            Email integration allows you to automatically ingest expenses from your inbox - a powerful automation feature.
-                            Upgrade to a business license to enable email integration and save time on manual entry.
+                            {t('settings.email_gate.description')}
                         </p>
                         <div className="bg-background/80 backdrop-blur-sm rounded-xl p-6 mb-8 max-w-lg mx-auto shadow-sm border border-border/50">
                             <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
                                 <Shield className="h-4 w-4 text-primary" />
-                                With Business License, you get:
+                                {t('settings.search_settings.with_business_license_you_get')}
                             </h4>
                             <ul className="text-left space-y-3 text-sm text-foreground/80">
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>Automatic expense ingestion from email</span>
+                                    <span>{t('settings.email_gate.ingestion')}</span>
                                 </li>
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>Support for Gmail, Outlook, and custom IMAP</span>
+                                    <span>{t('settings.email_gate.providers')}</span>
                                 </li>
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>AI-powered expense classification</span>
+                                    <span>{t('settings.email_gate.classification')}</span>
                                 </li>
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>Secure and encrypted connection</span>
+                                    <span>{t('settings.email_gate.secure')}</span>
                                 </li>
                             </ul>
                         </div>
@@ -97,7 +97,7 @@ export const EmailIntegrationSettingsTab: React.FC = () => {
                                 onClick={() => navigate('/settings?tab=license')}
                                 size="lg"
                             >
-                                Activate Business License
+                                {t('settings.search_settings.activate_business_license')}
                             </ProfessionalButton>
                         </div>
                     </ProfessionalCardContent>
@@ -254,7 +254,7 @@ const EmailIntegrationSettingsContent: React.FC = () => {
                             <AlertCircle className="h-5 w-5 mt-0.5 shrink-0" />
                         )}
                         <div>
-                            <h4 className="font-semibold text-sm">{testResult.success ? "Success" : "Error"}</h4>
+                            <h4 className="font-semibold text-sm">{testResult.success ? t('common.success') : t('common.error')}</h4>
                             <p className="text-sm font-medium leading-relaxed opacity-90">{testResult.message}</p>
                         </div>
                     </div>
@@ -303,7 +303,7 @@ const EmailIntegrationSettingsContent: React.FC = () => {
                         <SelectContent>
                             {PROVIDERS.map(provider => (
                                 <SelectItem key={provider.id} value={provider.id}>
-                                    {provider.name}
+                                    {provider.id === 'custom' ? t('emailIntegration.custom_imap') : provider.name}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -399,11 +399,11 @@ const EmailIntegrationSettingsContent: React.FC = () => {
                             type="number"
                             min={1}
                             max={1000}
-                            label="Max Emails per Sync"
+                            label={t('emailIntegration.max_per_sync')}
                             value={config.max_emails_to_fetch}
                             onChange={(e) => handleChange('max_emails_to_fetch', parseInt(e.target.value))}
                             disabled={loading}
-                            helperText="Limit per sync to avoid timeouts."
+                            helperText={t('emailIntegration.max_per_sync_hint')}
                             leftIcon={<Server className="w-4 h-4 text-muted-foreground" />}
                         />
                     </div>
@@ -436,7 +436,7 @@ const EmailIntegrationSettingsContent: React.FC = () => {
                         loading={syncing}
                         disabled={loading || testing || syncing || !config.enabled}
                         leftIcon={<RefreshCw className="h-4 w-4" />}
-                        title={!config.enabled ? "Enable email integration above first to sync" : undefined}
+                        title={!config.enabled ? t('emailIntegration.enable_first') : undefined}
                     >
                         {t('emailIntegration.syncNow')}
                     </ProfessionalButton>

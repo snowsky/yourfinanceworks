@@ -81,6 +81,7 @@ interface PromptUsageStats {
 
 const PromptManagement = ({ standalone = false }: { standalone?: boolean }) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   return (
     <FeatureGate
       feature="prompt_management"
@@ -90,32 +91,31 @@ const PromptManagement = ({ standalone = false }: { standalone?: boolean }) => {
             <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
               <Terminal className="w-8 h-8 text-primary" />
             </div>
-            <h3 className="text-2xl font-bold text-foreground mb-3">Business License Required</h3>
+            <h3 className="text-2xl font-bold text-foreground mb-3">{t('settings.search_settings.business_license_required')}</h3>
             <p className="text-muted-foreground mb-8 max-w-lg mx-auto leading-relaxed">
-              Prompt management allows you to customize AI behavior and create specialized templates for different document types.
-              Upgrade to a business license to access advanced prompt customization and template management.
+              {t('settings.prompt_gate.description')}
             </p>
             <div className="bg-background/80 backdrop-blur-sm rounded-xl p-6 mb-8 max-w-lg mx-auto shadow-sm border border-border/50">
               <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
                 <Shield className="h-4 w-4 text-primary" />
-                With Business License, you get:
+                {t('settings.search_settings.with_business_license_you_get')}
               </h4>
               <ul className="text-left space-y-3 text-sm text-foreground/80">
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Create custom AI prompts for specialized workflows</span>
+                  <span>{t('settings.prompt_gate.custom')}</span>
                 </li>
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Version control and prompt history tracking</span>
+                  <span>{t('settings.prompt_gate.versions')}</span>
                 </li>
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Test and optimize prompts with real-time preview</span>
+                  <span>{t('settings.prompt_gate.preview')}</span>
                 </li>
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Advanced template variables and conditional logic</span>
+                  <span>{t('settings.prompt_gate.variables')}</span>
                 </li>
               </ul>
             </div>
@@ -125,7 +125,7 @@ const PromptManagement = ({ standalone = false }: { standalone?: boolean }) => {
                 onClick={() => navigate('/settings?tab=license')}
                 size="lg"
               >
-                Activate Business License
+                {t('settings.search_settings.activate_business_license')}
               </ProfessionalButton>
             </div>
           </ProfessionalCardContent>
@@ -401,7 +401,7 @@ const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
               label={t('settings.promptManagement.promptName')}
               value={selectedPrompt.name}
               onChange={(e) => setSelectedPrompt({ ...selectedPrompt, name: e.target.value })}
-              placeholder="e.g., invoice_data_extraction"
+              placeholder={t('settings.promptManagement.name_example')}
             />
 
             <div className="space-y-2">
@@ -430,7 +430,7 @@ const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
             label={t('settings.promptManagement.promptDescription')}
             value={selectedPrompt.description}
             onChange={(e) => setSelectedPrompt({ ...selectedPrompt, description: e.target.value })}
-            placeholder="Describe what this prompt does..."
+            placeholder={t('settings.promptManagement.description_placeholder')}
             rows={3}
           />
 
@@ -440,7 +440,7 @@ const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
             onChange={(e) => setSelectedPrompt({ ...selectedPrompt, template_content: e.target.value })}
             className="font-mono text-sm"
             rows={12}
-            placeholder="Enter your prompt template using Jinja2 syntax: {{variable_name}}"
+            placeholder={t('settings.promptManagement.template_placeholder', { example: '{{variable_name}}' })}
           />
 
           <ProfessionalInput
@@ -450,7 +450,7 @@ const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
               ...selectedPrompt,
               template_variables: e.target.value.split(',').map(v => v.trim()).filter(v => v)
             })}
-            placeholder="e.g., file_path, text, raw_content"
+            placeholder={t('settings.promptManagement.variables_example')}
           />
 
           <div className="flex justify-end gap-3 pt-4">
@@ -739,7 +739,7 @@ const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
             className="font-mono text-sm"
             rows={6}
             placeholder='{"file_path": "/path/to/file.pdf", "text": "sample text"}'
-            helperText="Enter variables as a valid JSON object"
+            helperText={t('settings.promptManagement.variables_json_hint')}
           />
 
           <div className="flex gap-4">
@@ -862,18 +862,18 @@ const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
                         <div className="mt-3 text-sm text-muted-foreground space-y-1">
                           <p className="flex items-center gap-2">
                             <Calendar className="h-3.5 w-3.5" />
-                            Created: {new Date(version.created_at).toLocaleString()}
+                            {t('common.created')}: {new Date(version.created_at).toLocaleString()}
                           </p>
                           {version.updated_at && (
                             <p className="flex items-center gap-2">
                               <Clock className="h-3.5 w-3.5" />
-                              Updated: {new Date(version.updated_at).toLocaleString()}
+                              {t('common.updated')}: {new Date(version.updated_at).toLocaleString()}
                             </p>
                           )}
                           {version.is_active && (
                             <p className="flex items-center gap-2 text-success">
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              Active
+                              {t('common.active')}
                             </p>
                           )}
                         </div>
