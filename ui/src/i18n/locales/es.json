@@ -2039,6 +2039,7 @@
     "confirmNewPassword": "Confirmar nueva contraseña"
   },
   "errors": {
+    "INVOICE_PAYMENTS_CHANGED": "Los pagos de esta factura han cambiado mientras la editaba. Vuelva a cargar la página y repita el cambio.",
     "USER_NOT_FOUND": "El usuario no existe. Por favor regístrese primero.",
     "INCORRECT_PASSWORD": "Contraseña incorrecta.",
     "INACTIVE_USER": "Su cuenta está inactiva.",

@@ -26,7 +26,7 @@ import { canEditInvoice } from "@/utils/auth";
 import { useFeatures } from "@/contexts/FeatureContext";
 import { todayDateString } from "@/lib/utils";
 import { formatCurrencyAmount, roundMoney } from "@/lib/money";
-import { paymentProblem, statusToSend } from "@/lib/invoicePayment";
+import { paymentProblem, paymentChanges } from "@/lib/invoicePayment";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 
 /** Submit buttons outside the form point at it with `form={INVOICE_FORM_ID}`. */
@@ -235,13 +235,13 @@ export function InvoiceForm({
       if (isEdit && invoice) {
         const paymentOnly = canEditPayment && !canEditInvoice(invoice);
         const { savedDate } = invoiceForm;
-        const payload = buildPayload(data);
+        const { status: _status, paid_amount: _paid, ...payload } = buildPayload(data);
 
         await invoiceApi.updateInvoice(invoice.id, paymentOnly
-          ? { paid_amount: data.paidAmount || 0 }
+          ? { paid_amount: next.paid, expected_paid_amount: saved.paid } as any
           : {
             ...payload,
-            status: statusToSend(next, saved),
+            ...paymentChanges(next, saved),
             items: payload.items.map((item) => ({ ...item, amount: item.quantity * item.price })),
             // The server keeps the invoice date in created_at, so leave it alone unless it changed.
             ...(savedDate && todayDateString(savedDate) !== todayDateString(data.date) && { date: todayDateString(data.date) }),

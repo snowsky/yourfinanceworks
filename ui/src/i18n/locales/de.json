@@ -2040,6 +2040,7 @@
     "confirmNewPassword": "Neues Passwort bestätigen"
   },
   "errors": {
+    "INVOICE_PAYMENTS_CHANGED": "Die Zahlungen zu dieser Rechnung haben sich während der Bearbeitung geändert. Laden Sie die Seite neu und nehmen Sie die Änderung erneut vor.",
     "USER_NOT_FOUND": "Benutzer existiert nicht. Bitte melden Sie sich zuerst an.",
     "INCORRECT_PASSWORD": "Falsches Passwort.",
     "INACTIVE_USER": "Ihr Konto ist inaktiv.",

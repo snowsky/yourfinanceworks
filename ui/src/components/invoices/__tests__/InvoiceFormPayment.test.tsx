@@ -41,7 +41,7 @@ describe('InvoiceForm payments', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove and save' }))
     await waitFor(() => expect(update).toHaveBeenCalled())
-    expect(update.mock.calls[0][1]).toMatchObject({ paid_amount: 10 })
+    expect(update.mock.calls[0][1]).toMatchObject({ paid_amount: 10, expected_paid_amount: 40 })
   })
 
   it('refuses an overpayment and points at the amount', async () => {
@@ -58,7 +58,8 @@ describe('InvoiceForm payments', () => {
     await open({ status: 'paid', paid_amount: 120 })
     submit()
     await waitFor(() => expect(update).toHaveBeenCalled())
-    expect(update.mock.calls[0][1].paid_amount).toBe(120)
+    expect(update.mock.calls[0][1]).toMatchObject({ status: 'paid', expected_paid_amount: 120 })
+    expect(update.mock.calls[0][1]).not.toHaveProperty('paid_amount')
   })
 
   it.each(['paid', 'partially_paid'])('lets the server restore the earlier status when payments on a %s invoice are cleared', async (status) => {
@@ -68,7 +69,8 @@ describe('InvoiceForm payments', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Remove and save' }))
 
     await waitFor(() => expect(update).toHaveBeenCalled())
-    expect(update.mock.calls[0][1]).toMatchObject({ status, paid_amount: 0 })
+    expect(update.mock.calls[0][1]).toMatchObject({ paid_amount: 0 })
+    expect([undefined, status]).toContain(update.mock.calls[0][1].status)
   })
 
   it('leaves working out the status of a payment to the server', async () => {
@@ -77,6 +79,17 @@ describe('InvoiceForm payments', () => {
     submit()
 
     await waitFor(() => expect(update).toHaveBeenCalled())
-    expect(update.mock.calls[0][1]).toMatchObject({ status: 'overdue', paid_amount: 45 })
+    expect(update.mock.calls[0][1]).toMatchObject({ paid_amount: 45, expected_paid_amount: 0 })
+    expect(update.mock.calls[0][1]).not.toHaveProperty('status')
+  })
+
+  it('sends no payment or status when only something else changed', async () => {
+    await open({ status: 'partially_paid', paid_amount: 40 })
+    submit()
+
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    for (const field of ['status', 'paid_amount', 'expected_paid_amount']) {
+      expect(update.mock.calls[0][1]).not.toHaveProperty(field)
+    }
   })
 })

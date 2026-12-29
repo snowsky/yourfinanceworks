@@ -1945,6 +1945,7 @@
     "confirmNewPassword": "Confirmer le nouveau mot de passe"
   },
   "errors": {
+    "INVOICE_PAYMENTS_CHANGED": "Les paiements de cette facture ont changé pendant la modification. Rechargez la page et refaites votre modification.",
     "network_error": "Erreur réseau. Veuillez vérifier votre connexion.",
     "server_error": "Erreur serveur. Veuillez réessayer plus tard.",
     "unauthorized": "Vous n'êtes pas autorisé à effectuer cette action.",

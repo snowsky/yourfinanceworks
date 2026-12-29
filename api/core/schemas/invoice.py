@@ -99,6 +99,7 @@ class InvoiceUpdate(BaseModel):
     date: Optional[datetime] = Field(None, description="Invoice date; will update created_at")
     due_date: Optional[datetime] = Field(None, description="Due date of the invoice")
     paid_amount: Optional[float] = Field(None, description="Update paid amount (will create payment record). For already paid invoices, only status changes are allowed.")
+    expected_paid_amount: Optional[float] = Field(None, description="The paid total this change is based on. If payments have changed since, the update is refused with 409.")
     status: Optional[str] = Field(None, description="Status of the invoice (draft, sent, paid, etc.)")
     notes: Optional[str] = Field(None, description="Additional notes for the invoice")
     client_id: Optional[int] = Field(None, description="ID of the client this invoice belongs to")

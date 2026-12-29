@@ -29,7 +29,7 @@ from core.utils.money import round_money, sum_money, line_amount, subtotal_from_
 from core.utils.audit import log_audit_event
 from core.utils.anomaly_trigger import trigger_anomaly_audit
 from core.utils.file_deletion import delete_file_from_storage
-from core.constants.error_codes import FAILED_TO_CREATE_INVOICE, FAILED_TO_FETCH_INVOICE
+from core.constants.error_codes import FAILED_TO_CREATE_INVOICE, FAILED_TO_FETCH_INVOICE, INVOICE_PAYMENTS_CHANGED
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from types import SimpleNamespace
 
@@ -1573,11 +1573,18 @@ async def update_invoice(
     require_component_permission(db, current_user, "invoices", "user", "update invoices")
 
     try:
+        update_data = invoice.model_dump(exclude_unset=True)
+        expected_paid = update_data.pop("expected_paid_amount", None)
+
         # Query invoice in current tenant's database (exclude soft-deleted)
-        db_invoice = db.query(Invoice).filter(
+        invoice_query = db.query(Invoice).filter(
             Invoice.id == invoice_id,
             Invoice.is_deleted == False
-        ).first()
+        )
+        if expected_paid is not None or "paid_amount" in update_data:
+            # The payments router takes the same lock, so none can arrive mid-update.
+            invoice_query = invoice_query.with_for_update()
+        db_invoice = invoice_query.first()
         if db_invoice is None:
             logger.warning(f"User {current_user.email} (tenant {current_tenant}) attempted to access invoice {invoice_id} which doesn't exist in their tenant database")
             raise HTTPException(
@@ -1585,8 +1592,16 @@ async def update_invoice(
                 detail="Invoice not found"
             )
 
+        old_payments = db.query(Payment).filter(Payment.invoice_id == invoice_id).all()
+        current_paid = sum_money(p.amount for p in old_payments)
+        if expected_paid is not None and round_money(expected_paid) != round_money(current_paid):
+            raise HTTPException(status_code=409, detail=INVOICE_PAYMENTS_CHANGED)
+        # Only payments in the invoice's currency count towards its status.
+        old_counted_paid = sum_money(
+            p.amount for p in old_payments if (p.currency or "").upper() == (db_invoice.currency or "").upper()
+        )
+
         # Check if invoice is paid and prevent updates except status and payment-related changes
-        update_data = invoice.model_dump(exclude_unset=True)
         if db_invoice.status == "paid" and "status" in update_data:
             # If changing status from paid, allow the change
             pass
@@ -1630,9 +1645,6 @@ async def update_invoice(
         # (partially) paid without the status check above ever seeing it.
         new_paid = update_data.get("paid_amount")
         if new_paid is not None:
-            current_paid = sum_money(
-                p.amount for p in db.query(Payment).filter(Payment.invoice_id == invoice_id).all()
-            )
             if round_money(float(new_paid) - current_paid) > 0:
                 reason = payment_block_reason(
                     db,
@@ -1804,9 +1816,9 @@ async def update_invoice(
                                     db.delete(payment)
                                 else:
                                     # Partially reduce this payment
-                                    old_amount = payment.amount
+                                    payment_before = payment.amount
                                     payment.amount = round_money(payment.amount - remaining_to_remove)
-                                    removed_payments.append(f"${remaining_to_remove:.2f} from ${old_amount:.2f} ({payment.reference_number})")
+                                    removed_payments.append(f"${remaining_to_remove:.2f} from ${payment_before:.2f} ({payment.reference_number})")
                                     remaining_to_remove = 0
 
                             # Create history entry for payment decrease
@@ -1978,14 +1990,12 @@ async def update_invoice(
         # invoice's existing status unchanged (no status control touched)
         # would otherwise setattr it right back over a status just derived
         # from the new payment total, undoing the derivation. Only runs when
-        # a payment-relevant field actually changed, and only when the client
+        # the payments or the total actually changed (the edit form resends the
+        # total on every save, which must not undo Overdue), and only when the client
         # didn't explicitly request a different status (an explicit choice,
         # e.g. via the status dropdown, always takes precedence).
-        payment_relevant_change = (
-            "paid_amount" in update_data or "amount" in update_data or items_were_updated
-        )
         explicit_status_change = invoice.status is not None and invoice.status != old_status
-        if payment_relevant_change and not explicit_status_change:
+        if not explicit_status_change:
             from core.utils.payment_status import resolve_invoice_status
             from core.models.models_per_tenant import Payment as PaymentModel
             # Only payments in the invoice's currency count (same rule as the payments router).
@@ -1995,14 +2005,15 @@ async def update_invoice(
                 for p in db.query(PaymentModel).filter(PaymentModel.invoice_id == db_invoice.id).all()
                 if (p.currency or "").upper() == invoice_currency
             )
-            db_invoice.status, db_invoice.pre_payment_status = resolve_invoice_status(
-                current_status=old_status,
-                pre_payment_status=db_invoice.pre_payment_status,
-                total_paid=total_paid,
-                amount=db_invoice.amount,
-            )
-            db.commit()
-            db.refresh(db_invoice)
+            if total_paid != old_counted_paid or round_money(db_invoice.amount) != round_money(old_amount):
+                db_invoice.status, db_invoice.pre_payment_status = resolve_invoice_status(
+                    current_status=old_status,
+                    pre_payment_status=db_invoice.pre_payment_status,
+                    total_paid=total_paid,
+                    amount=db_invoice.amount,
+                )
+                db.commit()
+                db.refresh(db_invoice)
 
         # Create history entry for the update only if there are actual changes
         from core.models.models_per_tenant import InvoiceHistory as InvoiceHistoryModel
