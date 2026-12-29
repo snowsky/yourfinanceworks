@@ -39,10 +39,10 @@ const defaultCashFlowSettings: CashFlowThresholdSettings = {
 };
 
 const intervalOptions = [
-  { value: 7, label: "Weekly" },
-  { value: 14, label: "Biweekly" },
-  { value: 30, label: "Monthly" },
-  { value: 90, label: "Quarterly" },
+  { value: 7, labelKey: "settings.cashflow.weekly" },
+  { value: 14, labelKey: "settings.cashflow.biweekly" },
+  { value: 30, labelKey: "settings.cashflow.monthly" },
+  { value: 90, labelKey: "settings.cashflow.quarterly" },
 ];
 
 const normalizeSettings = (value: CashFlowThresholdSettings | undefined): CashFlowThresholdSettings => ({
@@ -113,10 +113,10 @@ export const CashFlowSettingsTab: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["cashflow-forecast"] });
       queryClient.invalidateQueries({ queryKey: ["cashflow-runway"] });
       queryClient.invalidateQueries({ queryKey: ["cashflow-alerts"] });
-      toast.success("Cash flow settings saved");
+      toast.success(t("settings.cashflow.saved"));
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error));
+      toast.error(getErrorMessage(error, (key: string) => t(key)));
     },
   });
 
@@ -138,7 +138,7 @@ export const CashFlowSettingsTab: React.FC = () => {
     <FeatureGate
       feature="cash_flow"
       showUpgradePrompt={true}
-      upgradeMessage="Cash Flow settings require a commercial license."
+      upgradeMessage={t("settings.cashflow.license_required")}
       showExpiredContent={false}
     >
       {isError ? (
@@ -154,19 +154,19 @@ export const CashFlowSettingsTab: React.FC = () => {
             <div className="space-y-2">
               <ProfessionalCardTitle className="flex items-center gap-2">
                 <Activity className="h-5 w-5 text-primary" />
-                Cash Flow Projection
+                {t("settings.cashflow.projection_title")}
               </ProfessionalCardTitle>
               <ProfessionalCardDescription>
-                Choose which records contribute to projections and how bank statement transaction patterns are detected.
+                {t("settings.cashflow.projection_hint")}
               </ProfessionalCardDescription>
             </div>
-            <Badge variant="secondary">{enabledSources} sources enabled</Badge>
+            <Badge variant="secondary">{t("settings.cashflow.sources_enabled", { total: enabledSources })}</Badge>
           </div>
         </ProfessionalCardHeader>
         <ProfessionalCardContent className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="cashflow-safety">Safety threshold</Label>
+              <Label htmlFor="cashflow-safety">{t("settings.cashflow.safety")}</Label>
               <ProfessionalInput
                 id="cashflow-safety"
                 type="number"
@@ -177,7 +177,7 @@ export const CashFlowSettingsTab: React.FC = () => {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="cashflow-warning">Warning threshold</Label>
+              <Label htmlFor="cashflow-warning">{t("settings.cashflow.warning")}</Label>
               <ProfessionalInput
                 id="cashflow-warning"
                 type="number"
@@ -192,40 +192,40 @@ export const CashFlowSettingsTab: React.FC = () => {
           <div className="grid gap-3 md:grid-cols-2">
             <SourceToggle
               icon={<FileText className="h-4 w-4" />}
-              title="Outstanding invoices"
-              description="Open sent, pending, overdue, and partially paid invoices due in the forecast window."
+              title={t("settings.cashflow.outstanding")}
+              description={t("settings.cashflow.outstanding_hint")}
               checked={settings.include_outstanding_invoices}
               onCheckedChange={(checked) => updateSetting("include_outstanding_invoices", checked)}
               disabled={isLoading || saveMutation.isPending}
             />
             <SourceToggle
               icon={<FileText className="h-4 w-4" />}
-              title="Recurring invoices"
-              description="Future invoice occurrences projected from recurring invoice schedules."
+              title={t("settings.cashflow.recurring")}
+              description={t("settings.cashflow.recurring_hint")}
               checked={settings.include_recurring_invoices}
               onCheckedChange={(checked) => updateSetting("include_recurring_invoices", checked)}
               disabled={isLoading || saveMutation.isPending}
             />
             <SourceToggle
               icon={<ShieldAlert className="h-4 w-4" />}
-              title="Upcoming expenses"
-              description="Future-dated expenses recorded in the app."
+              title={t("settings.cashflow.upcoming")}
+              description={t("settings.cashflow.upcoming_hint")}
               checked={settings.include_upcoming_expenses}
               onCheckedChange={(checked) => updateSetting("include_upcoming_expenses", checked)}
               disabled={isLoading || saveMutation.isPending}
             />
             <SourceToggle
               icon={<Database className="h-4 w-4" />}
-              title="Historical averages"
-              description="Low-confidence projections from average payments and expenses when concrete entries are sparse."
+              title={t("settings.cashflow.averages")}
+              description={t("settings.cashflow.averages_hint")}
               checked={settings.include_historical_averages}
               onCheckedChange={(checked) => updateSetting("include_historical_averages", checked)}
               disabled={isLoading || saveMutation.isPending}
             />
             <SourceToggle
               icon={<Landmark className="h-4 w-4" />}
-              title="Bank statement patterns"
-              description="Recurring debits and credits such as mortgage, utilities, insurance, salary, and similar categories."
+              title={t("settings.cashflow.patterns")}
+              description={t("settings.cashflow.patterns_hint")}
               checked={settings.include_bank_statement_patterns}
               onCheckedChange={(checked) => updateSetting("include_bank_statement_patterns", checked)}
               disabled={isLoading || saveMutation.isPending}
@@ -238,16 +238,16 @@ export const CashFlowSettingsTab: React.FC = () => {
         <ProfessionalCardHeader>
           <ProfessionalCardTitle className="flex items-center gap-2">
             <Landmark className="h-5 w-5 text-primary" />
-            Bank Statement Pattern Rules
+            {t("settings.cashflow.rules_title")}
           </ProfessionalCardTitle>
           <ProfessionalCardDescription>
-            Leave category lists empty to include every detected recurring bank statement category.
+            {t("settings.cashflow.rules_hint")}
           </ProfessionalCardDescription>
         </ProfessionalCardHeader>
         <ProfessionalCardContent className="space-y-5">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="cashflow-min-occurrences">Minimum matching transactions</Label>
+              <Label htmlFor="cashflow-min-occurrences">{t("settings.cashflow.min_matches")}</Label>
               <ProfessionalInput
                 id="cashflow-min-occurrences"
                 type="number"
@@ -261,7 +261,7 @@ export const CashFlowSettingsTab: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <Label>Recurring intervals</Label>
+            <Label>{t("settings.cashflow.intervals")}</Label>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {intervalOptions.map((option) => (
                 <label key={option.value} className="flex items-center gap-2 rounded border p-3 text-sm">
@@ -270,7 +270,7 @@ export const CashFlowSettingsTab: React.FC = () => {
                     onCheckedChange={(checked) => toggleInterval(option.value, checked === true)}
                     disabled={isLoading || saveMutation.isPending || !settings.include_bank_statement_patterns}
                   />
-                  {option.label}
+                  {t(option.labelKey)}
                 </label>
               ))}
             </div>
@@ -278,22 +278,22 @@ export const CashFlowSettingsTab: React.FC = () => {
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="cashflow-inflow-categories">Credit categories to include</Label>
+              <Label htmlFor="cashflow-inflow-categories">{t("settings.cashflow.credit_categories")}</Label>
               <ProfessionalInput
                 id="cashflow-inflow-categories"
                 value={inflowCategories}
                 onChange={(event) => setInflowCategories(event.target.value)}
-                placeholder="Salary, Interest, Refund"
+                placeholder={t("settings.cashflow.credit_example")}
                 disabled={isLoading || saveMutation.isPending || !settings.include_bank_statement_patterns}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="cashflow-outflow-categories">Debit categories to include</Label>
+              <Label htmlFor="cashflow-outflow-categories">{t("settings.cashflow.debit_categories")}</Label>
               <ProfessionalInput
                 id="cashflow-outflow-categories"
                 value={outflowCategories}
                 onChange={(event) => setOutflowCategories(event.target.value)}
-                placeholder="Mortgage, Utilities, Insurance"
+                placeholder={t("settings.cashflow.debit_example")}
                 disabled={isLoading || saveMutation.isPending || !settings.include_bank_statement_patterns}
               />
             </div>
@@ -306,7 +306,7 @@ export const CashFlowSettingsTab: React.FC = () => {
               className="gap-2"
             >
               <Save className="h-4 w-4" />
-              {saveMutation.isPending ? "Saving..." : "Save Cash Flow Settings"}
+              {saveMutation.isPending ? t("common.saving") : t("settings.cashflow.save")}
             </ProfessionalButton>
           </div>
         </ProfessionalCardContent>

@@ -272,9 +272,9 @@ export const DiscountRulesTab: React.FC<DiscountRulesTabProps> = ({
 
                     <div className="space-y-4 py-4">
                         <div className="space-y-2">
-                            <Label htmlFor="name">{t('settings.discount_rules.rule_name')}</Label>
+                            <Label htmlFor="discount-rule-name">{t('settings.discount_rules.rule_name')}</Label>
                             <Input
-                                id="name"
+                                id="discount-rule-name"
                                 value={newRule.name}
                                 onChange={(e) => handleRuleChange('name', e.target.value)}
                                 placeholder={t('settings.discount_rules.rule_name_placeholder')}
@@ -349,11 +349,11 @@ export const DiscountRulesTab: React.FC<DiscountRulesTabProps> = ({
                             </div>
                             <div className="flex items-center space-x-2 pt-8">
                                 <Switch
-                                    id="is_active"
+                                    id="discount-rule-active"
                                     checked={newRule.is_active}
                                     onCheckedChange={(checked) => handleRuleChange('is_active', checked)}
                                 />
-                                <Label htmlFor="is_active">{t('settings.active')}</Label>
+                                <Label htmlFor="discount-rule-active">{t('settings.active')}</Label>
                             </div>
                         </div>
                     </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearch } from "@/components/search/SearchProvider";
 import { Button } from "@/components/ui/button";
 import { Search } from "lucide-react";
@@ -19,7 +19,27 @@ function useLiveClock() {
   return time;
 }
 
+/** Publishes the header's height as --app-header-h so sticky content can sit below it. */
+function useHeaderHeightVar() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const header = ref.current;
+    if (!header) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--app-header-h", `${header.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--app-header-h");
+    };
+  }, []);
+  return ref;
+}
+
 export function AppHeader() {
+  const headerRef = useHeaderHeightVar();
   const { setIsOpen } = useSearch();
   const { t } = useTranslation();
   const clock = useLiveClock();
@@ -32,7 +52,7 @@ export function AppHeader() {
   const localTimezone = tenantSettings?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   return (
-    <header className="flex items-center justify-between px-5 py-3 border-b bg-background/80 backdrop-blur-sm sticky top-0 z-10">
+    <header ref={headerRef} className="flex items-center justify-between px-5 py-3 border-b bg-background/80 backdrop-blur-sm sticky top-0 z-10">
       <div className="flex items-center gap-4">
         <SidebarTrigger />
       </div>

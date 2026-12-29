@@ -11,6 +11,7 @@ import {
     ProfessionalCardTitle,
     ProfessionalCardContent,
 } from "@/components/ui/professional-card";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { ProfessionalButton } from "@/components/ui/professional-button";
 import { ProfessionalInput } from "@/components/ui/professional-input";
 import { ProfessionalTextarea } from "@/components/ui/professional-textarea";
@@ -41,7 +42,7 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
     const [logoPreview, setLogoPreview] = useState<string>("");
     const [uploadingLogo, setUploadingLogo] = useState(false);
 
-    const { data: settings, isLoading } = useQuery({
+    const { data: settings, isLoading, isError, refetch } = useQuery({
         queryKey: ['settings'],
         queryFn: () => settingsApi.getSettings(),
         enabled: isAdmin,
@@ -123,6 +124,8 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
             toast.error(t('settings.failed_to_save_settings'));
         }
     };
+
+    if (isError && !settings) return <SettingsLoadError onRetry={() => void refetch()} />;
 
     if (isLoading) {
         return (

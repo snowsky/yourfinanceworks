@@ -994,7 +994,7 @@ export const CashFlowTabContent: React.FC = () => {
           <ScenarioBuilder key={currency ?? 'default'} />
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-[calc(var(--app-header-h,65px)_+_1.5rem)] lg:self-start">
           <StatementPatternSidebar period={period} />
         </aside>
       </div>

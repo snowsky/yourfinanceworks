@@ -38,6 +38,7 @@ const TOGGLEABLE: Partial<Record<SectionId, ToggleKey>> = {
 
 function SortableRow({ id, label, toggle }: { id: SectionId; label: string; toggle?: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const { t } = useTranslation();
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -45,10 +46,10 @@ function SortableRow({ id, label, toggle }: { id: SectionId; label: string; togg
   };
   return (
     <div ref={setNodeRef} style={style}
-      className="flex items-center justify-between gap-2 p-2 bg-background rounded-lg border border-input">
+      className="flex items-center justify-between gap-2 px-2 py-1 bg-background rounded-lg border border-input">
       <div className="flex items-center gap-2">
-        <button type="button" className="cursor-grab text-muted-foreground touch-none"
-          aria-label="drag" {...attributes} {...listeners}>
+        <button type="button" className="flex h-9 w-9 cursor-grab items-center justify-center rounded-md text-muted-foreground touch-none hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={t('settings.branding.move_section', { section: label })} {...attributes} {...listeners}>
           <GripVertical className="h-4 w-4" />
         </button>
         <span className="text-sm">{label}</span>
@@ -83,8 +84,8 @@ export function SectionOrderEditor({
     const checked = key === 'show_custom_fields' ? showCustomFields : showNotes;
     return (
       <button type="button" onClick={() => onToggle(key, !checked)}
-        aria-label={t(checked ? 'settings.branding.hide_section' : 'settings.branding.show_section')}
-        className="text-muted-foreground hover:text-foreground">
+        aria-label={`${t(checked ? 'settings.branding.hide_section' : 'settings.branding.show_section')}: ${t(SECTION_LABELS[id])}`}
+        className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {checked ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
       </button>
     );

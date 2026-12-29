@@ -17,7 +17,8 @@ const professionalButtonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
 
         // Professional variants
-        gradient: "bg-gradient-to-r from-primary to-primary/80 text-primary-foreground shadow-lg hover:shadow-xl hover:from-primary/90 hover:to-primary/70 active:scale-[0.96]",
+        // Solid on purpose: fading the fill dropped the label below 4.5:1 contrast.
+        gradient: "bg-primary text-primary-foreground shadow-lg hover:shadow-xl active:scale-[0.96]",
         success: "bg-success text-success-foreground shadow hover:bg-success/90 hover:shadow-md active:scale-[0.96]",
         warning: "bg-warning text-warning-foreground shadow hover:bg-warning/90 hover:shadow-md active:scale-[0.96]",
         glass: "bg-background/80 backdrop-blur-sm border border-border/50 shadow-lg hover:bg-background/90 hover:shadow-xl active:scale-[0.96]",

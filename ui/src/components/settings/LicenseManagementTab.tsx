@@ -504,7 +504,7 @@ export const LicenseManagementTab: React.FC = () => {
                   </AlertDialog>
                 )}
                 <AlertDialog open={showCreateConfirmDialog} onOpenChange={setShowCreateConfirmDialog}>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <ProfessionalButton
                       variant="outline"
                       size="sm"
@@ -541,7 +541,7 @@ export const LicenseManagementTab: React.FC = () => {
               </div>
             )}
             {!licenseInfo?.is_licensed && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <ProfessionalButton
                   variant="outline"
                   size="sm"
@@ -586,9 +586,9 @@ export const LicenseManagementTab: React.FC = () => {
                 <Key className="h-3.5 w-3.5" />
                 {t('settings.license.status.installationId')}
               </Label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {isEditingInstallationId ? (
-                  <div className="flex items-center gap-2 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 flex-1">
                     <input
                       type="text"
                       value={tempInstallationId}
@@ -835,14 +835,15 @@ export const LicenseManagementTab: React.FC = () => {
             </p>
           </ProfessionalCardHeader>
           <ProfessionalCardContent className="space-y-6">
-            <div className="flex gap-3 items-start max-w-xl ml-9">
+            <Label htmlFor="license-key" className="ml-9">{t('settings.license.activate.key_label')}</Label>
+            <div className="!mt-2 flex flex-wrap gap-3 items-start max-w-xl ml-9">
               <textarea
                 id="license-key"
                 placeholder={t('settings.license.activate.keyPlaceholder')}
                 value={licenseKey}
                 onChange={(e) => setLicenseKey(e.target.value)}
                 disabled={activating}
-                className="font-mono flex-1 min-h-[80px] px-3 py-2 text-sm border border-input bg-background rounded-md shadow-sm resize-y focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring disabled:cursor-not-allowed disabled:opacity-50"
+                className="font-mono min-w-0 flex-1 basis-56 min-h-[80px] px-3 py-2 text-sm border border-input bg-background rounded-md shadow-sm resize-y focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring disabled:cursor-not-allowed disabled:opacity-50"
               />
 
               <ProfessionalButton

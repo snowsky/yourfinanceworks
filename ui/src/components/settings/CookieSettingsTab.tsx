@@ -268,7 +268,7 @@ export const CookieSettingsTab: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-2">
                       <Label className="text-base font-semibold">{t('cookieConsent.settings.categories.marketing.title')}</Label>
-                      {preferences.marketing && <Badge variant="default" className="bg-purple-600 text-[10px] uppercase tracking-wider">{t('cookieConsent.settings.enabled')}</Badge>}
+                      {preferences.marketing && <Badge variant="default" className="bg-primary text-[10px] uppercase tracking-wider">{t('cookieConsent.settings.enabled')}</Badge>}
                     </div>
                   </div>
                 </div>
@@ -276,7 +276,7 @@ export const CookieSettingsTab: React.FC = () => {
                   checked={preferences.marketing}
                   onCheckedChange={(checked) => handlePreferenceChange('marketing', checked)}
                   aria-label={t('cookieConsent.settings.categories.marketing.ariaLabel')}
-                  className="data-[state=checked]:bg-purple-600"
+                  className="data-[state=checked]:bg-primary"
                 />
               </div>
               <p className="text-sm text-muted-foreground pl-[52px] leading-relaxed">

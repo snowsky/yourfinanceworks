@@ -494,7 +494,7 @@ const Payments = () => {
           </ContentSection>
         </ProfessionalCard>
 
-        <div className="space-y-6 xl:sticky xl:top-6 self-start">
+        <div className="space-y-6 xl:sticky xl:top-[calc(var(--app-header-h,65px)_+_1.5rem)] self-start">
           <ProfessionalCard variant="elevated" className="dashboard-highlight-block dashboard-highlight-block-secondary">
             <ProfessionalCardHeader>
               <div className="flex items-start justify-between gap-3">

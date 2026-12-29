@@ -1,11 +1,11 @@
-import React from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
-  Building2, FileText, Percent, Cpu, Bell, Coins, Receipt, Search,
+  ChevronDown, ChevronUp, Building2, FileText, Percent, Cpu, Bell, Coins, Receipt, Search,
   Database, User, Lock, Mail, Shield, ExternalLink, ShieldCheck, Terminal, Trophy, Puzzle, Settings2, Palette, CreditCard, Landmark, Share2
 } from "lucide-react";
 import { getCurrentUser } from "@/utils/auth";
@@ -35,6 +35,40 @@ const NavItem = ({ value, icon: Icon, label, activeTab }: {
     <Icon className="w-4 h-4 flex-shrink-0" />
     <span>{label}</span>
   </TabsTrigger>
+);
+
+// Same cue as the main sidebar: a fade plus a button when more items are out of view.
+const NavScrollButton = ({ direction, visible, label, onClick }: {
+  direction: 'up' | 'down'; visible: boolean; label: string; onClick: () => void;
+}) => {
+  const Icon = direction === 'up' ? ChevronUp : ChevronDown;
+  return (
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-x-0 z-10 flex h-10 justify-center from-background via-background/80 to-transparent transition-[opacity,visibility] duration-300 motion-reduce:transition-none",
+        direction === 'up' ? "top-0 items-start bg-gradient-to-b pt-1" : "bottom-0 items-end bg-gradient-to-t pb-1",
+        visible ? "visible opacity-100" : "invisible opacity-0",
+      )}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Icon className="h-3 w-3" />
+      </button>
+    </div>
+  );
+};
+
+// Opened sections stay mounted while hidden, so switching sections keeps unsaved edits.
+const SectionPanel = ({ value, activeTab, opened, children }: {
+  value: string; activeTab: string; opened: ReadonlySet<string>; children: React.ReactNode;
+}) => (
+  <TabsContent value={value} forceMount={opened.has(value) || undefined} hidden={value !== activeTab} className="m-0 !animate-none">
+    {children}
+  </TabsContent>
 );
 
 const Settings = () => {
@@ -88,6 +122,71 @@ const Settings = () => {
     setSearchParams(next, { replace: true });
   };
 
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([activeTab]));
+  useEffect(() => {
+    setOpened((prev) => (prev.has(activeTab) ? prev : new Set(prev).add(activeTab)));
+  }, [activeTab]);
+
+  const heroRef = useRef<HTMLDivElement>(null);
+  const [heroHidden, setHeroHidden] = useState(false);
+  useEffect(() => {
+    const update = () => {
+      const hero = heroRef.current;
+      const header = document.querySelector('header');
+      if (hero) setHeroHidden(hero.getBoundingClientRect().bottom < (header?.offsetHeight ?? 0));
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  const navRef = useRef<HTMLDivElement>(null);
+  const [canScroll, setCanScroll] = useState({ up: false, down: false });
+  const updateNavScroll = useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const up = nav.scrollTop > 2;
+    const down = nav.scrollTop + nav.clientHeight < nav.scrollHeight - 2;
+    setCanScroll((prev) => (prev.up === up && prev.down === down ? prev : { up, down }));
+  }, []);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const observer = new ResizeObserver(updateNavScroll);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [updateNavScroll]);
+
+  // Bring the active section into view inside the menu without moving the page.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const item = nav?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    if (nav && item) {
+      const navBox = nav.getBoundingClientRect();
+      const itemBox = item.getBoundingClientRect();
+      const margin = 40;
+      if (itemBox.top < navBox.top + margin) {
+        nav.scrollTop -= navBox.top + margin - itemBox.top;
+      } else if (itemBox.bottom > navBox.bottom - margin) {
+        nav.scrollTop += itemBox.bottom - navBox.bottom + margin;
+      }
+    }
+    updateNavScroll();
+  }, [activeTab, isAdmin, updateNavScroll]);
+
+  const scrollNav = (direction: 'up' | 'down') => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    navRef.current?.scrollBy({
+      top: direction === 'down' ? 200 : -200,
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  };
+
   const activeTabLabel = activeTabLabelMap[activeTab] || t('settings.title');
   const activeTabDescriptionMap: Record<string, string> = {
     expenses: t(
@@ -97,9 +196,24 @@ const Settings = () => {
   };
 
   return (
-    <div className="h-full space-y-6 dashboard-highlight-mode dashboard-shell pb-12">
+    <div>
+      {/* Stands in for the hero once it has scrolled away. Zero height, so it never shifts the page. */}
+      <div aria-hidden="true" className="pointer-events-none sticky top-[var(--app-header-h,65px)] z-[9] -mx-4 h-0 md:-mx-8">
+        <div
+          className={cn(
+            "flex h-14 items-center gap-3 border-b border-border bg-background px-4 transition-opacity duration-150 motion-reduce:transition-none md:px-8",
+            heroHidden ? "opacity-100" : "opacity-0",
+          )}
+        >
+          <span className="shrink-0 text-xl font-bold tracking-tight">{t('settings.title')}</span>
+          <span className="text-muted-foreground">/</span>
+          <span className="min-w-0 truncate text-sm font-medium text-muted-foreground">{activeTabLabel}</span>
+        </div>
+      </div>
+
+      <div className="space-y-6 dashboard-highlight-mode dashboard-shell">
       {/* Hero Header */}
-      <div className="dashboard-highlight-block dashboard-highlight-block-primary dashboard-hero bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-6 md:p-7 backdrop-blur-sm">
+      <div ref={heroRef} className="dashboard-highlight-block dashboard-highlight-block-primary dashboard-hero bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-2xl border border-primary/20 p-6 md:p-7 backdrop-blur-sm">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div className="space-y-2 flex-1">
             <h1 className="text-balance text-3xl md:text-4xl font-bold tracking-tight leading-tight">{t('settings.title')}</h1>
@@ -117,7 +231,7 @@ const Settings = () => {
 
       <div className="space-y-2 md:hidden">
         <label htmlFor="settings-section" className="block text-sm font-medium">
-          {t('settings.section', 'Settings section')}
+          {t('settings.section')}
         </label>
         <select
           id="settings-section"
@@ -134,8 +248,14 @@ const Settings = () => {
         <div className="flex flex-col md:flex-row gap-6 items-start">
 
           {/* Vertical Sidebar */}
-          <div className="hidden md:sticky md:top-6 md:block md:w-[220px] md:shrink-0 md:max-h-[calc(100dvh-7rem)] md:overflow-y-auto md:overscroll-contain">
-            <TabsList aria-label={t('settings.title')} className="w-full h-auto items-stretch justify-start flex flex-col gap-0.5 bg-none bg-muted/20 p-2 rounded-xl border border-border shadow-none">
+          <div className="relative hidden overflow-hidden rounded-xl border border-border bg-background md:sticky md:top-[calc(var(--app-header-h,65px)_+_5rem)] md:block md:w-[220px] md:shrink-0">
+            <NavScrollButton direction="up" visible={canScroll.up} label={t('settings.scroll_up')} onClick={() => scrollNav('up')} />
+            <div
+              ref={navRef}
+              onScroll={updateNavScroll}
+              className="scrollbar-hide max-h-[calc(100dvh_-_var(--app-header-h,65px)_-_15.25rem)] overflow-y-auto overscroll-contain"
+            >
+            <TabsList aria-label={t('settings.title')} className="w-full h-auto items-stretch justify-start flex flex-col gap-0.5 bg-none bg-transparent p-2 rounded-none border-0 shadow-none backdrop-blur-none">
 
               {/* Personal */}
               <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
@@ -192,6 +312,8 @@ const Settings = () => {
                 </>
               )}
             </TabsList>
+            </div>
+            <NavScrollButton direction="down" visible={canScroll.down} label={t('settings.scroll_down')} onClick={() => scrollNav('down')} />
           </div>
 
           {/* Content Area */}
@@ -202,100 +324,101 @@ const Settings = () => {
                 <p className="text-pretty text-sm text-muted-foreground">{activeTabDescriptionMap[activeTab]}</p>
               )}
             </div>
-            <TabsContent value="profile" className="m-0 !animate-none">
+            <SectionPanel value="profile" activeTab={activeTab} opened={opened}>
               <UserProfileTab />
-            </TabsContent>
+            </SectionPanel>
 
-            <TabsContent value="appearance" className="m-0 !animate-none">
+            <SectionPanel value="appearance" activeTab={activeTab} opened={opened}>
               <AppearanceTab />
-            </TabsContent>
+            </SectionPanel>
 
-            <TabsContent value="cookies" className="m-0 !animate-none">
+            <SectionPanel value="cookies" activeTab={activeTab} opened={opened}>
               <CookieSettingsTab />
-            </TabsContent>
+            </SectionPanel>
 
             {isAdmin && (
               <>
-                <TabsContent value="company" className="m-0 !animate-none">
+                <SectionPanel value="company" activeTab={activeTab} opened={opened}>
                   <CompanyInfoTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="invoices" className="m-0 !animate-none">
+                <SectionPanel value="invoices" activeTab={activeTab} opened={opened}>
                   <InvoiceSettingsTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="expenses" className="m-0 !animate-none">
+                <SectionPanel value="expenses" activeTab={activeTab} opened={opened}>
                   <ExpensesSettingsTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="cashflow" className="m-0 !animate-none">
+                <SectionPanel value="cashflow" activeTab={activeTab} opened={opened}>
                   <CashFlowSettingsTab />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="sharing" className="m-0 !animate-none">
+                <SectionPanel value="sharing" activeTab={activeTab} opened={opened}>
                   <SharingSettingsTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="discount-rules" className="m-0 !animate-none">
+                <SectionPanel value="discount-rules" activeTab={activeTab} opened={opened}>
                   <DiscountRulesTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="ai-config" className="m-0 !animate-none">
+                <SectionPanel value="ai-config" activeTab={activeTab} opened={opened}>
                   <AIConfigTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="gamification" className="m-0 !animate-none">
+                <SectionPanel value="gamification" activeTab={activeTab} opened={opened}>
                   <GamificationTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="plugins" className="m-0 !animate-none">
+                <SectionPanel value="plugins" activeTab={activeTab} opened={opened}>
                   <PluginsTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="notifications" className="m-0 !animate-none">
+                <SectionPanel value="notifications" activeTab={activeTab} opened={opened}>
                   <NotificationsTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="currencies" className="m-0 !animate-none">
+                <SectionPanel value="currencies" activeTab={activeTab} opened={opened}>
                   <CurrenciesTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="payments" className="m-0 !animate-none">
+                <SectionPanel value="payments" activeTab={activeTab} opened={opened}>
                   <PaymentSettingsTab />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="search" className="m-0 !animate-none">
+                <SectionPanel value="search" activeTab={activeTab} opened={opened}>
                   <SearchSettingsTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="export" className="m-0 !animate-none">
+                <SectionPanel value="export" activeTab={activeTab} opened={opened}>
                   <ExportDestinationsTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="api-integrations" className="m-0 !animate-none">
+                <SectionPanel value="api-integrations" activeTab={activeTab} opened={opened}>
                   <EmailIntegrationSettingsTab />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="api-clients" className="m-0 !animate-none">
+                <SectionPanel value="api-clients" activeTab={activeTab} opened={opened}>
                   <APIClientManagementTab />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="prompts" className="m-0 !animate-none">
+                <SectionPanel value="prompts" activeTab={activeTab} opened={opened}>
                   <PromptManagement />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="license" className="m-0 !animate-none">
+                <SectionPanel value="license" activeTab={activeTab} opened={opened}>
                   <LicenseManagementTab />
-                </TabsContent>
+                </SectionPanel>
 
-                <TabsContent value="data" className="m-0 !animate-none">
+                <SectionPanel value="data" activeTab={activeTab} opened={opened}>
                   <DataManagementTab isAdmin={isAdmin} />
-                </TabsContent>
+                </SectionPanel>
               </>
             )}
           </div>
         </div>
       </Tabs>
+      </div>
     </div>
   );
 };

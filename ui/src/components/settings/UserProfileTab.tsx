@@ -8,6 +8,7 @@ import {
     ProfessionalCardTitle,
     ProfessionalCardContent,
 } from "@/components/ui/professional-card";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { ProfessionalButton } from "@/components/ui/professional-button";
 import { ProfessionalInput } from "@/components/ui/professional-input";
 import { authApi, getErrorMessage } from "@/lib/api";
@@ -83,12 +84,12 @@ export const UserProfileTab: React.FC = () => {
     // Proof of possession: changing an active MFA setup needs a current authenticator code.
     const [currentMfaCode, setCurrentMfaCode] = useState('');
 
-    const { data: user, isLoading } = useQuery({
+    const { data: user, isLoading, isError, refetch } = useQuery({
         queryKey: ['currentUser'],
         queryFn: () => authApi.getCurrentUser(),
     });
 
-    const { data: fetchedMFASettings } = useQuery({
+    const { data: fetchedMFASettings, isError: isMFAError, refetch: refetchMFA } = useQuery({
         queryKey: ['mfaChainSettings'],
         queryFn: () => authApi.getMFAChainSettings(),
         enabled: isFeatureEnabled('mfa_chain'),
@@ -198,7 +199,7 @@ export const UserProfileTab: React.FC = () => {
 
     const saveMFASettings = async () => {
         if (mfaSettings.enabled && mfaSettings.factors.length === 0) {
-            toast.error('Select at least one authenticator before enabling MFA chain.');
+            toast.error(t('settings.mfa.select_factor_first'));
             return;
         }
         setSavingMFA(true);
@@ -212,7 +213,7 @@ export const UserProfileTab: React.FC = () => {
             setMfaSettings(saved);
             setCurrentMfaCode('');
             queryClient.invalidateQueries({ queryKey: ['mfaChainSettings'] });
-            toast.success('MFA chain settings saved');
+            toast.success(t('settings.mfa.saved'));
         } catch (error) {
             console.error('Failed to save MFA settings:', error);
             toast.error(getErrorMessage(error, (key: string) => t(key)));
@@ -239,7 +240,7 @@ export const UserProfileTab: React.FC = () => {
                     verified: false,
                 },
             }));
-            toast.success(`${enrolled.factor_label} secret generated. Confirm with a 6-digit code.`);
+            toast.success(t('settings.mfa.secret_generated', { factor: enrolled.factor_label }));
         } catch (error) {
             console.error('Failed to enroll MFA factor:', error);
             toast.error(getErrorMessage(error, (key: string) => t(key)));
@@ -259,7 +260,7 @@ export const UserProfileTab: React.FC = () => {
     const verifyEnrollment = async (factorId: string) => {
         const draft = enrollmentData[factorId];
         if (!draft?.verificationCode || draft.verificationCode.length !== 6) {
-            toast.error('Enter a valid 6-digit authenticator code.');
+            toast.error(t('settings.mfa.invalid_code'));
             return;
         }
 
@@ -287,7 +288,7 @@ export const UserProfileTab: React.FC = () => {
                     verified: true,
                 },
             }));
-            toast.success(`${factorName(factorId)} enrollment verified`);
+            toast.success(t('settings.mfa.enrollment_verified', { factor: factorName(factorId) }));
         } catch (error) {
             console.error('Failed to verify MFA enrollment:', error);
             setEnrollmentData((prev) => ({
@@ -309,6 +310,8 @@ export const UserProfileTab: React.FC = () => {
             </div>
         );
     }
+
+    if (isError && !user) return <SettingsLoadError onRetry={() => void refetch()} />;
 
     return (
         <div className="space-y-6">
@@ -453,15 +456,18 @@ export const UserProfileTab: React.FC = () => {
                         </>
                     )}
 
-                    {isFeatureEnabled('mfa_chain') && (
+                    {isFeatureEnabled('mfa_chain') && isMFAError && !fetchedMFASettings && (
+                        <SettingsLoadError onRetry={() => void refetchMFA()} />
+                    )}
+                    {isFeatureEnabled('mfa_chain') && !(isMFAError && !fetchedMFASettings) && (
                     <div className="border-t border-border/50 pt-6 space-y-5">
                         <div className="flex items-center justify-between rounded-xl border border-border/50 p-4 bg-muted/20">
                             <div>
-                                <Label className="text-base font-semibold">MFA Chain</Label>
-                                <p className="text-sm text-muted-foreground">Require one or more authenticator apps after password or SSO.</p>
+                                <Label className="text-base font-semibold">{t('settings.mfa.title')}</Label>
+                                <p className="text-sm text-muted-foreground">{t('settings.mfa.description')}</p>
                             </div>
                             <Switch
-                                aria-label="MFA Chain"
+                                aria-label={t('settings.mfa.title')}
                                 checked={mfaSettings.enabled}
                                 onCheckedChange={(checked) =>
                                     setMfaSettings((prev) => {
@@ -475,7 +481,7 @@ export const UserProfileTab: React.FC = () => {
                                         if (!firstFactor) {
                                             return { ...prev, enabled: true };
                                         }
-                                        toast.info('Selected the first authenticator. Enroll it before saving.');
+                                        toast.info(t('settings.mfa.first_selected'));
                                         return { ...prev, enabled: true, factors: [firstFactor] };
                                     })
                                 }
@@ -483,7 +489,7 @@ export const UserProfileTab: React.FC = () => {
                         </div>
 
                         <div className="space-y-3">
-                            <Label className="text-sm font-semibold">Authenticators</Label>
+                            <Label className="text-sm font-semibold">{t('settings.mfa.authenticators')}</Label>
                             {mfaSettings.supported_factors.map((factor) => {
                                 const isSelected = mfaSettings.factors.includes(factor.id);
                                 const isEnrolled = mfaSettings.enrolled_factors.includes(factor.id);
@@ -495,7 +501,7 @@ export const UserProfileTab: React.FC = () => {
                                             <div>
                                                 <p className="font-medium text-sm">{factor.label}</p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {isEnrolled ? 'Enrolled' : enrollment ? 'Pending verification' : 'Not enrolled'}
+                                                    {isEnrolled ? t('settings.mfa.enrolled') : enrollment ? t('settings.mfa.pending') : t('settings.mfa.not_enrolled')}
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -509,14 +515,14 @@ export const UserProfileTab: React.FC = () => {
                                                     variant="outline"
                                                     onClick={() => enrollFactor(factor.id)}
                                                 >
-                                                    {isEnrolled ? 'Re-enroll' : 'Enroll'}
+                                                    {isEnrolled ? t('settings.mfa.reenroll') : t('settings.mfa.enroll')}
                                                 </ProfessionalButton>
                                             </div>
                                         </div>
 
                                         {enrollment && (
                                             <div className="rounded-lg bg-muted/30 border border-border/40 p-3 space-y-2">
-                                                <p className="text-xs font-medium">Setup Secret: <span className="font-mono">{enrollment.secret}</span></p>
+                                                <p className="text-xs font-medium">{t('settings.mfa.setup_secret')} <span className="font-mono">{enrollment.secret}</span></p>
                                                 <p className="text-xs break-all">{enrollment.otpauth_uri}</p>
                                                 {enrollment.qr_png_base64 && (
                                                     <img
@@ -529,9 +535,9 @@ export const UserProfileTab: React.FC = () => {
                                                     <div className="flex-1">
                                                         <ProfessionalInput
                                                             id={`verify_${factor.id}`}
-                                                            label="Verify Enrollment Code"
+                                                            label={t('settings.mfa.verify_code')}
                                                             type="text"
-                                                            placeholder="Enter 6-digit code"
+                                                            placeholder={t('settings.mfa.code_placeholder')}
                                                             value={enrollment.verificationCode}
                                                             onChange={(e) => updateEnrollmentCode(factor.id, e.target.value)}
                                                         />
@@ -542,7 +548,7 @@ export const UserProfileTab: React.FC = () => {
                                                         onClick={() => verifyEnrollment(factor.id)}
                                                         loading={enrollment.verifying}
                                                     >
-                                                        {enrollment.verified ? 'Verified' : 'Confirm'}
+                                                        {enrollment.verified ? t('settings.mfa.verified') : t('settings.mfa.confirm')}
                                                     </ProfessionalButton>
                                                 </div>
                                             </div>
@@ -554,26 +560,26 @@ export const UserProfileTab: React.FC = () => {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <Label htmlFor="mfa-chain-mode" className="text-sm font-semibold">Chain Mode</Label>
+                                <Label htmlFor="mfa-chain-mode" className="text-sm font-semibold">{t('settings.mfa.mode')}</Label>
                                 <Select
                                     value={mfaSettings.mode}
                                     onValueChange={(value: 'fixed' | 'random') => setMfaSettings((prev) => ({ ...prev, mode: value }))}
                                 >
                                     <SelectTrigger id="mfa-chain-mode">
-                                        <SelectValue placeholder="Select mode" />
+                                        <SelectValue placeholder={t('settings.mfa.select_mode')} />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="fixed">Fixed sequence</SelectItem>
-                                        <SelectItem value="random">Random sequence</SelectItem>
+                                        <SelectItem value="fixed">{t('settings.mfa.mode_fixed')}</SelectItem>
+                                        <SelectItem value="random">{t('settings.mfa.mode_random')}</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
                             <div className="space-y-2">
-                                <Label className="text-sm font-semibold">Sequence</Label>
+                                <Label className="text-sm font-semibold">{t('settings.mfa.sequence')}</Label>
                                 <div className="rounded-lg border border-border/50 px-3 py-2 text-sm text-muted-foreground min-h-10 flex items-center justify-between">
-                                    <span>{mfaSettings.factors.length ? mfaSettings.factors.map(factorName).join(' -> ') : 'No factors selected'}</span>
+                                    <span>{mfaSettings.factors.length ? mfaSettings.factors.map(factorName).join(' -> ') : t('settings.mfa.no_factors')}</span>
                                     {mfaSettings.mode === 'fixed' && mfaSettings.factors.length === 2 && (
-                                        <ProfessionalButton size="sm" variant="ghost" onClick={swapFactorOrder}>Swap</ProfessionalButton>
+                                        <ProfessionalButton size="sm" variant="ghost" onClick={swapFactorOrder}>{t('settings.mfa.swap')}</ProfessionalButton>
                                     )}
                                 </div>
                             </div>
@@ -583,23 +589,23 @@ export const UserProfileTab: React.FC = () => {
                             <div className="rounded-xl border border-border/50 p-4 bg-muted/20 space-y-2">
                                 <ProfessionalInput
                                     id="mfa_current_code"
-                                    label="Current authenticator code"
+                                    label={t('settings.mfa.current_code')}
                                     type="text"
                                     inputMode="numeric"
                                     autoComplete="one-time-code"
-                                    placeholder="Enter 6-digit code"
+                                    placeholder={t('settings.mfa.code_placeholder')}
                                     value={currentMfaCode}
                                     onChange={(e) => setCurrentMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Required to turn off MFA, change your authenticators or sequence, or re-enroll an authenticator you sign in with.
+                                    {t('settings.mfa.current_code_hint')}
                                 </p>
                             </div>
                         )}
 
                         <div className="flex justify-end">
                             <ProfessionalButton variant="default" onClick={saveMFASettings} loading={savingMFA}>
-                                Save MFA Security
+                                {t('settings.mfa.save')}
                             </ProfessionalButton>
                         </div>
                     </div>

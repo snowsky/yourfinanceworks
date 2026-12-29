@@ -566,7 +566,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
             {plugin.rating && (
               <div className="flex items-center gap-1">
-                <Star className="w-3 h-3 text-yellow-500 fill-current" />
+                <Star className="w-3 h-3 text-warning fill-current" />
                 <span>{plugin.rating.toFixed(1)}</span>
               </div>
             )}

@@ -245,7 +245,7 @@ export function StatementDetailView({
         {/* Split View PDF Pane */}
         {isSplitView && splitViewPdfUrl && (
           <div className="lg:w-[45%]">
-            <div className="sticky top-4 h-[calc(100vh-40px)] z-30 flex flex-col">
+            <div className="sticky top-[calc(var(--app-header-h,65px)_+_1rem)] h-[calc(100vh_-_var(--app-header-h,65px)_-_2rem)] z-30 flex flex-col">
               <ProfessionalCard className="flex-1 flex flex-col overflow-hidden p-0 border-primary/30 shadow-2xl ring-1 ring-primary/5">
                 <div className="p-3 border-b flex items-center justify-between bg-muted/30">
                   <div className="flex items-center gap-2">
