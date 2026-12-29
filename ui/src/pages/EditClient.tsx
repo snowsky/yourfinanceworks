@@ -1,7 +1,7 @@
 import { formatTotals } from '@/lib/currency-totals';
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { clientApi, Client, ClientRecordResponse, ClientRecordUpdateRequest, crmApi, getErrorMessage, userApi } from "@/lib/api";
@@ -135,6 +135,7 @@ function SummaryCard({
 
 const EditClientPage = ({ clientId }: { clientId: number | null }) => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isPluginEnabled } = usePlugins();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabValue>("Overview");
@@ -171,12 +172,21 @@ const EditClientPage = ({ clientId }: { clientId: number | null }) => {
     Object.entries(recordEdits).filter(([field, value]) => value !== savedRecord[field as keyof RecordForm])
   ) as Partial<RecordForm>;
   const recordDirty = Object.keys(recordChanges).length > 0;
-  const editRecord = (changes: Partial<RecordForm>) => setRecordEdits((current) => ({ ...current, ...changes }));
+  // A field put back to its saved value is no longer an edit, so later server changes show.
+  const editRecord = (changes: Partial<RecordForm>) => setRecordEdits((current) => Object.fromEntries(
+    Object.entries({ ...current, ...changes }).filter(([field, value]) => value !== savedRecord[field as keyof RecordForm])
+  ));
 
   const taskAssignee = taskForm.assigned_to_id ?? savedRecord.owner_user_id;
   const otherEditsDirty = recordDirty || notesDirty || contactsDirty
     || !!activityNote.trim() || !!taskForm.title.trim() || !!taskForm.description.trim();
   const { leave, unsavedDialog } = useUnsavedChanges(detailsDirty || otherEditsDirty, t('clientForm.unsavedDescription'));
+
+  // Read when a save finishes: work may have started in another tab meanwhile.
+  const otherEditsDirtyRef = useRef(otherEditsDirty);
+  useEffect(() => {
+    otherEditsDirtyRef.current = otherEditsDirty;
+  }, [otherEditsDirty]);
 
   const changeTab = (tab: TabValue) => {
     setActiveTab(tab);
@@ -555,7 +565,7 @@ const EditClientPage = ({ clientId }: { clientId: number | null }) => {
             onDirtyChange={setDetailsDirty}
             onCancel={() => leave('/clients')}
             // Stay here while other tabs still hold unsaved work.
-            onSaved={otherEditsDirty ? () => undefined : undefined}
+            onSaved={() => { if (!otherEditsDirtyRef.current) navigate('/clients'); }}
           />
           <ClientNotes clientId={client.id} onDirtyChange={setNotesDirty} />
         </Tabs.Content>

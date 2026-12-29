@@ -162,6 +162,54 @@ describe('edit client', () => {
     expect(await screen.findByText('CLIENT LIST')).toBeInTheDocument();
   });
 
+  it('keeps what is typed while the save is running', async () => {
+    let finish = (_: object) => {};
+    api.updateClient.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    show('/clients/edit/5');
+    await screen.findByLabelText('Source');
+    await openTab('Details');
+    type('Company', 'Acme Ltd');
+    fireEvent.click(screen.getByRole('button', { name: 'Update Client' }));
+    await waitFor(() => expect(api.updateClient).toHaveBeenCalled());
+    type('Address', 'New address');
+    finish({});
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update Client' })).toBeEnabled());
+    expect(screen.getByLabelText('Address')).toHaveValue('New address');
+    expect(screen.getByLabelText('Company')).toHaveValue('Acme Ltd');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('stays on the page when a task is started while the save is running', async () => {
+    let finish = (_: object) => {};
+    api.updateClient.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    show('/clients/edit/5');
+    await screen.findByLabelText('Source');
+    await openTab('Details');
+    type('Company', 'Acme Ltd');
+    fireEvent.click(screen.getByRole('button', { name: 'Update Client' }));
+    await waitFor(() => expect(api.updateClient).toHaveBeenCalled());
+    await openTab('Tasks');
+    type('Title', 'Call them');
+    finish({});
+    await waitFor(() => expect(api.getClientRecord).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText('Title')).toHaveValue('Call them');
+  });
+
+  it("does not bring an undone edit back over a colleague's change", async () => {
+    show('/clients/edit/5');
+    const source = await screen.findByLabelText('Source');
+    fireEvent.change(source, { target: { value: 'Referral' } });
+    fireEvent.change(source, { target: { value: '' } });
+    api.getClientRecord.mockResolvedValue({ ...RECORD, client: { ...CLIENT, source: 'Website' } });
+    await openTab('Activity');
+    type('Note Text', 'hello');
+    fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
+    await waitFor(() => expect(api.getClientRecord).toHaveBeenCalledTimes(2));
+    await openTab('Overview');
+    await waitFor(() => expect(screen.getByLabelText('Source')).toHaveValue('Website'));
+  });
+
   it('moves between tabs with the arrow keys and links each tab to its panel', async () => {
     show('/clients/edit/5');
     await screen.findByLabelText('Source');

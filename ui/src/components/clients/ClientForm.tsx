@@ -78,11 +78,21 @@ export function ClientForm({ client, isEdit = false, onDirtyChange, onCancel, on
 
   const onSubmit = async (data: FormValues) => {
     setSubmitting(true);
+    const submitted = { ...form.getValues() };
+    let typedSince = false;
     try {
       const payload = { ...data, preferred_currency: data.preferred_currency || undefined };
       if (isEdit && client) {
         await clientApi.updateClient(client.id, payload);
+        // Keep anything typed while the save was running, and stay on the page for it.
+        const latest = { ...form.getValues() };
         form.reset(data);
+        for (const name of Object.keys(latest) as (keyof FormValues)[]) {
+          if (latest[name] !== submitted[name]) {
+            typedSince = true;
+            form.setValue(name, latest[name], { shouldDirty: true });
+          }
+        }
         queryClient.invalidateQueries({ queryKey: ['client-record', client.id] });
         toast.success(t('clientForm.updateSuccess'));
       } else {
@@ -90,6 +100,7 @@ export function ClientForm({ client, isEdit = false, onDirtyChange, onCancel, on
         toast.success(t('clientForm.createSuccess'));
       }
       queryClient.invalidateQueries({ queryKey: ['clients'] });
+      if (typedSince) return;
       if (onSaved) onSaved();
       else navigate("/clients");
     } catch (error) {
