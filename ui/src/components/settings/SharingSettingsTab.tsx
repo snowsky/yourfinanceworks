@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, Share2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -35,6 +36,7 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [sharingSettings, setSharingSettings] = useState<SharingSettings>(DEFAULT_SHARING_SETTINGS);
+  const { load, markSaved } = useSettingsDraft(sharingSettings);
 
   const { data: settings, isLoading, isError, refetch } = useQuery({
     queryKey: ["settings"],
@@ -43,15 +45,16 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
   });
 
   useEffect(() => {
-    if (settings?.sharing_settings) {
-      setSharingSettings({ ...DEFAULT_SHARING_SETTINGS, ...settings.sharing_settings });
+    if (settings) {
+      load({ ...DEFAULT_SHARING_SETTINGS, ...settings.sharing_settings }, setSharingSettings);
     }
-  }, [settings]);
+  }, [settings, load]);
 
   const updateSettingsMutation = useMutation({
     mutationFn: (data: SharingSettings) => settingsApi.updateSettings({ sharing_settings: data }),
-    onSuccess: () => {
+    onSuccess: (_result, submitted) => {
       toast.success(t('settings.sharing.saved'));
+      markSaved(submitted);
       queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
     onError: (error) => {

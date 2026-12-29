@@ -2424,7 +2424,8 @@
       "copy": "Copiar",
       "copied": "Enlace del portal copiado",
       "requires_license": "El portal de clientes no está incluido en su licencia actual."
-    }
+    },
+    "unsaved_description": "Hay cambios sin guardar en: {{sections}}. Se perderán si sale ahora."
   },
   "users": {
     "title": "Usuarios",

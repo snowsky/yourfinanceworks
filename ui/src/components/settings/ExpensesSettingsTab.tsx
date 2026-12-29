@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 import { useTranslation } from "react-i18next";
 import { Save, Smartphone } from "lucide-react";
 import { toast } from "sonner";
@@ -276,6 +277,8 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<ExpenseSettings>(defaultExpenseSettings);
   const [expenseMobile, setExpenseMobile] = useState<ExpenseMobileServiceSettings>(defaultExpenseMobileSettings);
+  const { load: loadSettings, markSaved: markSettingsSaved } = useSettingsDraft(settings);
+  const { load: loadMobile, markSaved: markMobileSaved } = useSettingsDraft(expenseMobile);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["settings", EXPENSE_SETTINGS_KEY],
@@ -291,23 +294,25 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
 
   useEffect(() => {
     if (data) {
-      setSettings(normalizeExpenseSettings(data.value));
+      loadSettings(normalizeExpenseSettings(data.value), setSettings);
     }
-  }, [data]);
+  }, [data, loadSettings]);
 
   useEffect(() => {
-    if (organizationSettings?.expense_mobile) {
-      setExpenseMobile(organizationSettings.expense_mobile);
+    if (organizationSettings) {
+      loadMobile(organizationSettings.expense_mobile ?? expenseMobile, setExpenseMobile);
     }
   }, [organizationSettings]);
 
   const saveMutation = useMutation({
-    mutationFn: (nextSettings: ExpenseSettings) =>
+    mutationFn: (next: { settings: ExpenseSettings; expenseMobile: ExpenseMobileServiceSettings }) =>
       Promise.allSettled([
-        settingsApi.updateSetting(EXPENSE_SETTINGS_KEY, nextSettings),
-        settingsApi.updateSettings({ expense_mobile: expenseMobile }),
+        settingsApi.updateSetting(EXPENSE_SETTINGS_KEY, next.settings),
+        settingsApi.updateSettings({ expense_mobile: next.expenseMobile }),
       ]),
-    onSuccess: ([expenseResult, mobileResult]) => {
+    onSuccess: ([expenseResult, mobileResult], submitted) => {
+      if (expenseResult.status === "fulfilled") markSettingsSaved(submitted.settings);
+      if (mobileResult.status === "fulfilled") markMobileSaved(submitted.expenseMobile);
       if (expenseResult.status === "fulfilled" && mobileResult.status === "fulfilled") {
         queryClient.invalidateQueries({ queryKey: ["settings"] });
         toast.success(t("settings.settings_saved_successfully", "Settings saved successfully"));
@@ -1095,7 +1100,7 @@ export const ExpensesSettingsTab: React.FC<ExpensesSettingsTabProps> = ({ isAdmi
             : t("settings.expenses.digest.send_test", "Send Test Digest")}
         </ProfessionalButton>
         <ProfessionalButton
-          onClick={() => saveMutation.mutate(settings)}
+          onClick={() => saveMutation.mutate({ settings, expenseMobile })}
           disabled={isLoading || isOrganizationSettingsLoading || saveMutation.isPending || testDigestMutation.isPending}
         >
           <Save className="mr-2 h-4 w-4" />

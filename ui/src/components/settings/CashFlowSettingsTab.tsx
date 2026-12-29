@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 import { Activity, Database, FileText, Landmark, Save, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 
@@ -70,6 +71,8 @@ export const CashFlowSettingsTab: React.FC = () => {
   const [settings, setSettings] = useState<CashFlowThresholdSettings>(defaultCashFlowSettings);
   const [inflowCategories, setInflowCategories] = useState("");
   const [outflowCategories, setOutflowCategories] = useState("");
+  const draft = { settings, inflowCategories, outflowCategories };
+  const { load, markSaved } = useSettingsDraft(draft);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["cashflow-settings"],
@@ -80,10 +83,16 @@ export const CashFlowSettingsTab: React.FC = () => {
   useEffect(() => {
     if (!data) return;
     const normalized = normalizeSettings(data);
-    setSettings(normalized);
-    setInflowCategories(formatCategoryList(normalized.bank_statement_inflow_categories));
-    setOutflowCategories(formatCategoryList(normalized.bank_statement_outflow_categories));
-  }, [data]);
+    load({
+      settings: normalized,
+      inflowCategories: formatCategoryList(normalized.bank_statement_inflow_categories),
+      outflowCategories: formatCategoryList(normalized.bank_statement_outflow_categories),
+    }, (saved) => {
+      setSettings(saved.settings);
+      setInflowCategories(saved.inflowCategories);
+      setOutflowCategories(saved.outflowCategories);
+    });
+  }, [data, load]);
 
   const enabledSources = useMemo(
     () =>
@@ -98,17 +107,14 @@ export const CashFlowSettingsTab: React.FC = () => {
   );
 
   const saveMutation = useMutation({
-    mutationFn: (nextSettings: CashFlowThresholdSettings) =>
+    mutationFn: (next: typeof draft) =>
       cashflowApi.updateThresholds({
-        ...nextSettings,
-        bank_statement_inflow_categories: parseCategoryList(inflowCategories),
-        bank_statement_outflow_categories: parseCategoryList(outflowCategories),
+        ...next.settings,
+        bank_statement_inflow_categories: parseCategoryList(next.inflowCategories),
+        bank_statement_outflow_categories: parseCategoryList(next.outflowCategories),
       }),
-    onSuccess: (saved) => {
-      const normalized = normalizeSettings(saved);
-      setSettings(normalized);
-      setInflowCategories(formatCategoryList(normalized.bank_statement_inflow_categories));
-      setOutflowCategories(formatCategoryList(normalized.bank_statement_outflow_categories));
+    onSuccess: (_saved, submitted) => {
+      markSaved(submitted);
       queryClient.invalidateQueries({ queryKey: ["cashflow-settings"] });
       queryClient.invalidateQueries({ queryKey: ["cashflow-forecast"] });
       queryClient.invalidateQueries({ queryKey: ["cashflow-runway"] });
@@ -301,7 +307,7 @@ export const CashFlowSettingsTab: React.FC = () => {
 
           <div className="flex justify-end">
             <ProfessionalButton
-              onClick={() => saveMutation.mutate(settings)}
+              onClick={() => saveMutation.mutate(draft)}
               disabled={isLoading || saveMutation.isPending}
               className="gap-2"
             >

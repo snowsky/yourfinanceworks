@@ -2431,7 +2431,8 @@
       "copy": "Kopieren",
       "copied": "Portal-Link kopiert",
       "requires_license": "Das Kundenportal ist in Ihrer aktuellen Lizenz nicht enthalten."
-    }
+    },
+    "unsaved_description": "Nicht gespeicherte Änderungen in: {{sections}}. Sie gehen verloren, wenn Sie die Seite jetzt verlassen."
   },
   "users": {
     "title": "Benutzer",

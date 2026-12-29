@@ -21,6 +21,7 @@ import type { CustomFieldsLayout } from "@/lib/api/settings";
 import { SectionOrderEditor } from "@/components/settings/SectionOrderEditor";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 
 interface InvoiceSettingsTabProps {
     isAdmin: boolean;
@@ -51,6 +52,7 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
     });
 
     const [branding, setBranding] = useState<InvoiceBranding>(DEFAULT_BRANDING);
+    const { load, markSaved } = useSettingsDraft({ invoiceSettings, branding });
 
     const [previewHtml, setPreviewHtml] = useState<string>("");
 
@@ -87,8 +89,9 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
     };
 
     useEffect(() => {
-        if (settings && settings.invoice_settings) {
-            setInvoiceSettings({
+        if (!settings) return;
+        load({
+            invoiceSettings: settings.invoice_settings ? {
                 ...settings.invoice_settings,
                 terms: (settings.invoice_settings.terms && settings.invoice_settings.terms !== BACKEND_DEFAULT_TERMS)
                     ? settings.invoice_settings.terms
@@ -96,17 +99,19 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
                 notes: (settings.invoice_settings.notes && settings.invoice_settings.notes !== BACKEND_DEFAULT_NOTES)
                     ? settings.invoice_settings.notes
                     : BACKEND_DEFAULT_NOTES,
-            });
-        }
-        if (settings && settings.invoice_branding) {
-            setBranding({ ...DEFAULT_BRANDING, ...settings.invoice_branding });
-        }
+            } : invoiceSettings,
+            branding: settings.invoice_branding ? { ...DEFAULT_BRANDING, ...settings.invoice_branding } : branding,
+        }, (saved) => {
+            setInvoiceSettings(saved.invoiceSettings);
+            setBranding(saved.branding);
+        });
     }, [settings]);
 
     const updateSettingsMutation = useMutation({
         mutationFn: (data: any) => settingsApi.updateSettings(data),
-        onSuccess: () => {
+        onSuccess: (_result, submitted) => {
             toast.success(t('settings.settings_saved_successfully'));
+            markSaved({ invoiceSettings: submitted.invoice_settings, branding: submitted.invoice_branding });
             queryClient.invalidateQueries({ queryKey: ['settings'] });
         },
         onError: (error) => {

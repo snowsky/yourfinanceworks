@@ -2382,7 +2382,8 @@
       "copy": "Copier",
       "copied": "Lien du portail copié",
       "requires_license": "Le portail client n’est pas inclus dans votre licence actuelle."
-    }
+    },
+    "unsaved_description": "Modifications non enregistrées dans : {{sections}}. Elles seront perdues si vous quittez maintenant."
   },
   "users": {
     "title": "Utilisateurs",

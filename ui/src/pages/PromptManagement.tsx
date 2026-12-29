@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -142,6 +143,10 @@ const PromptManagementContent = ({ standalone }: { standalone: boolean }) => {
   const queryClient = useQueryClient();
   const [selectedPrompt, setSelectedPrompt] = useState<PromptTemplate | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const openPrompt = isEditing ? selectedPrompt : null;
+  const { markSaved } = useSettingsDraft(openPrompt);
+  // What the editor opens with is the starting point for unsaved edits.
+  useEffect(() => markSaved(openPrompt), [isEditing, markSaved]);
   const [testVariables, setTestVariables] = useState('{}');
   const [testResult, setTestResult] = useState<string>('');
   const [showVersions, setShowVersions] = useState(false);

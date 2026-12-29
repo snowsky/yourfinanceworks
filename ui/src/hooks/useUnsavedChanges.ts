@@ -36,6 +36,7 @@ export function useUnsavedChanges(dirty: boolean, description?: string) {
       const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
       if (link.origin !== window.location.origin) return;
+      if (link.pathname === window.location.pathname) return; // same page: the form stays mounted
       e.preventDefault();
       e.stopPropagation();
       leave(link.pathname + link.search + link.hash);

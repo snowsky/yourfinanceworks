@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 import { useTranslation } from "react-i18next";
 import { CreditCard, Save, Shield, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -52,6 +53,7 @@ export const PaymentSettingsTab: React.FC = () => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<PaymentSettings>(defaultPaymentSettings);
+  const { load, markSaved } = useSettingsDraft(settings);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["settings", PAYMENT_SETTINGS_KEY],
@@ -60,14 +62,15 @@ export const PaymentSettingsTab: React.FC = () => {
 
   useEffect(() => {
     if (data) {
-      setSettings(normalizePaymentSettings(data.value));
+      load(normalizePaymentSettings(data.value), setSettings);
     }
-  }, [data]);
+  }, [data, load]);
 
   const saveMutation = useMutation({
     mutationFn: (nextSettings: PaymentSettings) =>
       settingsApi.updateSetting(PAYMENT_SETTINGS_KEY, nextSettings),
-    onSuccess: () => {
+    onSuccess: (_result, submitted) => {
+      markSaved(submitted);
       queryClient.invalidateQueries({ queryKey: ["settings", PAYMENT_SETTINGS_KEY] });
       toast.success(t("settings.payment_settings.saved", "Payment settings saved successfully"));
     },

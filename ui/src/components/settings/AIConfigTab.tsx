@@ -40,6 +40,7 @@ import {
 import { aiConfigApi, settingsApi, AIConfig, AIConfigCreate, AIProviderInfo } from "@/lib/api";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 import { useFeatures } from "@/contexts/FeatureContext";
 import { FeatureGate } from "@/components/FeatureGate";
 
@@ -143,6 +144,8 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
             api_key: '',
         }
     });
+    const reviewerDraft = { reviewWorkerEnabled, reviewerConfig };
+    const { load: loadReviewer, markSaved: markReviewerSaved } = useSettingsDraft(reviewerDraft);
 
     const { data: configs = [], isLoading: isLoadingConfigs } = useQuery({
         queryKey: ['aiConfigs'],
@@ -172,12 +175,14 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
         const fetchReviewerSettings = async () => {
             try {
                 const workerSetting = await settingsApi.getSetting('review_worker_enabled');
-                setReviewWorkerEnabled(!!workerSetting?.value);
-
                 const configSetting = await settingsApi.getSetting('reviewer_ai_config');
-                if (configSetting?.value) {
-                    setReviewerConfig(configSetting.value);
-                }
+                loadReviewer({
+                    reviewWorkerEnabled: !!workerSetting?.value,
+                    reviewerConfig: configSetting?.value || reviewerConfig,
+                }, (saved) => {
+                    setReviewWorkerEnabled(saved.reviewWorkerEnabled);
+                    setReviewerConfig(saved.reviewerConfig);
+                });
             } catch (error) {
                 console.error('Error fetching reviewer settings:', error);
             }
@@ -244,11 +249,12 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
     });
 
     const saveReviewerSettingsMutation = useMutation({
-        mutationFn: async () => {
-            await settingsApi.updateSetting('review_worker_enabled', reviewWorkerEnabled);
-            await settingsApi.updateSetting('reviewer_ai_config', reviewerConfig);
+        mutationFn: async (next: typeof reviewerDraft) => {
+            await settingsApi.updateSetting('review_worker_enabled', next.reviewWorkerEnabled);
+            await settingsApi.updateSetting('reviewer_ai_config', next.reviewerConfig);
         },
-        onSuccess: () => {
+        onSuccess: (_result, submitted) => {
+            markReviewerSaved(submitted);
             toast.success(t('settings.ai_review.settings_saved'));
         },
         onError: () => {
@@ -706,7 +712,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 {t('settings.ai_config.view_review_progress')}
                             </ProfessionalButton>
                             <ProfessionalButton
-                                onClick={() => saveReviewerSettingsMutation.mutate()}
+                                onClick={() => saveReviewerSettingsMutation.mutate(reviewerDraft)}
                                 disabled={saveReviewerSettingsMutation.isPending}
                                 loading={saveReviewerSettingsMutation.isPending}
                             >

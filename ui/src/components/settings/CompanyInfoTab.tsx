@@ -18,6 +18,7 @@ import { ProfessionalTextarea } from "@/components/ui/professional-textarea";
 import { settingsApi, CompanyInfo, apiRequest } from "@/lib/api";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 
 interface CompanyInfoTabProps {
     isAdmin: boolean;
@@ -41,6 +42,9 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
     const [logoFile, setLogoFile] = useState<File | null>(null);
     const [logoPreview, setLogoPreview] = useState<string>("");
     const [uploadingLogo, setUploadingLogo] = useState(false);
+    const { load, markSaved } = useSettingsDraft({
+        companyInfo, timezone, allowJoinLookup, joinLookupExactMatch, newLogo: logoFile?.name ?? null,
+    });
 
     const { data: settings, isLoading, isError, refetch } = useQuery({
         queryKey: ['settings'],
@@ -50,17 +54,33 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
 
     useEffect(() => {
         if (settings) {
-            if (settings.company_info) setCompanyInfo(settings.company_info);
-            if (settings.timezone) setTimezone(settings.timezone);
-            if (settings.allow_join_lookup !== undefined) setAllowJoinLookup(settings.allow_join_lookup);
-            if (settings.join_lookup_exact_match !== undefined) setJoinLookupExactMatch(settings.join_lookup_exact_match);
+            load({
+                companyInfo: settings.company_info || companyInfo,
+                timezone: settings.timezone || timezone,
+                allowJoinLookup: settings.allow_join_lookup ?? allowJoinLookup,
+                joinLookupExactMatch: settings.join_lookup_exact_match ?? joinLookupExactMatch,
+                newLogo: null,
+            }, (saved) => {
+                setCompanyInfo(saved.companyInfo);
+                setTimezone(saved.timezone);
+                setAllowJoinLookup(saved.allowJoinLookup);
+                setJoinLookupExactMatch(saved.joinLookupExactMatch);
+            });
         }
     }, [settings]);
 
     const updateSettingsMutation = useMutation({
         mutationFn: (data: any) => settingsApi.updateSettings(data),
-        onSuccess: () => {
+        onSuccess: (_result, submitted) => {
             toast.success(t('settings.settings_saved_successfully'));
+            setCompanyInfo((prev) => ({ ...prev, logo: submitted.company_info.logo }));
+            markSaved({
+                companyInfo: submitted.company_info,
+                timezone: submitted.timezone,
+                allowJoinLookup: submitted.allow_join_lookup,
+                joinLookupExactMatch: submitted.join_lookup_exact_match,
+                newLogo: null,
+            });
             queryClient.invalidateQueries({ queryKey: ['settings'] });
             window.dispatchEvent(new CustomEvent('settings-updated'));
             setLogoFile(null);

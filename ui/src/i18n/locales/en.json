@@ -2723,7 +2723,8 @@
       "email_override_hint": "If specified, notifications will be sent to this email instead of your account email"
     },
     "select_timezone": "Select timezone",
-    "company_logo_alt": "Company Logo"
+    "company_logo_alt": "Company Logo",
+    "unsaved_description": "You have unsaved changes in: {{sections}}. They will be lost if you leave now."
   },
   "users": {
     "title": "Users",

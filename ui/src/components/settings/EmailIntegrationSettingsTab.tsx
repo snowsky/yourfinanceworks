@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import { useTranslation } from "react-i18next";
 import {
     ProfessionalCard,
@@ -124,6 +125,7 @@ const EmailIntegrationSettingsContent: React.FC = () => {
         lookback_days: 30,
         max_emails_to_fetch: 100,
     });
+    const { load, markSaved } = useSettingsDraft(config);
 
     const [testResult, setTestResult] = useState<{ success: boolean, message: string } | null>(null);
     const [hasExistingPassword, setHasExistingPassword] = useState(false);
@@ -136,7 +138,7 @@ const EmailIntegrationSettingsContent: React.FC = () => {
 
     useEffect(() => {
         if (queryData) {
-            setConfig(prev => ({ ...prev, ...queryData, password: '' }));
+            load({ ...config, ...queryData, password: '' }, setConfig);
             setHasExistingPassword(!!queryData.username);
         }
     }, [queryData]);
@@ -144,8 +146,9 @@ const EmailIntegrationSettingsContent: React.FC = () => {
     // Mutations
     const saveMutation = useMutation({
         mutationFn: (data: EmailConfig) => api.post('/email-integration/config', data),
-        onSuccess: () => {
+        onSuccess: (_result, submitted) => {
             toast.success(t('emailIntegration.saveSettings'));
+            markSaved(submitted);
             setHasExistingPassword(true);
             queryClient.invalidateQueries({ queryKey: ['email-config'] });
         },
