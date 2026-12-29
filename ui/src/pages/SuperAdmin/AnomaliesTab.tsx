@@ -284,7 +284,7 @@ export const AnomaliesTab: React.FC<AnomaliesTabProps> = ({ onTotalChange }) => 
           </div>
 
           <div className="lg:col-span-1">
-            <ProfessionalCard className="bg-primary/5 border-primary/20 sticky top-6 slide-in">
+            <ProfessionalCard className="bg-primary/5 border-primary/20 sticky top-[calc(var(--app-header-h,65px)_+_1.5rem)] slide-in">
               <div className="p-6">
                 <div className="flex items-center gap-2 mb-4">
                   <ShieldCheck className="h-5 w-5 text-primary" />

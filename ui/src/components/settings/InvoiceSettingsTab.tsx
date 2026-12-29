@@ -7,6 +7,7 @@ import {
     ProfessionalCardTitle,
     ProfessionalCardContent,
 } from "@/components/ui/professional-card";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { ProfessionalButton } from "@/components/ui/professional-button";
 import { ProfessionalInput } from "@/components/ui/professional-input";
 import { ProfessionalTextarea } from "@/components/ui/professional-textarea";
@@ -64,7 +65,7 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
         return () => clearTimeout(handle);
     }, [branding, isAdmin]);
 
-    const { data: settings, isLoading } = useQuery({
+    const { data: settings, isLoading, isError, refetch } = useQuery({
         queryKey: ['settings'],
         queryFn: () => settingsApi.getSettings(),
         enabled: isAdmin,
@@ -137,6 +138,8 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
         const next = value.startsWith('#') ? value : `#${value}`;
         setBranding((prev) => ({ ...prev, [key]: next }));
     };
+
+    if (isError && !settings) return <SettingsLoadError onRetry={() => void refetch()} />;
 
     if (isLoading) {
         return (
@@ -370,7 +373,7 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
                             {/* Font */}
                             <div className="space-y-2">
                                 <Label htmlFor="font_family">{t('settings.branding.font')}</Label>
-                                <div className="flex gap-2" role="group" aria-label={t('settings.branding.font')}>
+                                <div className="flex flex-wrap gap-2" role="group" aria-label={t('settings.branding.font')}>
                                     {FONT_OPTIONS.map((font) => (
                                         <button
                                             key={font}
@@ -403,10 +406,10 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
                                 />
                             </div>
                             {branding.show_logo && (
-                                <div className="grid grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div className="space-y-2">
                                         <Label>{t('settings.branding.logo_placement')}</Label>
-                                        <div className="flex gap-2" role="group" aria-label={t('settings.branding.logo_placement')}>
+                                        <div className="flex flex-wrap gap-2" role="group" aria-label={t('settings.branding.logo_placement')}>
                                             {LOGO_PLACEMENTS.map((p) => (
                                                 <button
                                                     key={p}
@@ -421,7 +424,7 @@ export const InvoiceSettingsTab: React.FC<InvoiceSettingsTabProps> = ({
                                     </div>
                                     <div className="space-y-2">
                                         <Label>{t('settings.branding.logo_size')}</Label>
-                                        <div className="flex gap-2" role="group" aria-label={t('settings.branding.logo_size')}>
+                                        <div className="flex flex-wrap gap-2" role="group" aria-label={t('settings.branding.logo_size')}>
                                             {LOGO_SIZES.map((s) => (
                                                 <button
                                                     key={s}

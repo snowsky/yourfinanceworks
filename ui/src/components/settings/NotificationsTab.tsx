@@ -19,6 +19,7 @@ import {
     ProfessionalCardTitle,
 } from "@/components/ui/professional-card";
 import { ProfessionalInput } from "@/components/ui/professional-input";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { ProfessionalButton } from "@/components/ui/professional-button";
 import { settingsApi, getErrorMessage } from "@/lib/api";
 import { getCurrentUser } from "@/utils/auth";
@@ -161,13 +162,13 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
         anomaly_alert: true
     });
 
-    const { data: emailConfigData, isLoading: isLoadingEmailConfig } = useQuery({
+    const { data: emailConfigData, isLoading: isLoadingEmailConfig, isError: isEmailConfigError, refetch: refetchEmailConfig } = useQuery({
         queryKey: ['settings', 'email_config'],
         queryFn: () => settingsApi.getSetting('email_config'),
         enabled: isAdmin,
     });
 
-    const { data: notificationsData, isLoading: isLoadingNotifications } = useQuery({
+    const { data: notificationsData, isLoading: isLoadingNotifications, isError: isNotificationsError, refetch: refetchNotifications } = useQuery({
         queryKey: ['notificationSettings'],
         queryFn: () => settingsApi.getNotificationSettings(),
         enabled: isAdmin,
@@ -241,6 +242,17 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
 
     if (isLoadingEmailConfig || isLoadingNotifications) {
         return <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+    }
+
+    if ((isEmailConfigError && !emailConfigData) || (isNotificationsError && !notificationsData)) {
+        return (
+            <SettingsLoadError
+                onRetry={() => {
+                    if (isEmailConfigError) void refetchEmailConfig();
+                    if (isNotificationsError) void refetchNotifications();
+                }}
+            />
+        );
     }
 
     const notificationGroups = [
@@ -513,7 +525,7 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
                         ))}
                     </Accordion>
 
-                    <div className="flex justify-between pt-6 border-t border-border/50">
+                    <div className="flex flex-wrap justify-between gap-3 pt-6 border-t border-border/50">
                         <ProfessionalButton type="button" variant="outline" onClick={handleTestNotification}
                             leftIcon={<Send className="w-4 h-4" />}>
                             {t('settings.send_test_notification')}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, Share2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
   ProfessionalCard,
@@ -8,6 +9,7 @@ import {
   ProfessionalCardHeader,
   ProfessionalCardTitle,
 } from "@/components/ui/professional-card";
+import { SettingsLoadError } from "./SettingsLoadError";
 import { ProfessionalButton } from "@/components/ui/professional-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,10 +32,11 @@ const DEFAULT_SHARING_SETTINGS: SharingSettings = {
 };
 
 export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin }) => {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [sharingSettings, setSharingSettings] = useState<SharingSettings>(DEFAULT_SHARING_SETTINGS);
 
-  const { data: settings, isLoading } = useQuery({
+  const { data: settings, isLoading, isError, refetch } = useQuery({
     queryKey: ["settings"],
     queryFn: () => settingsApi.getSettings(),
     enabled: isAdmin,
@@ -48,12 +51,12 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
   const updateSettingsMutation = useMutation({
     mutationFn: (data: SharingSettings) => settingsApi.updateSettings({ sharing_settings: data }),
     onSuccess: () => {
-      toast.success("Sharing settings saved");
+      toast.success(t('settings.sharing.saved'));
       queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
     onError: (error) => {
       console.error("Failed to save sharing settings:", error);
-      toast.error("Failed to save sharing settings");
+      toast.error(t('settings.sharing.save_failed'));
     },
   });
 
@@ -62,9 +65,9 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
   };
 
   const accessOptions = [
-    { value: "public" as const, label: "Anyone with link", enabled: sharingSettings.allow_public_links },
-    { value: "password" as const, label: "Password", enabled: sharingSettings.allow_password_links },
-    { value: "question" as const, label: "Question and answer", enabled: sharingSettings.allow_question_links },
+    { value: "public" as const, label: t('settings.sharing.access_public'), enabled: sharingSettings.allow_public_links },
+    { value: "password" as const, label: t('settings.sharing.password'), enabled: sharingSettings.allow_password_links },
+    { value: "question" as const, label: t('settings.sharing.question'), enabled: sharingSettings.allow_question_links },
   ];
 
   const handleMethodToggle = (key: keyof Pick<SharingSettings, "allow_public_links" | "allow_password_links" | "allow_question_links">, checked: boolean) => {
@@ -91,11 +94,13 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
   const handleSave = () => {
     if (!isAdmin) return;
     if (sharingSettings.require_expiration && sharingSettings.default_expiration_hours === 0) {
-      toast.error("Default expiration is required");
+      toast.error(t('settings.sharing.expiration_required'));
       return;
     }
     updateSettingsMutation.mutate(sharingSettings);
   };
+
+  if (isError && !settings) return <SettingsLoadError onRetry={() => void refetch()} />;
 
   if (isLoading) {
     return (
@@ -111,18 +116,18 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
         <ProfessionalCardHeader>
           <ProfessionalCardTitle className="text-base font-semibold flex items-center gap-2">
             <Share2 className="w-4 h-4 text-primary" />
-            Share Defaults
+            {t('settings.sharing.defaults_title')}
           </ProfessionalCardTitle>
         </ProfessionalCardHeader>
         <ProfessionalCardContent className="space-y-6">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <div className="space-y-2">
-              <Label>Default access</Label>
+              <Label htmlFor="default-access">{t('settings.sharing.default_access')}</Label>
               <Select
                 value={sharingSettings.default_access_type}
                 onValueChange={(value) => setValue("default_access_type", value as ShareAccessType)}
               >
-                <SelectTrigger>
+                <SelectTrigger id="default-access">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -133,7 +138,7 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="default-expiration">Default expiration hours</Label>
+              <Label htmlFor="default-expiration">{t('settings.sharing.expiration_hours')}</Label>
               <Input
                 id="default-expiration"
                 type="number"
@@ -148,15 +153,15 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="flex items-center justify-between rounded-md border p-3">
               <div>
-                <Label htmlFor="default-one-time">One-time by default</Label>
-                <p className="text-xs text-muted-foreground">New share links default to a single successful view.</p>
+                <Label htmlFor="default-one-time">{t('settings.sharing.one_time')}</Label>
+                <p className="text-xs text-muted-foreground">{t('settings.sharing.one_time_hint')}</p>
               </div>
               <Switch id="default-one-time" checked={sharingSettings.default_one_time} onCheckedChange={(checked) => setValue("default_one_time", checked)} />
             </div>
             <div className="flex items-center justify-between rounded-md border p-3">
               <div>
-                <Label htmlFor="require-expiration">Require expiration</Label>
-                <p className="text-xs text-muted-foreground">Prevent never-expiring links from being created by default.</p>
+                <Label htmlFor="require-expiration">{t('settings.sharing.require_expiration')}</Label>
+                <p className="text-xs text-muted-foreground">{t('settings.sharing.require_expiration_hint')}</p>
               </div>
               <Switch id="require-expiration" checked={sharingSettings.require_expiration} onCheckedChange={(checked) => setValue("require_expiration", checked)} />
             </div>
@@ -166,19 +171,19 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
 
       <ProfessionalCard variant="elevated">
         <ProfessionalCardHeader>
-          <ProfessionalCardTitle className="text-base font-semibold">Allowed Share Methods</ProfessionalCardTitle>
+          <ProfessionalCardTitle className="text-base font-semibold">{t('settings.sharing.methods_title')}</ProfessionalCardTitle>
         </ProfessionalCardHeader>
         <ProfessionalCardContent className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="flex items-center justify-between rounded-md border p-3">
-            <Label htmlFor="allow-public">Public link</Label>
+            <Label htmlFor="allow-public">{t('settings.sharing.public_link')}</Label>
             <Switch id="allow-public" checked={sharingSettings.allow_public_links} onCheckedChange={(checked) => handleMethodToggle("allow_public_links", checked)} />
           </div>
           <div className="flex items-center justify-between rounded-md border p-3">
-            <Label htmlFor="allow-password">Password</Label>
+            <Label htmlFor="allow-password">{t('settings.sharing.password')}</Label>
             <Switch id="allow-password" checked={sharingSettings.allow_password_links} onCheckedChange={(checked) => handleMethodToggle("allow_password_links", checked)} />
           </div>
           <div className="flex items-center justify-between rounded-md border p-3">
-            <Label htmlFor="allow-question">Question and answer</Label>
+            <Label htmlFor="allow-question">{t('settings.sharing.question')}</Label>
             <Switch id="allow-question" checked={sharingSettings.allow_question_links} onCheckedChange={(checked) => handleMethodToggle("allow_question_links", checked)} />
           </div>
         </ProfessionalCardContent>
@@ -186,7 +191,7 @@ export const SharingSettingsTab: React.FC<SharingSettingsTabProps> = ({ isAdmin 
 
       <div className="flex justify-end">
         <ProfessionalButton onClick={handleSave} loading={updateSettingsMutation.isPending} variant="gradient" size="lg">
-          Save Changes
+          {t('settings.save_changes')}
         </ProfessionalButton>
       </div>
     </div>

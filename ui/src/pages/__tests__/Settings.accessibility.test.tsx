@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('@/utils/auth', () => ({ getCurrentUser: () => ({ role: 'user' }) }));
 vi.mock('@/hooks/usePermissions', () => ({ usePermissionChecker: () => ({ isLoading: false, hasPermission: () => false }) }));
 vi.mock('@/components/settings', () => {
-  const tab = () => <div>Settings content</div>;
+  const tab = () => <div>Settings content<input aria-label="draft" /></div>;
   return Object.fromEntries(['CompanyInfoTab', 'InvoiceSettingsTab', 'UserProfileTab', 'DiscountRulesTab', 'AIConfigTab', 'NotificationsTab', 'DataManagementTab', 'CurrenciesTab', 'SearchSettingsTab', 'CookieSettingsTab', 'ExportDestinationsTab', 'EmailIntegrationSettingsTab', 'APIClientManagementTab', 'LicenseManagementTab', 'GamificationTab', 'PluginsTab', 'AppearanceTab', 'PaymentSettingsTab', 'ExpensesSettingsTab', 'CashFlowSettingsTab', 'SharingSettingsTab'].map(name => [name, tab]));
 });
 vi.mock('../PromptManagement', () => ({ default: () => null }));
@@ -46,5 +46,17 @@ describe('settings navigation', () => {
     expect(screen.getByRole('tab', { name: 'settings.tabs.cookies', selected: true })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Open settings' }));
     expect(picker).toHaveValue('profile');
+  });
+
+  it('keeps unsaved edits when switching sections and back', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={['/settings']}><Settings /></MemoryRouter>);
+    await user.type(screen.getByRole('textbox', { name: 'draft' }), 'unsaved');
+
+    await user.click(screen.getByRole('tab', { name: 'settings.tabs.appearance' }));
+    expect(screen.getByRole('textbox', { name: 'draft' })).toHaveValue('');
+    await user.click(screen.getByRole('tab', { name: 'settings.tabs.profile' }));
+
+    expect(screen.getByRole('textbox', { name: 'draft' })).toHaveValue('unsaved');
   });
 });
