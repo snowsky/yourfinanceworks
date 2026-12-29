@@ -20,6 +20,14 @@ export interface ScanResult {
   reason?: string;
 }
 
+export interface ExpenseInventoryItem {
+  item_id: number;
+  quantity: number;
+  unit_cost?: number;
+  item_name?: string;
+  sku?: string;
+}
+
 export interface Expense {
   id: number;
   amount: number;
@@ -27,7 +35,8 @@ export interface Expense {
   expense_date: string;
   category: string;
   vendor?: string;
-  labels?: string[];
+  label?: string | null;
+  labels?: string[] | null;
   tax_rate?: number;
   tax_amount?: number;
   total_amount?: number;
@@ -56,11 +65,17 @@ export interface Expense {
   review_status?: 'not_started' | 'pending' | 'diff_found' | 'no_diff' | 'reviewed' | 'failed' | 'rejected';
   review_result?: any;
   reviewed_at?: string;
+  is_inventory_purchase?: boolean;
+  inventory_items?: ExpenseInventoryItem[] | null;
   is_inventory_consumption?: boolean;
+  consumption_items?: ExpenseInventoryItem[] | null;
   statement_transaction_id?: number | null;
   statement_id?: number | null;
   potential_duplicate_id?: number | null;
 }
+
+/** Fields to change; null clears one (a null total is worked out again). */
+export type ExpenseChanges = { [K in keyof Expense]?: Expense[K] | null };
 
 export interface ExpenseAttachmentMeta {
   id: number;
@@ -189,12 +204,7 @@ export const expenseApi = {
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       try {
-        const e = await apiRequest<Expense>(`/expenses/${id}`);
-        const validCategories = EXPENSE_CATEGORY_OPTIONS;
-        return {
-          ...e,
-          category: validCategories.includes(e.category) ? e.category : 'General'
-        };
+        return await apiRequest<Expense>(`/expenses/${id}`);
       } catch (error) {
         lastError = error;
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -222,7 +232,7 @@ export const expenseApi = {
       method: 'POST',
       body: JSON.stringify(expense),
     }),
-  updateExpense: (id: number, expense: Partial<Expense>) =>
+  updateExpense: (id: number, expense: ExpenseChanges) =>
     apiRequest<Expense>(`/expenses/${id}`, {
       method: 'PUT',
       body: JSON.stringify(expense),
@@ -252,8 +262,9 @@ export const expenseApi = {
     const response = await fetch(uploadUrl, { method: 'POST', headers, body: formData, credentials: 'include' });
     if (!response.ok) {
       const errorText = await response.text();
-      try { throw new Error(JSON.parse(errorText).detail || 'Failed to upload receipt'); }
-      catch { throw new Error(errorText || 'Failed to upload receipt'); }
+      let detail = errorText;
+      try { detail = JSON.parse(errorText).detail; } catch { /* not JSON */ }
+      throw new Error(detail || 'Failed to upload receipt');
     }
     return response.json();
   },
@@ -293,8 +304,9 @@ export const expenseApi = {
     const resp = await fetch(url, { headers, credentials: 'include' });
     if (!resp.ok) {
       const text = await resp.text();
-      try { throw new Error(JSON.parse(text).detail || 'Failed to download'); }
-      catch { throw new Error(text || 'Failed to download'); }
+      let detail: unknown;
+      try { detail = JSON.parse(text).detail; } catch { /* not JSON */ }
+      throw new Error(typeof detail === 'string' ? detail : 'Failed to download');
     }
     const blob = await resp.blob();
     const contentType = resp.headers.get('content-type');

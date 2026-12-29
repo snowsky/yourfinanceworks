@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 DOMAIN = "expense"
 
 from core.constants.expense_status import ExpenseStatus
+from core.routers.expenses._integrity import settle_expense_totals
 from core.routers.expenses._shared import check_expense_modification_allowed, validate_status_transition
 
 # Statuses a tools-API caller may set directly; approval-workflow statuses come from the workflow
@@ -199,7 +200,10 @@ async def update_expense(
         if not validate_status_transition(expense.status, new_status):
             raise HTTPException(status_code=409, detail=f"Can't change an expense from '{expense.status}' to '{new_status}'")
     old_status = expense.status
-    for field, value in changes.items():
+    values = dict(changes)
+    if "amount" in values:
+        settle_expense_totals(expense, values)
+    for field, value in values.items():
         setattr(expense, field, value)
     expense.updated_at = datetime.now(timezone.utc)
     tenant_db.commit()

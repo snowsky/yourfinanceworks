@@ -35,7 +35,13 @@ from core.utils.rbac import require_component_permission
 from core.utils.timezone import get_tenant_timezone_aware_datetime
 from commercial.ai.services.ocr_service import cancel_ocr_tasks_for_expense
 
-from ._integrity import initial_analysis_status, require_client_writable_status, sync_expense_stock
+from ._integrity import (
+    initial_analysis_status,
+    require_client_writable_status,
+    require_stock_for_consumption,
+    settle_expense_totals,
+    sync_expense_stock,
+)
 from ._shared import (
     BulkDeleteRequest,
     BulkExpenseCreateRequest,
@@ -986,20 +992,7 @@ async def update_expense(
                         detail=f"client_id {update_data['client_id']} does not match the linked invoice's client (client_id={inv.client_id})",
                     )
 
-        amount = update_data.get("amount", db_expense.amount)
-        if amount is not None:
-            amount = float(amount)
-        tax_rate = update_data.get("tax_rate", db_expense.tax_rate)
-        tax_amount = update_data.get("tax_amount", db_expense.tax_amount)
-        total_amount = update_data.get("total_amount", db_expense.total_amount)
-        if amount is not None:
-            if tax_amount is None and tax_rate is not None:
-                tax_amount = float(amount) * float(tax_rate) / 100.0
-            if total_amount is None:
-                total_amount = float(amount) + float(tax_amount or 0)
-
-        update_data["tax_amount"] = tax_amount
-        update_data["total_amount"] = total_amount
+        settle_expense_totals(db_expense, update_data)
 
         if "invoice_id" in update_data:
             uvicorn_logger.info(
@@ -1080,11 +1073,12 @@ async def update_expense(
                             detail=f"Quantity must be greater than 0 for item {inventory_item.name}"
                         )
 
-                    if inventory_item.track_stock and inventory_item.current_stock < quantity:
-                        raise HTTPException(
-                            status_code=status.HTTP_400_BAD_REQUEST,
-                            detail=f"Insufficient stock for {inventory_item.name}. Available: {inventory_item.current_stock}, Requested: {quantity}"
-                        )
+                from core.services.stock_movement_service import StockMovementService
+                require_stock_for_consumption(
+                    consumption_items,
+                    inventory_service,
+                    StockMovementService(db).get_movements_by_reference("expense", expense_id),
+                )
 
         if "labels" in update_data:
             raw = update_data.get("labels") or ([] if not update_data.get("label") else [update_data.get("label")])

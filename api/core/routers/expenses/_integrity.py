@@ -67,3 +67,69 @@ def sync_expense_stock(db: Session, expense: Expense, user_id: int, strict: bool
         logger.error(f"Failed to sync stock for expense {expense.id}: {exc}")
         if strict:
             raise
+
+
+def _same_money(a, b) -> bool:
+    return a is not None and b is not None and abs(float(a) - float(b)) < 0.005
+
+
+def settle_expense_totals(expense, update_data: dict) -> None:
+    """Keep tax and total in step with the amount in an update (edits ``update_data``).
+
+    Callers often resend the tax and total they loaded, so a value equal to the
+    stored one counts as "not changed" and never overrides the recalculation.
+    """
+    old_amount, old_tax, old_total = expense.amount, expense.tax_amount, expense.total_amount
+    amount = update_data.get("amount", old_amount)
+    rate = update_data.get("tax_rate", expense.tax_rate)
+    tax = update_data.get("tax_amount", old_tax)
+    total = update_data.get("total_amount", old_total)
+    if amount is None:
+        update_data["tax_amount"], update_data["total_amount"] = tax, total
+        return
+
+    amount_changed = "amount" in update_data and not _same_money(amount, old_amount)
+    rate_changed = "tax_rate" in update_data and rate != expense.tax_rate
+    tax_given = "tax_amount" in update_data and tax is not None and not _same_money(tax, old_tax)
+    total_given = "total_amount" in update_data and total is not None and not _same_money(total, old_total)
+    # Scanned receipts store the full total as the amount, with the tax inside it.
+    tax_included = bool(tax) and _same_money(old_amount, old_total)
+
+    if not tax_given and rate is not None and (tax is None or amount_changed or rate_changed):
+        base = float(amount) * 100 / (100 + float(rate)) if tax_included else float(amount)
+        tax = round(base * float(rate) / 100, 4)
+        tax_changed = True
+    else:
+        tax_changed = tax_given
+    if not total_given and (total is None or amount_changed or tax_changed):
+        total = float(amount) if tax_included else round(float(amount) + float(tax or 0), 4)
+
+    update_data["tax_amount"], update_data["total_amount"] = tax, total
+
+
+def require_stock_for_consumption(consumption_items, inventory_service, movements) -> None:
+    """Refuse consuming more than is in stock.
+
+    ``movements`` are the stock movements this expense already recorded: that
+    stock is its own, so saving the expense again needs only the difference.
+    """
+    from fastapi import HTTPException
+
+    recorded: dict = {}
+    for movement in movements:
+        recorded[movement.item_id] = recorded.get(movement.item_id, 0) + float(movement.quantity)
+    wanted: dict = {}
+    for entry in consumption_items:
+        item_id = int(entry["item_id"])
+        wanted[item_id] = wanted.get(item_id, 0) + float(entry.get("quantity") or 0)
+
+    for item_id, quantity in wanted.items():
+        item = inventory_service.get_item(item_id)
+        if not item or not item.track_stock:
+            continue
+        available = float(item.current_stock) - recorded.get(item_id, 0)
+        if quantity > available + 1e-6 and quantity > -recorded.get(item_id, 0) + 1e-6:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Insufficient stock for {item.name}. Available: {available:g}, Requested: {quantity:g}",
+            )

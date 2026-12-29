@@ -74,7 +74,8 @@
     "feature_not_licensed": "Genehmigungsabläufe erfordern eine kommerzielle Lizenz. Bitte erweitern Sie Ihre Lizenz, um diese Funktion zu nutzen.",
     "preview": "Vorschau",
     "selected": "ausgewählt",
-    "unknown_error": "Unbekannter Fehler"
+    "unknown_error": "Unbekannter Fehler",
+    "continue": "Weiter"
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -387,7 +388,6 @@
     "no_matches": "Keine passenden Rechnungen",
     "no_matches_description": "Filter anpassen oder zurücksetzen.",
     "clear_filters": "Filter zurücksetzen",
-
     "title": "Rechnungen",
     "description": "Rechnungen erstellen und verwalten",
     "new_invoice": "Neue Rechnung",
@@ -898,7 +898,16 @@
     "next_page": "Nächste Seite",
     "share": "Teilen",
     "stripe_load_failed": "Stripe-Details konnten nicht geladen werden.",
-    "stripe_history": {"open": "Stripe-Kontoverlauf anzeigen", "title": "Stripe-Kontoverlauf", "description": "Ihre letzten 30 direkt mit Stripe synchronisierten Zahlungen.", "load_failed": "Stripe-Verlauf konnte nicht geladen werden.", "empty": "Keine aktuellen Stripe-Zahlungen gefunden.", "charge_description": "Beschreibung", "customer": "Kunde", "receipt": "Beleg"},
+    "stripe_history": {
+      "open": "Stripe-Kontoverlauf anzeigen",
+      "title": "Stripe-Kontoverlauf",
+      "description": "Ihre letzten 30 direkt mit Stripe synchronisierten Zahlungen.",
+      "load_failed": "Stripe-Verlauf konnte nicht geladen werden.",
+      "empty": "Keine aktuellen Stripe-Zahlungen gefunden.",
+      "charge_description": "Beschreibung",
+      "customer": "Kunde",
+      "receipt": "Beleg"
+    },
     "title": "Zahlungen",
     "description": "Zahlungsaufzeichnungen anzeigen und verwalten",
     "manage_payments_description": "Verfolgen und verwalten Sie alle Ihre Zahlungen an einem Ort",
@@ -2459,7 +2468,8 @@
       "notes": "Notizen",
       "receipt": "Beleg (PDF, JPG, PNG)",
       "pick_date": "Datum auswählen",
-      "label_placeholder": "Label hinzufügen"
+      "label_placeholder": "Label hinzufügen",
+      "client": "Kunde"
     },
     "receipt_attachments": "Beleg-Anhänge",
     "receipt_attachments_max_10": "Beleg-Anhänge (max 10)",
@@ -2565,7 +2575,43 @@
       "Transportation": "Transport",
       "Software": "Software",
       "Supplies": "Material"
-    }
+    },
+    "select_client": "Kunde auswählen (optional)",
+    "client_set_by_invoice": "Wird durch die verknüpfte Rechnung festgelegt.",
+    "amount_hint": "Kann leer bleiben, wenn Sie einen Beleg anhängen.",
+    "stored_total": "Gesamt: {{total}}",
+    "recalculate_total": "Neu berechnen",
+    "total_updates_on_save": "Steuer und Gesamtbetrag werden beim Speichern aktualisiert.",
+    "time_from_receipt": "Aus dem Beleg gelesen",
+    "reimbursed_is_final": "Nach dem Speichern lässt sich der Status „Erstattet“ nicht mehr ändern.",
+    "inventory_description": "Verknüpfen Sie diese Ausgabe mit gekauftem oder verbrauchtem Bestand",
+    "purchase_items_required": "Wählen Sie mindestens einen gekauften Artikel aus",
+    "approval_description": "Diese Ausgabe beim Speichern an eine genehmigende Person senden",
+    "approvals_not_in_plan": "Genehmigungsabläufe sind in Ihrem aktuellen Tarif nicht enthalten. Sie können Ausgaben weiterhin direkt speichern.",
+    "saved_not_submitted": "Ausgabe gespeichert, aber nicht zur Genehmigung eingereicht",
+    "created_files_failed": "Ausgabe erstellt, aber diese Dateien wurden nicht angehängt: {{files}}. Fügen Sie sie hier erneut hinzu.",
+    "saved_files_failed": "Änderungen gespeichert, aber bei diesen Dateien ist ein Fehler aufgetreten: {{files}}. Speichern Sie erneut, um es noch einmal zu versuchen.",
+    "too_many_files": "Eine Ausgabe kann höchstens {{max}} Dateien haben. Die überzähligen Dateien wurden nicht hinzugefügt.",
+    "possible_duplicate": "Möglicherweise ein Duplikat von Ausgabe Nr. {{id}}",
+    "locked_by_approval": "Diese Ausgabe kann während des Genehmigungsablaufs nicht bearbeitet werden",
+    "unsaved_description": "Ihre Änderungen an dieser Ausgabe gehen verloren, wenn Sie die Seite jetzt verlassen.",
+    "reprocess_discards": "Beim erneuten Einlesen der Belege gehen Ihre nicht gespeicherten Änderungen verloren.",
+    "keep_named": "{{name}} behalten",
+    "status_cancelled": "Abgebrochen",
+    "status_skipped": "Übersprungen",
+    "approval_dialog": {
+      "title": "Zur Genehmigung einreichen",
+      "description": "Die ausgewählte Person wird benachrichtigt, um Ihre Ausgabe zu prüfen.",
+      "approver": "Genehmigende Person",
+      "notes": "Zusätzliche Notizen (optional)",
+      "notes_placeholder": "Weitere Informationen für die genehmigende Person …",
+      "submitting": "Wird eingereicht …"
+    },
+    "amount_invalid": "Der Betrag muss null oder größer sein",
+    "failed_to_download_attachment": "Anhang konnte nicht heruntergeladen werden",
+    "loading_attachment": "Anhang wird geladen …",
+    "delete_analyzed_attachment_title": "Anhang löschen?",
+    "confirm_delete_analyzed_attachment": "Diese Ausgabe wurde bereits ausgewertet. Das Löschen von Anhängen kann die ausgelesenen Daten beeinflussen. Fortfahren?"
   },
   "email": {
     "subject": "Betreff",
@@ -3249,7 +3295,6 @@
     "transactionFieldNamed": "{{field}} für Transaktion {{id}}",
     "transactionActionsNamed": "Aktionen für Transaktion {{id}}",
     "backToStatement": "Zurück zum Auszug",
-
     "title": "Auszüge",
     "description": "Jeder Eintrag ist ein PDF oder CSV. Öffnen Sie, um dessen Transaktionen anzuzeigen oder zu bearbeiten.",
     "list_title": "Auszugsliste",
@@ -3541,7 +3586,7 @@
     "inventory_purchase": "Inventarkauf",
     "units_total": "Gesamteinheiten",
     "amount_mismatch": "Betragsdiskrepanz",
-    "purchase_total_mismatch": "Kaufsumme (${{purchaseTotal}}) stimmt nicht mit Ausgabenbetrag (${{expenseAmount}}) überein",
+    "purchase_total_mismatch": "Kaufsumme ({{purchaseTotal}}) stimmt nicht mit Ausgabenbetrag ({{expenseAmount}}) überein",
     "stock_available": "Lager verfügbar",
     "only_units_available": "Nur {{count}} Einheiten verfügbar",
     "item_number": "Artikel #{{number}}",
@@ -3639,7 +3684,18 @@
       "quantity_sold": "Verkaufte Menge:",
       "current_stock": "Aktueller Bestand:",
       "total_value": "Gesamtwert:"
-    }
+    },
+    "choose_items": "Lagerartikel auswählen",
+    "choose_items_hint": "Wählen Sie einen Artikel, um ihn hinzuzufügen. Erneutes Auswählen fügt einen weiteren hinzu.",
+    "select_items_consumption": "Lagerartikel für den Verbrauch auswählen",
+    "quantity_selected": "Menge: {{quantity}}",
+    "nothing_to_consume": "Keine Lagerartikel zum Verbrauch verfügbar",
+    "nothing_to_consume_hint": "Artikel müssen aktiv sein, ihren Bestand erfassen und noch vorrätig sein.",
+    "quantity_too_low": "Muss größer als 0 sein",
+    "quantity_invalid": "Jeder ausgewählte Artikel braucht eine Menge größer als 0",
+    "remove_named": "{{name}} entfernen",
+    "consumption_stock_note": "Beim Speichern der Ausgabe werden diese Artikel vom Bestand abgezogen.",
+    "not_tracked": "Nicht erfasst"
   },
   "approvalDashboard": {
     "invoice_number": "Rechnungsnummer",
@@ -4313,5 +4369,27 @@
     "access_request_denied_success": "Zugriffsanfrage abgelehnt",
     "access_grant_revoked_success": "Zugriffsfreigabe widerrufen",
     "failed_revoke_access_grant": "Fehler beim Widerrufen der Zugriffsfreigabe"
+  },
+  "fileUpload": {
+    "title": "Dateien hochladen",
+    "dropHere": "Dateien hierher ziehen oder",
+    "browse": "durchsuchen",
+    "supports": "Unterstützt: {{types}} • Max. {{size}} MB pro Datei",
+    "select": "Auswählen",
+    "compressed": "{{percent}} % komprimiert",
+    "removed": "{{count}} Datei(en) entfernt",
+    "previewNamed": "Vorschau von {{name}}",
+    "removeNamed": "{{name}} entfernen",
+    "typeNotAllowed": "{{name}} wurde nicht hinzugefügt: Dateityp wird nicht unterstützt",
+    "tooLarge": "{{name}} wurde nicht hinzugefügt: größer als {{size}} MB"
+  },
+  "markdownEditor": {
+    "write": "Schreiben",
+    "preview": "Vorschau",
+    "supported": "Markdown wird unterstützt:",
+    "bold": "fett",
+    "italic": "kursiv",
+    "others": "Listen, Links, Tabellen.",
+    "empty": "Keine Vorschau verfügbar."
   }
 }

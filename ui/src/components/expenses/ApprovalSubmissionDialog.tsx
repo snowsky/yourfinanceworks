@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatCurrencyAmount } from '@/lib/money';
+import { EXPENSE_CATEGORY_OPTIONS } from '@/constants/expenses';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -25,16 +28,22 @@ export function ApprovalSubmissionDialog({
   currency,
   category,
   selectedApproverName,
-  loading = false
+  loading: parentLoading = false
 }: ApprovalSubmissionDialogProps) {
+  const { t } = useTranslation();
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const loading = parentLoading || submitting;
 
   const handleConfirm = async () => {
+    setSubmitting(true);
     try {
       await onConfirm(notes.trim() || undefined);
       setNotes(''); // Clear notes after successful submission
     } catch (error) {
       // Error handling is done in the parent component
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -44,12 +53,12 @@ export function ApprovalSubmissionDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!loading) onOpenChange(next); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-success" />
-            Submit for Approval
+            {t('expenses.approval_dialog.title')}
           </DialogTitle>
         </DialogHeader>
         
@@ -57,29 +66,29 @@ export function ApprovalSubmissionDialog({
           <Alert>
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              Confirm submission for approval. The selected approver will be notified to review your expense.
+              {t('expenses.approval_dialog.description')}
             </AlertDescription>
           </Alert>
 
           <div className="space-y-2">
             <div className="text-sm">
-              <span className="font-medium">Amount:</span> {currency} {expenseAmount.toFixed(2)}
+              <span className="font-medium">{t('expenses.labels.amount')}:</span> {formatCurrencyAmount(expenseAmount, currency)}
             </div>
             <div className="text-sm">
-              <span className="font-medium">Category:</span> {category}
+              <span className="font-medium">{t('expenses.labels.category')}:</span> {EXPENSE_CATEGORY_OPTIONS.includes(category) ? t(`expenses.categories.${category}`) : category}
             </div>
             {selectedApproverName && (
               <div className="text-sm">
-                <span className="font-medium">Approver:</span> {selectedApproverName}
+                <span className="font-medium">{t('expenses.approval_dialog.approver')}:</span> {selectedApproverName}
               </div>
             )}
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="approval-notes">Additional Notes (Optional)</Label>
+            <Label htmlFor="approval-notes">{t('expenses.approval_dialog.notes')}</Label>
             <Textarea
               id="approval-notes"
-              placeholder="Add any additional context for the approver..."
+              placeholder={t('expenses.approval_dialog.notes_placeholder')}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
@@ -90,10 +99,10 @@ export function ApprovalSubmissionDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={handleCancel} disabled={loading}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleConfirm} disabled={loading}>
-            {loading ? 'Submitting...' : 'Submit for Approval'}
+            {loading ? t('expenses.approval_dialog.submitting') : t('expenses.approval_dialog.title')}
           </Button>
         </DialogFooter>
       </DialogContent>

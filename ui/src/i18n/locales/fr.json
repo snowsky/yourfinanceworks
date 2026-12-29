@@ -81,7 +81,8 @@
     "save_notes": "Enregistrer les Notes",
     "feature_not_licensed": "Les processus d'approbation nécessitent une licence commerciale. Mettez votre licence à niveau pour utiliser cette fonctionnalité.",
     "preview": "Aperçu",
-    "unknown_error": "Erreur inconnue"
+    "unknown_error": "Erreur inconnue",
+    "continue": "Continuer"
   },
   "navigation": {
     "dashboard": "Tableau de Bord",
@@ -394,7 +395,6 @@
     "no_matches": "Aucune facture correspondante",
     "no_matches_description": "Modifiez ou effacez vos filtres.",
     "clear_filters": "Effacer les filtres",
-
     "title": "Factures",
     "new_invoice": "Nouvelle Facture",
     "create_invoice_quick_mode": "Créer une Facture - Mode Rapide",
@@ -923,7 +923,16 @@
     "next_page": "Page suivante",
     "share": "Partager",
     "stripe_load_failed": "Impossible de charger les informations Stripe.",
-    "stripe_history": {"open": "Voir l’historique du compte Stripe", "title": "Historique du compte Stripe", "description": "Vos 30 dernières opérations synchronisées avec Stripe.", "load_failed": "Impossible de charger l’historique Stripe.", "empty": "Aucune opération récente trouvée sur Stripe.", "charge_description": "Description", "customer": "Client", "receipt": "Reçu"},
+    "stripe_history": {
+      "open": "Voir l’historique du compte Stripe",
+      "title": "Historique du compte Stripe",
+      "description": "Vos 30 dernières opérations synchronisées avec Stripe.",
+      "load_failed": "Impossible de charger l’historique Stripe.",
+      "empty": "Aucune opération récente trouvée sur Stripe.",
+      "charge_description": "Description",
+      "customer": "Client",
+      "receipt": "Reçu"
+    },
     "title": "Paiements",
     "description": "Suivez et gérez tous vos paiements en un seul endroit",
     "new_payment": "Nouveau Paiement",
@@ -2394,7 +2403,8 @@
       "notes": "Notes",
       "receipt": "Reçu (PDF, JPG, PNG)",
       "pick_date": "Choisissez une date",
-      "label_placeholder": "Ajouter une étiquette"
+      "label_placeholder": "Ajouter une étiquette",
+      "client": "Client"
     },
     "receipt_attachments": "Pièces Jointes de Reçu",
     "receipt_attachments_max_10": "Pièces Jointes de Reçu (max 10)",
@@ -2499,7 +2509,43 @@
       "Transportation": "Transport",
       "Software": "Logiciels",
       "Supplies": "Fournitures"
-    }
+    },
+    "select_client": "Sélectionner un client (facultatif)",
+    "client_set_by_invoice": "Défini par la facture liée.",
+    "amount_hint": "Peut rester vide si vous joignez un reçu.",
+    "stored_total": "Total : {{total}}",
+    "recalculate_total": "Recalculer",
+    "total_updates_on_save": "La taxe et le total sont mis à jour à l’enregistrement.",
+    "time_from_receipt": "Lu sur le reçu",
+    "reimbursed_is_final": "Une fois enregistrée, une dépense remboursée ne peut plus changer de statut.",
+    "inventory_description": "Associez cette dépense à du stock acheté ou utilisé",
+    "purchase_items_required": "Sélectionnez au moins un article acheté",
+    "approval_description": "Envoyer cette dépense à un approbateur à l’enregistrement",
+    "approvals_not_in_plan": "Les circuits d’approbation ne font pas partie de votre offre actuelle. Vous pouvez toujours enregistrer des dépenses directement.",
+    "saved_not_submitted": "Dépense enregistrée, mais non soumise pour approbation",
+    "created_files_failed": "Dépense créée, mais ces fichiers n’ont pas été joints : {{files}}. Ajoutez-les de nouveau ici.",
+    "saved_files_failed": "Modifications enregistrées, mais ces fichiers ont échoué : {{files}}. Enregistrez de nouveau pour réessayer.",
+    "too_many_files": "Une dépense peut avoir au maximum {{max}} fichiers. Les fichiers en trop n’ont pas été ajoutés.",
+    "possible_duplicate": "Il s’agit peut-être d’un doublon de la dépense n° {{id}}",
+    "locked_by_approval": "Cette dépense ne peut pas être modifiée pendant le circuit d’approbation",
+    "unsaved_description": "Les modifications de cette dépense seront perdues si vous quittez maintenant.",
+    "reprocess_discards": "Relire les reçus supprime les modifications non enregistrées.",
+    "keep_named": "Conserver {{name}}",
+    "status_cancelled": "Annulé",
+    "status_skipped": "Ignoré",
+    "approval_dialog": {
+      "title": "Soumettre pour approbation",
+      "description": "L’approbateur sélectionné sera averti pour examiner votre dépense.",
+      "approver": "Approbateur",
+      "notes": "Notes supplémentaires (facultatif)",
+      "notes_placeholder": "Ajoutez des précisions pour l’approbateur…",
+      "submitting": "Envoi…"
+    },
+    "amount_invalid": "Le montant doit être supérieur ou égal à zéro",
+    "failed_to_download_attachment": "Échec du téléchargement de la pièce jointe",
+    "loading_attachment": "Chargement de la pièce jointe…",
+    "delete_analyzed_attachment_title": "Supprimer la pièce jointe ?",
+    "confirm_delete_analyzed_attachment": "Cette dépense a déjà été analysée. Supprimer des pièces jointes peut affecter les données extraites. Continuer ?"
   },
   "email": {
     "subject": "Objet",
@@ -3230,7 +3276,6 @@
     "transactionFieldNamed": "{{field}} pour la transaction {{id}}",
     "transactionActionsNamed": "Actions pour la transaction {{id}}",
     "backToStatement": "Retour au relevé",
-
     "title": "Relevés",
     "description": "Chaque entrée est un PDF ou CSV. Ouvrir pour voir ou modifier ses transactions.",
     "list_title": "Liste des relevés",
@@ -3481,7 +3526,7 @@
     "inventory_purchase": "Achat d'Inventaire",
     "units_total": "unités totales",
     "amount_mismatch": "Incohérence de Montant",
-    "purchase_total_mismatch": "Le total d'achat (${{purchaseTotal}}) ne correspond pas au montant de dépense (${{expenseAmount}})",
+    "purchase_total_mismatch": "Le total d'achat ({{purchaseTotal}}) ne correspond pas au montant de dépense ({{expenseAmount}})",
     "stock_available": "Stock disponible",
     "only_units_available": "Seulement {{count}} unités disponibles",
     "item_number": "Article #{{number}}",
@@ -3575,7 +3620,18 @@
       "quantity_sold": "Quantité vendue :",
       "current_stock": "Stock actuel :",
       "total_value": "Valeur totale :"
-    }
+    },
+    "choose_items": "Sélectionner des articles de stock",
+    "choose_items_hint": "Choisissez un article pour l’ajouter. Le choisir de nouveau en ajoute un de plus.",
+    "select_items_consumption": "Sélectionner les articles de stock consommés",
+    "quantity_selected": "Quantité : {{quantity}}",
+    "nothing_to_consume": "Aucun article de stock à consommer",
+    "nothing_to_consume_hint": "Les articles doivent être actifs, suivre leur stock et être disponibles.",
+    "quantity_too_low": "Doit être supérieur à 0",
+    "quantity_invalid": "Chaque article sélectionné doit avoir une quantité supérieure à 0",
+    "remove_named": "Retirer {{name}}",
+    "consumption_stock_note": "L’enregistrement de la dépense retire ces articles du stock.",
+    "not_tracked": "Non suivi"
   },
   "approvalDashboard": {
     "invoice_number": "Numéro de facture",
@@ -4225,5 +4281,27 @@
     "access_request_denied_success": "Demande d'accès refusée",
     "access_grant_revoked_success": "Autorisation d'accès révoquée",
     "failed_revoke_access_grant": "Échec de la révocation de l'autorisation d'accès"
+  },
+  "fileUpload": {
+    "title": "Importer des fichiers",
+    "dropHere": "Glissez-déposez des fichiers ici ou",
+    "browse": "parcourir",
+    "supports": "Formats : {{types}} • Max. {{size}} Mo chacun",
+    "select": "Sélectionner",
+    "compressed": "Compressé de {{percent}} %",
+    "removed": "{{count}} fichier(s) retiré(s)",
+    "previewNamed": "Aperçu de {{name}}",
+    "removeNamed": "Retirer {{name}}",
+    "typeNotAllowed": "{{name}} n’a pas été ajouté : type de fichier non pris en charge",
+    "tooLarge": "{{name}} n’a pas été ajouté : plus de {{size}} Mo"
+  },
+  "markdownEditor": {
+    "write": "Écrire",
+    "preview": "Aperçu",
+    "supported": "Markdown pris en charge :",
+    "bold": "gras",
+    "italic": "italique",
+    "others": "listes, liens, tableaux.",
+    "empty": "Rien à prévisualiser."
   }
 }

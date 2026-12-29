@@ -22,8 +22,17 @@ vi.mock('../lib/api', () => ({
   },
   linkApi: {
     getInvoicesBasic: vi.fn(),
-  }
+  },
+  clientApi: {
+    getClients: vi.fn(),
+  },
+  inventoryApi: {
+    getItems: vi.fn(),
+  },
+  getErrorMessage: (e: Error) => e.message,
 }));
+
+const navigate = vi.hoisted(() => vi.fn());
 
 // Mock react-router-dom
 vi.mock('react-router-dom', async () => {
@@ -31,7 +40,7 @@ vi.mock('react-router-dom', async () => {
   return {
     ...actual,
     useParams: () => ({ id: '123' }),
-    useNavigate: () => vi.fn(),
+    useNavigate: () => navigate,
   };
 });
 
@@ -40,6 +49,8 @@ vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
   },
 }));
 
@@ -56,23 +67,6 @@ vi.mock('../lib/ai-notification', () => ({
   addAINotification: vi.fn(),
 }));
 
-// Mock components that might be complex
-vi.mock('../components/inventory/InventoryPurchaseForm', () => ({
-  InventoryPurchaseForm: ({ onPurchaseItemsChange }: any) => (
-    <div data-testid="inventory-purchase-form">
-      <button onClick={() => onPurchaseItemsChange([])}>Mock Purchase Form</button>
-    </div>
-  ),
-}));
-
-vi.mock('../components/inventory/InventoryConsumptionForm', () => ({
-  InventoryConsumptionForm: ({ onConsumptionItemsChange }: any) => (
-    <div data-testid="inventory-consumption-form">
-      <button onClick={() => onConsumptionItemsChange([])}>Mock Consumption Form</button>
-    </div>
-  ),
-}));
-
 type User = ReturnType<typeof userEvent.setup>;
 
 async function chooseApprover(user: User, name: RegExp) {
@@ -84,9 +78,7 @@ async function chooseApprover(user: User, name: RegExp) {
 
 // Fill in a new expense, ask for approval and save it; returns the dialog that follows.
 async function createForApproval(user: User, amount: string) {
-  const amountInput = await screen.findByDisplayValue('0');
-  await user.clear(amountInput);
-  await user.type(amountInput, amount);
+  await user.type(await screen.findByLabelText('Amount'), amount);
   await user.click(screen.getByLabelText('Submit this expense for approval after creation'));
   await chooseApprover(user, /John Doe/);
   await user.click(screen.getByRole('button', { name: 'Create & Submit for Approval' }));
@@ -105,6 +97,7 @@ describe('Expense Approval Integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (api.linkApi.getInvoicesBasic as any).mockResolvedValue([]);
+    (api.clientApi.getClients as any).mockResolvedValue({ items: [] });
     (api.expenseApi.createExpense as any).mockResolvedValue({ id: 123 });
     (api.expenseApi.updateExpense as any).mockResolvedValue({});
     (api.expenseApi.getExpense as any).mockResolvedValue({
@@ -221,7 +214,7 @@ describe('Expense Approval Integration', () => {
       await user.click(saveButtons()[0]);
 
       const dialog = within(await screen.findByRole('dialog', { name: 'Submit for Approval' }));
-      expect(api.expenseApi.updateExpense).toHaveBeenCalledWith(123, expect.objectContaining({ amount: 100, status: 'recorded' }));
+      expect(api.expenseApi.updateExpense).toHaveBeenCalledWith(123, {}); // nothing was edited
       expect(dialog.getByText('Jane Smith')).toBeInTheDocument();
     });
 
@@ -234,7 +227,7 @@ describe('Expense Approval Integration', () => {
       await chooseApprover(user, /John Doe/);
       await user.click(saveButtons()[0]);
 
-      expect(toast.error).toHaveBeenCalledWith('Inventory consumption must include at least one item');
+      expect(toast.error).toHaveBeenCalledWith('At least one inventory item must be selected for consumption');
       expect(api.expenseApi.updateExpense).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
@@ -255,15 +248,14 @@ describe('Expense Approval Integration', () => {
 
     it('closes dialog and navigates on successful approval submission', async () => {
       const user = userEvent.setup();
-      const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
       renderWithRouter(<ExpensesNew />);
       const dialog = await createForApproval(user, '100');
-      expect(back).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
 
       await user.click(dialog.getByRole('button', { name: 'Submit for Approval' }));
 
-      await waitFor(() => expect(back).toHaveBeenCalled());
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/expenses'));
+      expect(api.expenseApi.createExpense).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -81,7 +81,8 @@
     "save_notes": "Guardar Notas",
     "feature_not_licensed": "Los flujos de aprobación requieren una licencia comercial. Actualiza tu licencia para usar esta función.",
     "preview": "Vista previa",
-    "unknown_error": "Error desconocido"
+    "unknown_error": "Error desconocido",
+    "continue": "Continuar"
   },
   "navigation": {
     "dashboard": "Panel de Control",
@@ -394,7 +395,6 @@
     "no_matches": "No hay facturas coincidentes",
     "no_matches_description": "Ajusta o borra los filtros.",
     "clear_filters": "Borrar filtros",
-
     "title": "Facturas",
     "description": "Crear y gestionar tus facturas",
     "new_invoice": "Nueva Factura",
@@ -906,7 +906,16 @@
     "next_page": "Página siguiente",
     "share": "Compartir",
     "stripe_load_failed": "No se pudieron cargar los datos de Stripe.",
-    "stripe_history": {"open": "Ver historial de la cuenta de Stripe", "title": "Historial de la cuenta de Stripe", "description": "Tus últimos 30 cargos sincronizados con Stripe.", "load_failed": "No se pudo cargar el historial de Stripe.", "empty": "No se encontraron cargos recientes en Stripe.", "charge_description": "Descripción", "customer": "Cliente", "receipt": "Recibo"},
+    "stripe_history": {
+      "open": "Ver historial de la cuenta de Stripe",
+      "title": "Historial de la cuenta de Stripe",
+      "description": "Tus últimos 30 cargos sincronizados con Stripe.",
+      "load_failed": "No se pudo cargar el historial de Stripe.",
+      "empty": "No se encontraron cargos recientes en Stripe.",
+      "charge_description": "Descripción",
+      "customer": "Cliente",
+      "receipt": "Recibo"
+    },
     "title": "Pagos",
     "description": "Ver y gestionar registros de pagos",
     "manage_payments_description": "Rastrea y gestiona todos tus pagos en un solo lugar",
@@ -2481,7 +2490,8 @@
       "notes": "Notas",
       "receipt": "Recibo (PDF, JPG, PNG)",
       "pick_date": "Selecciona una fecha",
-      "label_placeholder": "Añadir etiqueta"
+      "label_placeholder": "Añadir etiqueta",
+      "client": "Cliente"
     },
     "receipt_attachments": "Adjuntos de Recibo",
     "receipt_attachments_max_10": "Adjuntos de Recibo (máx 10)",
@@ -2587,7 +2597,43 @@
       "Transportation": "Transporte",
       "Software": "Software",
       "Supplies": "Suministros"
-    }
+    },
+    "select_client": "Seleccionar cliente (opcional)",
+    "client_set_by_invoice": "Lo define la factura vinculada.",
+    "amount_hint": "Puede dejarlo vacío si adjunta un recibo.",
+    "stored_total": "Total: {{total}}",
+    "recalculate_total": "Recalcular",
+    "total_updates_on_save": "El impuesto y el total se actualizan al guardar.",
+    "time_from_receipt": "Leído del recibo",
+    "reimbursed_is_final": "Una vez guardado, un gasto reembolsado no puede volver a otro estado.",
+    "inventory_description": "Vincule este gasto con existencias compradas o usadas",
+    "purchase_items_required": "Seleccione al menos un artículo comprado",
+    "approval_description": "Enviar este gasto a un aprobador al guardarlo",
+    "approvals_not_in_plan": "Los flujos de aprobación no están incluidos en su plan actual. Aún puede guardar gastos directamente.",
+    "saved_not_submitted": "Gasto guardado, pero no enviado para aprobación",
+    "created_files_failed": "Gasto creado, pero estos archivos no se adjuntaron: {{files}}. Vuelva a añadirlos aquí.",
+    "saved_files_failed": "Cambios guardados, pero estos archivos fallaron: {{files}}. Guarde de nuevo para reintentar.",
+    "too_many_files": "Un gasto puede tener como máximo {{max}} archivos. Los archivos sobrantes no se añadieron.",
+    "possible_duplicate": "Podría ser un duplicado del gasto n.º {{id}}",
+    "locked_by_approval": "Este gasto no se puede editar mientras está en el flujo de aprobación",
+    "unsaved_description": "Los cambios de este gasto se perderán si sale ahora.",
+    "reprocess_discards": "Al leer de nuevo los recibos se descartan los cambios sin guardar.",
+    "keep_named": "Conservar {{name}}",
+    "status_cancelled": "Cancelado",
+    "status_skipped": "Omitido",
+    "approval_dialog": {
+      "title": "Enviar para aprobación",
+      "description": "Se avisará al aprobador seleccionado para que revise su gasto.",
+      "approver": "Aprobador",
+      "notes": "Notas adicionales (opcional)",
+      "notes_placeholder": "Añada más contexto para el aprobador...",
+      "submitting": "Enviando..."
+    },
+    "amount_invalid": "El importe debe ser cero o mayor",
+    "failed_to_download_attachment": "No se pudo descargar el adjunto",
+    "loading_attachment": "Cargando adjunto...",
+    "delete_analyzed_attachment_title": "¿Eliminar el adjunto?",
+    "confirm_delete_analyzed_attachment": "Este gasto ya se analizó. Eliminar adjuntos puede afectar a los datos extraídos. ¿Continuar?"
   },
   "email": {
     "subject": "Asunto",
@@ -3317,7 +3363,6 @@
     "transactionFieldNamed": "{{field}} de la transacción {{id}}",
     "transactionActionsNamed": "Acciones para la transacción {{id}}",
     "backToStatement": "Volver al extracto",
-
     "title": "Estados de Cuenta",
     "description": "Cada entrada es un PDF o CSV. Abrir para ver o editar sus transacciones.",
     "list_title": "Lista de estados de cuenta",
@@ -3564,7 +3609,7 @@
     "inventory_purchase": "Compra de Inventario",
     "units_total": "unidades total",
     "amount_mismatch": "Discrepancia de Monto",
-    "purchase_total_mismatch": "El total de compra (${{purchaseTotal}}) no coincide con el monto del gasto (${{expenseAmount}})",
+    "purchase_total_mismatch": "El total de compra ({{purchaseTotal}}) no coincide con el monto del gasto ({{expenseAmount}})",
     "stock_available": "Stock disponible",
     "only_units_available": "Solo {{count}} unidades disponibles",
     "item_number": "Artículo #{{number}}",
@@ -3662,7 +3707,18 @@
       "quantity_sold": "Cantidad vendida:",
       "current_stock": "Existencias actuales:",
       "total_value": "Valor total:"
-    }
+    },
+    "choose_items": "Seleccionar artículos de inventario",
+    "choose_items_hint": "Elija un artículo para añadirlo. Si lo elige otra vez, se añade uno más.",
+    "select_items_consumption": "Seleccionar artículos de inventario para consumo",
+    "quantity_selected": "Cantidad: {{quantity}}",
+    "nothing_to_consume": "No hay artículos de inventario disponibles para consumo",
+    "nothing_to_consume_hint": "Los artículos deben estar activos, controlar existencias y tener existencias.",
+    "quantity_too_low": "Debe ser mayor que 0",
+    "quantity_invalid": "Cada artículo seleccionado necesita una cantidad mayor que 0",
+    "remove_named": "Quitar {{name}}",
+    "consumption_stock_note": "Al guardar el gasto, estos artículos se descuentan de las existencias.",
+    "not_tracked": "Sin seguimiento"
   },
   "approvalDashboard": {
     "invoice_number": "Número de factura",
@@ -4314,5 +4370,27 @@
     "access_request_denied_success": "Solicitud de acceso denegada",
     "access_grant_revoked_success": "Permiso de acceso revocado",
     "failed_revoke_access_grant": "Error al revocar el permiso de acceso"
+  },
+  "fileUpload": {
+    "title": "Subir archivos",
+    "dropHere": "Arrastre archivos aquí o",
+    "browse": "examinar",
+    "supports": "Admite: {{types}} • Máx. {{size}} MB cada uno",
+    "select": "Seleccionar",
+    "compressed": "Comprimido un {{percent}} %",
+    "removed": "{{count}} archivo(s) quitado(s)",
+    "previewNamed": "Vista previa de {{name}}",
+    "removeNamed": "Quitar {{name}}",
+    "typeNotAllowed": "{{name}} no se añadió: tipo de archivo no admitido",
+    "tooLarge": "{{name}} no se añadió: supera los {{size}} MB"
+  },
+  "markdownEditor": {
+    "write": "Escribir",
+    "preview": "Vista previa",
+    "supported": "Compatible con Markdown:",
+    "bold": "negrita",
+    "italic": "cursiva",
+    "others": "listas, enlaces, tablas.",
+    "empty": "Nada que previsualizar."
   }
 }

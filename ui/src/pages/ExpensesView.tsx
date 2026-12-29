@@ -23,12 +23,12 @@ import { Calendar } from '@/components/ui/calendar';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { expenseApi, approvalApi, Expense, ExpenseAttachmentMeta, linkApi } from '@/lib/api';
-import { EXPENSE_CATEGORY_OPTIONS, EXPENSE_STATUS_OPTIONS } from '@/constants/expenses';
+import { expenseCategoryOptionsFor, EXPENSE_STATUS_OPTIONS } from '@/constants/expenses';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { InventoryConsumptionForm } from '@/components/inventory/InventoryConsumptionForm';
+import { InventoryItemsSummary } from '@/components/inventory/InventoryItemsField';
 import { ApprovalActionButtons } from '@/components/approvals/ApprovalActionButtons';
 import { canPerformActions } from '@/utils/auth';
 import {
@@ -50,7 +50,6 @@ export default function ExpensesView() {
   const { t } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
-  const categoryOptions = EXPENSE_CATEGORY_OPTIONS;
   const [form, setForm] = useState<Partial<Expense>>({});
   const [loading, setLoading] = useState(true);
   const [attachments, setAttachments] = useState<ExpenseAttachmentMeta[]>([]);
@@ -122,15 +121,6 @@ export default function ExpensesView() {
     };
     load();
   }, [id]);
-
-
-  // Calculate amount from consumption items
-  useEffect(() => {
-    if (isInventoryConsumption && consumptionItems.length > 0) {
-      const total = consumptionItems.reduce((sum, item) => sum + (item.quantity * (item.unit_cost || 0)), 0);
-      setForm(prev => ({ ...prev, amount: total }));
-    }
-  }, [consumptionItems, isInventoryConsumption]);
 
   const handleApprovalAction = async (approvalId: number, action: 'approve' | 'reject', data?: any) => {
     try {
@@ -526,7 +516,7 @@ export default function ExpensesView() {
                     <SelectValue placeholder={t('common.select_category')} />
                   </SelectTrigger>
                   <SelectContent>
-                    {categoryOptions.map(c => (<SelectItem key={c} value={c}>{t(`expenses.categories.${c}`)}</SelectItem>))}
+                    {expenseCategoryOptionsFor(form.category).map(c => (<SelectItem key={c} value={c}>{t(`expenses.categories.${c}`, { defaultValue: c })}</SelectItem>))}
                   </SelectContent>
                 </Select>
               </div>
@@ -619,11 +609,7 @@ export default function ExpensesView() {
                           {t('expenses.viewing_inventory_consumption')}
                         </p>
 
-                        <InventoryConsumptionForm
-                          onConsumptionItemsChange={setConsumptionItems}
-                          currency={form.currency || 'USD'}
-                          initialConsumptionItems={consumptionItems}
-                        />
+                        <InventoryItemsSummary items={consumptionItems} currency={form.currency || 'USD'} />
                       </div>
 
                       {consumptionItems.length > 0 && (

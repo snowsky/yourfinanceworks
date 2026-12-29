@@ -14,9 +14,18 @@ const USER_SETTABLE_STATUSES = new Set(['draft', 'recorded', 'reimbursed']);
 
 export const EXPENSE_EDITABLE_STATUS_OPTIONS = EXPENSE_STATUS_OPTIONS.filter(o => USER_SETTABLE_STATUSES.has(o.value));
 
-/** Editable options plus the expense's current status, so the select can show it. */
+// The changes the server accepts by hand (can_transition_to in api/core/constants/expense_status.py).
+const NEXT_STATUSES: Record<string, string[]> = {
+  draft: ['recorded'],
+  recorded: ['reimbursed'],
+  rejected: ['draft'],
+};
+
+/** The expense's current status plus those it can be changed to. */
 export const expenseStatusOptionsFor = (current?: string | null) =>
-  EXPENSE_STATUS_OPTIONS.filter(o => USER_SETTABLE_STATUSES.has(o.value) || o.value === current);
+  current
+    ? EXPENSE_STATUS_OPTIONS.filter(o => o.value === current || NEXT_STATUSES[current]?.includes(o.value))
+    : EXPENSE_EDITABLE_STATUS_OPTIONS;
 
 export const EXPENSE_CATEGORY_OPTIONS = [
   'General',
@@ -26,6 +35,10 @@ export const EXPENSE_CATEGORY_OPTIONS = [
   'Software',
   'Supplies',
 ];
+
+/** The standard categories, plus the expense's own when it has another one (e.g. after a merge). */
+export const expenseCategoryOptionsFor = (current?: string | null) =>
+  !current || EXPENSE_CATEGORY_OPTIONS.includes(current) ? EXPENSE_CATEGORY_OPTIONS : [...EXPENSE_CATEGORY_OPTIONS, current];
 
 /** True for an amount the API will refuse: negative, NaN or infinite. Empty is not invalid. */
 export function isInvalidExpenseAmount(value: unknown): boolean {
