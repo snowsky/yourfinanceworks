@@ -24,6 +24,7 @@ import { ProfessionalButton } from "@/components/ui/professional-button";
 import { settingsApi, getErrorMessage } from "@/lib/api";
 import { getCurrentUser } from "@/utils/auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSettingsDraft } from "@/hooks/useSettingsDraft";
 
 interface EmailSettings {
     provider: string;
@@ -161,6 +162,8 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
         daily_summary: false, weekly_summary: false,
         anomaly_alert: true
     });
+    const emailDraft = useSettingsDraft(emailSettings);
+    const notificationDraft = useSettingsDraft(notificationSettings);
 
     const { data: emailConfigData, isLoading: isLoadingEmailConfig, isError: isEmailConfigError, refetch: refetchEmailConfig } = useQuery({
         queryKey: ['settings', 'email_config'],
@@ -175,19 +178,20 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
     });
 
     useEffect(() => {
-        if (emailConfigData?.value) {
-            setEmailSettings(prev => ({ ...prev, ...emailConfigData.value }));
+        if (emailConfigData) {
+            emailDraft.load({ ...emailSettings, ...emailConfigData.value }, setEmailSettings);
         }
     }, [emailConfigData]);
 
     useEffect(() => {
-        if (notificationsData) setNotificationSettings(notificationsData);
+        if (notificationsData) notificationDraft.load(notificationsData, setNotificationSettings);
     }, [notificationsData]);
 
     const updateEmailMutation = useMutation({
         mutationFn: (data: EmailSettings) => settingsApi.updateSetting('email_config', data),
-        onSuccess: () => {
+        onSuccess: (_result, submitted) => {
             toast.success(t('settings.settings_saved_successfully'));
+            emailDraft.markSaved(submitted);
             queryClient.invalidateQueries({ queryKey: ['settings', 'email_config'] });
         },
         onError: (error) => toast.error(getErrorMessage(error, t))
@@ -195,8 +199,9 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
 
     const updateNotificationsMutation = useMutation({
         mutationFn: (data: NotificationSettings) => settingsApi.updateNotificationSettings(data),
-        onSuccess: () => {
+        onSuccess: (_result, submitted) => {
             toast.success(t('settings.notification_settings_updated_successfully'));
+            notificationDraft.markSaved(submitted);
             queryClient.invalidateQueries({ queryKey: ['notificationSettings'] });
         },
         onError: (error) => toast.error(getErrorMessage(error, t))

@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { SettingsSectionContext, useUnsavedSections } from '@/hooks/useSettingsDraft';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -63,13 +65,17 @@ const NavScrollButton = ({ direction, visible, label, onClick }: {
 };
 
 // Opened sections stay mounted while hidden, so switching sections keeps unsaved edits.
-const SectionPanel = ({ value, activeTab, opened, children }: {
+const SectionPanel = ({ value, activeTab, opened, reportUnsaved, children }: {
   value: string; activeTab: string; opened: ReadonlySet<string>; children: React.ReactNode;
-}) => (
-  <TabsContent value={value} forceMount={opened.has(value) || undefined} hidden={value !== activeTab} className="m-0 !animate-none">
-    {children}
-  </TabsContent>
-);
+  reportUnsaved: ReturnType<typeof useUnsavedSections>['reportUnsaved'];
+}) => {
+  const context = useMemo(() => ({ section: value, reportUnsaved }), [value, reportUnsaved]);
+  return (
+    <TabsContent value={value} forceMount={opened.has(value) || undefined} hidden={value !== activeTab} className="m-0 !animate-none">
+      <SettingsSectionContext.Provider value={context}>{children}</SettingsSectionContext.Provider>
+    </TabsContent>
+  );
+};
 
 const Settings = () => {
   const { t } = useTranslation();
@@ -126,6 +132,12 @@ const Settings = () => {
   useEffect(() => {
     setOpened((prev) => (prev.has(activeTab) ? prev : new Set(prev).add(activeTab)));
   }, [activeTab]);
+
+  const { unsavedSections, reportUnsaved } = useUnsavedSections();
+  const { unsavedDialog } = useUnsavedChanges(
+    unsavedSections.length > 0,
+    t('settings.unsaved_description', { sections: unsavedSections.map((section) => activeTabLabelMap[section]).join(', ') }),
+  );
 
   const heroRef = useRef<HTMLDivElement>(null);
   const [heroHidden, setHeroHidden] = useState(false);
@@ -197,6 +209,7 @@ const Settings = () => {
 
   return (
     <div>
+      {unsavedDialog}
       {/* Stands in for the hero once it has scrolled away. Zero height, so it never shifts the page. */}
       <div aria-hidden="true" className="pointer-events-none sticky top-[var(--app-header-h,65px)] z-[9] -mx-4 h-0 md:-mx-8">
         <div
@@ -324,93 +337,93 @@ const Settings = () => {
                 <p className="text-pretty text-sm text-muted-foreground">{activeTabDescriptionMap[activeTab]}</p>
               )}
             </div>
-            <SectionPanel value="profile" activeTab={activeTab} opened={opened}>
+            <SectionPanel value="profile" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
               <UserProfileTab />
             </SectionPanel>
 
-            <SectionPanel value="appearance" activeTab={activeTab} opened={opened}>
+            <SectionPanel value="appearance" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
               <AppearanceTab />
             </SectionPanel>
 
-            <SectionPanel value="cookies" activeTab={activeTab} opened={opened}>
+            <SectionPanel value="cookies" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
               <CookieSettingsTab />
             </SectionPanel>
 
             {isAdmin && (
               <>
-                <SectionPanel value="company" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="company" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <CompanyInfoTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="invoices" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="invoices" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <InvoiceSettingsTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="expenses" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="expenses" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <ExpensesSettingsTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="cashflow" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="cashflow" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <CashFlowSettingsTab />
                 </SectionPanel>
 
-                <SectionPanel value="sharing" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="sharing" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <SharingSettingsTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="discount-rules" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="discount-rules" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <DiscountRulesTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="ai-config" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="ai-config" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <AIConfigTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="gamification" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="gamification" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <GamificationTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="plugins" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="plugins" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <PluginsTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="notifications" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="notifications" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <NotificationsTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="currencies" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="currencies" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <CurrenciesTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="payments" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="payments" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <PaymentSettingsTab />
                 </SectionPanel>
 
-                <SectionPanel value="search" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="search" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <SearchSettingsTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="export" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="export" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <ExportDestinationsTab isAdmin={isAdmin} />
                 </SectionPanel>
 
-                <SectionPanel value="api-integrations" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="api-integrations" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <EmailIntegrationSettingsTab />
                 </SectionPanel>
 
-                <SectionPanel value="api-clients" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="api-clients" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <APIClientManagementTab />
                 </SectionPanel>
 
-                <SectionPanel value="prompts" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="prompts" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <PromptManagement />
                 </SectionPanel>
 
-                <SectionPanel value="license" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="license" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <LicenseManagementTab />
                 </SectionPanel>
 
-                <SectionPanel value="data" activeTab={activeTab} opened={opened}>
+                <SectionPanel value="data" activeTab={activeTab} opened={opened} reportUnsaved={reportUnsaved}>
                   <DataManagementTab isAdmin={isAdmin} />
                 </SectionPanel>
               </>

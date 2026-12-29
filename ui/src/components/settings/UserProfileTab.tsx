@@ -14,6 +14,7 @@ import { ProfessionalInput } from "@/components/ui/professional-input";
 import { authApi, getErrorMessage } from "@/lib/api";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReportUnsaved, useSettingsDraft } from "@/hooks/useSettingsDraft";
 import { updateCurrentUser } from "@/utils/auth";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -52,6 +53,10 @@ interface EnrollmentDraft {
     verified: boolean;
 }
 
+// The parts of each form the user edits, for telling unsaved edits from server data.
+const profileDraft = ({ first_name, last_name }: Pick<UserProfile, 'first_name' | 'last_name'>) => ({ first_name, last_name });
+const mfaDraft = ({ enabled, mode, factors }: MFAChainSettings) => ({ enabled, mode, factors });
+
 export const UserProfileTab: React.FC = () => {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
@@ -84,6 +89,10 @@ export const UserProfileTab: React.FC = () => {
     // Proof of possession: changing an active MFA setup needs a current authenticator code.
     const [currentMfaCode, setCurrentMfaCode] = useState('');
 
+    const { load: loadProfile, markSaved: markProfileSaved } = useSettingsDraft(profileDraft(userProfile));
+    const { load: loadMFA, markSaved: markMFASaved } = useSettingsDraft(mfaDraft(mfaSettings));
+    useReportUnsaved(showPasswordChange && Object.values(passwordData).some(Boolean));
+
     const { data: user, isLoading, isError, refetch } = useQuery({
         queryKey: ['currentUser'],
         queryFn: () => authApi.getCurrentUser(),
@@ -104,15 +113,17 @@ export const UserProfileTab: React.FC = () => {
 
     useEffect(() => {
         if (user) {
-            setUserProfile(user);
+            loadProfile(profileDraft(user), () => setUserProfile(user));
         }
-    }, [user]);
+    }, [user, loadProfile]);
 
     useEffect(() => {
         if (fetchedMFASettings) {
-            setMfaSettings(fetchedMFASettings);
+            const { enrolled_factors, supported_factors } = fetchedMFASettings;
+            setMfaSettings((prev) => ({ ...prev, enrolled_factors, supported_factors }));
+            loadMFA(mfaDraft(fetchedMFASettings), () => setMfaSettings(fetchedMFASettings));
         }
-    }, [fetchedMFASettings]);
+    }, [fetchedMFASettings, loadMFA]);
 
     useEffect(() => {
         setEnrollmentData((prev) => {
@@ -145,14 +156,10 @@ export const UserProfileTab: React.FC = () => {
     const onProfileSave = async () => {
         setSavingProfile(true);
         try {
-            await authApi.updateCurrentUser({
-                first_name: userProfile.first_name,
-                last_name: userProfile.last_name,
-            });
-            updateCurrentUser({
-                first_name: userProfile.first_name,
-                last_name: userProfile.last_name,
-            });
+            const submitted = profileDraft(userProfile);
+            await authApi.updateCurrentUser(submitted);
+            updateCurrentUser(submitted);
+            markProfileSaved(submitted);
             toast.success(t('settings.profile_updated_successfully'));
             queryClient.invalidateQueries({ queryKey: ['currentUser'] });
         } catch (error) {
@@ -211,6 +218,7 @@ export const UserProfileTab: React.FC = () => {
                 current_code: currentCodeOrUndefined,
             });
             setMfaSettings(saved);
+            markMFASaved(mfaDraft(saved));
             setCurrentMfaCode('');
             queryClient.invalidateQueries({ queryKey: ['mfaChainSettings'] });
             toast.success(t('settings.mfa.saved'));

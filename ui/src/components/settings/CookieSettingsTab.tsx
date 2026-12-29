@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useReportUnsaved } from '@/hooks/useSettingsDraft';
 import {
   ProfessionalCard,
   ProfessionalCardContent,
@@ -27,6 +28,7 @@ export const CookieSettingsTab: React.FC = () => {
     marketing: false
   });
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  useReportUnsaved(hasUnsavedChanges);
 
   // Queries
   const { data: originalPreferences, isLoading } = useQuery({
