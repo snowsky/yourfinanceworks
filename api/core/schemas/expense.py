@@ -116,6 +116,10 @@ class ExpenseCreate(ExpenseBase):
         """None is allowed (OCR fills it from an attachment); otherwise 0 or more."""
         return _check_money(v, info.field_name)
 
+    # Fields the user filled in themselves; reading a receipt never replaces them.
+    # Left out, they are worked out from the values (see typed_expense_fields).
+    typed_fields: Optional[List[str]] = None
+
     @field_validator('tax_rate')
     @classmethod
     def validate_tax_rate(cls, v):

@@ -362,6 +362,11 @@ async def reprocess_expense(
             expense.analysis_status = "queued"
             expense.analysis_error = None
             expense.manual_override = False
+            # Asked for explicitly: the receipt may now replace typed values too.
+            if isinstance(expense.analysis_result, dict) and "typed_fields" in expense.analysis_result:
+                expense.analysis_result = {
+                    k: v for k, v in expense.analysis_result.items() if k != "typed_fields"
+                } or None
             expense.updated_at = get_tenant_timezone_aware_datetime(db)
             db.commit()
 
@@ -511,8 +516,8 @@ async def download_expense_attachment(
 
     def _serve_local(file_path_str: str) -> StreamingResponse | None:
         try:
-            from core.utils.file_validation import validate_file_path
-            validated = validate_file_path(file_path_str)
+            from core.utils.file_validation import stored_file_path
+            validated = stored_file_path(file_path_str)
             if not os.path.exists(validated):
                 logger.info(f"Local file not found: {validated}")
                 return None

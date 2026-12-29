@@ -34,7 +34,7 @@ The system supports two types of inventory-related expenses:
 
 ### Key Components
 
-- **Frontend**: `InventoryConsumptionForm` component handles item selection and quantity input
+- **Frontend**: `InventoryItemsField` component (`mode="consumption"`) handles item selection and quantity input
 - **Backend**: `InventoryIntegrationService.process_expense_inventory_consumption()`
 - **Database**: `consumption_items` JSON field stores consumed items with quantities and costs
 

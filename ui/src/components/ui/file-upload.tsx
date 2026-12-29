@@ -1,8 +1,10 @@
-import React, { useState, useRef, useCallback } from 'react';
+import type React from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { Button } from './button';
-import { Input } from './input';
 import { Upload, X, Eye, Trash2, CheckSquare, Square, FileText, Image as ImageIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog';
 
 export interface FileData {
   file: File;
@@ -33,11 +35,18 @@ interface FileUploadProps {
   };
 }
 
+// Photos are scaled by their short side: a long receipt keeps its full width, so
+// small print stays readable.
+const MAX_SHORT_SIDE = 1600;
+
+/** `image/jpeg` → `JPEG`, for people. */
+const typeName = (type: string) => type.split('/').pop()!.toUpperCase();
+
 export function FileUpload({
   onFilesSelected,
   maxFiles = 5,
   allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'],
-  title = 'Upload Files',
+  title,
   maxFileSize = 10,
   selectedFiles = [],
   onRemoveFile,
@@ -46,17 +55,28 @@ export function FileUpload({
   enableBulkOperations = true,
   customText,
 }: FileUploadProps) {
+  const { t } = useTranslation();
   const [dragActive, setDragActive] = useState(false);
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [previewFile, setPreviewFile] = useState<FileData | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const fileCount = selectedFiles.length;
+  const previousCount = useRef(fileCount);
+  const full = fileCount >= maxFiles;
+
+  // Removing a file can remove the focused button with it; carry on at "browse".
+  useEffect(() => {
+    if (fileCount < previousCount.current && document.activeElement === document.body) {
+      areaRef.current?.querySelector('button')?.focus();
+    }
+    previousCount.current = fileCount;
+  }, [fileCount]);
 
   // File Preview Functions
   const handleFilePreview = (fileData: FileData) => {
     setPreviewFile(fileData);
-    setShowPreview(true);
   };
 
   // Compression Function
@@ -73,9 +93,8 @@ export function FileUpload({
       const img = new Image();
 
       img.onload = () => {
-        // Calculate new dimensions (max 1200px width)
-        const maxWidth = 1200;
-        const ratio = Math.min(maxWidth / img.width, maxWidth / img.height);
+        URL.revokeObjectURL(img.src);
+        const ratio = Math.min(1, MAX_SHORT_SIDE / Math.min(img.width, img.height));
         const newWidth = Math.floor(img.width * ratio);
         const newHeight = Math.floor(img.height * ratio);
 
@@ -83,11 +102,16 @@ export function FileUpload({
         canvas.height = newHeight;
 
         // Draw and compress
+        if (ctx) {
+          // JPEG has no transparency; without this, clear areas turn black.
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, newWidth, newHeight);
+        }
         ctx?.drawImage(img, 0, 0, newWidth, newHeight);
 
         canvas.toBlob(
           (blob) => {
-            if (blob) {
+            if (blob && blob.size < file.size) {
               const compressionRatio = file.size / blob.size;
               resolve({
                 blob,
@@ -119,18 +143,18 @@ export function FileUpload({
     for (const file of fileArray) {
       // Validate file type
       if (!allowedTypes.includes(file.type)) {
-        toast.error(`File type ${file.type} not allowed`);
+        toast.error(t('fileUpload.typeNotAllowed', { name: file.name }));
         continue;
       }
 
       // Validate file size
       if (file.size > maxFileSize * 1024 * 1024) {
-        toast.error(`File ${file.name} exceeds ${maxFileSize}MB limit`);
+        toast.error(t('fileUpload.tooLarge', { name: file.name, size: maxFileSize }));
         continue;
       }
 
       let processedFile = file;
-      let originalSize = file.size;
+      const originalSize = file.size;
       let compressed = false;
       let compressionRatio;
 
@@ -174,7 +198,7 @@ export function FileUpload({
     }
 
     return processedFiles;
-  }, [allowedTypes, maxFileSize, enableCompression, compressImage]);
+  }, [allowedTypes, maxFileSize, enableCompression, compressImage, t]);
 
   // Handle File Selection
   const handleFileSelection = useCallback(async (files: FileList | File[]) => {
@@ -209,7 +233,7 @@ export function FileUpload({
     });
     setSelectedIndices(new Set());
     setBulkMode(false);
-    toast.success(`Deleted ${indicesToRemove.length} file(s)`);
+    toast.success(t('fileUpload.removed', { count: indicesToRemove.length }));
   };
 
   // Drag and Drop
@@ -253,15 +277,16 @@ export function FileUpload({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-medium">{title}</h3>
+        <h3 className="text-lg font-medium">{title ?? t('fileUpload.title')}</h3>
         {enableBulkOperations && selectedFiles.length > 0 && (
           <Button
+            type="button"
             variant={bulkMode ? "default" : "outline"}
             size="sm"
             onClick={toggleBulkMode}
           >
             {bulkMode ? <X className="w-4 h-4 mr-2" /> : <CheckSquare className="w-4 h-4 mr-2" />}
-            {bulkMode ? 'Cancel' : 'Select'}
+            {bulkMode ? t('common.cancel') : t('fileUpload.select')}
           </Button>
         )}
       </div>
@@ -278,8 +303,12 @@ export function FileUpload({
             >
               {bulkMode && (
                 <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={selectedIndices.has(index)}
+                  aria-label={fileData.name}
                   onClick={() => toggleFileSelection(index)}
-                  className="mr-3"
+                  className="-my-2 -ml-2 mr-1 inline-flex size-10 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {selectedIndices.has(index) ? (
                     <CheckSquare className="w-5 h-5 text-primary" />
@@ -297,7 +326,7 @@ export function FileUpload({
                     {formatFileSize(fileData.size)}
                     {fileData.originalSize && fileData.originalSize !== fileData.size && (
                       <span className="text-success font-medium ml-1">
-                        • Compressed {Math.round((1 - fileData.size / fileData.originalSize) * 100)}%
+                        • {t('fileUpload.compressed', { percent: Math.round((1 - fileData.size / fileData.originalSize) * 100) })}
                       </span>
                     )}
                   </p>
@@ -306,10 +335,11 @@ export function FileUpload({
 
               {fileData.previewUrl && !bulkMode && (
                 <Button
+                  type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon"
                   onClick={() => handleFilePreview(fileData)}
-                  className="mr-2"
+                  aria-label={t('fileUpload.previewNamed', { name: fileData.name })}
                 >
                   <Eye className="w-4 h-4" />
                 </Button>
@@ -317,9 +347,11 @@ export function FileUpload({
 
               {onRemoveFile && !bulkMode && (
                 <Button
+                  type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon"
                   onClick={() => onRemoveFile?.(index)}
+                  aria-label={t('fileUpload.removeNamed', { name: fileData.name })}
                   disabled={uploading}
                 >
                   <X className="w-4 h-4" />
@@ -334,18 +366,22 @@ export function FileUpload({
       {bulkMode && selectedIndices.size > 0 && (
         <div className="flex gap-2">
           <Button
+            type="button"
             variant="destructive"
             size="sm"
             onClick={bulkDelete}
           >
             <Trash2 className="w-4 h-4 mr-2" />
-            Delete ({selectedIndices.size})
+            {t('common.remove')} ({selectedIndices.size})
           </Button>
         </div>
       )}
 
       {/* Upload Area */}
+      {full && <p className="text-sm text-muted-foreground">{t('fileUpload.full')}</p>}
       <div
+        ref={areaRef}
+        hidden={full}
         className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
           dragActive
             ? 'border-primary bg-primary/10'
@@ -358,17 +394,17 @@ export function FileUpload({
       >
         <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
         <p className="text-sm text-muted-foreground mb-2">
-          {customText?.dragAndDrop || 'Drag and drop files here, or'}{' '}
+          {customText?.dragAndDrop || t('fileUpload.dropHere')}{' '}
           <button
             type="button"
-            className="text-primary hover:underline underline-offset-2 font-medium"
+            className="min-h-6 rounded text-primary hover:underline underline-offset-2 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => fileInputRef.current?.click()}
           >
-            browse
+            {t('fileUpload.browse')}
           </button>
         </p>
         <p className="text-xs text-muted-foreground">
-          {customText?.supports || `Supports: ${allowedTypes.join(', ')} • Max: ${maxFileSize}MB each`}
+          {customText?.supports || t('fileUpload.supports', { types: [...new Set(allowedTypes.map(typeName))].join(', '), size: maxFileSize })}
         </p>
         <input
           ref={fileInputRef}
@@ -377,58 +413,28 @@ export function FileUpload({
           accept={allowedTypes.join(',')}
           onChange={(e) => {
             if (e.target.files) {
-              handleFileSelection(e.target.files);
+              // Copy first: clearing the input, so the same file can be picked again, empties the list.
+              handleFileSelection(Array.from(e.target.files));
+              e.target.value = '';
             }
           }}
           className="hidden"
         />
       </div>
 
-      {/* File Preview Modal */}
-      {showPreview && previewFile && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-card text-card-foreground rounded-lg max-w-2xl max-h-[90vh] overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b">
-              <h3 className="text-lg font-medium truncate">{previewFile.name}</h3>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowPreview(false)}
-              >
-                <X className="w-5 h-5" />
-              </Button>
-            </div>
-            <div className="p-4 flex justify-center">
-              {previewFile.previewUrl ? (
-                <img
-                  loading="lazy"
-                  decoding="async"
-                  src={previewFile.previewUrl}
-                  alt={previewFile.name}
-                  className="max-w-full max-h-96 object-contain"
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
-                  <FileText className="w-16 h-16 mb-4" />
-                  <p>Preview not available</p>
-                </div>
-              )}
-            </div>
-            <div className="px-4 pb-4">
-              <div className="text-sm text-muted-foreground space-y-1">
-                <p><strong>Type:</strong> {previewFile.type}</p>
-                <p><strong>Size:</strong> {formatFileSize(previewFile.size)}</p>
-                {previewFile.originalSize && previewFile.originalSize !== previewFile.size && (
-                  <p className="text-success">
-                    <strong>Compressed:</strong> {Math.round((1 - previewFile.size / previewFile.originalSize) * 100)}% reduction
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
+      <Dialog open={!!previewFile} onOpenChange={open => { if (!open) setPreviewFile(null); }}>
+        <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto">
+          {previewFile && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="break-all pr-8">{previewFile.name}</DialogTitle>
+                <DialogDescription>{typeName(previewFile.type)} · {formatFileSize(previewFile.size)}</DialogDescription>
+              </DialogHeader>
+              <img src={previewFile.previewUrl} alt={previewFile.name} className="mx-auto max-w-full" />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 
 /**
  * Asks before unsaved edits are lost. Covers closing or reloading the tab,
- * links inside the app, and `leave()`. The browser's Back button is not
+ * links inside the app, and `leave()` (-1 goes back a page). The browser's Back button is not
  * covered: React Router only offers that with a data router.
  * Render `unsavedDialog` once. `description` replaces the invoice wording.
  */
@@ -14,7 +14,7 @@ export function useUnsavedChanges(dirty: boolean, description?: string) {
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirm();
 
-  const leave = useCallback(async (to: string) => {
+  const leave = useCallback(async (to: string | -1) => {
     const ok = !dirty || await confirm({
       title: t("invoices.unsaved_title"),
       description: description ?? t("invoices.unsaved_description"),
@@ -22,7 +22,9 @@ export function useUnsavedChanges(dirty: boolean, description?: string) {
       cancelText: t("invoices.unsaved_stay"),
       destructive: true,
     });
-    if (ok) navigate(to);
+    if (!ok) return;
+    if (to === -1) navigate(-1);
+    else navigate(to);
   }, [dirty, description, confirm, navigate, t]);
 
   useEffect(() => {

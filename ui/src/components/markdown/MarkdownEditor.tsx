@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,7 @@ export function MarkdownEditor({
   rows,
   hideHint = false,
 }: MarkdownEditorProps) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const hasContent = !!value && !!value.trim();
 
@@ -41,9 +43,9 @@ export function MarkdownEditor({
     <div className={cn('w-full', className)}>
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'write' | 'preview')}>
         <TabsList className="h-9">
-          <TabsTrigger value="write" className="text-xs px-3 py-1.5">Write</TabsTrigger>
+          <TabsTrigger value="write" className="text-xs px-3 py-1.5">{t('markdownEditor.write')}</TabsTrigger>
           <TabsTrigger value="preview" className="text-xs px-3 py-1.5" disabled={!hasContent}>
-            Preview
+            {t('markdownEditor.preview')}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="write" className="mt-2">
@@ -59,7 +61,7 @@ export function MarkdownEditor({
           />
           {!hideHint && (
             <p className="mt-1 text-[11px] text-muted-foreground">
-              Markdown supported: <code>**bold**</code>, <code>*italic*</code>, lists, links, tables.
+              {t('markdownEditor.supported')} <code>**{t('markdownEditor.bold')}**</code>, <code>*{t('markdownEditor.italic')}*</code>, {t('markdownEditor.others')}
             </p>
           )}
         </TabsContent>
@@ -68,7 +70,7 @@ export function MarkdownEditor({
             {hasContent ? (
               <MarkdownView source={value} />
             ) : (
-              <p className="text-sm text-muted-foreground italic">Nothing to preview.</p>
+              <p className="text-sm text-muted-foreground italic">{t('markdownEditor.empty')}</p>
             )}
           </div>
         </TabsContent>
