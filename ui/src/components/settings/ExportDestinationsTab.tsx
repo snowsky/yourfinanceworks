@@ -28,6 +28,7 @@ interface ExportDestinationsTabProps {
 
 export const ExportDestinationsTab: React.FC<ExportDestinationsTabProps> = ({ isAdmin }) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   return (
     <FeatureGate
       feature="advanced_export"
@@ -37,32 +38,31 @@ export const ExportDestinationsTab: React.FC<ExportDestinationsTabProps> = ({ is
             <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
               <ExternalLink className="w-8 h-8 text-primary" />
             </div>
-            <h3 className="text-2xl font-bold text-foreground mb-3">Business License Required</h3>
+            <h3 className="text-2xl font-bold text-foreground mb-3">{t('settings.search_settings.business_license_required')}</h3>
             <p className="text-muted-foreground mb-8 max-w-lg mx-auto leading-relaxed">
-              Export destinations allow you to automatically send invoices and data to external storage services and cloud platforms.
-              Upgrade to a business license to configure automated exports and streamline your data management workflow.
+              {t('settings.export_gate.description')}
             </p>
             <div className="bg-background/80 backdrop-blur-sm rounded-xl p-6 mb-8 max-w-lg mx-auto shadow-sm border border-border/50">
               <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
                 <Shield className="h-4 w-4 text-primary" />
-                With Business License, you get:
+                {t('settings.search_settings.with_business_license_you_get')}
               </h4>
               <ul className="text-left space-y-3 text-sm text-foreground/80">
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Connect to AWS S3, Azure Blob, and Google Cloud Storage</span>
+                  <span>{t('settings.export_gate.providers')}</span>
                 </li>
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Automated batch export and scheduled transfers</span>
+                  <span>{t('settings.export_gate.batch')}</span>
                 </li>
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Secure credential management and connection testing</span>
+                  <span>{t('settings.export_gate.credentials')}</span>
                 </li>
                 <li className="flex items-start">
                   <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                  <span>Integration with Google Drive and local file systems</span>
+                  <span>{t('settings.export_gate.drive')}</span>
                 </li>
               </ul>
             </div>
@@ -72,7 +72,7 @@ export const ExportDestinationsTab: React.FC<ExportDestinationsTabProps> = ({ is
                 onClick={() => navigate('/settings?tab=license')}
                 size="lg"
               >
-                Activate Business License
+                {t('settings.search_settings.activate_business_license')}
               </ProfessionalButton>
             </div>
           </ProfessionalCardContent>
@@ -390,7 +390,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
       case 'azure': return 'Azure Blob Storage';
       case 'gcs': return 'Google Cloud Storage';
       case 'google_drive': return 'Google Drive';
-      case 'local': return 'Local File System';
+      case 'local': return t('settings.export_ui.local_fs');
       default: return type;
     }
   };
@@ -544,7 +544,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
               {/* Supported provider tiles */}
               <div className="mt-10 w-full max-w-md">
                 <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-4">
-                  Supported Destinations
+                  {t('settings.export_ui.supported')}
                 </p>
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
                   {[
@@ -552,7 +552,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                     { icon: <Database className="w-5 h-5 text-primary" />, label: 'Azure', bg: 'bg-muted/50 border-border' },
                     { icon: <Globe className="w-5 h-5 text-primary" />, label: 'GCS', bg: 'bg-muted/50 border-border' },
                     { icon: <HardDrive className="w-5 h-5 text-primary" />, label: 'Drive', bg: 'bg-muted/50 border-border' },
-                    { icon: <Folder className="w-5 h-5 text-muted-foreground" />, label: 'Local', bg: 'bg-muted/50 border-border' },
+                    { icon: <Folder className="w-5 h-5 text-muted-foreground" />, label: t('settings.export_ui.local'), bg: 'bg-muted/50 border-border' },
                   ].map(({ icon, label, bg }) => (
                     <div key={label} className={`flex flex-col items-center gap-2 p-3 rounded-xl border ${bg}`}>
                       {icon}
@@ -582,7 +582,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                   ].map(({ provider, vars }) => (
                     <div key={provider} className="flex items-center gap-2">
                       <span className="text-xs text-muted-foreground w-12 shrink-0">{provider}</span>
-                      <code className="text-xs bg-muted text-foreground px-2 py-0.5 rounded font-mono">{vars}</code>
+                      <code className="min-w-0 break-words text-xs bg-muted text-foreground px-2 py-0.5 rounded font-mono">{vars}</code>
                     </div>
                   ))}
                 </div>
@@ -632,7 +632,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                   <SelectItem value="azure">Azure Blob Storage</SelectItem>
                   <SelectItem value="gcs">Google Cloud Storage</SelectItem>
                   <SelectItem value="google_drive">Google Drive</SelectItem>
-                  <SelectItem value="local">Local File System</SelectItem>
+                  <SelectItem value="local">{t('settings.export_ui.local_fs')}</SelectItem>
                 </SelectContent>
               </Select>
               {editingDestination && (
@@ -658,21 +658,21 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                 <div className="space-y-4">
                   <ProfessionalInput
                     id="s3-access-key"
-                    label={`${t('settings.access_key_id')} (optional)`}
+                    label={`${t('settings.access_key_id')} (${t('common.optional')})`}
                     value={s3Credentials.access_key_id}
                     onChange={(e) => setS3Credentials({ ...s3Credentials, access_key_id: e.target.value })}
-                    placeholder="Leave empty to use AWS_S3_ACCESS_KEY_ID"
+                    placeholder={t('settings.export_ui.env_fallback', { variable: 'AWS_S3_ACCESS_KEY_ID' })}
                   />
 
                   <div>
-                    <Label htmlFor="s3-secret-key" className="mb-2 block">{t('settings.secret_access_key')} <span className="text-muted-foreground text-xs">(optional)</span></Label>
+                    <Label htmlFor="s3-secret-key" className="mb-2 block">{t('settings.secret_access_key')} <span className="text-muted-foreground text-xs">({t('common.optional')})</span></Label>
                     <div className="relative">
                       <ProfessionalInput
                         id="s3-secret-key"
                         type={showPassword['s3-secret'] ? 'text' : 'password'}
                         value={s3Credentials.secret_access_key}
                         onChange={(e) => setS3Credentials({ ...s3Credentials, secret_access_key: e.target.value })}
-                        placeholder="Leave empty to use AWS_S3_SECRET_ACCESS_KEY"
+                        placeholder={t('settings.export_ui.env_fallback', { variable: 'AWS_S3_SECRET_ACCESS_KEY' })}
                         rightIcon={
                           <button
                             type="button"
@@ -710,10 +710,10 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
 
                   <ProfessionalInput
                     id="s3-bucket"
-                    label={`${t('settings.bucket_name')} (optional)`}
+                    label={`${t('settings.bucket_name')} (${t('common.optional')})`}
                     value={s3Credentials.bucket_name}
                     onChange={(e) => setS3Credentials({ ...s3Credentials, bucket_name: e.target.value })}
-                    placeholder="Leave empty to use AWS_S3_BUCKET_NAME"
+                    placeholder={t('settings.export_ui.env_fallback', { variable: 'AWS_S3_BUCKET_NAME' })}
                   />
 
                   <ProfessionalInput
@@ -722,7 +722,7 @@ const ExportDestinationsContent: React.FC<ExportDestinationsTabProps> = ({ isAdm
                     value={s3Credentials.path_prefix}
                     onChange={(e) => setS3Credentials({ ...s3Credentials, path_prefix: e.target.value })}
                     placeholder="exported"
-                    helperText='Path prefix for organizing batch files in S3 (e.g., "exported" or a UUID)'
+                    helperText={t('settings.export_ui.s3_prefix_hint')}
                   />
                 </div>
               </div>

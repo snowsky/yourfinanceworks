@@ -93,7 +93,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
           if (updated.status === 'done') {
             stopReinstallPolling();
             setReinstallState('done');
-            toast.success(`${plugin.name} reinstalled. Restart the server to activate.`);
+            toast.success(t('plugins.manage.reinstalled', { name: plugin.name }));
           } else if (updated.status === 'failed') {
             stopReinstallPolling();
             setReinstallState('failed');
@@ -102,7 +102,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
       }, 2000);
     } catch (error) {
       setReinstallState('failed');
-      toast.error(`Failed to start reinstall: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      toast.error(t('plugins.manage.reinstall_failed', { error: error instanceof Error ? error.message : t('common.unknown_error') }));
     }
   };
 
@@ -120,9 +120,9 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
     setIsUninstalling(true);
     try {
       await onUninstall(plugin.id);
-      toast.success(`${plugin.name} uninstalled. Restart the server to complete removal.`);
+      toast.success(t('plugins.manage.uninstalled', { name: plugin.name }));
     } catch (error) {
-      toast.error(`Failed to uninstall: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      toast.error(t('plugins.manage.uninstall_failed', { error: error instanceof Error ? error.message : t('common.unknown_error') }));
     } finally {
       setIsUninstalling(false);
       setShowUninstallDialog(false);
@@ -135,13 +135,13 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
       if (licenseMessage) {
         toast.error(licenseMessage);
       } else {
-        toast.error('This plugin requires a license upgrade');
+        toast.error(t('plugins.manage.needs_license'));
       }
       return;
     }
 
     if (!isAdmin) {
-      toast.error('Unauthorized: Only administrators can manage plugins');
+      toast.error(t('plugins.manage.unauthorized'));
       return;
     }
 
@@ -159,25 +159,25 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
       await onToggle(plugin.id, enabled, isAdmin);
       toast.success(
         enabled
-          ? `${plugin.name} plugin enabled`
-          : `${plugin.name} plugin disabled`
+          ? t('plugins.manage.enabled', { name: plugin.name })
+          : t('plugins.manage.disabled', { name: plugin.name })
       );
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      const errorMessage = error instanceof Error ? error.message : t('common.unknown_error');
 
       // Enhanced error handling for admin access control and license validation
       if (errorMessage.includes('unauthorized') || errorMessage.includes('permission')) {
-        toast.error('Unauthorized: Only administrators can manage plugins');
+        toast.error(t('plugins.manage.unauthorized'));
       } else if (errorMessage.includes('license') || errorMessage.includes('License')) {
-        toast.error(`License validation failed: ${errorMessage}`);
+        toast.error(t('plugins.manage.license_failed', { error: errorMessage }));
       } else if (errorMessage.includes('Storage')) {
-        toast.error(`Storage error: Plugin settings may not be saved. ${errorMessage}`);
+        toast.error(t('plugins.manage.storage_failed', { error: errorMessage }));
       } else if (errorMessage.includes('quota')) {
-        toast.error('Storage quota exceeded. Please clear some browser data and try again.');
+        toast.error(t('plugins.manage.quota'));
       } else if (errorMessage.includes('initialize')) {
-        toast.error(`Plugin initialization failed: ${errorMessage}`);
+        toast.error(t('plugins.manage.init_failed', { error: errorMessage }));
       } else {
-        toast.error(`Failed to ${enabled ? 'enable' : 'disable'} plugin: ${errorMessage}`);
+        toast.error(t(enabled ? 'plugins.manage.enable_failed' : 'plugins.manage.disable_failed', { error: errorMessage }));
       }
     } finally {
       setIsToggling(false);
@@ -335,21 +335,20 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Trash2 className="w-5 h-5 text-destructive" />
-              Uninstall {plugin.name}?
+              {t('plugins.manage.uninstall_title', { name: plugin.name })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              This will remove the plugin files from disk and disable it. The plugin data in the
-              database will remain. A server restart is required to complete removal.
+              {t('plugins.manage.uninstall_description')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleUninstall}
               className="bg-destructive hover:bg-destructive/90"
             >
               {isUninstalling ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}
-              Uninstall
+              {t('plugins.manage.uninstall')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -415,10 +414,10 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <RotateCcw className="w-5 h-5 text-primary" />
-              Reinstall {plugin.name}
+              {t('plugins.manage.reinstall_title', { name: plugin.name })}
             </DialogTitle>
             <DialogDescription>
-              Re-clone and reinstall from the original git source. A server restart is required after reinstallation.
+              {t('plugins.manage.reinstall_description')}
             </DialogDescription>
           </DialogHeader>
 
@@ -434,7 +433,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                     <div className="space-y-1.5">
                       <Label htmlFor="reinstall-url" className="flex items-center gap-1.5 text-sm">
                         <GitBranch className="w-3.5 h-3.5" />
-                        Repository URL
+                        {t('plugins.manage.repo_url')}
                       </Label>
                       <Input
                         id="reinstall-url"
@@ -445,7 +444,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="reinstall-ref" className="flex items-center gap-1.5 text-sm">
-                        Branch / Tag
+                        {t('plugins.manage.branch')}
                       </Label>
                       <Input
                         id="reinstall-ref"
@@ -459,7 +458,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                 <div className="space-y-1.5">
                   <Label htmlFor="reinstall-token" className="flex items-center gap-1.5 text-sm">
                     <KeyRound className="w-3.5 h-3.5" />
-                    GitHub Token <span className="text-muted-foreground font-normal">(optional — for private repos)</span>
+                    {t('plugins.manage.token')} <span className="text-muted-foreground font-normal">{t('plugins.manage.token_optional')}</span>
                   </Label>
                   <Input
                     id="reinstall-token"
@@ -472,13 +471,13 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={handleReinstallClose}>Cancel</Button>
+                <Button variant="outline" onClick={handleReinstallClose}>{t('common.cancel')}</Button>
                 <Button
                   className="bg-primary hover:bg-primary/90"
                   onClick={handleReinstallConfirm}
                   disabled={needsUrl && !reinstallUrl.trim()}
                 >
-                  Reinstall
+                  {t('plugins.manage.reinstall')}
                 </Button>
               </DialogFooter>
             </>
@@ -488,9 +487,9 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
             <>
               <div className="py-1 space-y-3">
                 <div className="flex items-center gap-2">
-                  {reinstallState === 'running' && <Badge className="bg-primary/10 text-primary border-primary/30"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Reinstalling…</Badge>}
-                  {reinstallState === 'done' && <Badge className="bg-success/10 text-success border-success/30"><CheckCircle className="w-3 h-3 mr-1" /> Done</Badge>}
-                  {reinstallState === 'failed' && <Badge className="bg-destructive/10 text-destructive border-destructive/30"><XCircle className="w-3 h-3 mr-1" /> Failed</Badge>}
+                  {reinstallState === 'running' && <Badge className="bg-primary/10 text-primary border-primary/30"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> {t('plugins.manage.reinstalling')}</Badge>}
+                  {reinstallState === 'done' && <Badge className="bg-success/10 text-success border-success/30"><CheckCircle className="w-3 h-3 mr-1" /> {t('common.done')}</Badge>}
+                  {reinstallState === 'failed' && <Badge className="bg-destructive/10 text-destructive border-destructive/30"><XCircle className="w-3 h-3 mr-1" /> {t('common.failed')}</Badge>}
                 </div>
                 <div className="rounded-md border bg-muted p-3 space-y-2">
                   {reinstallJob.steps.map((step, i) => (
@@ -507,7 +506,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                   ))}
                   {reinstallState === 'running' && reinstallJob.steps.length === 0 && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Loader2 className="w-4 h-4 animate-spin" /> Starting…
+                      <Loader2 className="w-4 h-4 animate-spin" /> {t('plugins.manage.starting')}
                     </div>
                   )}
                 </div>
@@ -521,11 +520,11 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
               <DialogFooter>
                 {reinstallState === 'failed' && (
                   <Button variant="outline" onClick={() => { setReinstallState('confirm'); setReinstallJob(null); }} className="mr-auto">
-                    <RotateCcw className="w-4 h-4 mr-1" /> Try Again
+                    <RotateCcw className="w-4 h-4 mr-1" /> {t('common.retry')}
                   </Button>
                 )}
                 <Button variant={reinstallState === 'done' ? 'default' : 'outline'} onClick={handleReinstallClose}>
-                  {reinstallState === 'done' ? 'Done' : 'Close'}
+                  {reinstallState === 'done' ? t('common.done') : t('common.close')}
                 </Button>
               </DialogFooter>
             </>
@@ -634,7 +633,7 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                   onClick={() => setReinstallState('confirm')}
                 >
                   <RotateCcw className="w-3 h-3 mr-1" />
-                  Reinstall
+                  {t('plugins.manage.reinstall')}
                 </Button>
               )}
               {isAdmin && onUninstall && !plugin.is_sidecar && (
@@ -648,14 +647,14 @@ const PluginCard: React.FC<PluginCardProps> = ({ plugin, onToggle, onUninstall, 
                   {isUninstalling
                     ? <Loader2 className="w-3 h-3 mr-1 animate-spin" />
                     : <Trash2 className="w-3 h-3 mr-1" />}
-                  Uninstall
+                  {t('plugins.manage.uninstall')}
                 </Button>
               )}
               {/* Sidecar plugin note — uninstall not available */}
               {plugin.is_sidecar && (
                 <span className="text-xs text-muted-foreground flex items-center gap-1">
                   <Info className="w-3 h-3 shrink-0" />
-                  Managed as an external service. Stop the Docker container to remove it.
+                  {t('plugins.manage.sidecar')}
                 </span>
               )}
             </div>
@@ -935,14 +934,14 @@ const PluginsTabContent: React.FC<PluginsTabProps> = ({ isAdmin }) => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <h3 className="text-lg font-medium">{t('plugins.title')}</h3>
           <p className="text-sm text-muted-foreground">
             {t('plugins.description')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
             <Button
               variant="outline"
@@ -951,7 +950,7 @@ const PluginsTabContent: React.FC<PluginsTabProps> = ({ isAdmin }) => {
               className="flex items-center gap-2 border-primary/20 hover:bg-primary/5"
             >
               <ArrowRightLeft className="w-4 h-4 text-primary" />
-              Manage Data Access
+              {t('plugins.manage.data_access')}
             </Button>
           )}
           {isSuperuser && (
@@ -962,7 +961,7 @@ const PluginsTabContent: React.FC<PluginsTabProps> = ({ isAdmin }) => {
               className="flex items-center gap-2 border-primary/30 hover:bg-primary/10 text-primary"
             >
               <GitBranch className="w-4 h-4" />
-              Install from Git
+              {t('plugins.manage.install_from_git')}
             </Button>
           )}
           <Button
@@ -991,7 +990,7 @@ const PluginsTabContent: React.FC<PluginsTabProps> = ({ isAdmin }) => {
           <button
             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             onClick={() => setSearchQuery('')}
-            aria-label="Clear search"
+            aria-label={t('plugins.manage.clear_search')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -1092,7 +1091,7 @@ const PluginsTabContent: React.FC<PluginsTabProps> = ({ isAdmin }) => {
         onOpenChange={setIsInstallModalOpen}
         onInstalled={async () => {
           await refreshPluginDiscovery();
-          toast.info('Plugin installed — restart the server to activate it.');
+          toast.info(t('plugins.manage.installed_restart'));
         }}
       />
     </div>

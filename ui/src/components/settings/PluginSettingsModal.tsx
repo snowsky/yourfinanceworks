@@ -77,12 +77,12 @@ export const PluginSettingsModal: React.FC<PluginSettingsModalProps> = ({
     } catch (error) {
       setLoadFailed(true);
       console.error('Failed to load plugin config:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const errorMessage = error instanceof Error ? error.message : t('common.unknown_error');
 
       if (errorMessage.includes('401') || errorMessage.includes('Authentication')) {
-        toast.error('Session expired. Please log in again.');
+        toast.error(t('plugins.manage.session_expired'));
       } else {
-        toast.error(`Failed to load plugin settings: ${errorMessage}`);
+        toast.error(t('plugins.manage.settings_load_failed', { error: errorMessage }));
       }
     } finally {
       setLoading(false);
@@ -152,11 +152,11 @@ export const PluginSettingsModal: React.FC<PluginSettingsModalProps> = ({
             })
           : Promise.resolve(),
       ]);
-      toast.success('Plugin settings updated successfully');
+      toast.success(t('plugins.manage.settings_saved'));
       onOpenChange(false);
     } catch (error) {
       console.error('Failed to save plugin config:', error);
-      toast.error('Failed to save plugin settings');
+      toast.error(t('plugins.manage.settings_failed'));
     } finally {
       setSaving(false);
     }
@@ -411,7 +411,7 @@ export const PluginSettingsModal: React.FC<PluginSettingsModalProps> = ({
                         }
                       >
                         <SelectTrigger id="service-user-email" className="w-[200px]">
-                          <SelectValue placeholder="Select user..." />
+                          <SelectValue placeholder={t('plugins.manage.select_user')} />
                         </SelectTrigger>
                         <SelectContent>
                           {users.map((user) => (

@@ -3,10 +3,6 @@ import { vi, describe, it, expect } from 'vitest';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { NotificationsTab } from '../NotificationsTab';
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
-
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock('@/lib/api', () => ({

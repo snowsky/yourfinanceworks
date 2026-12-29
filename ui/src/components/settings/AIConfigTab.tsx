@@ -51,6 +51,7 @@ export const AIConfigTab: React.FC<AIConfigTabProps> = ({
     isAdmin,
 }) => {
     const navigate = useNavigate();
+    const { t } = useTranslation();
     return (
         <FeatureGate
             feature="ai_chat"
@@ -60,32 +61,31 @@ export const AIConfigTab: React.FC<AIConfigTabProps> = ({
                         <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
                             <Zap className="w-8 h-8 text-primary" />
                         </div>
-                        <h3 className="text-2xl font-bold text-foreground mb-3">Business License Required</h3>
+                        <h3 className="text-2xl font-bold text-foreground mb-3">{t('settings.search_settings.business_license_required')}</h3>
                         <p className="text-muted-foreground mb-8 max-w-lg mx-auto leading-relaxed">
-                            AI configuration allows you to set up custom AI providers and models for invoice processing, expense analysis, and intelligent automation.
-                            Upgrade to a business license to access advanced AI features and customize your AI workflows.
+                            {t('settings.ai_gate.description')}
                         </p>
                         <div className="bg-background/80 backdrop-blur-sm rounded-xl p-6 mb-8 max-w-lg mx-auto shadow-sm border border-border/50">
                             <h4 className="font-semibold text-foreground mb-4 flex items-center gap-2">
                                 <Shield className="h-4 w-4 text-primary" />
-                                With Business License, you get:
+                                {t('settings.search_settings.with_business_license_you_get')}
                             </h4>
                             <ul className="text-left space-y-3 text-sm text-foreground/80">
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>Configure multiple AI providers (OpenAI, Anthropic, etc.)</span>
+                                    <span>{t('settings.ai_gate.providers')}</span>
                                 </li>
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>Custom AI model selection and fine-tuning options</span>
+                                    <span>{t('settings.ai_gate.models')}</span>
                                 </li>
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>Advanced AI assistant with chat functionality</span>
+                                    <span>{t('settings.ai_gate.assistant')}</span>
                                 </li>
                                 <li className="flex items-start">
                                     <div className="mr-3 p-0.5 bg-success/10 rounded-full mt-0.5"><div className="w-2 h-2 bg-success rounded-full" /></div>
-                                    <span>AI-powered invoice and expense processing automation</span>
+                                    <span>{t('settings.ai_gate.automation')}</span>
                                 </li>
                             </ul>
                         </div>
@@ -95,7 +95,7 @@ export const AIConfigTab: React.FC<AIConfigTabProps> = ({
                                 onClick={() => navigate('/settings?tab=license')}
                                 size="lg"
                             >
-                                Activate Business License
+                                {t('settings.search_settings.activate_business_license')}
                             </ProfessionalButton>
                         </div>
                     </ProfessionalCardContent>
@@ -249,10 +249,10 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
             await settingsApi.updateSetting('reviewer_ai_config', reviewerConfig);
         },
         onSuccess: () => {
-            toast.success("Reviewer settings updated successfully");
+            toast.success(t('settings.ai_review.settings_saved'));
         },
         onError: () => {
-            toast.error("Failed to update reviewer settings");
+            toast.error(t('settings.ai_review.settings_failed'));
         }
     });
 
@@ -270,7 +270,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
         onSuccess: (result) => {
             setTestResult({
                 success: result.success,
-                message: result.message || (result.success ? "Connection successful" : "Connection failed")
+                message: result.message || (result.success ? t('settings.ai_review.connection_ok') : t('settings.ai_review.connection_failed'))
             });
             if (result.success) {
                 setNewAIConfig(prev => ({ ...prev, tested: true }));
@@ -279,7 +279,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
         onError: (error) => {
             setTestResult({
                 success: false,
-                message: error instanceof Error ? error.message : "Unknown error during testing"
+                message: error instanceof Error ? error.message : t('settings.ai_review.test_unknown_error')
             });
         }
     });
@@ -385,7 +385,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
             const result = await aiConfigApi.triggerFullReview();
             console.log("API Response received:", result);
 
-            toast.success("Full system review triggered successfully!");
+            toast.success(t('settings.ai_review.started'));
 
             // Fetch initial progress
             await fetchReviewProgress();
@@ -395,7 +395,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
 
         } catch (error: any) {
             console.error("Error in confirmTriggerFullReview:", error);
-            toast.error(error?.message || "Failed to trigger full system review");
+            toast.error(error?.message || t('settings.ai_review.start_failed'));
         } finally {
             console.log("Setting isTriggeringReview to false");
             setIsTriggeringReview(false);
@@ -411,7 +411,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
             setReviewProgress(progress);
         } catch (error) {
             console.error('Failed to fetch review progress:', error);
-            toast.error("Failed to fetch review progress");
+            toast.error(t('settings.ai_review.progress_failed'));
         } finally {
             setIsLoadingProgress(false);
         }
@@ -427,7 +427,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
             await fetchReviewProgress();
         } catch (error: any) {
             console.error("Error cancelling full review:", error);
-            toast.error(error?.message || "Failed to cancel full system review");
+            toast.error(error?.message || t('settings.ai_review.cancel_failed'));
         } finally {
             setIsTriggeringReview(false);
         }
@@ -444,7 +444,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                 // Stop polling if all items are completed
                 if (progress.overall_progress_percent === 100) {
                     clearInterval(pollInterval);
-                    toast.success("Full system review completed!");
+                    toast.success(t('settings.ai_review.finished'));
                     // Clear progress after a short delay so user sees completion
                     setTimeout(() => setReviewProgress(null), 2000);
                 }
@@ -536,7 +536,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                         <div className="flex flex-col">
                                                             <span>{config.provider_name}</span>
                                                             {config.is_default && (
-                                                                <Badge variant="secondary" className="w-fit text-[10px] h-4 px-1.5 mt-1">Default</Badge>
+                                                                <Badge variant="secondary" className="w-fit text-[10px] h-4 px-1.5 mt-1">{t('settings.default')}</Badge>
                                                             )}
                                                         </div>
                                                     </div>
@@ -634,14 +634,14 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         />
                                         <Label htmlFor="use_for_extraction" className="flex items-center gap-1.5">
                                             {t('settings.ai_config.use_reviewer_model_for_extraction_pass')}
-                                            <Badge variant="outline" className="text-[10px] h-4 px-1.5 font-normal">Pass 1</Badge>
+                                            <Badge variant="outline" className="text-[10px] h-4 px-1.5 font-normal">{t('settings.ai_review.pass_1')}</Badge>
                                         </Label>
                                     </div>
                                 )}
 
                                 {!reviewerConfig.use_custom_config ? (
                                     <div className="p-4 bg-muted/30 rounded-lg border border-border/50 text-sm text-muted-foreground italic">
-                                        The reviewer will use the system default AI provider and model.
+                                        {t('settings.ai_review.uses_default')}
                                     </div>
                                 ) : (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 bg-muted/30 rounded-xl border border-border/50">
@@ -655,7 +655,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                 }))}
                                             >
                                                 <SelectTrigger id="reviewer-provider">
-                                                    <SelectValue placeholder="Select provider" />
+                                                    <SelectValue placeholder={t('settings.ai_review.select_provider')} />
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     {providerOptions(reviewerConfig.config.provider_name).map((p) => (
@@ -688,7 +688,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                     ...prev,
                                                     config: { ...prev.config, api_key: e.target.value }
                                                 }))}
-                                                placeholder="Leave blank to use provider key"
+                                                placeholder={t('settings.ai_review.provider_key_hint')}
                                             />
                                         </div>
                                     </div>
@@ -765,7 +765,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 />
                                 <p className="text-sm text-muted-foreground">
                                     {newAIConfig.provider_name === "openai" && t('settings.ai_config.openai_model_hint')}
-                                    {newAIConfig.provider_name === "openrouter" && "Access 100+ models via OpenRouter. Use format: provider/model (e.g., openai/gpt-5.4-mini, anthropic/claude-haiku-5.5)"}
+                                    {newAIConfig.provider_name === "openrouter" && t('settings.ai_config.openrouter_model_hint')}
                                     {newAIConfig.provider_name === "ollama" && t('settings.ai_config.ollama_model_hint')}
                                     {newAIConfig.provider_name === "anthropic" && t('settings.ai_config.anthropic_model_hint')}
                                     {newAIConfig.provider_name === "google" && t('settings.ai_config.google_model_hint')}
@@ -792,7 +792,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                             <Label htmlFor="api_key">
                                 {t('settings.ai_config.api_key')}
                                 {!providerRequiresApiKey(newAIConfig.provider_name) && (
-                                    <span className="text-sm text-muted-foreground ml-1">(Optional)</span>
+                                    <span className="text-sm text-muted-foreground ml-1">({t('common.optional')})</span>
                                 )}
                             </Label>
                             <Input
@@ -804,7 +804,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 placeholder={
                                     providerRequiresApiKey(newAIConfig.provider_name)
                                         ? t('settings.ai_config.enter_api_key')
-                                        : "Optional - leave empty for local providers"
+                                        : t('settings.ai_config.api_key_optional_hint')
                                 }
                             />
                         </div>
@@ -834,7 +834,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                     checked={newAIConfig.ocr_enabled || false}
                                     onCheckedChange={(checked) => handleAIConfigToggleChange('ocr_enabled', checked)}
                                 />
-                                <Label htmlFor="ocr_enabled">OCR Enabled</Label>
+                                <Label htmlFor="ocr_enabled">{t('settings.ai_config.ocr_enabled_label')}</Label>
                             </div>
                         </div>
 
@@ -847,7 +847,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 <div className="flex items-center gap-2">
                                     <div className={`w-2 h-2 rounded-full ${testResult.success ? 'bg-success' : 'bg-destructive'}`}></div>
                                     <span className="font-medium">
-                                        {testResult.success ? 'Test Successful' : 'Test Failed'}
+                                        {testResult.success ? t('settings.ai_config.test_ok') : t('settings.ai_config.test_not_ok')}
                                     </span>
                                 </div>
                                 <p className="text-sm mt-1">{testResult.message}</p>
@@ -922,9 +922,9 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                 <RotateCcw className={cn("h-5 w-5 text-primary", isLoadingProgress && "animate-spin")} />
                             </div>
                             <div>
-                                <DialogTitle className="text-xl font-bold tracking-tight">Full System Review Progress</DialogTitle>
+                                <DialogTitle className="text-xl font-bold tracking-tight">{t('settings.ai_review.progress_title')}</DialogTitle>
                                 <DialogDescription className="text-muted-foreground mt-1">
-                                    AI is re-analyzing all documents in the background to detect discrepancies.
+                                    {t('settings.ai_review.progress_description')}
                                 </DialogDescription>
                             </div>
                         </div>
@@ -933,7 +933,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                     {isLoadingProgress && !reviewProgress ? (
                         <div className="flex flex-col items-center justify-center py-24 space-y-4">
                             <Loader2 className="h-12 w-12 animate-spin text-primary/50" />
-                            <p className="text-muted-foreground font-medium">Connecting to review worker...</p>
+                            <p className="text-muted-foreground font-medium">{t('settings.ai_review.connecting')}</p>
                         </div>
                     ) : reviewProgress ? (
                         <div className="p-6 space-y-8 bg-muted/5 flex-1 overflow-y-auto">
@@ -945,11 +945,11 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                     <div className="flex-1 space-y-4 w-full">
                                         <div className="flex items-center justify-between">
                                             <div className="space-y-1">
-                                                <h3 className="text-2xl font-bold">Overall Completion</h3>
+                                                <h3 className="text-2xl font-bold">{t('settings.ai_review.overall')}</h3>
                                                 <p className="text-primary-foreground/80 font-medium">
                                                     {reviewProgress.overall_progress_percent === 100 
-                                                        ? "All reviews completed successfully" 
-                                                        : "Processing documents across all categories..."}
+                                                        ? t('settings.ai_review.all_done')
+                                                        : t('settings.ai_review.processing')}
                                                 </p>
                                             </div>
                                             <div className="text-4xl font-black tabular-nums tracking-tight">
@@ -965,19 +965,19 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                                 />
                                             </div>
                                             <div className="flex justify-between text-xs font-medium text-primary-foreground/70 uppercase tracking-widest">
-                                                <span>Start</span>
-                                                <span>{reviewProgress.overall_progress_percent === 100 ? "Completed" : "In Progress"}</span>
+                                                <span>{t('settings.ai_review.start')}</span>
+                                                <span>{reviewProgress.overall_progress_percent === 100 ? t('settings.ai_review.completed') : t('settings.ai_review.in_progress')}</span>
                                             </div>
                                         </div>
                                     </div>
 
                                     {/* Quick Summary Circle if space permits or layout desires */}
                                     <div className="hidden md:flex flex-col items-center justify-center bg-white/10 rounded-xl p-4 backdrop-blur-md border border-white/20 min-w-[140px]">
-                                        <div className="text-xs font-semibold uppercase tracking-wider text-primary-foreground/70 mb-1">Total Items</div>
+                                        <div className="text-xs font-semibold uppercase tracking-wider text-primary-foreground/70 mb-1">{t('settings.ai_review.total_items')}</div>
                                         <div className="text-3xl font-bold">
                                             {reviewProgress.invoices.total + reviewProgress.expenses.total + reviewProgress.statements.total}
                                         </div>
-                                        <div className="text-xs text-primary-foreground/60 mt-1">Documents</div>
+                                        <div className="text-xs text-primary-foreground/60 mt-1">{t('settings.ai_review.documents')}</div>
                                     </div>
                                 </div>
                             </div>
@@ -991,7 +991,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                             <div className="p-2 bg-primary/10 rounded-lg">
                                                 <FileText className="h-5 w-5" />
                                             </div>
-                                            <span className="font-bold">Invoices</span>
+                                            <span className="font-bold">{t('common.invoices')}</span>
                                         </div>
                                         <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
                                             {reviewProgress.invoices.progress_percent}%
@@ -1013,16 +1013,16 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         <div className="grid grid-cols-2 gap-2 pt-2">
                                             <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 p-2 rounded border border-border/50">
                                                 <CheckCircle className="h-3.5 w-3.5 text-success" />
-                                                <span>Reviewed: <span className="font-semibold text-foreground">{reviewProgress.invoices.stats.reviewed}</span></span>
+                                                <span>{t('settings.ai_review.reviewed')}: <span className="font-semibold text-foreground">{reviewProgress.invoices.stats.reviewed}</span></span>
                                             </div>
                                             <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 p-2 rounded border border-border/50">
                                                 <Clock className="h-3.5 w-3.5 text-warning" />
-                                                <span>Pending: <span className="font-semibold text-foreground">{reviewProgress.invoices.stats.pending}</span></span>
+                                                <span>{t('settings.ai_review.pending')}: <span className="font-semibold text-foreground">{reviewProgress.invoices.stats.pending}</span></span>
                                             </div>
                                             {(reviewProgress.invoices.stats.failed > 0) && (
                                                  <div className="col-span-2 flex items-center gap-2 text-xs text-destructive bg-destructive/10 p-2 rounded border border-destructive/30">
                                                     <AlertTriangle className="h-3.5 w-3.5" />
-                                                    <span>Failed: <span className="font-semibold">{reviewProgress.invoices.stats.failed}</span></span>
+                                                    <span>{t('settings.ai_review.failed_count')}: <span className="font-semibold">{reviewProgress.invoices.stats.failed}</span></span>
                                                 </div>
                                             )}
                                         </div>
@@ -1036,7 +1036,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                             <div className="p-2 bg-primary/10 rounded-lg">
                                                 <Receipt className="h-5 w-5" />
                                             </div>
-                                            <span className="font-bold">Expenses</span>
+                                            <span className="font-bold">{t('common.expenses')}</span>
                                         </div>
                                         <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
                                             {reviewProgress.expenses.progress_percent}%
@@ -1058,16 +1058,16 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         <div className="grid grid-cols-2 gap-2 pt-2">
                                             <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 p-2 rounded border border-border/50">
                                                 <CheckCircle className="h-3.5 w-3.5 text-success" />
-                                                <span>Reviewed: <span className="font-semibold text-foreground">{reviewProgress.expenses.stats.reviewed}</span></span>
+                                                <span>{t('settings.ai_review.reviewed')}: <span className="font-semibold text-foreground">{reviewProgress.expenses.stats.reviewed}</span></span>
                                             </div>
                                             <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 p-2 rounded border border-border/50">
                                                 <Clock className="h-3.5 w-3.5 text-warning" />
-                                                <span>Pending: <span className="font-semibold text-foreground">{reviewProgress.expenses.stats.pending}</span></span>
+                                                <span>{t('settings.ai_review.pending')}: <span className="font-semibold text-foreground">{reviewProgress.expenses.stats.pending}</span></span>
                                             </div>
                                             {(reviewProgress.expenses.stats.failed > 0) && (
                                                  <div className="col-span-2 flex items-center gap-2 text-xs text-destructive bg-destructive/10 p-2 rounded border border-destructive/30">
                                                     <AlertTriangle className="h-3.5 w-3.5" />
-                                                    <span>Failed: <span className="font-semibold">{reviewProgress.expenses.stats.failed}</span></span>
+                                                    <span>{t('settings.ai_review.failed_count')}: <span className="font-semibold">{reviewProgress.expenses.stats.failed}</span></span>
                                                 </div>
                                             )}
                                         </div>
@@ -1081,7 +1081,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                             <div className="p-2 bg-primary/10 rounded-lg">
                                                 <Landmark className="h-5 w-5" />
                                             </div>
-                                            <span className="font-bold">Statements</span>
+                                            <span className="font-bold">{t('settings.ai_review.statements')}</span>
                                         </div>
                                         <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
                                             {reviewProgress.statements.progress_percent}%
@@ -1103,16 +1103,16 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         <div className="grid grid-cols-2 gap-2 pt-2">
                                             <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 p-2 rounded border border-border/50">
                                                 <CheckCircle className="h-3.5 w-3.5 text-success" />
-                                                <span>Reviewed: <span className="font-semibold text-foreground">{reviewProgress.statements.stats.reviewed}</span></span>
+                                                <span>{t('settings.ai_review.reviewed')}: <span className="font-semibold text-foreground">{reviewProgress.statements.stats.reviewed}</span></span>
                                             </div>
                                             <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 p-2 rounded border border-border/50">
                                                 <Clock className="h-3.5 w-3.5 text-warning" />
-                                                <span>Pending: <span className="font-semibold text-foreground">{reviewProgress.statements.stats.pending}</span></span>
+                                                <span>{t('settings.ai_review.pending')}: <span className="font-semibold text-foreground">{reviewProgress.statements.stats.pending}</span></span>
                                             </div>
                                             {(reviewProgress.statements.stats.failed > 0) && (
                                                  <div className="col-span-2 flex items-center gap-2 text-xs text-destructive bg-destructive/10 p-2 rounded border border-destructive/30">
                                                     <AlertTriangle className="h-3.5 w-3.5" />
-                                                    <span>Failed: <span className="font-semibold">{reviewProgress.statements.stats.failed}</span></span>
+                                                    <span>{t('settings.ai_review.failed_count')}: <span className="font-semibold">{reviewProgress.statements.stats.failed}</span></span>
                                                 </div>
                                             )}
                                         </div>
@@ -1123,8 +1123,8 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                             <div className="flex items-start gap-3 p-4 bg-muted/50 rounded-lg border border-border/50 text-sm text-muted-foreground">
                                 <RotateCcw className="h-4 w-4 mt-0.5 animate-spin-slow" />
                                 <div className="space-y-1">
-                                    <p className="font-medium text-foreground">Live Updates Active</p>
-                                    <p>The system is automatically polling for updates every 2 seconds. You can close this modal and the review process will continue uninterrupted in the background.</p>
+                                    <p className="font-medium text-foreground">{t('settings.ai_review.live')}</p>
+                                    <p>{t('settings.ai_review.live_hint')}</p>
                                 </div>
                             </div>
                         </div>
@@ -1138,7 +1138,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                     onClick={() => setShowReviewProgress(false)}
                                     className="flex-1 sm:flex-none"
                                 >
-                                    Close Monitor
+                                    {t('settings.ai_review.close_monitor')}
                                 </Button>
                                 <Button 
                                     variant="outline"
@@ -1147,7 +1147,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                     className="flex-1 sm:flex-none"
                                 >
                                     {isLoadingProgress ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-2 h-4 w-4" />}
-                                    Refresh Status
+                                    {t('settings.ai_review.refresh')}
                                 </Button>
                             </div>
 
@@ -1160,7 +1160,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                         className="flex-1 sm:flex-none border-destructive/20 hover:bg-destructive/90"
                                     >
                                         <X className="mr-2 h-4 w-4" />
-                                        Stop Review
+                                        {t('settings.ai_review.stop')}
                                     </Button>
                                 )}
 
@@ -1170,7 +1170,7 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
                                     className="flex-1 sm:flex-none bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20"
                                 >
                                     {isTriggeringReview ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Zap className="mr-2 h-4 w-4" />}
-                                    Trigger New Review
+                                    {t('settings.ai_review.trigger_new')}
                                 </Button>
                             </div>
                         </DialogFooter>
@@ -1182,18 +1182,18 @@ const AIConfigContent: React.FC<AIConfigTabProps> = ({
             <AlertDialog open={showReviewConfirmation} onOpenChange={setShowReviewConfirmation}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Trigger Full System Review?</AlertDialogTitle>
+                        <AlertDialogTitle>{t('settings.ai_review.confirm_title')}</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This will reset the review status for ALL invoices, expenses, and bank statements to "not_started". The review worker will re-process everything from scratch.
+                            {t('settings.ai_review.confirm_description')}
                             <div className="mt-4 p-3 bg-warning/10 rounded-lg border border-warning/30">
-                                <p className="text-sm font-medium text-warning">⚠️ This action cannot be undone and may take a long time depending on your data volume.</p>
+                                <p className="text-sm font-medium text-warning">{t('settings.ai_review.confirm_warning')}</p>
                             </div>
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
                         <AlertDialogAction onClick={confirmTriggerFullReview} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                            Trigger Review
+                            {t('settings.ai_review.trigger')}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

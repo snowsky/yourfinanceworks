@@ -259,45 +259,45 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
         {
             value: 'users',
             icon: <User className="w-4 h-4 text-primary" />,
-            title: 'User Operations',
+            title: t('settings.notify.user_operations'),
             ops: [
-                { key: 'user_created' as keyof NotificationSettings, label: 'User Created', desc: 'When a new user is added' },
-                { key: 'user_updated' as keyof NotificationSettings, label: 'User Updated', desc: 'When user info is modified' },
-                { key: 'user_deleted' as keyof NotificationSettings, label: 'User Deleted', desc: 'When a user is removed' },
-                { key: 'user_login' as keyof NotificationSettings, label: 'User Login', desc: 'When a user logs in' },
+                { key: 'user_created' as keyof NotificationSettings, label: t('settings.notify.user_created'), desc: t('settings.notify.user_created_hint') },
+                { key: 'user_updated' as keyof NotificationSettings, label: t('settings.notify.user_updated'), desc: t('settings.notify.user_updated_hint') },
+                { key: 'user_deleted' as keyof NotificationSettings, label: t('settings.notify.user_deleted'), desc: t('settings.notify.user_deleted_hint') },
+                { key: 'user_login' as keyof NotificationSettings, label: t('settings.notify.user_login'), desc: t('settings.notify.user_login_hint') },
             ]
         },
         {
             value: 'clients',
             icon: <User className="w-4 h-4 text-primary" />,
-            title: 'Client Operations',
+            title: t('settings.notify.client_operations'),
             ops: [
-                { key: 'client_created' as keyof NotificationSettings, label: 'Client Created', desc: 'When a new client is added' },
-                { key: 'client_updated' as keyof NotificationSettings, label: 'Client Updated', desc: 'When client info is modified' },
-                { key: 'client_deleted' as keyof NotificationSettings, label: 'Client Deleted', desc: 'When a client is removed' },
+                { key: 'client_created' as keyof NotificationSettings, label: t('settings.notify.client_created'), desc: t('settings.notify.client_created_hint') },
+                { key: 'client_updated' as keyof NotificationSettings, label: t('settings.notify.client_updated'), desc: t('settings.notify.client_updated_hint') },
+                { key: 'client_deleted' as keyof NotificationSettings, label: t('settings.notify.client_deleted'), desc: t('settings.notify.client_deleted_hint') },
             ]
         },
         {
             value: 'invoices',
             icon: <FileText className="w-4 h-4 text-primary" />,
-            title: 'Invoice Operations',
+            title: t('settings.notify.invoice_operations'),
             ops: [
-                { key: 'invoice_created' as keyof NotificationSettings, label: 'Invoice Created', desc: 'When a new invoice is created' },
-                { key: 'invoice_updated' as keyof NotificationSettings, label: 'Invoice Updated', desc: 'When invoice is modified' },
-                { key: 'invoice_deleted' as keyof NotificationSettings, label: 'Invoice Deleted', desc: 'When an invoice is deleted' },
-                { key: 'invoice_sent' as keyof NotificationSettings, label: 'Invoice Sent', desc: 'When invoice is sent to client' },
-                { key: 'invoice_paid' as keyof NotificationSettings, label: 'Invoice Paid', desc: 'When invoice is marked as paid' },
-                { key: 'invoice_overdue' as keyof NotificationSettings, label: 'Invoice Overdue', desc: 'When invoice becomes overdue' },
+                { key: 'invoice_created' as keyof NotificationSettings, label: t('settings.notify.invoice_created'), desc: t('settings.notify.invoice_created_hint') },
+                { key: 'invoice_updated' as keyof NotificationSettings, label: t('settings.notify.invoice_updated'), desc: t('settings.notify.invoice_updated_hint') },
+                { key: 'invoice_deleted' as keyof NotificationSettings, label: t('settings.notify.invoice_deleted'), desc: t('settings.notify.invoice_deleted_hint') },
+                { key: 'invoice_sent' as keyof NotificationSettings, label: t('settings.notify.invoice_sent'), desc: t('settings.notify.invoice_sent_hint') },
+                { key: 'invoice_paid' as keyof NotificationSettings, label: t('settings.notify.invoice_paid'), desc: t('settings.notify.invoice_paid_hint') },
+                { key: 'invoice_overdue' as keyof NotificationSettings, label: t('settings.notify.invoice_overdue'), desc: t('settings.notify.invoice_overdue_hint') },
             ]
         },
         {
             value: 'payments',
             icon: <CreditCard className="w-4 h-4 text-primary" />,
-            title: 'Payment Operations',
+            title: t('settings.notify.payment_operations'),
             ops: [
-                { key: 'payment_created' as keyof NotificationSettings, label: 'Payment Created', desc: 'When a payment is recorded' },
-                { key: 'payment_updated' as keyof NotificationSettings, label: 'Payment Updated', desc: 'When payment is modified' },
-                { key: 'payment_deleted' as keyof NotificationSettings, label: 'Payment Deleted', desc: 'When a payment is removed' },
+                { key: 'payment_created' as keyof NotificationSettings, label: t('settings.notify.payment_created'), desc: t('settings.notify.payment_created_hint') },
+                { key: 'payment_updated' as keyof NotificationSettings, label: t('settings.notify.payment_updated'), desc: t('settings.notify.payment_updated_hint') },
+                { key: 'payment_deleted' as keyof NotificationSettings, label: t('settings.notify.payment_deleted'), desc: t('settings.notify.payment_deleted_hint') },
             ]
         },
         {
@@ -316,9 +316,9 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
         {
             value: 'security',
             icon: <Activity className="w-4 h-4 text-primary" />,
-            title: 'Security & Fraud Alerts',
+            title: t('settings.notify.security'),
             ops: [
-                { key: 'anomaly_alert' as keyof NotificationSettings, label: 'Anomaly / fraud alerts', desc: 'Notify admins when a high/critical anomaly is detected.' },
+                { key: 'anomaly_alert' as keyof NotificationSettings, label: t('settings.notify.anomaly'), desc: t('settings.notify.anomaly_hint') },
             ]
         },
         {
@@ -364,7 +364,7 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
                         <Mail className="w-5 h-5 text-primary" />
                         {t('settings.email_configuration')}
                     </ProfessionalCardTitle>
-                    <p className="text-sm text-muted-foreground">Configure your email service provider and settings</p>
+                    <p className="text-sm text-muted-foreground">{t('settings.notify.email_config_hint')}</p>
                 </ProfessionalCardHeader>
                 <ProfessionalCardContent className="space-y-6">
                     <div className="flex items-center justify-between p-4 bg-muted/20 rounded-xl border border-border/50">
@@ -401,7 +401,7 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
                                     label={t('settings.from_name')}
                                     value={emailSettings.from_name}
                                     onChange={handleEmailChange}
-                                    placeholder="e.g. Acme Corp"
+                                    placeholder={t('settings.notify.from_name_example')}
                                     leftIcon={<User className="w-4 h-4 text-muted-foreground" />}
                                 />
                                 <ProfessionalInput
@@ -491,8 +491,8 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
             <ProfessionalCard variant="elevated">
                 <ProfessionalCardHeader>
                     <ProfessionalCardTitle className="flex items-center gap-2">
-                        <Bell className="w-5 h-5 text-primary" />
-                        {t('settings.notification_settings_title')}
+                        <Bell className="w-5 h-5 shrink-0 text-primary" />
+                        <span className="min-w-0 hyphens-auto break-words">{t('settings.notification_settings_title')}</span>
                     </ProfessionalCardTitle>
                     <p className="text-sm text-muted-foreground">{t('settings.notification_settings_description')}</p>
                 </ProfessionalCardHeader>
@@ -501,11 +501,11 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
                     <div className="p-4 bg-muted/20 rounded-xl border border-border/50">
                         <ProfessionalInput
                             id="notification_email" type="email"
-                            label="Notification Email (Optional)"
+                            label={t('settings.notify.email_override')}
                             value={notificationSettings.notification_email}
                             onChange={handleNotificationEmailChange}
-                            placeholder="Leave empty to use your account email"
-                            helperText="If specified, notifications will be sent to this email instead of your account email"
+                            placeholder={t('settings.notify.email_override_placeholder')}
+                            helperText={t('settings.notify.email_override_hint')}
                             leftIcon={<Mail className="w-4 h-4 text-muted-foreground" />}
                         />
                     </div>
@@ -531,7 +531,8 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ isAdmin }) =
                             {t('settings.send_test_notification')}
                         </ProfessionalButton>
                         <ProfessionalButton onClick={() => updateNotificationsMutation.mutate(notificationSettings)}
-                            loading={updateNotificationsMutation.isPending} variant="gradient">
+                            loading={updateNotificationsMutation.isPending} variant="gradient"
+                            className="h-auto min-h-9 max-w-full whitespace-normal">
                             {t('settings.save_notification_settings')}
                         </ProfessionalButton>
                     </div>

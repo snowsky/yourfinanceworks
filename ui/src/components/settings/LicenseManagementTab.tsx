@@ -163,16 +163,16 @@ export const LicenseManagementTab: React.FC = () => {
     mutationFn: () => api.post<{ success: boolean; message: string; installation_id: string }>('/license/regenerate-id'),
     onSuccess: (response) => {
       if (response.success) {
-        toast.success("Installation ID regenerated successfully. Please activate a new license.");
+        toast.success(t('settings.license.ui.id_regenerated'));
         queryClient.invalidateQueries({ queryKey: ['license-status'] });
         setShowRegenerateDialog(false);
       } else {
-        toast.error(response.message || "Failed to regenerate ID");
+        toast.error(response.message || t('settings.license.ui.regenerate_failed'));
       }
     },
     onError: (error: any) => {
       console.error('Failed to regenerate ID:', error);
-      toast.error(error.message || "Failed to regenerate ID");
+      toast.error(error.message || t('settings.license.ui.regenerate_failed'));
     }
   });
 
@@ -183,12 +183,12 @@ export const LicenseManagementTab: React.FC = () => {
         toast.success(response.message);
         queryClient.invalidateQueries({ queryKey: ['license-status'] });
       } else {
-        toast.error(response.message || "Failed to switch mode");
+        toast.error(response.message || t('settings.license.ui.switch_failed'));
       }
     },
     onError: (error: any) => {
       console.error('Failed to switch mode:', error);
-      toast.error(error.message || "Failed to switch mode");
+      toast.error(error.message || t('settings.license.ui.switch_failed'));
     }
   });
 
@@ -196,17 +196,17 @@ export const LicenseManagementTab: React.FC = () => {
     mutationFn: (newId: string) => api.post<{ success: boolean; message: string }>('/license/update-installation-id', { installation_id: newId }),
     onSuccess: (response) => {
       if (response.success) {
-        toast.success('Installation ID updated successfully');
+        toast.success(t('settings.license.ui.id_updated'));
         queryClient.invalidateQueries({ queryKey: ['license-status'] });
         setIsEditingInstallationId(false);
         setTempInstallationId('');
       } else {
-        toast.error(response.message || "Failed to update Installation ID");
+        toast.error(response.message || t('settings.license.ui.update_failed'));
       }
     },
     onError: (error: any) => {
       console.error('Failed to update Installation ID:', error);
-      toast.error(error.message || "Failed to update Installation ID");
+      toast.error(error.message || t('settings.license.ui.update_failed'));
     }
   });
 
@@ -306,14 +306,14 @@ export const LicenseManagementTab: React.FC = () => {
 
   const handleSaveInstallationId = () => {
     if (!tempInstallationId.trim()) {
-      toast.error('Installation ID cannot be empty');
+      toast.error(t('settings.license.ui.id_empty'));
       return;
     }
     
     // Basic UUID validation (optional but recommended)
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     if (!uuidRegex.test(tempInstallationId.trim())) {
-      toast.error('Please enter a valid UUID format (e.g., 123e4567-e89b-12d3-a456-426614174000)');
+      toast.error(t('settings.license.ui.id_invalid'));
       return;
     }
 
@@ -460,7 +460,7 @@ export const LicenseManagementTab: React.FC = () => {
               </p>
             </div>
             {licenseInfo?.is_licensed && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {licenseInfo.effective_source === 'local' && (
                   <AlertDialog open={showDeactivateDialog} onOpenChange={setShowDeactivateDialog}>
                     <AlertDialogTrigger asChild>
@@ -593,7 +593,7 @@ export const LicenseManagementTab: React.FC = () => {
                       type="text"
                       value={tempInstallationId}
                       onChange={(e) => setTempInstallationId(e.target.value)}
-                      placeholder="Generated UUID (you can edit if needed)"
+                      placeholder={t('settings.license.ui.uuid_placeholder')}
                       className="font-mono text-sm flex-1 min-w-[300px] px-3 py-1.5 border border-input bg-background rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring"
                       disabled={updatingInstallationId}
                     />
@@ -605,7 +605,7 @@ export const LicenseManagementTab: React.FC = () => {
                       disabled={updatingInstallationId}
                       loading={updatingInstallationId}
                     >
-                      Save
+                      {t('common.save')}
                     </ProfessionalButton>
                     <ProfessionalButton
                       variant="outline"
@@ -614,7 +614,7 @@ export const LicenseManagementTab: React.FC = () => {
                       onClick={handleCancelEditInstallationId}
                       disabled={updatingInstallationId}
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </ProfessionalButton>
                   </div>
                 ) : (
@@ -629,10 +629,10 @@ export const LicenseManagementTab: React.FC = () => {
                       onClick={() => {
                         if (licenseInfo?.installation_id) {
                           navigator.clipboard.writeText(licenseInfo.installation_id);
-                          toast.success('Installation ID copied to clipboard!');
+                          toast.success(t('settings.license.ui.id_copied'));
                         }
                       }}
-                      title="Copy Installation ID"
+                      title={t('settings.license.ui.copy_id')}
                     >
                       <Copy className="h-3.5 w-3.5" />
                     </ProfessionalButton>
@@ -641,10 +641,10 @@ export const LicenseManagementTab: React.FC = () => {
                       size="sm"
                       className="h-8 shadow-sm border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
                       onClick={handleEditInstallationId}
-                      title="Generate a random UUID for Installation ID"
+                      title={t('settings.license.ui.generate_uuid_hint')}
                     >
                       <Plus className="h-3.5 w-3.5 mr-2" />
-                      Generate UUID
+                      {t('settings.license.ui.generate_uuid')}
                     </ProfessionalButton>
                   </>
                 )}
@@ -658,11 +658,11 @@ export const LicenseManagementTab: React.FC = () => {
                         disabled={switchModePending}
                       >
                         <SelectTrigger className="w-[180px] h-8 text-xs">
-                          <SelectValue placeholder="License Mode" />
+                          <SelectValue placeholder={t('settings.license.ui.mode')} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="global">System (Global)</SelectItem>
-                          <SelectItem value="local">Dedicated (Local)</SelectItem>
+                          <SelectItem value="global">{t('settings.license.ui.mode_global')}</SelectItem>
+                          <SelectItem value="local">{t('settings.license.ui.mode_local')}</SelectItem>
                         </SelectContent>
                       </Select>
                     ) : null}
@@ -673,28 +673,28 @@ export const LicenseManagementTab: React.FC = () => {
                         <AlertDialogTrigger asChild>
                           <ProfessionalButton variant="outline" size="sm" className="h-8 shadow-sm border-primary/20 bg-primary/5 text-primary hover:bg-primary/10">
                             <RefreshCcw className="h-3.5 w-3.5 mr-2" />
-                            Regenerate ID
+                            {t('settings.license.ui.regenerate')}
                           </ProfessionalButton>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>Regenerate Installation ID</AlertDialogTitle>
+                            <AlertDialogTitle>{t('settings.license.ui.regenerate_title')}</AlertDialogTitle>
                             <AlertDialogDescription className="space-y-2">
-                              <p>You are exempted from the global license. To use a dedicated license, you must first generate a unique Installation ID.</p>
-                              <p className="font-medium text-destructive">Warning: This can only be done ONCE.</p>
-                              <p>This will immediately switch you to a local Trial license until you activate your new key.</p>
+                              <p>{t('settings.license.ui.exempt')}</p>
+                              <p className="font-medium text-destructive">{t('settings.license.ui.once')}</p>
+                              <p>{t('settings.license.ui.switch_trial')}</p>
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
                             <AlertDialogAction onClick={handleRegenerateId} disabled={regenerating} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                               {regenerating ? (
                                 <>
                                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                  Generating...
+                                  {t('settings.license.ui.generating')}
                                 </>
                               ) : (
-                                "Generate ID & Switch"
+                                t('settings.license.ui.generate_switch')
                               )}
                             </AlertDialogAction>
                           </AlertDialogFooter>
@@ -702,7 +702,7 @@ export const LicenseManagementTab: React.FC = () => {
                       </AlertDialog>
                     )}
                     {(licenseInfo as any)?.effective_source === 'local' && licenseInfo?.custom_installation_id && (
-                      <span className="text-xs text-muted-foreground italic ml-1">(Custom ID)</span>
+                      <span className="text-xs text-muted-foreground italic ml-1">{t('settings.license.ui.custom_id')}</span>
                     )}
                   </div>
                 )}
@@ -715,30 +715,30 @@ export const LicenseManagementTab: React.FC = () => {
                 {t('settings.license.status.usageType')}
               </Label>
               <div className="text-sm font-medium px-3 py-1.5 bg-background border border-border rounded-md shadow-sm inline-block min-w-[120px]">
-                {licenseInfo?.is_personal ? 'Core' :
-                  licenseInfo?.license_type === 'trial' ? 'Trial' :
-                    licenseInfo?.license_type === 'commercial' ? 'Commercial' :
-                      licenseInfo?.is_trial ? 'Trial' :
-                        licenseInfo?.is_licensed ? 'Commercial' :
-                          'Not Selected'}
+                {licenseInfo?.is_personal ? t('settings.license.ui.type_core') :
+                  licenseInfo?.license_type === 'trial' ? t('settings.license.ui.type_trial') :
+                    licenseInfo?.license_type === 'commercial' ? t('settings.license.ui.type_commercial') :
+                      licenseInfo?.is_trial ? t('settings.license.ui.type_trial') :
+                        licenseInfo?.is_licensed ? t('settings.license.ui.type_commercial') :
+                          t('settings.license.ui.type_none')}
               </div>
             </div>
 
             <div className="space-y-2">
               <Label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1.5">
                 <Shield className="h-3.5 w-3.5" />
-                License Source
+                {t('settings.license.ui.source')}
               </Label>
               <div className="text-sm font-medium px-3 py-1.5 bg-background border border-border rounded-md shadow-sm inline-block">
                 {(licenseInfo as any)?.effective_source === 'global' ? (
                   <span className="flex items-center text-primary">
                     <Building2 className="h-3 w-3 mr-1.5" />
-                    System-wide (Global)
+                    {t('settings.license.ui.source_global')}
                   </span>
                 ) : (
                   <span className="flex items-center">
                     <Globe className="h-3 w-3 mr-1.5" />
-                    {licenseInfo?.license_scope === 'global' ? 'System-wide (Global)' : 'Local Organization (Local)'}
+                    {licenseInfo?.license_scope === 'global' ? t('settings.license.ui.source_global') : t('settings.license.ui.source_local')}
                   </span>
                 )}
               </div>
@@ -808,7 +808,7 @@ export const LicenseManagementTab: React.FC = () => {
                             {t('settings.license.status.maxTenants')}
                           </Label>
                           <div className="text-sm font-medium px-3 py-1.5 bg-background border border-border rounded-md shadow-sm">
-                            {activeInfo.max_tenants || 'Unlimited'}
+                            {activeInfo.max_tenants || t('settings.license.ui.unlimited')}
                           </div>
                         </div>
                       )}

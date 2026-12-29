@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, GitBranch, Download, CheckCircle, XCircle, Clock, AlertTriangle, RotateCcw, KeyRound } from 'lucide-react';
 import { pluginApi, InstallJob } from '@/lib/api/plugins';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 
 interface InstallPluginModalProps {
   open: boolean;
@@ -31,6 +32,7 @@ const StepIcon: React.FC<{ status: InstallJob['steps'][0]['status'] }> = ({ stat
 };
 
 export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, onOpenChange, onInstalled }) => {
+  const { t } = useTranslation();
   const [gitUrl, setGitUrl] = useState('');
   const [ref, setRef] = useState('main');
   const [githubToken, setGithubToken] = useState('');
@@ -86,7 +88,7 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
       setJob(initial);
       startPolling(job_id);
     } catch (err: any) {
-      toast.error(err?.message ?? 'Failed to start installation');
+      toast.error(err?.message ?? t('plugins.manage.install_failed'));
     } finally {
       setSubmitting(false);
     }
@@ -114,11 +116,10 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Download className="w-5 h-5 text-primary" />
-            Install Plugin from Git
+            {t('plugins.manage.install_title')}
           </DialogTitle>
           <DialogDescription>
-            Clone a plugin repository and install it into this instance.
-            A server restart is required after installation.
+            {t('plugins.manage.install_description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -127,7 +128,7 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
           <>
             <div className="space-y-4 py-2">
               <div className="space-y-1.5">
-                <Label htmlFor="git-url">Repository URL</Label>
+                <Label htmlFor="git-url">{t('plugins.manage.repo_url')}</Label>
                 <Input
                   id="git-url"
                   placeholder="https://github.com/org/my-plugin"
@@ -139,7 +140,7 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
               <div className="space-y-1.5">
                 <Label htmlFor="git-ref" className="flex items-center gap-1.5">
                   <GitBranch className="w-3.5 h-3.5" />
-                  Branch / Tag
+                  {t('plugins.manage.branch')}
                 </Label>
                 <Input
                   id="git-ref"
@@ -151,7 +152,7 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
               <div className="space-y-1.5">
                 <Label htmlFor="github-token" className="flex items-center gap-1.5">
                   <KeyRound className="w-3.5 h-3.5" />
-                  GitHub Token <span className="text-muted-foreground font-normal">(optional — for private repos)</span>
+                  {t('plugins.manage.token')} <span className="text-muted-foreground font-normal">{t('plugins.manage.token_optional')}</span>
                 </Label>
                 <Input
                   id="github-token"
@@ -162,29 +163,27 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
                   autoComplete="off"
                 />
                 <p className="text-xs text-muted-foreground">
-                  Used only during cloning. Never stored on disk.
+                  {t('plugins.manage.token_hint')}
                 </p>
               </div>
 
               <Alert className="border-warning/30 bg-warning/10">
                 <AlertTriangle className="h-4 w-4 text-warning" />
                 <AlertDescription className="text-warning text-sm">
-                  <strong>Restart required.</strong> After installation the server must be
-                  restarted and the frontend rebuilt before the plugin becomes active.
-                  Only install plugins from sources you trust.
+                  <strong>{t('plugins.manage.restart_required')}</strong> {t('plugins.manage.restart_hint')}
                 </AlertDescription>
               </Alert>
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button variant="outline" onClick={handleClose}>{t('common.cancel')}</Button>
               <Button
                 onClick={handleInstall}
                 disabled={submitting || !gitUrl.trim()}
                 className="bg-primary hover:bg-primary/90"
               >
                 {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Install Plugin
+                {t('plugins.manage.install')}
               </Button>
             </DialogFooter>
           </>
@@ -198,17 +197,17 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
               <div className="flex items-center gap-2">
                 {modalState === 'installing' && (
                   <Badge className="bg-primary/10 text-primary border-primary/30">
-                    <Loader2 className="w-3 h-3 mr-1 animate-spin" /> Installing…
+                    <Loader2 className="w-3 h-3 mr-1 animate-spin" /> {t('plugins.manage.installing')}
                   </Badge>
                 )}
                 {modalState === 'done' && (
                   <Badge className="bg-success/10 text-success border-success/30">
-                    <CheckCircle className="w-3 h-3 mr-1" /> Installed
+                    <CheckCircle className="w-3 h-3 mr-1" /> {t('plugins.manage.installed')}
                   </Badge>
                 )}
                 {modalState === 'failed' && (
                   <Badge className="bg-destructive/10 text-destructive border-destructive/30">
-                    <XCircle className="w-3 h-3 mr-1" /> Failed
+                    <XCircle className="w-3 h-3 mr-1" /> {t('common.failed')}
                   </Badge>
                 )}
                 {job.plugin_id && (
@@ -234,7 +233,7 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
                 {modalState === 'installing' && job.steps.length === 0 && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Starting…
+                    {t('plugins.manage.starting')}
                   </div>
                 )}
               </div>
@@ -252,9 +251,8 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
                 <Alert className="border-primary/30 bg-primary/10">
                   <AlertTriangle className="h-4 w-4 text-primary" />
                   <AlertDescription className="text-primary text-sm">
-                    <strong>Restart required.</strong> Run{' '}
-                    <code className="bg-primary/10 px-1 rounded">docker-compose restart</code> and
-                    rebuild the frontend to activate the plugin.
+                    <strong>{t('plugins.manage.restart_required')}</strong> {t('plugins.manage.restart_command')}{' '}
+                    <code className="bg-primary/10 px-1 rounded">docker-compose restart</code>
                   </AlertDescription>
                 </Alert>
               )}
@@ -263,11 +261,11 @@ export const InstallPluginModal: React.FC<InstallPluginModalProps> = ({ open, on
             <DialogFooter>
               {modalState === 'failed' && (
                 <Button variant="outline" onClick={handleReset} className="mr-auto">
-                  <RotateCcw className="w-4 h-4 mr-1" /> Try Again
+                  <RotateCcw className="w-4 h-4 mr-1" /> {t('common.retry')}
                 </Button>
               )}
               <Button variant={modalState === 'done' ? 'default' : 'outline'} onClick={handleClose}>
-                {modalState === 'done' ? 'Done' : 'Close'}
+                {modalState === 'done' ? t('common.done') : t('common.close')}
               </Button>
             </DialogFooter>
           </>

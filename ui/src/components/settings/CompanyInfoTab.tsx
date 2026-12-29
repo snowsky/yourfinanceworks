@@ -208,7 +208,7 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
                         </Label>
                         <Select value={timezone} onValueChange={setTimezone}>
                             <SelectTrigger id="timezone" className="rounded-lg">
-                                <SelectValue placeholder="Select timezone" />
+                                <SelectValue placeholder={t('settings.select_timezone')} />
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="UTC">UTC (Coordinated Universal Time)</SelectItem>
@@ -297,7 +297,7 @@ export const CompanyInfoTab: React.FC<CompanyInfoTabProps> = ({ isAdmin }) => {
                                     {(logoPreview || companyInfo.logo) ? (
                                         <img
                                             src={logoPreview || `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}${companyInfo.logo}`}
-                                            alt="Company Logo"
+                                            alt={t('settings.company_logo_alt')}
                                             className="w-full h-full object-contain"
                                             onError={(e) => { e.currentTarget.style.display = 'none'; }}
                                         />
