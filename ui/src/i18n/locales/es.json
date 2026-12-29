@@ -2458,7 +2458,6 @@
     "labels_removed": "Etiquetas eliminadas",
     "reprocessing_started": "Reprocesamiento del gasto iniciado",
     "process_again": "Procesar de nuevo",
-    "amount_required": "Se requiere el monto a menos que se importe desde archivos",
     "category_required": "Se requiere la categoría",
     "create_multiple": "Crear múltiples gastos",
     "batch_create_description": "Crear gastos en lote",
@@ -2511,7 +2510,6 @@
     "results": "resultados",
     "failed_to_load": "Error al cargar el gasto",
     "cannot_delete_analyzed": "No se pueden eliminar adjuntos de un gasto analizado",
-    "amount_required_with_attachment": "El monto es requerido a menos que se mantenga o agregue al menos un adjunto",
     "analysis_status": "Estado del análisis",
     "new_files": "archivo(s) nuevo(s)",
     "existing_attachments": "Adjuntos existentes",
@@ -2633,7 +2631,16 @@
     "failed_to_download_attachment": "No se pudo descargar el adjunto",
     "loading_attachment": "Cargando adjunto...",
     "delete_analyzed_attachment_title": "¿Eliminar el adjunto?",
-    "confirm_delete_analyzed_attachment": "Este gasto ya se analizó. Eliminar adjuntos puede afectar a los datos extraídos. ¿Continuar?"
+    "confirm_delete_analyzed_attachment": "Este gasto ya se analizó. Eliminar adjuntos puede afectar a los datos extraídos. ¿Continuar?",
+    "amount_missing": "El importe es obligatorio",
+    "reading": {
+      "done_title": "Recibo leído",
+      "done": "El gasto n.º {{id}} se actualizó con los datos del recibo.",
+      "failed_title": "No se pudo leer el recibo",
+      "failed": "Revise el importe y los datos del gasto n.º {{id}}. Se conservó lo que introdujo.",
+      "unavailable_title": "Estado del recibo no disponible",
+      "unavailable": "No se pudo comprobar el gasto n.º {{id}}. Revise su conexión."
+    }
   },
   "email": {
     "subject": "Asunto",
@@ -3718,7 +3725,9 @@
     "quantity_invalid": "Cada artículo seleccionado necesita una cantidad mayor que 0",
     "remove_named": "Quitar {{name}}",
     "consumption_stock_note": "Al guardar el gasto, estos artículos se descuentan de las existencias.",
-    "not_tracked": "Sin seguimiento"
+    "not_tracked": "Sin seguimiento",
+    "more_items": "Se muestran los primeros {{count}} artículos. Busque para encontrar otros.",
+    "no_search_results": "Ningún artículo coincide con la búsqueda"
   },
   "approvalDashboard": {
     "invoice_number": "Número de factura",
@@ -4382,7 +4391,8 @@
     "previewNamed": "Vista previa de {{name}}",
     "removeNamed": "Quitar {{name}}",
     "typeNotAllowed": "{{name}} no se añadió: tipo de archivo no admitido",
-    "tooLarge": "{{name}} no se añadió: supera los {{size}} MB"
+    "tooLarge": "{{name}} no se añadió: supera los {{size}} MB",
+    "full": "No se pueden añadir más archivos. Quite uno para añadir otro."
   },
   "markdownEditor": {
     "write": "Escribir",

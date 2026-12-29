@@ -3141,7 +3141,6 @@
     "labels_removed": "Labels removed",
     "reprocessing_started": "Expense reprocessing started",
     "process_again": "Process Again",
-    "amount_required": "Amount is required unless importing from files",
     "amount_invalid": "Amount must be zero or more",
     "category_required": "Category is required",
     "create_multiple": "Create Multiple Expenses",
@@ -3199,7 +3198,6 @@
     "results": "results",
     "failed_to_load": "Failed to load expense",
     "cannot_delete_analyzed": "Cannot delete attachments from an analyzed expense",
-    "amount_required_with_attachment": "Amount is required unless at least one attachment is kept or newly added",
     "analysis_status": "Analysis Status",
     "new_files": "new file(s)",
     "existing_attachments": "Existing attachments",
@@ -3399,6 +3397,15 @@
       "notes": "Additional Notes (Optional)",
       "notes_placeholder": "Add any additional context for the approver...",
       "submitting": "Submitting..."
+    },
+    "amount_missing": "Amount is required",
+    "reading": {
+      "done_title": "Receipt read",
+      "done": "Expense #{{id}} was updated from its receipt.",
+      "failed_title": "Receipt could not be read",
+      "failed": "Check the amount and details of expense #{{id}}. What you entered was kept.",
+      "unavailable_title": "Receipt status unavailable",
+      "unavailable": "Could not check expense #{{id}}. Check your connection."
     }
   },
   "email": {
@@ -4707,7 +4714,9 @@
     "quantity_too_low": "Must be more than 0",
     "quantity_invalid": "Every selected item needs a quantity greater than 0",
     "remove_named": "Remove {{name}}",
-    "consumption_stock_note": "Saving the expense takes these items out of stock."
+    "consumption_stock_note": "Saving the expense takes these items out of stock.",
+    "more_items": "Showing the first {{count}} items. Search to find others.",
+    "no_search_results": "No items match your search"
   },
   "approvalDashboard": {
     "travel": "Travel",
@@ -5449,7 +5458,8 @@
     "previewNamed": "Preview {{name}}",
     "removeNamed": "Remove {{name}}",
     "typeNotAllowed": "{{name}} was not added: this file type is not supported",
-    "tooLarge": "{{name}} was not added: it is larger than {{size}} MB"
+    "tooLarge": "{{name}} was not added: it is larger than {{size}} MB",
+    "full": "No more files can be added. Remove one to add another."
   },
   "markdownEditor": {
     "write": "Write",

@@ -41,6 +41,7 @@ from ._integrity import (
     require_stock_for_consumption,
     settle_expense_totals,
     sync_expense_stock,
+    typed_expense_fields,
 )
 from ._shared import (
     BulkDeleteRequest,
@@ -518,7 +519,7 @@ async def create_expense(
             imported_from_attachment=bool(getattr(expense, "imported_from_attachment", False)),
             # Analysis results come only from the OCR pipeline, never the client.
             analysis_status=initial_analysis_status(getattr(expense, "analysis_status", None)),
-            analysis_result=None,
+            analysis_result=typed_expense_fields(expense),
             analysis_error=None,
             manual_override=bool(getattr(expense, "manual_override", False)),
             receipt_timestamp=getattr(expense, "receipt_timestamp", None),
@@ -767,7 +768,7 @@ async def bulk_create_expenses(
                 client_id=resolved_client_id,
                 imported_from_attachment=bool(getattr(expense, "imported_from_attachment", False)),
                 analysis_status=initial_analysis_status(getattr(expense, "analysis_status", None)),
-                analysis_result=None,
+                analysis_result=typed_expense_fields(expense),
                 analysis_error=None,
                 manual_override=bool(getattr(expense, "manual_override", False)),
                 receipt_timestamp=getattr(expense, "receipt_timestamp", None),

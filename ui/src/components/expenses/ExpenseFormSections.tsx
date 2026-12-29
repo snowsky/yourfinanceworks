@@ -83,12 +83,14 @@ interface DetailsProps extends FormProps {
   clientName?: string | null;
   /** The time shown was read from the receipt. */
   timeFromReceipt?: boolean;
+  /** An attached receipt will be read, so the amount may be left empty. */
+  amountOptional?: boolean;
   newLabel: string;
   onNewLabelChange: (label: string) => void;
 }
 
 export function ExpenseDetailsFields({
-  form, onChange, errors, options, saved, savedTax, clientName, timeFromReceipt, newLabel, onNewLabelChange,
+  form, onChange, errors, options, saved, savedTax, clientName, timeFromReceipt, amountOptional, newLabel, onNewLabelChange,
 }: DetailsProps) {
   const { t, i18n } = useTranslation();
   const [dateOpen, setDateOpen] = useState(false);
@@ -110,7 +112,7 @@ export function ExpenseDetailsFields({
   const totalAddsUp = showTotal && Math.abs(total - saved.amount! - (savedTax ?? 0)) < 0.01;
   const totalWillChange = showTotal && (form.amount !== saved.amount || form.total_amount === null);
 
-  let amountHint: ReactNode = !saved && !form.is_inventory_consumption ? t('expenses.amount_hint') : undefined;
+  let amountHint: ReactNode = amountOptional ? t('expenses.amount_hint') : undefined;
   if (form.is_inventory_consumption) amountHint = t('expenses.amount_calculated_from_selected_inventory_items');
   else if (totalWillChange) amountHint = t('expenses.total_updates_on_save');
   else if (showTotal) {
@@ -310,7 +312,6 @@ export function ExpenseDetailsFields({
             e.preventDefault();
             addLabel();
           }}
-          onBlur={addLabel}
         />
         {form.labels.length > 0 && (
           <ul className="flex flex-wrap gap-2">
@@ -322,7 +323,10 @@ export function ExpenseDetailsFields({
                     type="button"
                     className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label={t('inventory.remove_named', { name: label })}
-                    onClick={() => onChange({ labels: form.labels.filter(l => l !== label) })}
+                    onClick={() => {
+                      onChange({ labels: form.labels.filter(l => l !== label) });
+                      document.getElementById('expense-labels')?.focus();
+                    }}
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
                   </button>

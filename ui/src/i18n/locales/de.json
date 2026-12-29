@@ -2436,7 +2436,6 @@
     "labels_removed": "Labels entfernt",
     "reprocessing_started": "Ausgaben-Nachverarbeitung gestartet",
     "process_again": "Erneut verarbeiten",
-    "amount_required": "Betrag ist erforderlich, außer beim Importieren von Dateien",
     "category_required": "Kategorie ist erforderlich",
     "create_multiple": "Mehrere Ausgaben erstellen",
     "batch_create_description": "Ausgaben stapelweise erstellen",
@@ -2489,7 +2488,6 @@
     "results": "Ergebnisse",
     "failed_to_load": "Ausgabe konnte nicht geladen werden",
     "cannot_delete_analyzed": "Anhänge können nach Abschluss der Analyse nicht gelöscht werden",
-    "amount_required_with_attachment": "Betrag ist erforderlich, es sei denn, mindestens ein Anhang bleibt erhalten oder wird neu hinzugefügt",
     "analysis_status": "Analyse-Status",
     "new_files": "neue Datei(en)",
     "existing_attachments": "Vorhandene Anhänge",
@@ -2611,7 +2609,16 @@
     "failed_to_download_attachment": "Anhang konnte nicht heruntergeladen werden",
     "loading_attachment": "Anhang wird geladen …",
     "delete_analyzed_attachment_title": "Anhang löschen?",
-    "confirm_delete_analyzed_attachment": "Diese Ausgabe wurde bereits ausgewertet. Das Löschen von Anhängen kann die ausgelesenen Daten beeinflussen. Fortfahren?"
+    "confirm_delete_analyzed_attachment": "Diese Ausgabe wurde bereits ausgewertet. Das Löschen von Anhängen kann die ausgelesenen Daten beeinflussen. Fortfahren?",
+    "amount_missing": "Betrag ist erforderlich",
+    "reading": {
+      "done_title": "Beleg gelesen",
+      "done": "Ausgabe Nr. {{id}} wurde anhand des Belegs aktualisiert.",
+      "failed_title": "Beleg konnte nicht gelesen werden",
+      "failed": "Prüfen Sie Betrag und Angaben der Ausgabe Nr. {{id}}. Ihre Eingaben wurden beibehalten.",
+      "unavailable_title": "Belegstatus nicht verfügbar",
+      "unavailable": "Ausgabe Nr. {{id}} konnte nicht geprüft werden. Prüfen Sie Ihre Verbindung."
+    }
   },
   "email": {
     "subject": "Betreff",
@@ -3695,7 +3702,9 @@
     "quantity_invalid": "Jeder ausgewählte Artikel braucht eine Menge größer als 0",
     "remove_named": "{{name}} entfernen",
     "consumption_stock_note": "Beim Speichern der Ausgabe werden diese Artikel vom Bestand abgezogen.",
-    "not_tracked": "Nicht erfasst"
+    "not_tracked": "Nicht erfasst",
+    "more_items": "Es werden die ersten {{count}} Artikel angezeigt. Suchen Sie nach weiteren.",
+    "no_search_results": "Keine Artikel entsprechen Ihrer Suche"
   },
   "approvalDashboard": {
     "invoice_number": "Rechnungsnummer",
@@ -4381,7 +4390,8 @@
     "previewNamed": "Vorschau von {{name}}",
     "removeNamed": "{{name}} entfernen",
     "typeNotAllowed": "{{name}} wurde nicht hinzugefügt: Dateityp wird nicht unterstützt",
-    "tooLarge": "{{name}} wurde nicht hinzugefügt: größer als {{size}} MB"
+    "tooLarge": "{{name}} wurde nicht hinzugefügt: größer als {{size}} MB",
+    "full": "Es können keine weiteren Dateien hinzugefügt werden. Entfernen Sie zuerst eine."
   },
   "markdownEditor": {
     "write": "Schreiben",

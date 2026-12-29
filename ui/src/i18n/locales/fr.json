@@ -2371,7 +2371,6 @@
     "labels_removed": "Étiquettes supprimées",
     "reprocessing_started": "Retraitement de la dépense commencé",
     "process_again": "Traiter à nouveau",
-    "amount_required": "Le montant est requis sauf lors de l'importation de fichiers",
     "category_required": "La catégorie est requise",
     "create_multiple": "Créer plusieurs dépenses",
     "batch_create_description": "Créer des dépenses en lot",
@@ -2424,7 +2423,6 @@
     "results": "résultats",
     "failed_to_load": "Échec du chargement de la dépense",
     "cannot_delete_analyzed": "Impossible de supprimer les pièces jointes d'une dépense analysée",
-    "amount_required_with_attachment": "Le montant est requis sauf si au moins une pièce jointe est conservée ou nouvellement ajoutée",
     "analysis_status": "Statut d'analyse",
     "new_files": "nouveau(x) fichier(s)",
     "existing_attachments": "Pièces jointes existantes",
@@ -2545,7 +2543,16 @@
     "failed_to_download_attachment": "Échec du téléchargement de la pièce jointe",
     "loading_attachment": "Chargement de la pièce jointe…",
     "delete_analyzed_attachment_title": "Supprimer la pièce jointe ?",
-    "confirm_delete_analyzed_attachment": "Cette dépense a déjà été analysée. Supprimer des pièces jointes peut affecter les données extraites. Continuer ?"
+    "confirm_delete_analyzed_attachment": "Cette dépense a déjà été analysée. Supprimer des pièces jointes peut affecter les données extraites. Continuer ?",
+    "amount_missing": "Le montant est obligatoire",
+    "reading": {
+      "done_title": "Reçu lu",
+      "done": "La dépense n° {{id}} a été mise à jour à partir de son reçu.",
+      "failed_title": "Le reçu n’a pas pu être lu",
+      "failed": "Vérifiez le montant et les détails de la dépense n° {{id}}. Vos saisies ont été conservées.",
+      "unavailable_title": "Statut du reçu indisponible",
+      "unavailable": "Impossible de vérifier la dépense n° {{id}}. Vérifiez votre connexion."
+    }
   },
   "email": {
     "subject": "Objet",
@@ -3631,7 +3638,9 @@
     "quantity_invalid": "Chaque article sélectionné doit avoir une quantité supérieure à 0",
     "remove_named": "Retirer {{name}}",
     "consumption_stock_note": "L’enregistrement de la dépense retire ces articles du stock.",
-    "not_tracked": "Non suivi"
+    "not_tracked": "Non suivi",
+    "more_items": "Les {{count}} premiers articles sont affichés. Recherchez pour en trouver d’autres.",
+    "no_search_results": "Aucun article ne correspond à votre recherche"
   },
   "approvalDashboard": {
     "invoice_number": "Numéro de facture",
@@ -4293,7 +4302,8 @@
     "previewNamed": "Aperçu de {{name}}",
     "removeNamed": "Retirer {{name}}",
     "typeNotAllowed": "{{name}} n’a pas été ajouté : type de fichier non pris en charge",
-    "tooLarge": "{{name}} n’a pas été ajouté : plus de {{size}} Mo"
+    "tooLarge": "{{name}} n’a pas été ajouté : plus de {{size}} Mo",
+    "full": "Impossible d’ajouter d’autres fichiers. Retirez-en un pour en ajouter un autre."
   },
   "markdownEditor": {
     "write": "Écrire",

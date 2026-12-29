@@ -14,6 +14,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { FileUpload, type FileData } from '@/components/ui/file-upload';
 import { useFeatures } from '@/contexts/FeatureContext';
 import { useExpenseFormOptions } from '@/hooks/useExpenseFormOptions';
+import { useKeepFocus } from '@/hooks/useKeepFocus';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { approvalApi, expenseApi, type Expense, type ExpenseAttachmentMeta } from '@/lib/api';
 import {
@@ -103,6 +104,8 @@ function ExpenseEditor({ expense, attachments: initialAttachments, onReload }: {
   const [approverId, setApproverId] = useState('');
   const [showApprovalDialog, setShowApprovalDialog] = useState(false);
 
+  const { remember: rememberFocus, restore: restoreFocus } = useKeepFocus(saving);
+
   const dirty = Object.keys(expenseChanges(form, saved)).length > 0
     || files.length > 0 || toDelete.length > 0 || !!newLabel.trim();
   const { leave, unsavedDialog } = useUnsavedChanges(dirty, t('expenses.unsaved_description'));
@@ -157,7 +160,8 @@ function ExpenseEditor({ expense, attachments: initialAttachments, onReload }: {
   const onSave = async () => {
     if (savingRef.current) return;
 
-    const problems = expenseFormErrors(form, keptCount + files.length, false);
+    // Saving stops receipts from being read, so the amount can't be left to one.
+    const problems = expenseFormErrors(form);
     setErrors(problems);
     const problem = problems.amount ?? problems.inventory;
     if (problem) {
@@ -166,6 +170,7 @@ function ExpenseEditor({ expense, attachments: initialAttachments, onReload }: {
       return;
     }
 
+    rememberFocus();
     savingRef.current = true;
     setSaving(true);
     try {
@@ -312,7 +317,7 @@ function ExpenseEditor({ expense, attachments: initialAttachments, onReload }: {
           )}
           <FileUpload
             title={t('expenses.max_attachments')}
-            maxFiles={MAX_EXPENSE_FILES}
+            maxFiles={freeSlots}
             allowedTypes={['application/pdf', 'image/jpeg', 'image/png']}
             selectedFiles={files}
             onFilesSelected={addFiles}
@@ -345,6 +350,7 @@ function ExpenseEditor({ expense, attachments: initialAttachments, onReload }: {
           setShowApprovalDialog(open);
           if (!open) toast.info(t('expenses.saved_not_submitted'));
         }}
+        onClosed={restoreFocus}
         onConfirm={submitApproval}
         expenseAmount={form.amount ?? 0}
         currency={form.currency}

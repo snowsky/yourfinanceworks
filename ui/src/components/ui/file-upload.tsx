@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { Button } from './button';
 import { Upload, X, Eye, Trash2, CheckSquare, Square, FileText, Image as ImageIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -61,6 +61,18 @@ export function FileUpload({
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [previewFile, setPreviewFile] = useState<FileData | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const fileCount = selectedFiles.length;
+  const previousCount = useRef(fileCount);
+  const full = fileCount >= maxFiles;
+
+  // Removing a file can remove the focused button with it; carry on at "browse".
+  useEffect(() => {
+    if (fileCount < previousCount.current && document.activeElement === document.body) {
+      areaRef.current?.querySelector('button')?.focus();
+    }
+    previousCount.current = fileCount;
+  }, [fileCount]);
 
   // File Preview Functions
   const handleFilePreview = (fileData: FileData) => {
@@ -366,7 +378,10 @@ export function FileUpload({
       )}
 
       {/* Upload Area */}
+      {full && <p className="text-sm text-muted-foreground">{t('fileUpload.full')}</p>}
       <div
+        ref={areaRef}
+        hidden={full}
         className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
           dragActive
             ? 'border-primary bg-primary/10'

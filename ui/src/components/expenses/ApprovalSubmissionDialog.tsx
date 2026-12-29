@@ -12,6 +12,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 interface ApprovalSubmissionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Puts keyboard focus back; without it, focus returns to what opened the dialog. */
+  onClosed?: () => void;
   onConfirm: (notes?: string) => Promise<void>;
   expenseAmount: number;
   currency: string;
@@ -23,6 +25,7 @@ interface ApprovalSubmissionDialogProps {
 export function ApprovalSubmissionDialog({
   open,
   onOpenChange,
+  onClosed,
   onConfirm,
   expenseAmount,
   currency,
@@ -54,7 +57,10 @@ export function ApprovalSubmissionDialog({
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!loading) onOpenChange(next); }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={onClosed && (e => { e.preventDefault(); onClosed(); })}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-success" />

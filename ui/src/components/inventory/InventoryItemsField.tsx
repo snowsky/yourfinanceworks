@@ -12,6 +12,8 @@ import { inventoryItemsTotal } from '@/lib/expenseForm';
 import { formatCurrencyAmount } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
+const PAGE_SIZE = 100;
+
 interface NumberFieldProps {
   id: string;
   label: string;
@@ -89,20 +91,41 @@ export function InventoryItemsField({ mode, items, onChange, currency, expenseAm
   const [open, setOpen] = useState(false);
   const [available, setAvailable] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState('');
+  const [hasMore, setHasMore] = useState(false);
   const consuming = mode === 'consumption';
 
-  const changeOpen = async (next: boolean) => {
+  const changeOpen = (next: boolean) => {
     setOpen(next);
-    if (!next) return;
-    setLoading(true);
-    try {
-      setAvailable((await inventoryApi.getItems({ limit: 100 })).items);
-    } catch (e) {
-      toast.error(getErrorMessage(e, t));
-    } finally {
-      setLoading(false);
-    }
+    setSearch('');
   };
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const page = await inventoryApi.getItems({
+          limit: PAGE_SIZE,
+          is_active: true,
+          ...(consuming && { track_stock: true }),
+          ...(search.trim() && { query: search.trim() }),
+        });
+        if (!active) return;
+        setAvailable(page.items);
+        setHasMore(page.has_more);
+      } catch (e) {
+        if (active) toast.error(getErrorMessage(e, t));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, search ? 250 : 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [open, search, consuming, t]);
 
   const choices = available.filter(item =>
     item.is_active && (!consuming || (item.track_stock && item.current_stock > 0)));
@@ -148,6 +171,18 @@ export function InventoryItemsField({ mode, items, onChange, currency, expenseAm
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
+            <div>
+              <Input
+                type="search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder={t('inventory.search_placeholder')}
+                aria-label={t('inventory.search_placeholder')}
+              />
+              {hasMore && !loading && (
+                <p className="mt-2 text-sm text-muted-foreground">{t('inventory.more_items', { count: PAGE_SIZE })}</p>
+              )}
+            </div>
             {loading ? (
               <p role="status" className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -185,10 +220,16 @@ export function InventoryItemsField({ mode, items, onChange, currency, expenseAm
               </ul>
             ) : (
               <div className="py-8 text-center">
-                <p>{t(consuming ? 'inventory.nothing_to_consume' : 'inventory.no_product_items')}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t(consuming ? 'inventory.nothing_to_consume_hint' : 'inventory.product_description_empty')}
-                </p>
+                {search.trim() ? (
+                  <p>{t('inventory.no_search_results')}</p>
+                ) : (
+                  <>
+                    <p>{t(consuming ? 'inventory.nothing_to_consume' : 'inventory.no_product_items')}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {t(consuming ? 'inventory.nothing_to_consume_hint' : 'inventory.product_description_empty')}
+                    </p>
+                  </>
+                )}
               </div>
             )}
 

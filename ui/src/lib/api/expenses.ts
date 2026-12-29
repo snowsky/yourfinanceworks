@@ -227,7 +227,8 @@ export const expenseApi = {
     // If all retries failed, throw the last error
     throw lastError;
   },
-  createExpense: (expense: Omit<Expense, 'id' | 'created_at' | 'updated_at' | 'receipt_filename'>) =>
+  /** `typed_fields`: what the user filled in, so reading a receipt doesn't replace it. */
+  createExpense: (expense: Omit<Expense, 'id' | 'created_at' | 'updated_at' | 'receipt_filename'> & { typed_fields?: string[] }) =>
     apiRequest<Expense>(`/expenses/`, {
       method: 'POST',
       body: JSON.stringify(expense),

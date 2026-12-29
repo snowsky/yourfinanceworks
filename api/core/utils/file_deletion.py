@@ -94,13 +94,14 @@ async def delete_file_from_storage(
 
     # Try to delete from local storage
     try:
-        from core.utils.file_validation import validate_file_path
+        from core.utils.file_validation import stored_file_path
 
-        # Skip local deletion for cloud storage paths (those that don't start with 'attachments/')
+        # Skip local deletion for cloud storage paths (those that don't start with 'attachments/').
+        # With cloud storage off, such a path is a file under UPLOAD_PATH.
         # Cloud paths like 'api/batch_files/tenant_1/...' should not be validated as local paths
-        if file_path.startswith('attachments/') or file_path.startswith('/'):
+        if not cloud_storage_enabled or file_path.startswith(('attachments/', '/')):
             # Validate the file path for security
-            safe_path = validate_file_path(file_path)
+            safe_path = stored_file_path(file_path)
 
             if os.path.exists(safe_path):
                 os.remove(safe_path)
@@ -155,9 +156,9 @@ def delete_file_from_storage_sync(
 
     # Only handle local storage in sync version
     try:
-        from core.utils.file_validation import validate_file_path
+        from core.utils.file_validation import stored_file_path
 
-        safe_path = validate_file_path(file_path)
+        safe_path = stored_file_path(file_path)
 
         if os.path.exists(safe_path):
             os.remove(safe_path)

@@ -50,6 +50,39 @@ def initial_analysis_status(requested) -> str:
     return requested if requested in CLIENT_INITIAL_ANALYSIS_STATUSES else "not_started"
 
 
+MONEY_FIELDS = ("amount", "total_amount", "tax_rate", "tax_amount", "currency")
+TYPED_FIELDS = MONEY_FIELDS + (
+    "expense_date", "category", "vendor", "payment_method", "reference_number", "notes",
+    "receipt_timestamp", "receipt_time_extracted",
+)
+
+
+def typed_expense_fields(expense) -> dict | None:
+    """``analysis_result`` for a new expense: the fields a receipt must not replace.
+
+    Callers that don't say which fields were typed may send defaults (USD, today,
+    General), so those only count when an amount came with them, and the date never.
+    """
+    declared = getattr(expense, "typed_fields", None)
+    if declared is not None:
+        names = {f for f in declared if f in TYPED_FIELDS}
+    elif expense.amount:
+        names = {"amount", "vendor", "payment_method", "reference_number", "notes"}
+        if expense.category != "General":
+            names.add("category")
+        if getattr(expense, "receipt_timestamp", None):
+            names |= {"receipt_timestamp", "receipt_time_extracted"}
+    else:
+        return None
+    names = {f for f in names if getattr(expense, f, None) not in (None, "")}
+    if not expense.amount:
+        names.discard("amount")
+    if "amount" in names:
+        # The amount only means something with its currency, tax and total.
+        names |= set(MONEY_FIELDS)
+    return {"typed_fields": sorted(names)} if names else None
+
+
 def sync_expense_stock(db: Session, expense: Expense, user_id: int, strict: bool = False) -> None:
     """Align stock movements with the expense (see
     InventoryIntegrationService.sync_expense_inventory). Call after commit.

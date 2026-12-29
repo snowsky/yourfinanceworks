@@ -36,6 +36,20 @@ def validate_file_path(file_path: str, must_exist: bool = True, base_dir: Option
     return safe_path
 
 
+def stored_file_path(file_path: str) -> str:
+    """Path on disk of an uploaded file.
+
+    The storage service records files relative to UPLOAD_PATH ("tenant_1/..."),
+    older code records them relative to the app ("attachments/tenant_1/...").
+    Raises ValueError when neither exists.
+    """
+    if not os.path.isabs(file_path) and not os.path.exists(file_path):
+        from config import config
+
+        return validate_file_path(os.path.join(config.UPLOAD_PATH, file_path), base_dir=config.UPLOAD_PATH)
+    return validate_file_path(file_path)
+
+
 def validate_file_magic_bytes(content: bytes, content_type: str) -> None:
     """Validate that file contents match the declared content type using magic bytes.
 

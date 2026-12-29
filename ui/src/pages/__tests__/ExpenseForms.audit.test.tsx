@@ -116,6 +116,58 @@ describe('ExpensesEdit', () => {
     expect(screen.getByText('bad.pdf')).toBeInTheDocument();
   });
 
+  it('needs an amount even with a receipt, which is not read after an edit', async () => {
+    mocked(api.expenseApi.listAttachments).mockResolvedValue([{ id: 1, filename: 'r.pdf' }]);
+    render(<ExpensesEdit />);
+    await userEvent.clear(await screen.findByLabelText('Amount'));
+    await userEvent.click(saveButton());
+    expect(screen.getByLabelText('Amount')).toHaveAccessibleDescription(/Amount is required/);
+    expect(api.expenseApi.updateExpense).not.toHaveBeenCalled();
+  });
+
+  it('gives focus back to Save when saving fails, and to the field after removing a label', async () => {
+    mocked(api.expenseApi.getExpense).mockResolvedValue({ ...expense, labels: ['one'] });
+    mocked(api.expenseApi.updateExpense).mockRejectedValue(new Error('boom'));
+    render(<ExpensesEdit />);
+    await screen.findByLabelText('Amount');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove one' }));
+    expect(screen.getByLabelText('Labels')).toHaveFocus();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('boom'));
+    await waitFor(() => expect(saveButton()).toHaveFocus());
+  });
+
+  it('gives focus back to the save button when the approval dialog is cancelled', async () => {
+    render(<ExpensesEdit />);
+    await userEvent.click(await screen.findByLabelText('Submit this expense for approval after saving changes'));
+    screen.getByRole('combobox', { name: /select approver/i }).focus();
+    await userEvent.keyboard('{Enter}');
+    (await screen.findByRole('option', { name: /Pat/ })).focus();
+    await userEvent.keyboard('{Enter}');
+    const save = screen.getAllByRole('button', { name: /Save & Submit/ })[1];
+    await userEvent.click(save);
+    await screen.findByRole('dialog', { name: 'Submit for Approval' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(save).toHaveFocus());
+  });
+
+  it('saves a label that was typed but not added, without moving the page', async () => {
+    render(<ExpensesEdit />);
+    await userEvent.type(await screen.findByLabelText('Labels'), 'trip');
+    await userEvent.tab();
+    expect(screen.queryByRole('button', { name: 'Remove trip' })).not.toBeInTheDocument();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(api.expenseApi.updateExpense).toHaveBeenCalledWith(7, { labels: ['trip'] }));
+  });
+
+  it('hides the upload area when all file slots are used', async () => {
+    mocked(api.expenseApi.listAttachments).mockResolvedValue(
+      Array.from({ length: 10 }, (_, i) => ({ id: i + 1, filename: `${i}.pdf` })));
+    render(<ExpensesEdit />);
+    expect(await screen.findByText(/No more files can be added/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'browse' })).not.toBeInTheDocument();
+  });
+
   it('asks before leaving or reprocessing with unsaved edits', async () => {
     mocked(api.expenseApi.listAttachments).mockResolvedValue([{ id: 1, filename: 'r.pdf' }]);
     render(<ExpensesEdit />);
@@ -173,6 +225,7 @@ describe('ExpensesNew', () => {
     render(<ExpensesNew />);
     await userEvent.type(await screen.findByLabelText('Amount'), '77');
     await userEvent.click(screen.getByLabelText('Submit this expense for approval after creation'));
+    expect(screen.queryByText(/leave this empty/)).not.toBeInTheDocument(); // an approver needs an amount
     screen.getByRole('combobox', { name: /select approver/i }).focus();
     await userEvent.keyboard('{Enter}');
     (await screen.findByRole('option', { name: /Pat/ })).focus();
@@ -182,6 +235,17 @@ describe('ExpensesNew', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(navigate).toHaveBeenCalledWith('/expenses/edit/42', { replace: true });
     expect(api.expenseApi.createExpense).toHaveBeenCalledTimes(1);
+  });
+
+  it('says which fields were typed, so reading the receipt keeps them', async () => {
+    render(<ExpensesNew />);
+    await userEvent.type(await screen.findByLabelText('Amount'), '88');
+    await userEvent.type(screen.getByLabelText('Vendor'), 'Typed');
+    fireEvent.change(fileInput(), { target: { files: [pdf('a.pdf')] } });
+    await screen.findByText('a.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Create Expense' }));
+    await waitFor(() => expect(api.expenseApi.createExpense).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 88, typed_fields: ['amount', 'vendor'] })));
   });
 
   it('removes every selected file at once', async () => {
@@ -208,14 +272,20 @@ describe('InventoryItemsField', () => {
   it('works by keyboard and accepts quantities below 1', async () => {
     mocked(api.inventoryApi.getItems).mockResolvedValue({
       items: [{ id: 1, name: 'Coffee', unit_price: 5, cost_price: 4, track_stock: true, current_stock: 9, unit_of_measure: 'each', is_active: true }],
+      has_more: true,
     } as never);
     const onChange = vi.fn();
     const { rerender } = render(<InventoryItemsField mode="consumption" items={[]} onChange={onChange} currency="USD" />);
     await userEvent.click(screen.getByRole('button', { name: 'Select Inventory Items' }));
     (await screen.findByRole('button', { name: /Coffee/ })).focus();
     await userEvent.keyboard('{Enter}');
+    expect(screen.getByText(/first 100 items/)).toBeInTheDocument();
     const [added] = onChange.mock.lastCall![0];
     expect(added).toMatchObject({ item_id: 1, quantity: 1, unit_cost: 4 });
+
+    await userEvent.type(screen.getByRole('searchbox'), 'cof');
+    await waitFor(() => expect(api.inventoryApi.getItems).toHaveBeenLastCalledWith(
+      { limit: 100, is_active: true, track_stock: true, query: 'cof' }));
 
     onChange.mockImplementation(items => rerender(
       <InventoryItemsField mode="consumption" items={items} onChange={onChange} currency="USD" />));

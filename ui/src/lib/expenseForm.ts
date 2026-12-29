@@ -68,6 +68,11 @@ export function toNewExpense(form: ExpenseForm) {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Fields the user filled in, which reading a receipt must not replace. */
+export const typedFields = (form: ExpenseForm, initial: ExpenseForm) =>
+  (Object.keys(form) as (keyof ExpenseForm)[]).filter(key =>
+    key === 'amount' ? !!form.amount : !same(form[key], initial[key]));
+
 // Fields the server checks against each other, so they are sent together.
 const SENT_TOGETHER: (keyof ExpenseForm)[][] = [
   ['invoice_id', 'client_id'],
@@ -116,13 +121,16 @@ export function patchExpenseForm(form: ExpenseForm, patch: Partial<ExpenseForm>)
 
 export type ExpenseFormErrors = { amount?: string; inventory?: string };
 
-/** Problems by field, as translation keys. */
-export function expenseFormErrors(form: ExpenseForm, fileCount: number, isNew: boolean): ExpenseFormErrors {
+/**
+ * Problems by field, as translation keys. `receiptFillsAmount`: an attached receipt
+ * will be read, so the amount may be left empty.
+ */
+export function expenseFormErrors(form: ExpenseForm, receiptFillsAmount = false): ExpenseFormErrors {
   const errors: ExpenseFormErrors = {};
   if (isInvalidExpenseAmount(form.amount)) {
     errors.amount = 'expenses.amount_invalid';
-  } else if (!form.amount && fileCount === 0 && !form.is_inventory_consumption) {
-    errors.amount = isNew ? 'expenses.amount_required' : 'expenses.amount_required_with_attachment';
+  } else if (!form.amount && !receiptFillsAmount && !form.is_inventory_consumption) {
+    errors.amount = 'expenses.amount_missing';
   }
   const items = form.is_inventory_consumption ? form.consumption_items
     : form.is_inventory_purchase ? form.inventory_items : null;

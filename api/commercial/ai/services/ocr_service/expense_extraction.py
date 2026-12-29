@@ -110,11 +110,25 @@ _OCR_EXPENSE_FIELDS = (
 _APPROVAL_LOCKED_STATUSES = ("pending_approval", "approved")
 
 
+def _typed_fields(expense: Any) -> list:
+    """Fields the user filled in when creating the expense (see typed_expense_fields)."""
+    stored = getattr(expense, "analysis_result", None)
+    names = stored.get("typed_fields") if isinstance(stored, dict) else None
+    return [f for f in names if f in _OCR_EXPENSE_FIELDS] if isinstance(names, list) else []
+
+
+def _keep_typed_fields(expense: Any, typed: list) -> None:
+    """Carry the list into a new analysis_result: more receipts may still be read."""
+    if typed:
+        expense.analysis_result = {**(expense.analysis_result or {}), "typed_fields": typed}
+
+
 def _snapshot_locked_fields(expense: Any) -> Dict[str, Any]:
-    """Current non-empty OCR-writable values for an approval-locked expense."""
+    """Values reading a receipt must not change: what the user typed (empty ones
+    included, such as no tax), and everything filled in on an approval-locked expense."""
+    snapshot = {field: getattr(expense, field, None) for field in _typed_fields(expense)}
     if getattr(expense, "status", None) not in _APPROVAL_LOCKED_STATUSES:
-        return {}
-    snapshot = {}
+        return snapshot
     for field in _OCR_EXPENSE_FIELDS:
         value = getattr(expense, field, None)
         if value not in (None, ""):
@@ -143,6 +157,7 @@ async def apply_ocr_extraction_to_expense(
 
     expense_id = expense.id
     logger.info(f"Applying OCR extraction to expense {expense_id}. Attachment: {attachment_id}")
+    typed = _typed_fields(expense)
     locked_snapshot = _snapshot_locked_fields(expense)
 
     extracted = extracted if isinstance(extracted, dict) else {}
@@ -461,6 +476,7 @@ async def apply_ocr_extraction_to_expense(
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
+    _keep_typed_fields(expense, typed)
     expense.analysis_status = "done"
     expense.analysis_updated_at = get_tenant_timezone_aware_datetime(db)
 
@@ -810,6 +826,7 @@ async def process_attachment_inline(
             f"Error present: {'error' in result if isinstance(result, dict) else False}"
         )
         if isinstance(result, dict) and "error" in result:
+            typed = _typed_fields(expense)
             try:
                 error_msg = str(result.get("error", "unknown"))
                 if len(error_msg) > 1000:
@@ -828,18 +845,11 @@ async def process_attachment_inline(
                     "error": "Failed to store error details",
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                 }
+            _keep_typed_fields(expense, typed)
+            # The amount and everything else stay as they were: typed by the user,
+            # or read from another receipt.
             expense.analysis_status = "failed"
             expense.analysis_error = str(result.get("error"))
-
-            if expense.amount not in (None, 0):
-                expense.amount = 0
-            expense.total_amount = (
-                expense.total_amount if expense.total_amount not in (None, 0) else None
-            )
-            expense.currency = expense.currency if expense.currency else None
-            expense.expense_date = expense.expense_date if expense.expense_date else None
-            expense.category = expense.category if expense.category else None
-            expense.notes = expense.notes if expense.notes else None
 
             if attachment_id:
                 attachment = (

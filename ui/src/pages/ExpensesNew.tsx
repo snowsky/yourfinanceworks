@@ -11,11 +11,12 @@ import { Button } from '@/components/ui/button';
 import { FileUpload, type FileData } from '@/components/ui/file-upload';
 import { useFeatures } from '@/contexts/FeatureContext';
 import { useExpenseFormOptions } from '@/hooks/useExpenseFormOptions';
+import { useKeepFocus } from '@/hooks/useKeepFocus';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { approvalApi, expenseApi } from '@/lib/api';
 import {
   expenseFormErrors, focusExpenseError, MAX_EXPENSE_FILES, MAX_EXPENSE_LABELS, patchExpenseForm, toExpenseForm,
-  toNewExpense, type ExpenseForm, type ExpenseFormErrors,
+  toNewExpense, typedFields, type ExpenseForm, type ExpenseFormErrors,
 } from '@/lib/expenseForm';
 import { todayDateString } from '@/lib/utils';
 
@@ -45,6 +46,10 @@ export default function ExpensesNew() {
   const [approverId, setApproverId] = useState('');
   // Set once the expense exists; from then on this page must not create it again.
   const [createdId, setCreatedId] = useState<number | null>(null);
+
+  const { remember: rememberFocus } = useKeepFocus(saving);
+  // An approver needs an amount, so it can't wait for the receipt then.
+  const amountOptional = hasAIExpenseFeature && !submitForApproval;
 
   const dirty = createdId === null && (form !== initial || files.length > 0 || !!newLabel.trim());
   const { leave, unsavedDialog } = useUnsavedChanges(dirty, t('expenses.unsaved_description'));
@@ -89,7 +94,7 @@ export default function ExpensesNew() {
   const onSubmit = async () => {
     if (savingRef.current || createdId !== null) return;
 
-    const problems = expenseFormErrors(form, files.length, true);
+    const problems = expenseFormErrors(form, amountOptional && files.length > 0);
     setErrors(problems);
     const problem = problems.amount ?? problems.inventory;
     if (problem) {
@@ -98,12 +103,14 @@ export default function ExpensesNew() {
       return;
     }
 
+    rememberFocus();
     savingRef.current = true;
     setSaving(true);
     try {
       const labels = [...new Set([...form.labels, newLabel.trim()].filter(Boolean))].slice(0, MAX_EXPENSE_LABELS);
       const created = await expenseApi.createExpense({
         ...toNewExpense({ ...form, labels }),
+        typed_fields: typedFields(form, initial),
         imported_from_attachment: files.length > 0,
         analysis_status: files.length > 0 ? 'queued' : 'not_started',
       });
@@ -113,7 +120,12 @@ export default function ExpensesNew() {
       const uploaded = files.length - failed.length;
       if (hasAIExpenseFeature && uploaded > 0) {
         // The bell: reading the receipts goes on after this page is left.
-        (window as Window & { addAINotification?: (type: string, title: string, message: string) => void }).addAINotification?.(
+        const app = window as Window & {
+          addAINotification?: (type: string, title: string, message: string) => void;
+          startExpensePolling?: (id: number) => void;
+        };
+        app.startExpensePolling?.(created.id); // tells the user how the reading went
+        app.addAINotification?.(
           'success',
           t('expenses.import_notifications.files_uploaded'),
           t('expenses.import_notifications.files_uploaded_success', { count: uploaded }),
@@ -165,6 +177,7 @@ export default function ExpensesNew() {
             onChange={update}
             errors={errors}
             options={options}
+            amountOptional={amountOptional}
             newLabel={newLabel}
             onNewLabelChange={setNewLabel}
           />
