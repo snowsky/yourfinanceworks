@@ -1,5 +1,6 @@
 {
   "common": {
+    "retry": "Erneut versuchen",
     "created_by": "Erstellt von",
     "unknown": "Unbekannt",
     "loading": "Lädt...",
@@ -820,6 +821,10 @@
     "status_before_payment": "Status vor der Zahlung"
   },
   "clients": {
+    "delete_note_confirmation": "Möchten Sie diese Notiz wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "delete_note": "Notiz löschen",
+    "no_notes_for_this_client_yet": "Noch keine Notizen zu diesem Kunden.",
+    "add_new_note": "Neue Notiz hinzufügen...",
     "picker": {
       "searching": "Suche läuft...",
       "search_failed": "Kunden konnten nicht durchsucht werden. Bitte versuchen Sie es erneut.",
@@ -2621,6 +2626,8 @@
     "tomorrow": "morgen"
   },
   "currency": {
+    "load_failed": "Währungen konnten nicht geladen werden. Nur die Standardwährung ist verfügbar.",
+    "loading": "Währungen werden geladen...",
     "USD": "US-Dollar",
     "EUR": "Euro",
     "GBP": "Britisches Pfund",
@@ -2709,6 +2716,9 @@
     "createNewClientDescription": "Erstellen Sie einen neuen Kunden in Ihrem System"
   },
   "clientForm": {
+    "companyPlaceholder": "Name des Unternehmens (optional)",
+    "company": "Unternehmen",
+    "unsavedDescription": "Ihre Änderungen an diesem Kunden wurden nicht gespeichert.",
     "createNewClient": "Neuen Kunden erstellen",
     "editClient": "Kunden bearbeiten",
     "name": "Name",
@@ -2736,6 +2746,145 @@
     }
   },
   "editClient": {
+    "contacts": {
+      "title": "CRM-Kontakte",
+      "subtitle": "Personen bei diesem Kunden, die im CRM verknüpft sind",
+      "add": "Kontakt hinzufügen",
+      "save": "Kontakt speichern",
+      "namePlaceholder": "Vollständiger Name",
+      "role": "Rolle",
+      "rolePlaceholder": "z. B. Entscheider",
+      "primary": "Hauptkontakt",
+      "primaryContact": "Hauptkontakt",
+      "empty": "Noch keine CRM-Kontakte mit diesem Kunden verknüpft.",
+      "loadFailed": "Die Kontakte konnten nicht geladen werden.",
+      "createFailed": "Der Kontakt konnte nicht hinzugefügt werden. Bitte versuchen Sie es erneut.",
+      "deleteFailed": "Der Kontakt konnte nicht gelöscht werden. Bitte versuchen Sie es erneut."
+    },
+    "activity": {
+      "title": "Kundenaktivität",
+      "subtitle": "Notizen, Aufgaben, Rechnungen und Zahlungen an einem Ort.",
+      "lastContacted": "Zuletzt kontaktiert: {{date}}",
+      "markContacted": "Als kontaktiert markieren",
+      "notePlaceholder": "Notiz zu diesem Kunden hinzufügen...",
+      "addNote": "Notiz hinzufügen",
+      "createFollowUp": "Folgeaufgabe erstellen",
+      "empty": "Keine Aktivität für diesen Filter.",
+      "contactLogged": "Kontakt erfasst",
+      "recordUpdated": "Kundenbeziehung aktualisiert",
+      "lastContactUpdated": "Letzter Kontakt: {{date}}",
+      "change": "{{field}}: {{from}} → {{to}}",
+      "justNow": "Gerade eben",
+      "minutesAgo": "vor {{count}} Min.",
+      "hoursAgo": "vor {{count}} Std.",
+      "daysAgo": "vor {{count}} T.",
+      "noteAdded": "Notiz hinzugefügt",
+      "paymentReceived": "Zahlung erhalten",
+      "invoiceRef": "Rechnung #{{number}}",
+      "invoiceCreated": "Rechnung #{{number}} erstellt",
+      "invoiceOverdue": "Rechnung #{{number}} ist überfällig",
+      "invoiceStatus": "Status: {{status}}",
+      "invoiceTotal": "Rechnungsbetrag: {{amount}}",
+      "filters": {
+        "all": "Alle",
+        "notes": "Notizen",
+        "tasks": "Aufgaben",
+        "invoices": "Rechnungen",
+        "payments": "Zahlungen",
+        "clientRecord": "Kundenbeziehung"
+      }
+    },
+    "notes": {
+      "edited": "(bearbeitet)"
+    },
+    "toasts": {
+      "recordUpdated": "Kundenbeziehung aktualisiert",
+      "taskCreated": "Aufgabe erstellt",
+      "noteAdded": "Notiz hinzugefügt",
+      "contacted": "Kunde als kontaktiert markiert",
+      "noteEmpty": "Die Notiz darf nicht leer sein.",
+      "noteUpdated": "Notiz aktualisiert",
+      "noteDeleted": "Notiz gelöscht",
+      "summarizeFailed": "Die Notizen konnten nicht zusammengefasst werden. Bitte versuchen Sie es erneut."
+    },
+    "followUp": {
+      "overdueTitle": "Nachfassen: {{title}}",
+      "overdueDescription": "{{name}} wegen des überfälligen Betrags kontaktieren und den Zahlungstermin klären.",
+      "paymentTitle": "Nachfassen nach Zahlung von {{name}}",
+      "paymentDescription": "Dankesnachricht senden, Zahlungseingang bestätigen oder den nächsten Schritt planen.",
+      "noteTitle": "Weiter nachfassen bei {{name}}",
+      "noteDescription": "Letzte Notiz prüfen und den nächsten Schritt festlegen."
+    },
+    "tasks": {
+      "createTitle": "Folgeaufgabe erstellen",
+      "title": "Titel",
+      "titlePlaceholder": "Wegen überfälliger Rechnung anrufen",
+      "dueDate": "Fälligkeitsdatum",
+      "description": "Beschreibung",
+      "descriptionPlaceholder": "Zahlungstermin klären und das Gespräch festhalten.",
+      "priority": "Priorität",
+      "assignTo": "Zuweisen an",
+      "selectUser": "Benutzer auswählen",
+      "createTask": "Aufgabe erstellen",
+      "currentTitle": "Aktuelle Aufgaben",
+      "none": "Noch keine Aufgaben für diesen Kunden.",
+      "noDescription": "Keine Beschreibung",
+      "due": "Fällig am {{date}}",
+      "priorities": {
+        "low": "Niedrig",
+        "medium": "Mittel",
+        "high": "Hoch",
+        "urgent": "Dringend"
+      }
+    },
+    "overview": {
+      "outstanding": "Offener Betrag",
+      "noOverdueInvoices": "Keine überfälligen Rechnungen",
+      "oneOverdueInvoice": "1 überfällige Rechnung",
+      "manyOverdueInvoices": "{{count}} überfällige Rechnungen",
+      "openInvoices": "Offene Rechnungen",
+      "openInvoicesHint": "Rechnungen, die noch nicht bezahlt sind",
+      "openTasks": "Offene Aufgaben",
+      "openTasksHint": "Folgeaufgaben für diesen Kunden",
+      "lastContact": "Letzter Kontakt",
+      "notSet": "Nicht festgelegt",
+      "nextFollowUp": "Nächste Nachverfolgung",
+      "nextFollowUpOn": "Nächste Nachverfolgung: {{date}}",
+      "nextFollowUpNone": "Keine Nachverfolgung geplant",
+      "relationshipRecord": "Kundenbeziehung",
+      "owner": "Zuständig",
+      "selectOwner": "Zuständige Person auswählen",
+      "unassigned": "Nicht zugewiesen",
+      "stage": "Phase",
+      "relationshipStatus": "Beziehungsstatus",
+      "source": "Quelle",
+      "sourcePlaceholder": "Empfehlung, Website, Steuerberater...",
+      "saveRecord": "Änderungen speichern",
+      "noOpenTasks": "Noch keine offenen Aufgaben für diesen Kunden."
+    },
+    "relationshipStatuses": {
+      "healthy": "Gut",
+      "needs_follow_up": "Nachfassen nötig",
+      "at_risk": "Gefährdet",
+      "inactive": "Inaktiv"
+    },
+    "stages": {
+      "lead": "Lead",
+      "prospect": "Interessent",
+      "quoted": "Angebot gesendet",
+      "active_client": "Aktiver Kunde",
+      "at_risk": "Gefährdet",
+      "inactive": "Inaktiv"
+    },
+    "tabs": {
+      "overview": "Übersicht",
+      "details": "Details",
+      "activity": "Aktivität",
+      "tasks": "Aufgaben",
+      "contacts": "Kontakte"
+    },
+    "backToClients": "Zurück zu Kunden",
+    "loadClientErrorDescription": "Es gab ein Problem auf unserer Seite oder mit Ihrer Verbindung. Ihre Daten sind sicher; versuchen Sie es erneut.",
     "loadingClientData": "Kundendaten werden geladen...",
     "clientNotFound": "Kunde nicht gefunden",
     "clientNotFoundDescription": "Der Kunde, nach dem Sie suchen, existiert nicht oder konnte nicht geladen werden.",

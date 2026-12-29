@@ -60,10 +60,11 @@ const ProfessionalCardHeader = React.forwardRef<
 ProfessionalCardHeader.displayName = "ProfessionalCardHeader"
 
 const ProfessionalCardTitle = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLHeadingElement>
->(({ className, ...props }, ref) => (
-  <h3
+  HTMLHeadingElement,
+  /** Use `as="h2"` when the card sits directly under the page title. */
+  React.HTMLAttributes<HTMLHeadingElement> & { as?: "h2" | "h3" | "h4" }
+>(({ className, as: Heading = "h3", ...props }, ref) => (
+  <Heading
     ref={ref}
     className={cn(
       "text-2xl font-semibold leading-none tracking-tight",

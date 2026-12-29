@@ -9,25 +9,33 @@ import { useTranslation } from 'react-i18next';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { crmApi, CrmContact } from '@/lib/api/crm';
 
+const EMPTY_FORM = { name: '', email: '', phone: '', role: '', is_primary: false };
+
 interface Props {
   clientId: number;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function CrmContactsPanel({ clientId }: Props) {
+export function CrmContactsPanel({ clientId, onDirtyChange }: Props) {
   const { t } = useTranslation();
   const { confirm, confirmDialog } = useConfirm();
   const [contacts, setContacts]     = useState<CrmContact[]>([]);
   const [loading, setLoading]       = useState(true);
   const [showForm, setShowForm]     = useState(false);
   const [saving, setSaving]         = useState(false);
-  const [form, setForm]             = useState({ name: '', email: '', phone: '', role: '', is_primary: false });
+  const [form, setForm]             = useState(EMPTY_FORM);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  const dirty = showForm && Object.values(form).some(Boolean);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   const load = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       setContacts(await crmApi.contacts.list(clientId));
     } catch {
-      toast.error('Failed to load CRM contacts');
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -40,11 +48,11 @@ export function CrmContactsPanel({ clientId }: Props) {
     setSaving(true);
     try {
       await crmApi.contacts.create({ ...form, client_id: clientId });
-      setForm({ name: '', email: '', phone: '', role: '', is_primary: false });
+      setForm(EMPTY_FORM);
       setShowForm(false);
       await load();
     } catch {
-      toast.error('Failed to create contact');
+      toast.error(t('editClient.contacts.createFailed'));
     } finally {
       setSaving(false);
     }
@@ -63,56 +71,55 @@ export function CrmContactsPanel({ clientId }: Props) {
       await crmApi.contacts.delete(id);
       setContacts(prev => prev.filter(c => c.id !== id));
     } catch {
-      toast.error('Failed to delete contact');
+      toast.error(t('editClient.contacts.deleteFailed'));
     }
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold">CRM Contacts</h3>
-          <p className="text-sm text-muted-foreground">People at this client linked in the CRM</p>
+          <h2 className="text-xl font-semibold">{t('editClient.contacts.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('editClient.contacts.subtitle')}</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => setShowForm(v => !v)}>
-          <Plus className="w-4 h-4 mr-1" />
-          {showForm ? 'Cancel' : 'Add Contact'}
+          {showForm ? t('common.cancel') : <><Plus className="w-4 h-4 mr-1" />{t('editClient.contacts.add')}</>}
         </Button>
       </div>
 
       {showForm && (
         <form onSubmit={handleCreate} className="rounded-lg border bg-muted/30 p-4 space-y-3">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="crm-name">Name *</Label>
-              <Input id="crm-name" required placeholder="Full name"
+              <Label htmlFor="crm-name">{t('clientForm.name')} *</Label>
+              <Input id="crm-name" required placeholder={t('editClient.contacts.namePlaceholder')}
                 value={form.name} onChange={e => setForm(v => ({ ...v, name: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="crm-role">Role</Label>
-              <Input id="crm-role" placeholder="e.g. Decision Maker"
+              <Label htmlFor="crm-role">{t('editClient.contacts.role')}</Label>
+              <Input id="crm-role" placeholder={t('editClient.contacts.rolePlaceholder')}
                 value={form.role} onChange={e => setForm(v => ({ ...v, role: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="crm-email">Email</Label>
-              <Input id="crm-email" type="email" placeholder="email@example.com"
+              <Label htmlFor="crm-email">{t('clientForm.email')}</Label>
+              <Input id="crm-email" type="email" placeholder={t('clientForm.emailPlaceholder')}
                 value={form.email} onChange={e => setForm(v => ({ ...v, email: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="crm-phone">Phone</Label>
-              <Input id="crm-phone" placeholder="+1 555 000 0000"
+              <Label htmlFor="crm-phone">{t('clientForm.phone')}</Label>
+              <Input id="crm-phone" type="tel" placeholder={t('clientForm.phonePlaceholder')}
                 value={form.phone} onChange={e => setForm(v => ({ ...v, phone: e.target.value }))} />
             </div>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="crm-primary" checked={form.is_primary}
               onChange={e => setForm(v => ({ ...v, is_primary: e.target.checked }))} />
-            <Label htmlFor="crm-primary" className="cursor-pointer">Primary contact</Label>
+            <Label htmlFor="crm-primary" className="cursor-pointer">{t('editClient.contacts.primaryContact')}</Label>
           </div>
           <div className="flex justify-end">
             <Button type="submit" size="sm" disabled={saving}>
               {saving && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}
-              Save Contact
+              {t('editClient.contacts.save')}
             </Button>
           </div>
         </form>
@@ -120,12 +127,19 @@ export function CrmContactsPanel({ clientId }: Props) {
 
       {loading && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+          <Loader2 className="w-4 h-4 animate-spin" /> {t('common.loading')}
         </div>
       )}
 
-      {!loading && contacts.length === 0 && (
-        <p className="text-sm text-muted-foreground py-4">No CRM contacts linked to this client yet.</p>
+      {loadFailed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 py-4 text-sm text-muted-foreground">
+          {t('editClient.contacts.loadFailed')}
+          <Button size="sm" variant="outline" onClick={load}>{t('common.retry')}</Button>
+        </div>
+      )}
+
+      {!loading && !loadFailed && contacts.length === 0 && (
+        <p className="text-sm text-muted-foreground py-4">{t('editClient.contacts.empty')}</p>
       )}
 
       <div className="space-y-2">
@@ -136,12 +150,12 @@ export function CrmContactsPanel({ clientId }: Props) {
                 <span className="font-medium text-sm">{c.name}</span>
                 {c.is_primary && (
                   <Badge variant="secondary" className="text-xs gap-1">
-                    <Star className="w-3 h-3" /> Primary
+                    <Star className="w-3 h-3" /> {t('editClient.contacts.primary')}
                   </Badge>
                 )}
                 {c.role && <span className="text-xs text-muted-foreground">{c.role}</span>}
               </div>
-              <div className="text-xs text-muted-foreground flex gap-3">
+              <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3">
                 {c.email && <span>{c.email}</span>}
                 {c.phone && <span>{c.phone}</span>}
               </div>

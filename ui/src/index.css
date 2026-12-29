@@ -620,6 +620,17 @@
 }
 
 /* Professional Animations */
+/* Phone-size tap areas for the controls inside a page */
+@media (max-width: 767px) {
+  .touch-targets :is(button, input:not([type="checkbox"])) {
+    min-height: 44px;
+  }
+
+  .touch-targets button {
+    min-width: 44px;
+  }
+}
+
 .fade-in {
   animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }

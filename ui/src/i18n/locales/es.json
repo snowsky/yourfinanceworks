@@ -1,5 +1,6 @@
 {
   "common": {
+    "retry": "Intentar de nuevo",
     "created_by": "Creado por",
     "unknown": "Desconocido",
     "loading": "Cargando...",
@@ -2647,6 +2648,8 @@
     "tomorrow": "mañana"
   },
   "currency": {
+    "load_failed": "No se pudieron cargar las monedas. Solo está disponible la predeterminada.",
+    "loading": "Cargando monedas...",
     "USD": "Dólar Estadounidense",
     "EUR": "Euro",
     "GBP": "Libra Esterlina",
@@ -2735,6 +2738,7 @@
     "createNewClientDescription": "Crea un nuevo cliente en tu sistema"
   },
   "clientForm": {
+    "unsavedDescription": "Los cambios de este cliente no se han guardado.",
     "createNewClient": "Crear Nuevo Cliente",
     "editClient": "Editar Cliente",
     "name": "Nombre",
@@ -2764,6 +2768,145 @@
     }
   },
   "editClient": {
+    "contacts": {
+      "title": "Contactos del CRM",
+      "subtitle": "Personas de este cliente vinculadas en el CRM",
+      "add": "Añadir contacto",
+      "save": "Guardar contacto",
+      "namePlaceholder": "Nombre completo",
+      "role": "Cargo",
+      "rolePlaceholder": "p. ej., responsable de compras",
+      "primary": "Principal",
+      "primaryContact": "Contacto principal",
+      "empty": "Aún no hay contactos del CRM vinculados a este cliente.",
+      "loadFailed": "No se pudieron cargar los contactos.",
+      "createFailed": "No se pudo añadir el contacto. Inténtelo de nuevo.",
+      "deleteFailed": "No se pudo eliminar el contacto. Inténtelo de nuevo."
+    },
+    "activity": {
+      "title": "Actividad del cliente",
+      "subtitle": "Notas, tareas, facturas y pagos en un solo lugar.",
+      "lastContacted": "Último contacto: {{date}}",
+      "markContacted": "Marcar como contactado",
+      "notePlaceholder": "Añadir una nota sobre este cliente...",
+      "addNote": "Añadir nota",
+      "createFollowUp": "Crear seguimiento",
+      "empty": "No hay actividad para este filtro.",
+      "contactLogged": "Contacto registrado",
+      "recordUpdated": "Relación con el cliente actualizada",
+      "lastContactUpdated": "Último contacto: {{date}}",
+      "change": "{{field}}: {{from}} → {{to}}",
+      "justNow": "Ahora mismo",
+      "minutesAgo": "hace {{count}} min",
+      "hoursAgo": "hace {{count}} h",
+      "daysAgo": "hace {{count}} d",
+      "noteAdded": "Nota añadida",
+      "paymentReceived": "Pago recibido",
+      "invoiceRef": "Factura n.º {{number}}",
+      "invoiceCreated": "Factura n.º {{number}} creada",
+      "invoiceOverdue": "La factura n.º {{number}} está vencida",
+      "invoiceStatus": "Estado: {{status}}",
+      "invoiceTotal": "Total de la factura: {{amount}}",
+      "filters": {
+        "all": "Todo",
+        "notes": "Notas",
+        "tasks": "Tareas",
+        "invoices": "Facturas",
+        "payments": "Pagos",
+        "clientRecord": "Relación"
+      }
+    },
+    "notes": {
+      "edited": "(editada)"
+    },
+    "toasts": {
+      "recordUpdated": "Relación con el cliente actualizada",
+      "taskCreated": "Tarea creada",
+      "noteAdded": "Nota añadida",
+      "contacted": "Cliente marcado como contactado",
+      "noteEmpty": "La nota no puede estar vacía.",
+      "noteUpdated": "Nota actualizada",
+      "noteDeleted": "Nota eliminada",
+      "summarizeFailed": "No se pudieron resumir las notas. Inténtelo de nuevo."
+    },
+    "followUp": {
+      "overdueTitle": "Seguimiento: {{title}}",
+      "overdueDescription": "Contactar con {{name}} por el saldo vencido y confirmar la fecha de pago.",
+      "paymentTitle": "Seguimiento tras el pago de {{name}}",
+      "paymentDescription": "Enviar un agradecimiento, confirmar los datos del recibo o programar el siguiente paso.",
+      "noteTitle": "Continuar el seguimiento de {{name}}",
+      "noteDescription": "Revisar la última nota y decidir el siguiente paso."
+    },
+    "tasks": {
+      "createTitle": "Crear tarea de seguimiento",
+      "title": "Título",
+      "titlePlaceholder": "Llamar por la factura vencida",
+      "dueDate": "Fecha de vencimiento",
+      "description": "Descripción",
+      "descriptionPlaceholder": "Confirmar la fecha de pago y documentar la conversación.",
+      "priority": "Prioridad",
+      "assignTo": "Asignar a",
+      "selectUser": "Seleccionar usuario",
+      "createTask": "Crear tarea",
+      "currentTitle": "Tareas actuales",
+      "none": "Aún no hay tareas para este cliente.",
+      "noDescription": "Sin descripción",
+      "due": "Vence el {{date}}",
+      "priorities": {
+        "low": "Baja",
+        "medium": "Media",
+        "high": "Alta",
+        "urgent": "Urgente"
+      }
+    },
+    "overview": {
+      "outstanding": "Pendiente",
+      "noOverdueInvoices": "Sin facturas vencidas",
+      "oneOverdueInvoice": "1 factura vencida",
+      "manyOverdueInvoices": "{{count}} facturas vencidas",
+      "openInvoices": "Facturas abiertas",
+      "openInvoicesHint": "Facturas pendientes de pago",
+      "openTasks": "Tareas abiertas",
+      "openTasksHint": "Tareas de seguimiento de este cliente",
+      "lastContact": "Último contacto",
+      "notSet": "Sin definir",
+      "nextFollowUp": "Próximo seguimiento",
+      "nextFollowUpOn": "Próximo seguimiento: {{date}}",
+      "nextFollowUpNone": "Ningún seguimiento programado",
+      "relationshipRecord": "Relación con el cliente",
+      "owner": "Responsable",
+      "selectOwner": "Seleccionar responsable",
+      "unassigned": "Sin asignar",
+      "stage": "Etapa",
+      "relationshipStatus": "Estado de la relación",
+      "source": "Origen",
+      "sourcePlaceholder": "Recomendación, sitio web, contable...",
+      "saveRecord": "Guardar cambios",
+      "noOpenTasks": "Aún no hay tareas abiertas para este cliente."
+    },
+    "relationshipStatuses": {
+      "healthy": "Buena",
+      "needs_follow_up": "Requiere seguimiento",
+      "at_risk": "En riesgo",
+      "inactive": "Inactiva"
+    },
+    "stages": {
+      "lead": "Cliente potencial",
+      "prospect": "Prospecto",
+      "quoted": "Presupuestado",
+      "active_client": "Cliente activo",
+      "at_risk": "En riesgo",
+      "inactive": "Inactivo"
+    },
+    "tabs": {
+      "overview": "Resumen",
+      "details": "Detalles",
+      "activity": "Actividad",
+      "tasks": "Tareas",
+      "contacts": "Contactos"
+    },
+    "backToClients": "Volver a clientes",
+    "loadClientErrorDescription": "Hubo un problema de nuestro lado o con su conexión. Sus datos están a salvo; inténtelo de nuevo.",
     "loadingClientData": "Cargando datos del cliente...",
     "clientNotFound": "Cliente no encontrado",
     "clientNotFoundDescription": "El cliente que buscas no existe o no pudo ser cargado.",

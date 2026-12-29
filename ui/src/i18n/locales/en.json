@@ -3420,6 +3420,8 @@
     "tomorrow": "tomorrow"
   },
   "currency": {
+    "load_failed": "Could not load currencies. Only the default is available.",
+    "loading": "Loading currencies...",
     "USD": "US Dollar",
     "EUR": "Euro",
     "GBP": "British Pound",
@@ -3508,6 +3510,7 @@
     "createNewClientDescription": "Create a new client in your system"
   },
   "clientForm": {
+    "unsavedDescription": "Your changes to this client have not been saved.",
     "createNewClient": "Create New Client",
     "editClient": "Edit Client",
     "name": "Name",
@@ -3537,6 +3540,25 @@
     }
   },
   "editClient": {
+    "contacts": {
+      "title": "CRM Contacts",
+      "subtitle": "People at this client linked in the CRM",
+      "add": "Add Contact",
+      "save": "Save Contact",
+      "namePlaceholder": "Full name",
+      "role": "Role",
+      "rolePlaceholder": "e.g. Decision Maker",
+      "primary": "Primary",
+      "primaryContact": "Primary contact",
+      "empty": "No CRM contacts linked to this client yet.",
+      "loadFailed": "Could not load the contacts.",
+      "createFailed": "Could not add the contact. Please try again.",
+      "deleteFailed": "Could not delete the contact. Please try again."
+    },
+    "notes": {
+      "edited": "(edited)"
+    },
+    "loadClientErrorDescription": "Something went wrong on our side or with your connection. Your data is safe; try again.",
     "backToClients": "Back to clients",
     "tabs": {
       "overview": "Overview",
@@ -3567,7 +3589,7 @@
       "openInvoices": "Open Invoices",
       "openInvoicesHint": "Invoices still awaiting payment",
       "openTasks": "Open Tasks",
-      "openTasksHint": "Reminder-backed follow-ups",
+      "openTasksHint": "Follow-up tasks for this client",
       "lastContact": "Last Contact",
       "notSet": "Not set",
       "nextFollowUp": "Next Follow-Up",
@@ -3615,6 +3637,9 @@
       "noteDescription": "Review the latest note and decide on the next client action."
     },
     "toasts": {
+      "summarizeFailed": "Could not summarize the notes. Please try again.",
+      "noteDeleted": "Note deleted",
+      "noteUpdated": "Note updated",
       "recordUpdated": "Client record updated",
       "taskCreated": "Client task created",
       "noteAdded": "Note added",
@@ -3622,6 +3647,13 @@
       "noteEmpty": "Note cannot be empty."
     },
     "activity": {
+      "invoiceTotal": "Invoice total: {{amount}}",
+      "invoiceStatus": "Status: {{status}}",
+      "invoiceOverdue": "Invoice #{{number}} is overdue",
+      "invoiceCreated": "Invoice #{{number}} created",
+      "invoiceRef": "Invoice #{{number}}",
+      "paymentReceived": "Payment received",
+      "noteAdded": "Note added",
       "title": "Client Activity",
       "subtitle": "Track notes, tasks, invoices, and payments in one contact record.",
       "lastContacted": "Last contacted: {{date}}",
@@ -3633,7 +3665,7 @@
       "contactLogged": "Contact logged",
       "recordUpdated": "Client record updated",
       "lastContactUpdated": "Last contact updated to {{date}}",
-      "change": "{{field}}: {{from}} -> {{to}}",
+      "change": "{{field}}: {{from}} → {{to}}",
       "justNow": "Just now",
       "minutesAgo": "{{count}}m ago",
       "hoursAgo": "{{count}}h ago",

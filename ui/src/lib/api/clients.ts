@@ -120,7 +120,7 @@ export const clientApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  createClient: (client: Omit<Client, 'id' | 'created_at' | 'updated_at'>) =>
+  createClient: (client: Partial<Client> & Pick<Client, 'name'>) =>
     apiRequest<Client>("/clients/", {
       method: 'POST',
       body: JSON.stringify(client),

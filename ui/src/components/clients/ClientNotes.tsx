@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { crmApi, ClientNote, getErrorMessage } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { ProfessionalTextarea } from "@/components/ui/professional-textarea";
@@ -12,16 +13,16 @@ import { getCurrentUser } from "@/utils/auth";
 
 interface ClientNotesProps {
   clientId: number;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function ClientNotes({ clientId }: ClientNotesProps) {
+export function ClientNotes({ clientId, onDirtyChange }: ClientNotesProps) {
   const currentUser = getCurrentUser();
   // Mirrors the API: only a note's author or an admin may edit or delete it.
   const canManage = (note: ClientNote) =>
     !!currentUser &&
     (note.user_id === currentUser.id || currentUser.role === "admin" || !!currentUser.is_superuser);
-  const [notes, setNotes] = useState<ClientNote[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [newNote, setNewNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
@@ -33,32 +34,34 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
   const [summary, setSummary] = useState<string | null>(null);
   const { t, i18n } = useTranslation();
 
+  const { data: notes = [], isLoading: loading, error: loadError, refetch } = useQuery<ClientNote[]>({
+    queryKey: ['client-notes', clientId],
+    queryFn: () => crmApi.getNotesForClient(clientId),
+  });
+
+  const updateNotes = (update: (current: ClientNote[]) => ClientNote[]) => {
+    queryClient.setQueryData<ClientNote[]>(['client-notes', clientId], (current) => update(current ?? []));
+    // Notes also appear in the client's activity feed.
+    queryClient.invalidateQueries({ queryKey: ['client-record', clientId] });
+  };
+
+  const editedNote = notes.find((note) => note.id === editingNoteId);
+  const dirty = !!newNote.trim() || (!!editedNote && editingText !== editedNote.note);
   useEffect(() => {
-    const fetchNotes = async () => {
-      setLoading(true);
-      try {
-        const data = await crmApi.getNotesForClient(clientId);
-        setNotes(data);
-      } catch (error) {
-        toast.error(getErrorMessage(error, t));
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchNotes();
-  }, [clientId]);
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const handleAddNote = async () => {
     if (!newNote.trim()) {
-      toast.error("Note cannot be empty.");
+      toast.error(t('editClient.toasts.noteEmpty'));
       return;
     }
     setSubmitting(true);
     try {
       const addedNote = await crmApi.createNoteForClient(clientId, { note: newNote });
-      setNotes([addedNote, ...notes]);
+      updateNotes((current) => [addedNote, ...current]);
       setNewNote("");
-      toast.success("Note added successfully.");
+      toast.success(t('editClient.toasts.noteAdded'));
     } catch (error) {
       toast.error(getErrorMessage(error, t));
     } finally {
@@ -73,7 +76,7 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
 
   const handleSaveEdit = async () => {
     if (!editingText.trim()) {
-      toast.error("Note cannot be empty.");
+      toast.error(t('editClient.toasts.noteEmpty'));
       return;
     }
     if (editingNoteId === null) return;
@@ -81,10 +84,10 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
     setUpdating(true);
     try {
       const updatedNote = await crmApi.updateNoteForClient(clientId, editingNoteId, { note: editingText });
-      setNotes(notes.map(note => note.id === editingNoteId ? updatedNote : note));
+      updateNotes((current) => current.map(note => note.id === editingNoteId ? updatedNote : note));
       setEditingNoteId(null);
       setEditingText("");
-      toast.success("Note updated successfully.");
+      toast.success(t('editClient.toasts.noteUpdated'));
     } catch (error) {
       toast.error(getErrorMessage(error, t));
     } finally {
@@ -103,8 +106,8 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
     setDeleting(true);
     try {
       await crmApi.deleteNoteForClient(clientId, noteToDelete.id);
-      setNotes((notes || []).filter(note => note.id !== noteToDelete.id));
-      toast.success("Note deleted successfully.");
+      updateNotes((current) => current.filter(note => note.id !== noteToDelete.id));
+      toast.success(t('editClient.toasts.noteDeleted'));
     } catch (error) {
       toast.error(getErrorMessage(error, t));
     } finally {
@@ -134,7 +137,7 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
       if (response.success && response.data) {
         setSummary(response.data.summary);
       } else {
-        toast.error(response.error || "Failed to summarize notes.");
+        toast.error(response.error || t('editClient.toasts.summarizeFailed'));
       }
     } catch (error) {
       toast.error(getErrorMessage(error, t));
@@ -145,9 +148,9 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
 
   return (
     <>
-      <ProfessionalCard className="w-full max-w-4xl mx-auto mt-8 backdrop-blur-sm bg-card/95 shadow-xl border-primary/10">
-        <ProfessionalCardHeader className="pb-6 border-b border-border/50 flex flex-row items-center justify-between">
-          <ProfessionalCardTitle className="text-xl font-bold">{t('clients.client_notes')}</ProfessionalCardTitle>
+      <ProfessionalCard className="w-full max-w-4xl mx-auto mt-8 p-0 sm:p-6 backdrop-blur-sm bg-card/95 shadow-xl border-primary/10">
+        <ProfessionalCardHeader className="pb-6 border-b border-border/50 flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <ProfessionalCardTitle as="h2" className="text-xl font-bold">{t('clients.client_notes')}</ProfessionalCardTitle>
           <ProfessionalButton
             onClick={handleSummarize}
             disabled={summarizing || notes.length === 0}
@@ -163,6 +166,7 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
           <div className="space-y-6">
             <div className="space-y-4">
               <ProfessionalTextarea
+                aria-label={t('clients.note_text')}
                 placeholder={t('clients.add_new_note')}
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
@@ -187,6 +191,13 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
                 <div className="flex items-center justify-center h-24">
                   <Loader2 className="h-6 w-6 animate-spin" />
                 </div>
+              ) : loadError && notes.length === 0 ? (
+                <div role="alert" className="flex flex-col items-center gap-3 py-8 text-center text-muted-foreground">
+                  <p>{getErrorMessage(loadError, t)}</p>
+                  <ProfessionalButton size="sm" variant="outline" onClick={() => refetch()}>
+                    {t('common.retry')}
+                  </ProfessionalButton>
+                </div>
               ) : (
                 <div className="space-y-4">
                   {notes.length > 0 ? (
@@ -195,6 +206,7 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
                         {editingNoteId === note.id ? (
                           <div className="space-y-3">
                             <ProfessionalTextarea
+                              aria-label={t('clients.note_text')}
                               value={editingText}
                               onChange={(e) => setEditingText(e.target.value)}
                               rows={3}
@@ -250,7 +262,7 @@ export function ClientNotes({ clientId }: ClientNotesProps) {
                             <p className="text-xs text-muted-foreground mt-2 flex items-center gap-2">
                               <span>{new Date(note.created_at).toLocaleString()}</span>
                               {note.updated_at !== note.created_at && (
-                                <span className="text-xs italic opacity-70">(edited)</span>
+                                <span className="text-xs italic opacity-70">{t('editClient.notes.edited')}</span>
                               )}
                             </p>
                           </div>

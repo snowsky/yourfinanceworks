@@ -1,99 +1,97 @@
-import React, { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Loader2, Save, X } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { ProfessionalInput } from "@/components/ui/professional-input";
+import { ProfessionalTextarea } from "@/components/ui/professional-textarea";
 import { ProfessionalButton } from "@/components/ui/professional-button";
-import { ProfessionalCard, ProfessionalCardContent, ProfessionalCardFooter } from "@/components/ui/professional-card";
+import { ProfessionalCard, ProfessionalCardContent } from "@/components/ui/professional-card";
 import { toast } from "sonner";
-import { clientApi, Client, getErrorMessage } from "@/lib/api";
+import { clientApi, Client, getErrorMessage, tenantApi } from "@/lib/api";
 import { CurrencySelector } from "@/components/ui/currency-selector";
 
-const formSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.string().email("Invalid email address").optional().or(z.literal('')),
+const createFormSchema = (t: (key: string) => string) => z.object({
+  name: z.string().trim().min(1, t('clientForm.validation.nameRequired')),
+  email: z.string().trim().email(t('clientForm.validation.invalidEmail')).optional().or(z.literal('')),
   phone: z.string().optional(),
   address: z.string().optional(),
   company: z.string().optional(),
   preferred_currency: z.string().optional(),
 });
 
-type FormValues = z.infer<typeof formSchema>;
+type FormValues = z.infer<ReturnType<typeof createFormSchema>>;
+
+const toFormValues = (client?: Client): FormValues => ({
+  name: client?.name || "",
+  email: client?.email || "",
+  phone: client?.phone || "",
+  address: client?.address || "",
+  company: client?.company || "",
+  // Empty means "not chosen": the server then applies the organization's default.
+  preferred_currency: client?.preferred_currency || "",
+});
 
 interface ClientFormProps {
   client?: Client;
   isEdit?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onCancel?: () => void;
+  /** Runs after a successful save. By default the form returns to the client list. */
+  onSaved?: () => void;
 }
 
-export function ClientForm({ client, isEdit = false }: ClientFormProps) {
+export function ClientForm({ client, isEdit = false, onDirtyChange, onCancel, onSaved }: ClientFormProps) {
   const { t } = useTranslation();
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const formSchema = useMemo(() => createFormSchema(t), [t]);
+
+  const { data: tenant } = useQuery({
+    queryKey: ['tenant-info'],
+    queryFn: () => tenantApi.getTenantInfo(),
+    enabled: !isEdit,
+  });
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      name: client?.name || "",
-      email: client?.email || "",
-      phone: client?.phone || "",
-      address: client?.address || "",
-      company: client?.company || "",
-      preferred_currency: client?.preferred_currency || "USD",
-    },
+    defaultValues: toFormValues(client),
   });
+  const { isDirty } = form.formState;
 
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
-
-  // Reset form when client data changes (only for edit mode)
+  // Take in newer client data without overwriting what is being typed.
   useEffect(() => {
     if (isEdit && client) {
-      form.reset({
-        name: client.name || "",
-        email: client.email || "",
-        phone: client.phone || "",
-        address: client.address || "",
-        company: client.company || "",
-        preferred_currency: client.preferred_currency || "USD",
-      });
+      form.reset(toFormValues(client), { keepDirtyValues: true });
     }
   }, [client, form, isEdit]);
 
   const onSubmit = async (data: FormValues) => {
     setSubmitting(true);
     try {
+      const payload = { ...data, preferred_currency: data.preferred_currency || undefined };
       if (isEdit && client) {
-        // Update existing client - include email in updates
-        const updateData = {
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          address: data.address,
-          company: data.company,
-          preferred_currency: data.preferred_currency
-        };
-        await clientApi.updateClient(client.id, updateData);
+        await clientApi.updateClient(client.id, payload);
+        form.reset(data);
+        queryClient.invalidateQueries({ queryKey: ['client-record', client.id] });
         toast.success(t('clientForm.updateSuccess'));
       } else {
-        // Create new client with required fields including email
-        const newClient = {
-          name: data.name,
-          email: data.email || "",
-          phone: data.phone,
-          address: data.address,
-          company: data.company,
-          balance: 0, // Set initial balance to 0 for new clients
-          paid_amount: 0,
-          preferred_currency: data.preferred_currency
-        };
-        await clientApi.createClient(newClient);
+        await clientApi.createClient(payload);
         toast.success(t('clientForm.createSuccess'));
       }
-      navigate("/clients"); // Redirect to clients page
+      queryClient.invalidateQueries({ queryKey: ['clients'] });
+      if (onSaved) onSaved();
+      else navigate("/clients");
     } catch (error) {
       console.error("Failed to save client:", error);
       toast.error(getErrorMessage(error, t));
@@ -102,85 +100,44 @@ export function ClientForm({ client, isEdit = false }: ClientFormProps) {
     }
   };
 
+  const textField = (
+    name: "name" | "email" | "phone" | "company",
+    type: "text" | "email" | "tel" = "text",
+    required = false,
+  ) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem>
+          <FormControl>
+            <ProfessionalInput
+              {...field}
+              type={type}
+              autoComplete="off"
+              aria-required={required || undefined}
+              label={t(`clientForm.${name}`)}
+              placeholder={t(`clientForm.${name}Placeholder`)}
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+
   return (
-    <ProfessionalCard className="w-full max-w-4xl mx-auto backdrop-blur-sm bg-card/95 shadow-xl border-primary/10">
+    <ProfessionalCard className="w-full max-w-4xl mx-auto p-0 sm:p-6 backdrop-blur-sm bg-card/95 shadow-xl border-primary/10">
       {/* No card title: the page header above already names the form */}
-      <ProfessionalCardContent className="pt-2">
+      <ProfessionalCardContent className="pt-6 sm:pt-2">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <ProfessionalInput
-                        {...field}
-                        label={t('clientForm.name')}
-                        placeholder={t('clientForm.namePlaceholder')}
-                        variant="default"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <ProfessionalInput
-                        {...field}
-                        label={t('clientForm.email')}
-                        placeholder={t('clientForm.emailPlaceholder')}
-                        type="email"
-                        variant="default"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <ProfessionalInput
-                        {...field}
-                        label={t('clientForm.phone')}
-                        placeholder={t('clientForm.phonePlaceholder')}
-                        variant="default"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="company"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <ProfessionalInput
-                        {...field}
-                        label={t('clientForm.company')}
-                        placeholder={t('clientForm.companyPlaceholder')}
-                        variant="default"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+          {/* noValidate: our own translated messages replace the browser's */}
+          <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+              {textField("name", "text", true)}
+              {textField("email", "email")}
+              {textField("phone", "tel")}
+              {textField("company")}
 
               <div className="md:col-span-2">
                 <FormField
@@ -189,11 +146,12 @@ export function ClientForm({ client, isEdit = false }: ClientFormProps) {
                   render={({ field }) => (
                     <FormItem>
                       <FormControl>
-                        <ProfessionalInput
+                        <ProfessionalTextarea
                           {...field}
+                          rows={3}
+                          autoComplete="off"
                           label={t('clientForm.address')}
                           placeholder={t('clientForm.addressPlaceholder')}
-                          variant="default"
                         />
                       </FormControl>
                       <FormMessage />
@@ -208,13 +166,11 @@ export function ClientForm({ client, isEdit = false }: ClientFormProps) {
                   name="preferred_currency"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                        {t('clientForm.preferredCurrency')}
-                      </FormLabel>
+                      <FormLabel>{t('clientForm.preferredCurrency')}</FormLabel>
                       <FormControl>
                         <CurrencySelector
-                          key={client?.id || 'new'}
-                          value={field.value || client?.preferred_currency || 'USD'}
+                          allowEmpty
+                          value={field.value || tenant?.default_currency || ''}
                           onValueChange={field.onChange}
                           placeholder={t('clientForm.selectPreferredCurrency')}
                         />
@@ -230,7 +186,7 @@ export function ClientForm({ client, isEdit = false }: ClientFormProps) {
               <ProfessionalButton
                 variant="outline"
                 type="button"
-                onClick={() => navigate("/clients")}
+                onClick={onCancel ?? (() => navigate("/clients"))}
                 leftIcon={<X className="h-4 w-4" />}
               >
                 {t('common.cancel')}
@@ -249,4 +205,4 @@ export function ClientForm({ client, isEdit = false }: ClientFormProps) {
       </ProfessionalCardContent>
     </ProfessionalCard>
   );
-} 
+}

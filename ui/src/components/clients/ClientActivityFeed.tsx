@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Clock, CreditCard, FileText, Filter, ListChecks, Loader2, StickyNote } from "lucide-react";
 
 import { type ClientActivityItem } from "@/lib/api";
+import { formatTotals } from "@/lib/currency-totals";
 import {
   ProfessionalCard,
   ProfessionalCardContent,
@@ -15,13 +16,13 @@ import { Badge } from "@/components/ui/badge";
 
 // `label` is a key under editClient.activity.filters
 const ACTIVITY_TYPE_META: Record<string, { label: string; icon: React.ElementType; color: string }> = {
-  note_created: { label: "notes", icon: StickyNote, color: "text-yellow-500" },
-  task_created: { label: "tasks", icon: ListChecks, color: "text-blue-500" },
-  task_completed: { label: "tasks", icon: ListChecks, color: "text-green-500" },
-  invoice_created: { label: "invoices", icon: FileText, color: "text-sky-500" },
-  invoice_overdue: { label: "invoices", icon: FileText, color: "text-red-500" },
-  payment_received: { label: "payments", icon: CreditCard, color: "text-emerald-500" },
-  client_updated: { label: "clientRecord", icon: Clock, color: "text-violet-500" },
+  note_created: { label: "notes", icon: StickyNote, color: "text-warning" },
+  task_created: { label: "tasks", icon: ListChecks, color: "text-primary" },
+  task_completed: { label: "tasks", icon: ListChecks, color: "text-success" },
+  invoice_created: { label: "invoices", icon: FileText, color: "text-primary" },
+  invoice_overdue: { label: "invoices", icon: FileText, color: "text-destructive" },
+  payment_received: { label: "payments", icon: CreditCard, color: "text-success" },
+  client_updated: { label: "clientRecord", icon: Clock, color: "text-muted-foreground" },
 };
 
 const FILTERS = ["all", "notes", "tasks", "invoices", "payments"] as const;
@@ -52,6 +53,71 @@ function matchesFilter(item: ClientActivityItem, filter: string) {
   return true;
 }
 
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+// Changed record fields -> their label under editClient.overview
+const RECORD_FIELD_LABELS: Record<string, string> = {
+  owner_user_id: "owner",
+  stage: "stage",
+  relationship_status: "relationshipStatus",
+  source: "source",
+  last_contact_at: "lastContact",
+  next_follow_up_at: "nextFollowUp",
+};
+
+type FieldChange = { from?: unknown; to?: unknown };
+
+/** The server describes activity in English with raw codes; rebuild it from the metadata. */
+function describeActivity(
+  item: ClientActivityItem,
+  t: Translate,
+  ownerName?: (userId: number) => string | undefined,
+): { title: string; description?: string | null } {
+  const { number, amount, currency, status, changed_fields } = (item.metadata ?? {}) as Record<string, unknown>;
+
+  if (item.type === "client_updated" && changed_fields && typeof changed_fields === "object") {
+    const show = (field: string, value: unknown) => {
+      if (value === null || value === undefined || value === "") return t("editClient.overview.notSet");
+      if (field === "stage") return t(`editClient.stages.${value}`, { defaultValue: String(value) });
+      if (field === "relationship_status") return t(`editClient.relationshipStatuses.${value}`, { defaultValue: String(value) });
+      if (field === "owner_user_id") return ownerName?.(Number(value)) ?? `#${value}`;
+      if (field.endsWith("_at")) return formatWhen(String(value));
+      return String(value);
+    };
+    const changes = Object.entries(changed_fields as Record<string, FieldChange>);
+    if (changes.length === 1 && changes[0][0] === "last_contact_at") {
+      return {
+        title: t("editClient.activity.contactLogged"),
+        description: t("editClient.activity.lastContactUpdated", { date: show("last_contact_at", changes[0][1].to) }),
+      };
+    }
+    return {
+      title: t("editClient.activity.recordUpdated"),
+      description: changes.map(([field, change]) => t("editClient.activity.change", {
+        field: RECORD_FIELD_LABELS[field] ? t(`editClient.overview.${RECORD_FIELD_LABELS[field]}`) : field,
+        from: show(field, change.from),
+        to: show(field, change.to),
+      })).join("\n"),
+    };
+  }
+
+  if (item.type === "note_created") return { title: t("editClient.activity.noteAdded"), description: item.description };
+  if (item.type === "payment_received") return { title: t("editClient.activity.paymentReceived"), description: item.description };
+  if (item.type === "invoice_created" && number) {
+    return {
+      title: t("editClient.activity.invoiceCreated", { number }),
+      description: t("editClient.activity.invoiceStatus", { status: t(`invoices.status.${status}`, { defaultValue: String(status) }) }),
+    };
+  }
+  if (item.type === "invoice_overdue" && number) {
+    return {
+      title: t("editClient.activity.invoiceOverdue", { number }),
+      description: t("editClient.activity.invoiceTotal", { amount: formatTotals({ [String(currency)]: Number(amount) }) }),
+    };
+  }
+  return item;
+}
+
 interface ClientActivityFeedProps {
   activity: ClientActivityItem[];
   newNote: string;
@@ -62,6 +128,7 @@ interface ClientActivityFeedProps {
   onCreateTaskFromActivity?: (item: ClientActivityItem) => void;
   submittingNote?: boolean;
   markingContacted?: boolean;
+  ownerName?: (userId: number) => string | undefined;
 }
 
 export function ClientActivityFeed({
@@ -74,6 +141,7 @@ export function ClientActivityFeed({
   onCreateTaskFromActivity,
   submittingNote = false,
   markingContacted = false,
+  ownerName,
 }: ClientActivityFeedProps) {
   const { t } = useTranslation();
   const [activeFilter, setActiveFilter] = useState<string>("all");
@@ -84,9 +152,9 @@ export function ClientActivityFeed({
   );
 
   return (
-    <ProfessionalCard className="w-full backdrop-blur-sm bg-card/95 shadow-xl border-primary/10">
+    <ProfessionalCard className="w-full p-0 sm:p-6 backdrop-blur-sm bg-card/95 shadow-xl border-primary/10">
       <ProfessionalCardHeader className="pb-4 border-b border-border/50">
-        <ProfessionalCardTitle className="text-xl font-bold flex items-center gap-2">
+        <ProfessionalCardTitle as="h2" className="text-xl font-bold flex items-center gap-2">
           <Clock className="h-5 w-5 text-primary" />
           {t('editClient.activity.title')}
         </ProfessionalCardTitle>
@@ -121,7 +189,7 @@ export function ClientActivityFeed({
                 type="button"
                 aria-pressed={activeFilter === filter}
                 onClick={() => setActiveFilter(filter)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all border ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors border ${
                   activeFilter === filter
                     ? "bg-primary text-primary-foreground border-primary shadow-sm"
                     : "bg-muted/50 text-muted-foreground border-border hover:bg-muted hover:border-primary/30"
@@ -137,6 +205,7 @@ export function ClientActivityFeed({
       <ProfessionalCardContent className="pt-6 space-y-6">
         <div className="space-y-3 p-4 bg-muted/20 rounded-xl border border-border/50">
           <ProfessionalTextarea
+            aria-label={t('clients.note_text')}
             placeholder={t('editClient.activity.notePlaceholder')}
             value={newNote}
             onChange={(e) => onNoteChange(e.target.value)}
@@ -169,18 +238,19 @@ export function ClientActivityFeed({
                 color: "text-muted-foreground",
               };
               const Icon = meta.icon;
+              const { title, description } = describeActivity(item, t, ownerName);
 
               return (
-                <div key={`${item.entity_type}-${item.entity_id}-${item.timestamp}`} className="flex gap-4">
-                  <div className={`mt-1 rounded-xl border border-border/50 bg-card p-3 ${meta.color}`}>
+                <div key={`${item.entity_type}-${item.entity_id}-${item.timestamp}`} className="flex gap-3 sm:gap-4">
+                  <div className={`mt-1 self-start rounded-xl border border-border/50 bg-card p-3 ${meta.color}`}>
                     <Icon className="h-4 w-4" />
                   </div>
-                  <div className="flex-1 rounded-xl border border-border/50 bg-muted/20 p-4">
+                  <div className="min-w-0 flex-1 rounded-xl border border-border/50 bg-muted/20 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                        {item.description && (
-                          <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{item.description}</p>
+                        <p className="text-sm font-semibold text-foreground">{title}</p>
+                        {description && (
+                          <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap break-words">{description}</p>
                         )}
                       </div>
                       <Badge variant="outline">{known ? t(`editClient.activity.filters.${meta.label}`) : meta.label}</Badge>

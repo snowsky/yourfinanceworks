@@ -1,6 +1,15 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Optional, List
 from datetime import datetime
+
+def _clean_name(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        raise ValueError("Name is required")
+    return value
+
 
 class ClientBase(BaseModel):
     name: str = Field(..., description="Client's full name")
@@ -18,9 +27,12 @@ class ClientBase(BaseModel):
     next_follow_up_at: Optional[datetime] = Field(None, description="Next follow-up timestamp")
 
 class ClientCreate(ClientBase):
-    pass
+    # Not on ClientBase: responses must still load clients saved with a blank name.
+    _name = field_validator("name")(_clean_name)
 
 class ClientUpdate(BaseModel):
+    _name = field_validator("name")(_clean_name)
+
     name: Optional[str] = Field(None, description="Client's full name")
     email: Optional[str] = Field(None, description="Client's email address")
     phone: Optional[str] = Field(None, description="Client's phone number")
