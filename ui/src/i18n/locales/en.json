@@ -2541,6 +2541,7 @@
     "CLIENT_ALREADY_EXISTS": "A client with this name and email already exists.",
     "CLIENT_NOT_FOUND": "Client not found.",
     "CLIENT_HAS_INVOICES": "Cannot delete this client because it has invoices, including any in the recycle bin. Permanently delete those invoices first.",
+    "INVOICE_PAYMENTS_CHANGED": "Payments on this invoice changed while you were editing. Reload the page and make your change again.",
     "CLIENT_IN_USE": "Cannot delete this client because other records still refer to it.",
     "FAILED_TO_DELETE_CLIENT": "Failed to delete client. Please try again.",
     "FAILED_TO_CREATE_CLIENT": "Failed to create client. Please try again.",

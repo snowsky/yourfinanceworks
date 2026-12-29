@@ -51,10 +51,20 @@ export function paymentProblem(next: PaymentState, saved: PaymentState, total: n
 }
 
 /**
- * The status to send. For a payment, send the stored one: the server then works
- * out (partially) paid itself, and remembers what to go back to if the payment is removed.
+ * The status and payment fields to send: only what the user changed, so that a payment
+ * recorded since the page loaded isn't undone. With them goes the paid amount the page
+ * was showing, and the server refuses the save if that is out of date.
+ *
+ * After a payment the server works out (partially) paid itself, and remembers what to
+ * go back to if the payment is removed. It only accepts edits to a paid invoice that
+ * come with a status.
  */
-export function statusToSend(next: PaymentState, saved: PaymentState): string {
+export function paymentChanges(next: PaymentState, saved: PaymentState) {
   const derived = PAYMENT_DRIVEN.includes(next.status) && next.paid > 0 && !PAYMENT_LOCKED.includes(saved.status);
-  return derived ? saved.status : next.status;
+  const status = derived ? saved.status : next.status;
+  const changes = {
+    ...((status !== saved.status || saved.status === "paid") && { status }),
+    ...(next.paid !== saved.paid && { paid_amount: next.paid }),
+  };
+  return Object.keys(changes).length ? { ...changes, expected_paid_amount: saved.paid } : {};
 }
