@@ -1,6 +1,7 @@
 import { ReactNode, useState } from "react";
-import { Upload, FileText, Loader2, LucideIcon, Package, Paperclip } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Link } from "react-router-dom";
+import { Upload, FileText, Loader2, Lock, LucideIcon, Package, Paperclip } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ProfessionalCard } from "@/components/ui/professional-card";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -8,6 +9,7 @@ import { apiRequest } from "@/lib/api";
 import { ATTACHMENT_ACCEPT, attachmentProblem } from "@/lib/invoiceAttachments";
 import { cn } from "@/lib/utils";
 import { FeatureGate } from "@/components/FeatureGate";
+import { useFeatures } from "@/contexts/FeatureContext";
 
 interface InvoiceCreationChoiceProps {
   onManualCreate: (attachment?: File) => void;
@@ -90,6 +92,7 @@ function Choice({ icon: Icon, title, description, children }: { icon: LucideIcon
 
 export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventoryCreate }: InvoiceCreationChoiceProps) {
   const { t } = useTranslation();
+  const { refetch: refetchFeatures } = useFeatures();
   const [pdf, setPdf] = useState<File | null>(null);
   const [attachment, setAttachment] = useState<File | null>(null);
   const [processing, setProcessing] = useState(false);
@@ -131,6 +134,14 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
       onPdfImport(result, pdf);
     } catch (error) {
       console.error('PDF processing error:', error);
+      // The license ran out after the page loaded: say so, and let the card lock itself.
+      if ((error as { status?: number })?.status === 402) {
+        const message = t('invoices.import_license_required');
+        addNotification?.('error', t('invoices.pdf_processing_failed'), message);
+        toast.error(message);
+        void refetchFeatures();
+        return;
+      }
       addNotification?.('error', t('invoices.pdf_processing_failed'), t('invoices.failed_to_process_file', {
         fileName, error: error instanceof Error ? error.message : t('common.unknown_error'),
       }));
@@ -145,7 +156,16 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
     <div className="mx-auto w-full max-w-5xl">
       {/* Flex, not a fixed 3-column grid: one option is licence-gated and another is optional, and whatever shows should sit centred */}
       <div className="flex flex-wrap items-stretch justify-center gap-6 [&>*]:!h-auto [&>*]:w-full [&>*]:max-w-xs">
-        <FeatureGate feature="ai_invoice">
+        <FeatureGate
+          feature="ai_invoice"
+          expiredFallback={
+            <Choice icon={Lock} title={t('invoices.import_from_pdf')} description={t('invoices.import_license_expired')}>
+              <Link to="/settings?tab=license" className={cn(buttonVariants({ variant: "outline" }), "min-h-11 w-full")}>
+                {t('settings.license.renew')}
+              </Link>
+            </Choice>
+          }
+        >
           <Choice icon={Upload} title={t('invoices.import_from_pdf')} description={t('invoices.upload_pdf_to_extract_invoice_details')}>
             <FilePicker
               id="pdf-upload"
@@ -156,7 +176,7 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
               onFile={setPdf}
               disabled={processing}
             />
-            <Button type="button" onClick={processPdfImport} disabled={!pdf || processing} className="w-full">
+            <Button type="button" onClick={processPdfImport} disabled={!pdf || processing} className="min-h-11 w-full">
               {processing && <Loader2 className="h-4 w-4 animate-spin" />}
               {processing ? t('invoices.processing_pdf') : t('invoices.import_from_pdf')}
             </Button>
@@ -172,14 +192,14 @@ export function InvoiceCreationChoice({ onManualCreate, onPdfImport, onInventory
             file={attachment}
             onFile={setAttachment}
           />
-          <Button type="button" onClick={() => onManualCreate(attachment ?? undefined)} className="w-full">
+          <Button type="button" onClick={() => onManualCreate(attachment ?? undefined)} className="min-h-11 w-full">
             {t('invoices.create_manually')}
           </Button>
         </Choice>
 
         {onInventoryCreate && (
           <Choice icon={Package} title={t('invoices.create_with_inventory')} description={t('invoices.inventory_catalog_description')}>
-            <Button type="button" onClick={onInventoryCreate} className="w-full">
+            <Button type="button" onClick={onInventoryCreate} className="min-h-11 w-full">
               {t('invoices.create_with_inventory')}
             </Button>
           </Choice>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFeatures } from '@/contexts/FeatureContext';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -13,6 +14,7 @@ interface FeatureGateProps {
   showUpgradePrompt?: boolean;
   upgradeMessage?: string;
   showExpiredContent?: boolean;  // If true, show content with renewal banner when expired
+  expiredFallback?: React.ReactNode;  // Shown instead of the banner and content when expired; use it where a banner would not fit (card rows, menus)
 }
 
 export const FeatureGate: React.FC<FeatureGateProps> = ({
@@ -22,6 +24,7 @@ export const FeatureGate: React.FC<FeatureGateProps> = ({
   showUpgradePrompt = false,
   upgradeMessage,
   showExpiredContent = true,  // Default to showing expired content with banner
+  expiredFallback,
 }) => {
   const { t } = useTranslation();
   const { isFeatureEnabled, isFeatureExpired, loading, licenseStatus, error } = useFeatures();
@@ -37,6 +40,10 @@ export const FeatureGate: React.FC<FeatureGateProps> = ({
   // Check if this feature was previously licensed but has now expired
   const featureIsExpired = isFeatureExpired(feature);
   const featureIsEnabled = isFeatureEnabled(feature);
+
+  if (featureIsExpired && !featureIsEnabled && expiredFallback !== undefined) {
+    return <>{expiredFallback}</>;
+  }
 
   // If feature is expired and we should show expired content, display with renewal banner
   if (featureIsExpired && showExpiredContent && !featureIsEnabled) {
@@ -55,9 +62,9 @@ export const FeatureGate: React.FC<FeatureGateProps> = ({
             </div>
           </div>
           <div className="shrink-0 pointer-events-auto">
-            <a href="/settings?tab=license" className={buttonVariants({ variant: "default", size: "sm" })}>
+            <Link to="/settings?tab=license" className={buttonVariants({ variant: "default", size: "sm" })}>
               {t('settings.license.renew')}
-            </a>
+            </Link>
           </div>
         </Alert>
         {children}
@@ -91,9 +98,9 @@ export const FeatureGate: React.FC<FeatureGateProps> = ({
             </div>
           </div>
           <div className="shrink-0 pointer-events-auto">
-            <a href="/settings?tab=license" className={buttonVariants({ variant: "default", size: "sm" })}>
+            <Link to="/settings?tab=license" className={buttonVariants({ variant: "default", size: "sm" })}>
               {t('settings.license.manage')}
-            </a>
+            </Link>
           </div>
         </Alert>
       );
@@ -144,9 +151,9 @@ export const FeatureAlert: React.FC<FeatureAlertProps> = ({
         </div>
       </div>
       <div className="shrink-0 pointer-events-auto">
-        <a href="/settings?tab=license" className={buttonVariants({ variant: "default", size: "sm" })}>
+        <Link to="/settings?tab=license" className={buttonVariants({ variant: "default", size: "sm" })}>
           {t('settings.license.manage')}
-        </a>
+        </Link>
       </div>
     </Alert>
   );
