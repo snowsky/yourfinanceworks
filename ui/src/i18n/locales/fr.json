@@ -86,7 +86,8 @@
     "admin": "Administrateur",
     "user": "Utilisateur",
     "created": "Créé",
-    "updated": "Mis à jour"
+    "updated": "Mis à jour",
+    "id": "ID"
   },
   "navigation": {
     "dashboard": "Tableau de Bord",
@@ -504,7 +505,13 @@
       "total_paid": "Total Payé",
       "outstanding_balance": "Solde Restant",
       "status": "Statut",
-      "actions": "Actions"
+      "actions": "Actions",
+      "statement": "Relevé",
+      "created_at_by": "Créé le / par",
+      "total": "Total",
+      "invoice_date": "Date de facture",
+      "created_by": "Créé par",
+      "outstanding": "Restant dû"
     },
     "errors": {
       "not_found": "Facture non trouvée",
@@ -828,7 +835,24 @@
     "rejection_notes": "Notes",
     "rejection_reason": "Motif",
     "review": {
-      "trigger_failed": "Échec du lancement de la vérification"
+      "trigger_failed": "Échec du lancement de la vérification",
+      "title": "Vérification",
+      "accepted_success": "Vérification acceptée",
+      "accept_failed": "Impossible d'accepter la vérification",
+      "dismissed_success": "Vérification ignorée",
+      "dismiss_failed": "Impossible d'ignorer la vérification",
+      "retriggered_success": "Vérification relancée",
+      "retrigger_failed": "Impossible de relancer la vérification",
+      "triggered": "Vérification lancée. Elle sera traitée sous peu.",
+      "cancelled": "Vérification annulée.",
+      "cancel_failed": "Impossible d'annuler la vérification",
+      "bulk_trigger_failed": "Impossible de lancer les vérifications",
+      "bulk_partial": "{{failed}} vérifications sur {{count}} n'ont pas pu être lancées. Ces factures restent sélectionnées.",
+      "bulk_triggered": "Vérification lancée pour {{count}} factures.",
+      "view_report": "Voir le rapport de vérification",
+      "trigger": "Lancer la vérification",
+      "cancel": "Annuler la vérification",
+      "clear_status": "Effacer le statut de vérification"
     },
     "review_triggered_success": "Vérification lancée avec succès",
     "rule_applied_desc": "Cette règle de remise a été appliquée automatiquement en fonction du sous-total.",
@@ -850,7 +874,58 @@
     "remove_payments_title": "Supprimer des paiements enregistrés ?",
     "remove_payments_description": "{{amount}} seront retirés des paiements de cette facture, en commençant par les plus récents. Cette action est irréversible.",
     "remove_payments_confirm": "Supprimer et enregistrer",
-    "status_before_payment": "Statut d'avant le paiement"
+    "status_before_payment": "Statut d'avant le paiement",
+    "no_items_yet": "Aucun article pour l'instant",
+    "more_create_options": "Autres façons de créer une facture",
+    "select_client": "Sélectionner un client",
+    "select_date": "Sélectionner une date",
+    "select_due_date": "Sélectionner une date d'échéance",
+    "approval_information": "Informations d'approbation",
+    "approved_at": "Approuvée le",
+    "rejection_information": "Informations de rejet",
+    "rejected_at": "Rejetée le",
+    "attachment_selected": "Pièce jointe sélectionnée",
+    "click_add_to_start": "Cliquez sur « Ajouter un article » pour ajouter des produits ou services.",
+    "clone": "Dupliquer",
+    "move_to_recycle_bin": "Déplacer vers la corbeille",
+    "send_blocked_pending_approval": "Cette facture doit être approuvée avant de pouvoir être envoyée.",
+    "invoice_number_placeholder": "Laisser vide pour générer automatiquement",
+    "view_title": "Voir la facture",
+    "view_description": "Consultez les détails de la facture.",
+    "unsubmit": "Annuler la soumission",
+    "approval_request_message": "Message de demande d'approbation",
+    "bulk_delete_failed": "Impossible de supprimer les factures",
+    "restore_success": "Facture restaurée",
+    "restore_failed": "Impossible de restaurer la facture",
+    "permanent_delete_failed": "Impossible de supprimer définitivement la facture",
+    "clone_failed": "Impossible de dupliquer la facture",
+    "clone_success": "Dupliquée sous {{number}}",
+    "create_manually_hint": "Créer manuellement",
+    "import_from_pdf_hint": "Importer un PDF et en extraire les données",
+    "create_with_inventory_hint": "Depuis le catalogue d'inventaire",
+    "bulk_label_placeholder": "Ajouter ou retirer une étiquette",
+    "remove_label": "Retirer l'étiquette",
+    "labelRemoveFailed": "Impossible de retirer l'étiquette",
+    "labelAddFailed": "Impossible d'ajouter l'étiquette",
+    "delete_failed": "Impossible de supprimer la facture",
+    "bulk_delete_success_one": "{{count}} facture déplacée vers la corbeille",
+    "bulk_delete_success_other": "{{count}} factures déplacées vers la corbeille",
+    "selected_one": "{{count}} facture sélectionnée",
+    "selected_other": "{{count}} factures sélectionnées",
+    "selected_not_shown_one": "{{count}} n'apparaît pas dans la liste actuelle",
+    "selected_not_shown_other": "{{count}} n'apparaissent pas dans la liste actuelle",
+    "clear_selection": "Effacer la sélection",
+    "clear_label_filter": "Effacer le filtre d'étiquette",
+    "select_named": "Sélectionner la facture {{number}}",
+    "add_label_named": "Ajouter une étiquette à {{number}}",
+    "bulk_label_add": "Ajouter",
+    "bulk_label_remove": "Retirer",
+    "labels_added": "Étiquette ajoutée",
+    "labels_removed": "Étiquette retirée",
+    "delete_selected": "Supprimer la sélection",
+    "share": "Partager",
+    "pagination": "Pages de factures",
+    "go_to_page": "Aller à la page {{page}}"
   },
   "clients": {
     "picker": {
@@ -2790,7 +2865,20 @@
     "empty_recycle_bin_confirm_title": "Vider la Corbeille",
     "empty_recycle_bin_confirm_description": "Êtes-vous sûr de vouloir supprimer définitivement toutes les factures de la corbeille ? Cette action ne peut pas être annulée et toutes les factures supprimées seront complètement retirées du système.",
     "recycle_bin_emptied_successfully": "Corbeille vidée avec succès",
-    "failed_to_empty_recycle_bin": "Échec de la vidange de la corbeille"
+    "failed_to_empty_recycle_bin": "Échec de la vidange de la corbeille",
+    "permanent_delete": "Supprimer définitivement",
+    "permanent_delete_confirm_title": "Supprimer définitivement la facture",
+    "permanent_delete_confirm_description": "Voulez-vous vraiment supprimer définitivement cette facture ? Cette action est irréversible et la facture sera entièrement supprimée du système.",
+    "deletion_initiated": "Suppression de {{count}} facture(s) lancée. Cela peut prendre un moment...",
+    "deletion_processing": "Suppression de {{count}} facture(s) en cours. Vous serez averti une fois terminé.",
+    "deletion_completed": "{{count}} facture(s) supprimée(s) de la corbeille.",
+    "deletion_title": "Vidage de la corbeille",
+    "deletion_completed_title": "Corbeille vidée",
+    "deletion_unconfirmed_title": "La corbeille n'est pas encore vide",
+    "deletion_unconfirmed": "Certaines factures sont encore dans la corbeille. Actualisez la page dans une minute et réessayez si elles y sont toujours.",
+    "items": "éléments",
+    "load_failed": "Impossible de charger la corbeille",
+    "recover_hint": "Restaurez ou supprimez définitivement des factures"
   },
   "expenses": {
     "clear_label_filter": "Effacer le filtre par étiquette",
@@ -4928,5 +5016,40 @@
     "italic": "italique",
     "others": "listes, liens, tableaux.",
     "empty": "Rien à prévisualiser."
+  },
+  "column_picker": {
+    "button": "Colonnes",
+    "title": "Afficher les colonnes",
+    "reset": "Rétablir les valeurs par défaut"
+  },
+  "review_cell": {
+    "diff_found": {
+      "label": "À vérifier",
+      "description": "La vérification a trouvé des écarts"
+    },
+    "reviewed": {
+      "label": "Acceptée",
+      "description": "Modifications de la vérification acceptées"
+    },
+    "no_diff": {
+      "label": "Vérifié",
+      "description": "Aucun écart trouvé"
+    },
+    "pending": {
+      "label": "En cours",
+      "description": "Vérification en attente ou en cours"
+    },
+    "failed": {
+      "label": "Échec",
+      "description": "La vérification n'a pas pu aboutir"
+    },
+    "rejected": {
+      "label": "Ignorée",
+      "description": "Résultat de la vérification ignoré"
+    },
+    "not_started": {
+      "label": "Non commencée",
+      "description": "Aucune vérification n'a été effectuée"
+    }
   }
 }

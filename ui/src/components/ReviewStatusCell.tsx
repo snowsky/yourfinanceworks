@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,59 +42,39 @@ interface ReviewStatusCellProps {
   onCancel?: () => void;
   labels?: Partial<Record<'view' | 'run' | 'cancel' | 'clear', string>>;
   className?: string;
+  /** Drop the explanatory second line; it stays available as a tooltip. */
+  compact?: boolean;
 }
 
-const statusConfig: Record<ReviewStatus | 'unknown', {
-  label: string;
-  description: string;
+const statusConfig: Record<ReviewStatus, {
   icon: typeof ShieldCheck;
   badgeClass: string;
 }> = {
   diff_found: {
-    label: 'Needs review',
-    description: 'Reviewer found differences',
     icon: AlertCircle,
     badgeClass: 'bg-warning/10 text-warning border-warning/30',
   },
   reviewed: {
-    label: 'Accepted',
-    description: 'Reviewer changes accepted',
     icon: CheckCircle2,
     badgeClass: 'bg-success/10 text-success border-success/30',
   },
   no_diff: {
-    label: 'Verified',
-    description: 'No differences found',
     icon: ShieldCheck,
     badgeClass: 'bg-primary/10 text-primary border-primary/30',
   },
   pending: {
-    label: 'In review',
-    description: 'Review is queued or running',
     icon: Clock3,
     badgeClass: 'bg-primary/10 text-primary border-primary/30',
   },
   failed: {
-    label: 'Failed',
-    description: 'Review could not complete',
     icon: XCircle,
     badgeClass: 'bg-destructive/10 text-destructive border-destructive/30',
   },
   rejected: {
-    label: 'Dismissed',
-    description: 'Review result dismissed',
     icon: XCircle,
     badgeClass: 'bg-muted text-muted-foreground border-border',
   },
   not_started: {
-    label: 'Not started',
-    description: 'No review has been run',
-    icon: FileSearch,
-    badgeClass: 'bg-muted/50 text-muted-foreground border-transparent',
-  },
-  unknown: {
-    label: 'Not started',
-    description: 'No review has been run',
     icon: FileSearch,
     badgeClass: 'bg-muted/50 text-muted-foreground border-transparent',
   },
@@ -119,7 +100,7 @@ function IconButton({
           type="button"
           size="icon"
           variant="ghost"
-          className={cn('h-7 w-7', className)}
+          className={cn('h-7 w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11', className)}
           onClick={onClick}
           disabled={disabled}
           aria-label={label}
@@ -141,9 +122,13 @@ export function ReviewStatusCell({
   onCancel,
   labels,
   className,
+  compact = false,
 }: ReviewStatusCellProps) {
+  const { t } = useTranslation();
   const normalizedStatus = status || 'not_started';
-  const config = statusConfig[normalizedStatus] || statusConfig.unknown;
+  const config = statusConfig[normalizedStatus] || statusConfig.not_started;
+  const textKey = normalizedStatus in statusConfig ? normalizedStatus : 'not_started';
+  const description = t(`review_cell.${textKey}.description`);
   const StatusIcon = config.icon;
   const canView = Boolean(onView) && (hasReport || normalizedStatus === 'diff_found' || normalizedStatus === 'reviewed' || normalizedStatus === 'no_diff');
   const canRun = Boolean(onRun) && (!status || normalizedStatus === 'not_started' || normalizedStatus === 'failed' || normalizedStatus === 'rejected');
@@ -154,10 +139,11 @@ export function ReviewStatusCell({
 
   return (
     <TooltipProvider delayDuration={150}>
-      <div className={cn('flex min-w-[150px] items-center justify-start gap-1.5', className)}>
+      <div className={cn('flex items-center', !compact && 'min-w-[150px]', 'justify-start gap-1.5', className)}>
         <div className="min-w-0 space-y-1">
           <Badge
             variant="outline"
+            title={compact ? (reviewedAt ? `${description} (${formatDate(reviewedAt)})` : description) : undefined}
             className={cn('h-6 gap-1.5 whitespace-nowrap px-2 font-medium shadow-none', config.badgeClass)}
           >
             {normalizedStatus === 'pending' ? (
@@ -165,11 +151,13 @@ export function ReviewStatusCell({
             ) : (
               <StatusIcon className="h-3 w-3" />
             )}
-            {config.label}
+            {t(`review_cell.${textKey}.label`)}
           </Badge>
-          <div className="max-w-[150px] truncate text-[11px] leading-none text-muted-foreground">
-            {reviewedAt ? formatDate(reviewedAt) : config.description}
-          </div>
+          {!compact && (
+            <div className="max-w-[150px] truncate text-[11px] leading-none text-muted-foreground">
+              {reviewedAt ? formatDate(reviewedAt) : description}
+            </div>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5">

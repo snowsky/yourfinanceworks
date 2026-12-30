@@ -104,20 +104,23 @@ const TableHead = React.forwardRef<HTMLTableCellElement, TableHeadProps>(
         className={cn(
           "sticky top-0 z-10 text-left align-middle font-semibold uppercase tracking-wide text-muted-foreground bg-muted/80 backdrop-blur-sm [&:has([role=checkbox])]:pr-0",
           densityClass,
-          sortable && "cursor-pointer select-none hover:text-foreground transition-colors",
           className
         )}
-        onClick={sortable ? onSort : undefined}
+        aria-sort={sortable ? (sortDirection === "asc" ? "ascending" : sortDirection === "desc" ? "descending" : "none") : undefined}
         {...props}
       >
         {sortable ? (
-          <span className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onSort}
+            className="-mx-1 inline-flex min-h-8 items-center gap-1 rounded px-1 font-[inherit] uppercase tracking-[inherit] transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             {children}
             <SortIcon className={cn(
               "h-3.5 w-3.5 shrink-0",
-              sortDirection ? "text-foreground" : "text-muted-foreground/50"
-            )} />
-          </span>
+              sortDirection ? "text-foreground" : "text-muted-foreground"
+            )} aria-hidden="true" />
+          </button>
         ) : children}
       </th>
     );

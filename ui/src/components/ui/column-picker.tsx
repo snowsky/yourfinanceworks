@@ -1,4 +1,5 @@
 import { Settings2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -24,6 +25,7 @@ export function ColumnPicker({
   onReset,
   hiddenCount = 0,
 }: ColumnPickerProps) {
+  const { t } = useTranslation();
   const optionalColumns = columns.filter((c) => !c.essential);
 
   return (
@@ -35,7 +37,7 @@ export function ColumnPicker({
           className="relative h-9 gap-1.5 font-normal border-border/50 bg-muted/30 hover:bg-muted/50"
         >
           <Settings2 className="h-4 w-4" />
-          Columns
+          {t('column_picker.button')}
           {hiddenCount > 0 && (
             <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground leading-none">
               {hiddenCount}
@@ -45,7 +47,7 @@ export function ColumnPicker({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52 p-2">
         <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-2 pb-2">
-          Toggle columns
+          {t('column_picker.title')}
         </p>
         <div className="space-y-0.5">
           {optionalColumns.map((col) => (
@@ -69,7 +71,7 @@ export function ColumnPicker({
               onClick={onReset}
               className="w-full text-left text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded transition-colors hover:bg-muted/50"
             >
-              Reset to defaults
+              {t('column_picker.reset')}
             </button>
           </>
         )}

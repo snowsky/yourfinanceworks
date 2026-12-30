@@ -67,9 +67,27 @@ function luminance(token: string): number {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
 }
 
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+function ratio(a: number, b: number): number {
+  const [hi, lo] = [a, b].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+function contrast(a: string, b: string): number {
+  return ratio(luminance(a), luminance(b));
+}
+
+/** Contrast of `text` on a 10% tint of `fill` over `surface`: the status chip recipe. */
+function contrastOnTint(text: string, fill: string, surface: string): number {
+  const rgb = (token: string) => {
+    const [h, s, l] = token.split(' ').map((part) => parseFloat(part));
+    return hslToRgb(h, s / 100, l / 100);
+  };
+  const [over, under] = [rgb(fill), rgb(surface)];
+  const linear = over.map((c, i) => {
+    const mixed = c * 0.1 + under[i] * 0.9;
+    return mixed <= 0.03928 ? mixed / 12.92 : ((mixed + 0.055) / 1.055) ** 2.4;
+  });
+  return ratio(luminance(text), 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]);
 }
 
 describe('theme token contrast (WCAG AA 4.5:1)', () => {
@@ -81,6 +99,15 @@ describe('theme token contrast (WCAG AA 4.5:1)', () => {
         expect(tokens[fg], `--${fg} missing`).toBeDefined();
         expect(tokens[bg], `--${bg} missing`).toBeDefined();
         expect(contrast(tokens[fg], tokens[bg])).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+
+  for (const [theme, layers] of Object.entries(THEMES)) {
+    const tokens = Object.assign({}, ...layers.map(readBlock)) as Record<string, string>;
+    for (const fill of ['primary', 'success', 'warning', 'destructive']) {
+      it(`${theme}: ${fill} chip text on its own tint`, () => {
+        expect(contrastOnTint(tokens[`${fill}-text`], tokens[fill], tokens.card)).toBeGreaterThanOrEqual(4.5);
       });
     }
   }
