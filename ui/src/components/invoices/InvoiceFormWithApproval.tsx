@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ApprovalHistoryEntry } from '@/types';
 import { useFeatures } from '@/contexts/FeatureContext';
+import { formatCurrencyAmount } from '@/lib/money';
 
 interface InvoiceFormWithApprovalProps {
   invoice?: Invoice;
@@ -45,7 +46,7 @@ export function InvoiceFormWithApproval({
   const { t } = useTranslation();
   const { isFeatureEnabled } = useFeatures();
   const isApprovalsEnabled = isFeatureEnabled('approvals');
-  const [{ ready, dirty, submitting }, setFormState] = useState<InvoiceFormState>({ ready: false, dirty: false, submitting: false });
+  const [{ ready, dirty, submitting, total, currency }, setFormState] = useState<InvoiceFormState>({ ready: false, dirty: false, submitting: false, total: 0, currency: 'USD' });
   // Once a save is under way there is nothing left to warn about.
   const { leave, unsavedDialog } = useUnsavedChanges(dirty && !submitting);
   const [submitForApproval, setSubmitForApproval] = useState(false);
@@ -336,6 +337,10 @@ export function InvoiceFormWithApproval({
           <Button type="button" variant="outline" onClick={() => leave('/invoices')} disabled={submitting}>
             {t('invoices.cancel')}
           </Button>
+          <p data-testid="invoice-live-total" className="text-sm text-muted-foreground">
+            {t('invoices.total')}{' '}
+            <span className="font-semibold tabular-nums text-foreground">{formatCurrencyAmount(total, currency)}</span>
+          </p>
           <p role="status" className="text-sm text-muted-foreground">
             {approvalIncomplete ? t('invoices.choose_approver_to_continue') : dirty ? t('invoices.unsaved_status') : ''}
           </p>
