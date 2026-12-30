@@ -126,7 +126,7 @@
 
     --warning: 43 96% 30%;
 
-    --warning-text: 43 96% 28%;  /* text-only: AA on background/card/muted */
+    --warning-text: 43 96% 26%;  /* text-only: AA on background/card/muted, and on their bg-warning/10 tint */
     --warning-foreground: 0 0% 100%;
 
     --border: 60 7% 89%;

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Search, Filter, FileText, Loader2, Pencil, Trash2, RotateCcw, ChevronDown, ChevronUp, Upload, Edit, Copy, Grid3X3, List, Eye, Package, X, Tag, MoreHorizontal } from "lucide-react";
+import { Plus, Search, Filter, FileText, Loader2, Pencil, Trash2, Lock, RotateCcw, ChevronDown, ChevronUp, Upload, Edit, Copy, Grid3X3, List, Eye, Package, X, Tag, MoreHorizontal } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -571,7 +571,22 @@ const Invoices = () => {
                           </div>
                         </Link>
                       </DropdownMenuItem>
-                      <FeatureGate feature="ai_invoice">
+                      <FeatureGate
+                        feature="ai_invoice"
+                        expiredFallback={
+                          <DropdownMenuItem asChild>
+                            <Link to="/settings?tab=license" className="flex items-center w-full cursor-pointer">
+                              <Lock className="mr-2 h-4 w-4" />
+                              <div className="flex flex-col">
+                                <span>{t('invoices.import_from_pdf')}</span>
+                                <span className="text-xs text-muted-foreground">
+                                  {t('invoices.import_license_expired_hint')}
+                                </span>
+                              </div>
+                            </Link>
+                          </DropdownMenuItem>
+                        }
+                      >
                         <DropdownMenuItem asChild>
                           <Link to="/invoices/new" className="flex items-center w-full cursor-pointer">
                             <Upload className="mr-2 h-4 w-4" />
