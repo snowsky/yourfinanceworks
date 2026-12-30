@@ -93,17 +93,17 @@ export const SmartClientSelector = forwardRef<HTMLButtonElement, SmartClientSele
         onValueChange(client.id.toString(), client);
         changeOpen(false);
       }}
-      className="flex items-center justify-between cursor-pointer"
+      className="group flex items-center justify-between gap-3 cursor-pointer"
     >
-      <div className="flex items-center space-x-2">
-        <Check className={cn("h-4 w-4", value === client.id.toString() ? "opacity-100" : "opacity-0")} />
-        <div>
-          <p className="font-medium">{client.name}</p>
-          <p className="text-xs opacity-75">{client.email}</p>
+      <div className="flex min-w-0 items-center space-x-2">
+        <Check className={cn("h-4 w-4 shrink-0", value === client.id.toString() ? "opacity-100" : "opacity-0")} />
+        <div className="min-w-0">
+          <p className="truncate font-medium">{client.name}</p>
+          <p className="truncate text-xs opacity-75 group-aria-selected:opacity-100">{client.email}</p>
         </div>
       </div>
       {client.balance > 0 && (
-        <Badge variant="destructive" className="text-xs">
+        <Badge variant="destructive" className="shrink-0 whitespace-nowrap text-xs">
           {outstandingLabel(client)}
         </Badge>
       )}
@@ -128,14 +128,15 @@ export const SmartClientSelector = forwardRef<HTMLButtonElement, SmartClientSele
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn("w-full justify-between", fieldProps["aria-invalid"] && "border-destructive", disabled && "opacity-50 cursor-not-allowed")}
+          // A field, not an action: it keeps its background on hover like the inputs beside it.
+          className={cn("w-full justify-between hover:bg-background hover:text-foreground", fieldProps["aria-invalid"] && "border-destructive", disabled && "opacity-50 cursor-not-allowed")}
           disabled={disabled}
         >
           {selectedClient ? (
             <div className="flex min-w-0 items-center space-x-2">
               <span className="truncate">{selectedClient.name}</span>
               {selectedClient.balance > 0 && (
-                <Badge variant="secondary" className="text-xs">
+                <Badge variant="secondary" className="shrink-0 text-xs">
                   {t("clients.picker.due", { amount: outstandingLabel(selectedClient) })}
                 </Badge>
               )}

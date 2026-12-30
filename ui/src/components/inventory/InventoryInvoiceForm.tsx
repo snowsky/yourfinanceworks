@@ -580,16 +580,18 @@ export const InventoryInvoiceForm: React.FC<InventoryInvoiceFormProps> = ({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>{t('invoices.client')} *</FormLabel>
-                      <SmartClientSelector
-                        clients={clients}
-                        value={field.value}
-                        onValueChange={(value, client) => {
-                          field.onChange(value);
-                          // A client found by searching is not loaded yet; saving needs its details.
-                          setClients((loaded) => loaded.some((c) => c.id === client.id) ? loaded : [...loaded, client]);
-                        }}
-                        placeholder={t('invoices.select_client')}
-                      />
+                      <FormControl>
+                        <SmartClientSelector
+                          clients={clients}
+                          value={field.value}
+                          onValueChange={(value, client) => {
+                            field.onChange(value);
+                            // A client found by searching is not loaded yet; saving needs its details.
+                            setClients((loaded) => loaded.some((c) => c.id === client.id) ? loaded : [...loaded, client]);
+                          }}
+                          placeholder={t('invoices.select_client')}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
