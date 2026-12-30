@@ -80,8 +80,9 @@ export function InvoiceClientSection({ form, clients, isEdit, isInvoicePaid, onN
                 <FormLabel>{t('invoices.client')}</FormLabel>
                 <HelpTooltip content={t('invoices.client_help_content')} title={t('invoices.client_help_title')} />
               </div>
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <div className="min-w-0 flex-1">
+              {/* Same columns as the fields below, so the picker lines up with them. */}
+              <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="min-w-0">
                   <FormControl>
                     <SmartClientSelector
                       ref={field.ref}
@@ -98,6 +99,7 @@ export function InvoiceClientSection({ form, clients, isEdit, isInvoicePaid, onN
                     type="button"
                     variant="outline"
                     size="lg"
+                    className="sm:justify-self-start"
                     onClick={onNewClient}
                     leftIcon={<Plus className="h-4 w-4" />}
                   >
