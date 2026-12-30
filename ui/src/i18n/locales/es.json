@@ -86,7 +86,8 @@
     "admin": "Administrador",
     "user": "Usuario",
     "created": "Creado",
-    "updated": "Actualizado"
+    "updated": "Actualizado",
+    "id": "ID"
   },
   "navigation": {
     "dashboard": "Panel de Control",
@@ -507,7 +508,13 @@
       "total_paid": "Total Pagado",
       "outstanding_balance": "Saldo Pendiente",
       "status": "Estado",
-      "actions": "Acciones"
+      "actions": "Acciones",
+      "statement": "Extracto",
+      "created_at_by": "Creado el / por",
+      "total": "Total",
+      "invoice_date": "Fecha de factura",
+      "created_by": "Creado por",
+      "outstanding": "Pendiente"
     },
     "errors": {
       "not_found": "Factura no encontrada",
@@ -811,7 +818,24 @@
     "rejection_notes": "Notas",
     "rejection_reason": "Motivo",
     "review": {
-      "trigger_failed": "No se pudo iniciar la revisión"
+      "trigger_failed": "No se pudo iniciar la revisión",
+      "title": "Revisión",
+      "accepted_success": "Revisión aceptada",
+      "accept_failed": "No se pudo aceptar la revisión",
+      "dismissed_success": "Revisión descartada",
+      "dismiss_failed": "No se pudo descartar la revisión",
+      "retriggered_success": "Revisión iniciada de nuevo",
+      "retrigger_failed": "No se pudo volver a iniciar la revisión",
+      "triggered": "Revisión iniciada. Se procesará en breve.",
+      "cancelled": "Revisión cancelada.",
+      "cancel_failed": "No se pudo cancelar la revisión",
+      "bulk_trigger_failed": "No se pudieron iniciar las revisiones",
+      "bulk_partial": "No se pudieron iniciar {{failed}} de {{count}} revisiones. Esas facturas siguen seleccionadas.",
+      "bulk_triggered": "Revisión iniciada para {{count}} facturas.",
+      "view_report": "Ver informe de revisión",
+      "trigger": "Iniciar revisión",
+      "cancel": "Cancelar revisión",
+      "clear_status": "Borrar estado de revisión"
     },
     "review_triggered_success": "Revisión iniciada correctamente",
     "rule_applied_desc": "Esta regla de descuento se aplicó automáticamente según el subtotal.",
@@ -833,7 +857,75 @@
     "remove_payments_title": "¿Eliminar pagos registrados?",
     "remove_payments_description": "Se eliminarán {{amount}} de los pagos de esta factura, empezando por los más recientes. No se puede deshacer.",
     "remove_payments_confirm": "Eliminar y guardar",
-    "status_before_payment": "Estado anterior al pago"
+    "status_before_payment": "Estado anterior al pago",
+    "no_items_yet": "Aún no hay artículos",
+    "more_create_options": "Más formas de crear una factura",
+    "select_client": "Seleccionar cliente",
+    "select_date": "Seleccionar fecha",
+    "select_due_date": "Seleccionar fecha de vencimiento",
+    "approval_information": "Información de aprobación",
+    "approved_at": "Aprobada el",
+    "rejection_information": "Información de rechazo",
+    "rejected_at": "Rechazada el",
+    "items_and_services": "Gestione los productos y servicios de esta factura.",
+    "final_total": "Total final",
+    "paid_amount_update_note": "Puede actualizar el importe pagado de esta factura aprobada para registrar pagos parciales.",
+    "visible_in_pdf_note": "Visible en la vista previa y la descarga del PDF.",
+    "labels_section": {
+      "title": "Etiquetas",
+      "description": "Añada hasta 10 etiquetas para organizar sus facturas",
+      "no_labels": "Aún no hay etiquetas...",
+      "add_label": "Añadir una etiqueta..."
+    },
+    "attachments_section": {
+      "title": "Adjuntos",
+      "description": "Suba y gestione los archivos de esta factura.",
+      "upload_prompt": "Haga clic o arrastre para subir"
+    },
+    "payment_status_description": "Controle y registre los pagos de esta factura.",
+    "edit_page_context": "en la página de edición de la factura",
+    "attachment_selected": "Adjunto seleccionado",
+    "click_add_to_start": "Haga clic en «Añadir artículo» para empezar a añadir productos o servicios.",
+    "clone": "Duplicar",
+    "move_to_recycle_bin": "Mover a la papelera",
+    "send_blocked_pending_approval": "Esta factura debe aprobarse antes de poder enviarse.",
+    "invoice_number_placeholder": "Déjelo vacío para generarlo automáticamente",
+    "view_title": "Ver factura",
+    "view_description": "Revise los detalles de la factura.",
+    "unsubmit": "Retirar envío",
+    "approval_request_message": "Mensaje de solicitud de aprobación",
+    "bulk_delete_failed": "No se pudieron eliminar las facturas",
+    "restore_success": "Factura restaurada",
+    "restore_failed": "No se pudo restaurar la factura",
+    "permanent_delete_failed": "No se pudo eliminar la factura de forma permanente",
+    "clone_failed": "No se pudo duplicar la factura",
+    "clone_success": "Duplicada como {{number}}",
+    "create_manually_hint": "Crear manualmente",
+    "import_from_pdf_hint": "Subir un PDF y extraer los datos",
+    "create_with_inventory_hint": "Desde el catálogo de inventario",
+    "bulk_label_placeholder": "Añadir o quitar etiqueta",
+    "remove_label": "Quitar etiqueta",
+    "labelRemoveFailed": "No se pudo quitar la etiqueta",
+    "labelAddFailed": "No se pudo añadir la etiqueta",
+    "delete_failed": "No se pudo eliminar la factura",
+    "bulk_delete_success_one": "{{count}} factura movida a la papelera",
+    "bulk_delete_success_other": "{{count}} facturas movidas a la papelera",
+    "selected_one": "{{count}} factura seleccionada",
+    "selected_other": "{{count}} facturas seleccionadas",
+    "selected_not_shown_one": "{{count}} no se muestra en la lista actual",
+    "selected_not_shown_other": "{{count}} no se muestran en la lista actual",
+    "clear_selection": "Borrar selección",
+    "clear_label_filter": "Borrar filtro de etiqueta",
+    "select_named": "Seleccionar factura {{number}}",
+    "add_label_named": "Añadir una etiqueta a {{number}}",
+    "bulk_label_add": "Añadir",
+    "bulk_label_remove": "Quitar",
+    "labels_added": "Etiqueta añadida",
+    "labels_removed": "Etiqueta quitada",
+    "delete_selected": "Eliminar selección",
+    "share": "Compartir",
+    "pagination": "Páginas de facturas",
+    "go_to_page": "Ir a la página {{page}}"
   },
   "clients": {
     "picker": {
@@ -2825,7 +2917,20 @@
     "empty_recycle_bin_confirm_title": "Vaciar Papelera de Reciclaje",
     "empty_recycle_bin_confirm_description": "¿Estás seguro de que quieres eliminar permanentemente todas las facturas en la papelera de reciclaje? Esta acción no se puede deshacer y todas las facturas eliminadas serán completamente removidas del sistema.",
     "recycle_bin_emptied_successfully": "Papelera de reciclaje vaciada exitosamente",
-    "failed_to_empty_recycle_bin": "Error al vaciar la papelera de reciclaje"
+    "failed_to_empty_recycle_bin": "Error al vaciar la papelera de reciclaje",
+    "permanent_delete": "Eliminar permanentemente",
+    "permanent_delete_confirm_title": "Eliminar factura permanentemente",
+    "permanent_delete_confirm_description": "¿Seguro que desea eliminar esta factura de forma permanente? Esta acción no se puede deshacer y la factura se eliminará por completo del sistema.",
+    "deletion_initiated": "Se ha iniciado la eliminación de {{count}} factura(s). Puede tardar un momento...",
+    "deletion_processing": "Eliminando {{count}} factura(s). Se le avisará al terminar.",
+    "deletion_completed": "Se eliminaron {{count}} factura(s) de la papelera.",
+    "deletion_title": "Vaciado de la papelera",
+    "deletion_completed_title": "Papelera vaciada",
+    "deletion_unconfirmed_title": "La papelera aún no está vacía",
+    "deletion_unconfirmed": "Algunas facturas siguen en la papelera. Actualice la página en un minuto e inténtelo de nuevo si aún están ahí.",
+    "items": "elementos",
+    "load_failed": "No se pudo cargar la papelera",
+    "recover_hint": "Recupere o elimine facturas de forma permanente"
   },
   "expenses": {
     "clear_label_filter": "Borrar filtro de etiqueta",
@@ -4965,5 +5070,40 @@
     "italic": "cursiva",
     "others": "listas, enlaces, tablas.",
     "empty": "Nada que previsualizar."
+  },
+  "column_picker": {
+    "button": "Columnas",
+    "title": "Mostrar columnas",
+    "reset": "Restablecer valores predeterminados"
+  },
+  "review_cell": {
+    "diff_found": {
+      "label": "Por revisar",
+      "description": "La revisión encontró diferencias"
+    },
+    "reviewed": {
+      "label": "Aceptada",
+      "description": "Cambios de la revisión aceptados"
+    },
+    "no_diff": {
+      "label": "Verificado",
+      "description": "No se encontraron diferencias"
+    },
+    "pending": {
+      "label": "En revisión",
+      "description": "Revisión en cola o en curso"
+    },
+    "failed": {
+      "label": "Fallida",
+      "description": "No se pudo completar la revisión"
+    },
+    "rejected": {
+      "label": "Descartada",
+      "description": "Resultado de la revisión descartado"
+    },
+    "not_started": {
+      "label": "Sin iniciar",
+      "description": "No se ha realizado ninguna revisión"
+    }
   }
 }

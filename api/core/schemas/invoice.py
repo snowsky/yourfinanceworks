@@ -212,3 +212,5 @@ class PaginatedDeletedInvoices(BaseModel):
 class PaginatedInvoices(BaseModel):
     items: List[InvoiceWithClient]
     total: int
+    # Matching invoices, on every page, whose review is running or needs a decision
+    pending_review_total: int = 0

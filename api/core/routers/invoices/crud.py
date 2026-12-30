@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, Background
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import func
 import sqlalchemy as sa
-from typing import List, Optional, Dict, Any
+from typing import List, Literal, Optional, Dict, Any
 import logging
 import traceback
 import os
@@ -719,6 +719,8 @@ async def read_invoices(
     label: Optional[str] = None,
     created_by_user_id: Optional[int] = None,
     search: Optional[str] = None,
+    sort_by: Literal["created_at", "due_date", "number", "amount", "outstanding"] = "created_at",
+    sort_dir: Literal["asc", "desc"] = "desc",
     db: Session = Depends(get_db),
     current_user: MasterUser = Depends(get_current_user)
 ):
@@ -759,11 +761,32 @@ async def read_invoices(
 
         # Calculate total count before pagination
         total_count = query.group_by(Invoice.id, Client.name).count()
+        pending_review_total = query.filter(
+            Invoice.review_status.in_(["pending", "diff_found"])
+        ).group_by(Invoice.id, Client.name).count()
+
+        # Nothing is owed on a cancelled invoice, so it sorts as zero.
+        sort_column = {
+            "created_at": Invoice.created_at,
+            "due_date": Invoice.due_date,
+            "number": Invoice.number,
+            "amount": Invoice.amount,
+            "outstanding": sa.case(
+                (Invoice.status == "cancelled", 0),
+                else_=Invoice.amount - func.coalesce(func.sum(Payment.amount), 0),
+            ),
+        }[sort_by]
+        # The id tie-break keeps pages stable when values repeat.
+        ordering = (
+            (sort_column.asc(), Invoice.id.asc())
+            if sort_dir == "asc"
+            else (sort_column.desc(), Invoice.id.desc())
+        )
 
         # Get invoices with client information and payment status
         invoices = query.group_by(
             Invoice.id, Client.name
-        ).order_by(Invoice.created_at.desc(), Invoice.id.desc()).offset(skip).limit(limit).all()
+        ).order_by(*ordering).offset(skip).limit(limit).all()
 
         # Batch-load attachments and creators to avoid N+1 queries
         invoice_ids = [inv.id for inv, _, _ in invoices]
@@ -850,7 +873,8 @@ async def read_invoices(
 
         return {
             "items": result,
-            "total": total_count
+            "total": total_count,
+            "pending_review_total": pending_review_total,
         }
     except Exception as e:
         logger.error(f"Error in read_invoices: {str(e)}")

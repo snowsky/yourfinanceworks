@@ -85,6 +85,24 @@ export function parseDateOnly(value: string | Date): Date {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
 }
 
+/**
+ * Show a stored date as the calendar day it was entered as. Midnight values are
+ * calendar dates and never shift with the time zone; a real timestamp is shown
+ * as its day in `timeZone`.
+ */
+export function formatCalendarDate(value: string | null | undefined, locale?: string, timeZone?: string): string {
+  if (!value) return '—';
+  const date = parseDateOnly(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const isCalendarDate = /^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.0+)?(?:Z|\+00:00)?)?$/.test(value);
+  return date.toLocaleDateString(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    ...(isCalendarDate ? {} : { timeZone }),
+  });
+}
+
 /** A date, today by default, in the user's time zone as YYYY-MM-DD (toISOString gives the UTC date). */
 export function todayDateString(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');

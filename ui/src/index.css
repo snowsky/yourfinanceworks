@@ -100,7 +100,7 @@
 
     /* Deep green — the single brand accent */
     --primary: 155 79% 27%;
-    --primary-text: 155 79% 27%;
+    --primary-text: 155 79% 25.5%;  /* text-only: AA on background/card/muted, and on their bg-primary/10 tint */
     --primary-foreground: 60 10% 98%;
 
     /* Quiet warm-gray secondary (secondary buttons, chips) */
@@ -121,7 +121,7 @@
 
     --success: 155 70% 30%;
 
-    --success-text: 155 70% 28.5%;  /* text-only: AA on background/card/muted */
+    --success-text: 155 70% 27%;  /* text-only: AA on background/card/muted, and on their bg-success/10 tint */
     --success-foreground: 0 0% 100%;
 
     --warning: 43 96% 30%;
@@ -674,6 +674,19 @@
 
 .status-partially-paid {
   @apply bg-primary/10 text-primary border-primary/20;
+}
+
+.status-sent,
+.status-pending-approval {
+  @apply bg-primary/10 text-primary border-primary/20;
+}
+
+.status-approved {
+  @apply bg-success/10 text-success border-success/20;
+}
+
+.status-rejected {
+  @apply bg-destructive/10 text-destructive border-destructive/20;
 }
 
 /* Professional Dashboard Enhancements */

@@ -67,8 +67,9 @@ export function useColumnVisibility(tableId: string, columns: ColumnDef[]) {
     }
   }, [defaults, tableId]);
 
+  // Columns changed from their default; ones hidden by default don't count.
   const hiddenCount = columns.filter(
-    (c) => !c.essential && visibility[c.key] === false
+    (c) => !c.essential && isVisible(c.key) !== defaults[c.key]
   ).length;
 
   const visibleCount = columns.filter((c) => visibility[c.key] !== false).length;

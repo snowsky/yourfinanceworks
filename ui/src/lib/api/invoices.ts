@@ -117,6 +117,12 @@ export interface Invoice {
   statement_id?: number | null;
 }
 
+export type InvoiceSortField = 'created_at' | 'due_date' | 'number' | 'amount' | 'outstanding';
+export interface InvoiceSort {
+  by: InvoiceSortField;
+  dir: 'asc' | 'desc';
+}
+
 // Invoice API methods
 export const invoiceApi = {
   getInvoicesWithParams: async (opts: { status?: string; skip?: number; limit?: number } = {}): Promise<Invoice[]> => {
@@ -159,15 +165,19 @@ export const invoiceApi = {
       throw error;
     }
   },
-  getInvoices: async (status?: string, label?: string, skip: number = 0, limit: number = 100, search?: string): Promise<{ items: Invoice[], total: number }> => {
+  getInvoices: async (status?: string, label?: string, skip: number = 0, limit: number = 100, search?: string, sort?: InvoiceSort): Promise<{ items: Invoice[], total: number, pending_review_total?: number }> => {
     try {
       const params = new URLSearchParams();
       if (status) params.set('status_filter', status);
       if (label) params.set('label', label);
       if (search?.trim()) params.set('search', search.trim());
+      if (sort) {
+        params.set('sort_by', sort.by);
+        params.set('sort_dir', sort.dir);
+      }
       params.set('skip', skip.toString());
       params.set('limit', limit.toString());
-      const response = await apiRequest<{ items: any[], total: number }>(`/invoices/${params.toString() ? `?${params.toString()}` : ''}`);
+      const response = await apiRequest<{ items: any[], total: number, pending_review_total?: number }>(`/invoices/${params.toString() ? `?${params.toString()}` : ''}`);
 
       // Map API response to frontend Invoice interface
       const mappedInvoices: Invoice[] = response.items.map(apiInvoice => ({
@@ -204,7 +214,7 @@ export const invoiceApi = {
         statement_id: apiInvoice.statement_id ?? null,
       }));
 
-      return { items: mappedInvoices, total: response.total };
+      return { items: mappedInvoices, total: response.total, pending_review_total: response.pending_review_total };
     } catch (error) {
       console.error('Failed to fetch invoices:', error);
       throw error;

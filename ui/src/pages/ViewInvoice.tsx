@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CalendarIcon, Edit, Eye, Loader2, AlertCircle, RotateCcw } from 'lucide-react';
 import { format } from 'date-fns';
+import { parseDateOnly } from '@/lib/utils';
 import { toast } from 'sonner';
 import { invoiceApi, Invoice, approvalApi, INVOICE_STATUSES, settingsApi, Settings } from '@/lib/api';
 import { API_BASE_URL, getTenantId } from '@/lib/api/_base';
@@ -404,13 +405,13 @@ export default function ViewInvoice() {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className={`w-full justify-start text-left font-normal ${READ_ONLY_FIELD}`} disabled={true}>
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {invoice.created_at ? format(new Date(invoice.created_at), 'PPP') : t('invoices.pick_a_date')}
+                    {invoice.created_at ? format(parseDateOnly(invoice.created_at), 'PPP') : t('invoices.pick_a_date')}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
                   <Calendar
                     mode="single"
-                    selected={invoice.created_at ? new Date(invoice.created_at) : undefined}
+                    selected={invoice.created_at ? parseDateOnly(invoice.created_at) : undefined}
                     initialFocus
                   />
                 </PopoverContent>
@@ -422,13 +423,13 @@ export default function ViewInvoice() {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className={`w-full justify-start text-left font-normal ${READ_ONLY_FIELD}`} disabled={true}>
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {invoice.due_date ? format(new Date(invoice.due_date), 'PPP') : t('invoices.pick_a_date')}
+                    {invoice.due_date ? format(parseDateOnly(invoice.due_date), 'PPP') : t('invoices.pick_a_date')}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
                   <Calendar
                     mode="single"
-                    selected={invoice.due_date ? new Date(invoice.due_date) : undefined}
+                    selected={invoice.due_date ? parseDateOnly(invoice.due_date) : undefined}
                     initialFocus
                   />
                 </PopoverContent>

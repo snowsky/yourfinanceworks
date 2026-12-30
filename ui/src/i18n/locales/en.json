@@ -757,7 +757,11 @@
       "status": "Status",
       "actions": "Actions",
       "statement": "Statement",
-      "created_at_by": "Created at / by"
+      "created_at_by": "Created at / by",
+      "total": "Total",
+      "invoice_date": "Invoice Date",
+      "created_by": "Created By",
+      "outstanding": "Outstanding"
     },
     "errors": {
       "not_found": "Invoice not found",
@@ -1040,7 +1044,8 @@
       "trigger": "Run review",
       "cancel": "Cancel review",
       "clear_status": "Clear review status",
-      "bulk_triggered": "Review triggered for {{count}} invoices."
+      "bulk_triggered": "Review triggered for {{count}} invoices.",
+      "bulk_partial": "{{failed}} of {{count}} reviews could not be started. Those invoices are still selected."
     },
     "bulk_delete_failed": "Failed to delete invoices",
     "restore_success": "Invoice restored successfully",
@@ -1056,7 +1061,6 @@
     "labelAddFailed": "Failed to add label",
     "create_success": "Invoice created successfully!",
     "delete_failed": "Failed to delete invoice",
-    "bulk_delete_success": "Successfully deleted {{count}} invoice",
     "clone_success": "Cloned as {{number}}",
     "add_from_inventory": "Add from inventory",
     "approvals_not_in_plan": "Approval workflows are not part of your current plan. You can still create and send invoices directly.",
@@ -1137,7 +1141,25 @@
     "remove_payments_title": "Remove recorded payments?",
     "remove_payments_description": "This removes {{amount}} from this invoice's payments, newest first. It can't be undone.",
     "remove_payments_confirm": "Remove and save",
-    "status_before_payment": "Status from before the payment"
+    "status_before_payment": "Status from before the payment",
+    "bulk_delete_success_one": "Moved {{count}} invoice to the recycle bin",
+    "bulk_delete_success_other": "Moved {{count}} invoices to the recycle bin",
+    "selected_one": "{{count}} invoice selected",
+    "selected_other": "{{count}} invoices selected",
+    "selected_not_shown_one": "{{count}} is not shown in the current list",
+    "selected_not_shown_other": "{{count}} are not shown in the current list",
+    "clear_selection": "Clear selection",
+    "clear_label_filter": "Clear label filter",
+    "select_named": "Select invoice {{number}}",
+    "add_label_named": "Add a label to {{number}}",
+    "bulk_label_add": "Add",
+    "bulk_label_remove": "Remove",
+    "labels_added": "Label added",
+    "labels_removed": "Label removed",
+    "delete_selected": "Delete Selected",
+    "share": "Share",
+    "pagination": "Invoice pages",
+    "go_to_page": "Go to page {{page}}"
   },
   "clients": {
     "picker": {
@@ -3241,7 +3263,10 @@
     "deletion_title": "Recycle Bin Deletion",
     "deletion_completed_title": "Recycle Bin Emptied",
     "items": "items",
-    "load_failed": "Failed to load recycle bin"
+    "load_failed": "Failed to load recycle bin",
+    "deletion_unconfirmed_title": "Recycle bin not empty yet",
+    "deletion_unconfirmed": "Some invoices are still in the recycle bin. Refresh the page in a minute, and try again if they are still there.",
+    "recover_hint": "Recover or permanently delete invoices"
   },
   "expenseRecycleBin": {
     "title": "Recycle Bin",
@@ -5828,5 +5853,40 @@
     "italic": "italic",
     "others": "lists, links, tables.",
     "empty": "Nothing to preview."
+  },
+  "column_picker": {
+    "button": "Columns",
+    "title": "Show columns",
+    "reset": "Reset to defaults"
+  },
+  "review_cell": {
+    "diff_found": {
+      "label": "Needs review",
+      "description": "Reviewer found differences"
+    },
+    "reviewed": {
+      "label": "Accepted",
+      "description": "Reviewer changes accepted"
+    },
+    "no_diff": {
+      "label": "Verified",
+      "description": "No differences found"
+    },
+    "pending": {
+      "label": "In review",
+      "description": "Review is queued or running"
+    },
+    "failed": {
+      "label": "Failed",
+      "description": "Review could not complete"
+    },
+    "rejected": {
+      "label": "Dismissed",
+      "description": "Review result dismissed"
+    },
+    "not_started": {
+      "label": "Not started",
+      "description": "No review has been run"
+    }
   }
 }

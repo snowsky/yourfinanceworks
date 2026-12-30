@@ -81,7 +81,9 @@
     "admin": "Administrator",
     "user": "Benutzer",
     "created": "Erstellt",
-    "updated": "Aktualisiert"
+    "updated": "Aktualisiert",
+    "refresh": "Aktualisieren",
+    "id": "ID"
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -513,7 +515,13 @@
       "total_paid": "Gesamt bezahlt",
       "outstanding_balance": "Ausstehender Saldo",
       "status": "Status",
-      "actions": "Aktionen"
+      "actions": "Aktionen",
+      "statement": "Kontoauszug",
+      "created_at_by": "Erstellt am / von",
+      "total": "Gesamtbetrag",
+      "invoice_date": "Rechnungsdatum",
+      "created_by": "Erstellt von",
+      "outstanding": "Offen"
     },
     "errors": {
       "not_found": "Rechnung nicht gefunden",
@@ -803,7 +811,24 @@
     "rejection_notes": "Notizen",
     "rejection_reason": "Grund",
     "review": {
-      "trigger_failed": "Prüfung konnte nicht gestartet werden"
+      "trigger_failed": "Prüfung konnte nicht gestartet werden",
+      "title": "Prüfung",
+      "accepted_success": "Prüfung übernommen",
+      "accept_failed": "Prüfung konnte nicht übernommen werden",
+      "dismissed_success": "Prüfung verworfen",
+      "dismiss_failed": "Prüfung konnte nicht verworfen werden",
+      "retriggered_success": "Prüfung erneut gestartet",
+      "retrigger_failed": "Prüfung konnte nicht erneut gestartet werden",
+      "triggered": "Prüfung gestartet. Sie wird in Kürze bearbeitet.",
+      "cancelled": "Prüfung abgebrochen.",
+      "cancel_failed": "Prüfung konnte nicht abgebrochen werden",
+      "bulk_trigger_failed": "Prüfungen konnten nicht gestartet werden",
+      "bulk_partial": "{{failed}} von {{count}} Prüfungen konnten nicht gestartet werden. Diese Rechnungen sind weiterhin ausgewählt.",
+      "bulk_triggered": "Prüfung für {{count}} Rechnungen gestartet.",
+      "view_report": "Prüfbericht ansehen",
+      "trigger": "Prüfung starten",
+      "cancel": "Prüfung abbrechen",
+      "clear_status": "Prüfstatus löschen"
     },
     "review_triggered_success": "Prüfung erfolgreich gestartet",
     "rule_applied_desc": "Diese Rabattregel wurde aufgrund der Zwischensumme automatisch angewendet.",
@@ -828,7 +853,75 @@
     "remove_payments_title": "Erfasste Zahlungen entfernen?",
     "remove_payments_description": "Dadurch werden {{amount}} von den Zahlungen dieser Rechnung entfernt, die neuesten zuerst. Dies kann nicht rückgängig gemacht werden.",
     "remove_payments_confirm": "Entfernen und speichern",
-    "status_before_payment": "Status vor der Zahlung"
+    "status_before_payment": "Status vor der Zahlung",
+    "no_items_yet": "Noch keine Positionen",
+    "more_create_options": "Weitere Möglichkeiten, eine Rechnung zu erstellen",
+    "approval_information": "Genehmigungsinformationen",
+    "approved_at": "Genehmigt am",
+    "rejection_information": "Ablehnungsinformationen",
+    "rejected_at": "Abgelehnt am",
+    "create_invoice_different_ways": "Rechnung auf verschiedene Arten erstellen",
+    "quick_create_guided_create_description": "Wählen Sie zwischen Schnellerstellung für zügige Eingabe und geführter Erstellung mit schrittweiser Hilfe",
+    "quick_create_guided_create_manual_description": "Erstellen Sie Rechnungen per Schnellerstellung (eine Seite) oder geführter Erstellung (Schritt für Schritt)",
+    "features": "Funktionen:",
+    "items_and_services": "Verwalten Sie die Produkte und Leistungen dieser Rechnung.",
+    "final_total": "Endbetrag",
+    "paid_amount_update_note": "Sie können den bezahlten Betrag dieser genehmigten Rechnung anpassen, um Teilzahlungen zu erfassen.",
+    "visible_in_pdf_note": "In PDF-Vorschau und Download sichtbar.",
+    "labels_section": {
+      "title": "Labels",
+      "description": "Fügen Sie bis zu 10 Labels hinzu, um Ihre Rechnungen zu ordnen",
+      "no_labels": "Noch keine Labels...",
+      "add_label": "Label hinzufügen..."
+    },
+    "attachments_section": {
+      "title": "Anhänge",
+      "description": "Dateien zu dieser Rechnung hochladen und verwalten.",
+      "upload_prompt": "Zum Hochladen klicken oder ziehen"
+    },
+    "payment_status_description": "Zahlungen für diese Rechnung verfolgen und erfassen.",
+    "edit_page_context": "auf der Seite zum Bearbeiten der Rechnung",
+    "click_add_to_start": "Klicken Sie auf „Position hinzufügen“, um Produkte oder Leistungen hinzuzufügen.",
+    "clone": "Duplizieren",
+    "move_to_recycle_bin": "In den Papierkorb verschieben",
+    "send_blocked_pending_approval": "Diese Rechnung muss genehmigt werden, bevor sie gesendet werden kann.",
+    "invoice_number_placeholder": "Leer lassen, um automatisch zu vergeben",
+    "view_title": "Rechnung ansehen",
+    "view_description": "Rechnungsdetails prüfen.",
+    "unsubmit": "Einreichung zurückziehen",
+    "approval_request_message": "Nachricht zur Genehmigungsanfrage",
+    "bulk_delete_failed": "Rechnungen konnten nicht gelöscht werden",
+    "restore_success": "Rechnung wiederhergestellt",
+    "restore_failed": "Rechnung konnte nicht wiederhergestellt werden",
+    "permanent_delete_failed": "Rechnung konnte nicht endgültig gelöscht werden",
+    "clone_failed": "Rechnung konnte nicht dupliziert werden",
+    "clone_success": "Als {{number}} dupliziert",
+    "create_manually_hint": "Manuell erstellen",
+    "import_from_pdf_hint": "PDF hochladen und auslesen",
+    "create_with_inventory_hint": "Aus dem Artikelbestand",
+    "bulk_label_placeholder": "Label hinzufügen oder entfernen",
+    "remove_label": "Label entfernen",
+    "labelRemoveFailed": "Label konnte nicht entfernt werden",
+    "labelAddFailed": "Label konnte nicht hinzugefügt werden",
+    "delete_failed": "Rechnung konnte nicht gelöscht werden",
+    "bulk_delete_success_one": "{{count}} Rechnung in den Papierkorb verschoben",
+    "bulk_delete_success_other": "{{count}} Rechnungen in den Papierkorb verschoben",
+    "selected_one": "{{count}} Rechnung ausgewählt",
+    "selected_other": "{{count}} Rechnungen ausgewählt",
+    "selected_not_shown_one": "{{count}} wird in der aktuellen Liste nicht angezeigt",
+    "selected_not_shown_other": "{{count}} werden in der aktuellen Liste nicht angezeigt",
+    "clear_selection": "Auswahl aufheben",
+    "clear_label_filter": "Labelfilter löschen",
+    "select_named": "Rechnung {{number}} auswählen",
+    "add_label_named": "Label zu {{number}} hinzufügen",
+    "bulk_label_add": "Hinzufügen",
+    "bulk_label_remove": "Entfernen",
+    "labels_added": "Label hinzugefügt",
+    "labels_removed": "Label entfernt",
+    "delete_selected": "Auswahl löschen",
+    "share": "Teilen",
+    "pagination": "Rechnungsseiten",
+    "go_to_page": "Zu Seite {{page}}"
   },
   "clients": {
     "delete_note_confirmation": "Möchten Sie diese Notiz wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -4667,7 +4760,20 @@
     "empty_recycle_bin_confirm_title": "Papierkorb leeren",
     "empty_recycle_bin_confirm_description": "Sind Sie sicher, dass Sie alle Rechnungen im Papierkorb endgültig löschen möchten? Diese Aktion kann nicht rückgängig gemacht werden und alle gelöschten Rechnungen werden vollständig aus dem System entfernt.",
     "recycle_bin_emptied_successfully": "Papierkorb erfolgreich geleert",
-    "failed_to_empty_recycle_bin": "Fehler beim Leeren des Papierkorbs"
+    "failed_to_empty_recycle_bin": "Fehler beim Leeren des Papierkorbs",
+    "permanent_delete": "Endgültig löschen",
+    "permanent_delete_confirm_title": "Rechnung endgültig löschen",
+    "permanent_delete_confirm_description": "Möchten Sie diese Rechnung wirklich endgültig löschen? Dies kann nicht rückgängig gemacht werden und die Rechnung wird vollständig entfernt.",
+    "deletion_initiated": "Löschen von {{count}} Rechnung(en) gestartet. Dies kann einen Moment dauern...",
+    "deletion_processing": "{{count}} Rechnung(en) werden gelöscht. Sie werden nach Abschluss benachrichtigt.",
+    "deletion_completed": "{{count}} Rechnung(en) aus dem Papierkorb gelöscht.",
+    "deletion_title": "Papierkorb wird geleert",
+    "deletion_completed_title": "Papierkorb geleert",
+    "deletion_unconfirmed_title": "Papierkorb noch nicht leer",
+    "deletion_unconfirmed": "Einige Rechnungen befinden sich noch im Papierkorb. Laden Sie die Seite in einer Minute neu und versuchen Sie es erneut, falls sie noch da sind.",
+    "items": "Einträge",
+    "load_failed": "Papierkorb konnte nicht geladen werden",
+    "recover_hint": "Rechnungen wiederherstellen oder endgültig löschen"
   },
   "emailIntegration": {
     "title": "E-Mail-Integration",
@@ -4966,5 +5072,40 @@
     "italic": "kursiv",
     "others": "Listen, Links, Tabellen.",
     "empty": "Keine Vorschau verfügbar."
+  },
+  "column_picker": {
+    "button": "Spalten",
+    "title": "Spalten anzeigen",
+    "reset": "Auf Standard zurücksetzen"
+  },
+  "review_cell": {
+    "diff_found": {
+      "label": "Zu prüfen",
+      "description": "Prüfung hat Abweichungen gefunden"
+    },
+    "reviewed": {
+      "label": "Übernommen",
+      "description": "Änderungen der Prüfung übernommen"
+    },
+    "no_diff": {
+      "label": "Bestätigt",
+      "description": "Keine Abweichungen gefunden"
+    },
+    "pending": {
+      "label": "In Prüfung",
+      "description": "Prüfung wartet oder läuft"
+    },
+    "failed": {
+      "label": "Fehlgeschlagen",
+      "description": "Prüfung konnte nicht abgeschlossen werden"
+    },
+    "rejected": {
+      "label": "Verworfen",
+      "description": "Prüfergebnis verworfen"
+    },
+    "not_started": {
+      "label": "Nicht gestartet",
+      "description": "Es wurde keine Prüfung durchgeführt"
+    }
   }
 }

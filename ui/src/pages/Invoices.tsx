@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Search, Filter, FileText, Loader2, Pencil, Trash2, Lock, RotateCcw, ChevronDown, ChevronUp, Upload, Edit, Copy, Grid3X3, List, Eye, Package, X, Tag, MoreHorizontal } from "lucide-react";
+import { Plus, Search, Filter, FileText, Loader2, Pencil, Trash2, Lock, RotateCcw, ChevronDown, ChevronUp, Upload, Copy, Grid3X3, List, Eye, Package, X, Tag, MoreHorizontal } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,16 +10,16 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Link } from "react-router-dom";
-import { invoiceApi, Invoice, api, INVOICE_STATUSES, formatStatus } from "@/lib/api";
+import { invoiceApi, Invoice, api, INVOICE_STATUSES, type InvoiceSort, type InvoiceSortField } from "@/lib/api";
 import { useNavigate } from 'react-router-dom';
 import { toast } from "sonner";
 import { Minus } from "lucide-react";
 import { CurrencyDisplay } from "@/components/ui/currency-display";
-import { formatDate, cn } from '@/lib/utils';
+import { formatCalendarDate, formatDate, cn } from '@/lib/utils';
 import { canPerformActions } from "@/utils/auth";
 import { usePermissionChecker } from "@/hooks/usePermissions";
 import { useTranslation } from 'react-i18next';
-import { InvoiceCard } from "@/components/invoices/InvoiceCard";
+import { InvoiceCard, getStatusConfig } from "@/components/invoices/InvoiceCard";
 import { FeatureGate } from "@/components/FeatureGate";
 import { ProfessionalCard } from "@/components/ui/professional-card";
 import { ProfessionalButton } from "@/components/ui/professional-button";
@@ -35,21 +35,45 @@ import { Share2 } from "lucide-react";
 import { ColumnPicker } from "@/components/ui/column-picker";
 import { ContentSection } from "@/components/ui/professional-layout";
 
+// Ordered by how much each column matters, so a narrow window scrolls the
+// least important ones out of view first.
 const INVOICE_COLUMNS: ColumnDef[] = [
-  { key: 'select', label: 'Select', essential: true },
-  { key: 'id', label: 'ID' },
-  { key: 'invoice', label: 'Invoice', essential: true },
-  { key: 'client', label: 'Client', essential: true },
-  { key: 'labels', label: 'Labels' },
-  { key: 'due_date', label: 'Due Date' },
-  { key: 'total_paid', label: 'Total Paid' },
-  { key: 'outstanding_balance', label: 'Outstanding Balance' },
-  { key: 'status', label: 'Status', essential: true },
-  { key: 'review', label: 'Review' },
-  { key: 'statement', label: 'Statement' },
-  { key: 'created_at_by', label: 'Created at / by' },
-  { key: 'actions', label: 'Actions', essential: true },
+  { key: 'select', label: '', essential: true },
+  { key: 'id', label: 'common.id', defaultVisible: false },
+  { key: 'invoice', label: 'invoices.table.invoice', essential: true },
+  { key: 'client', label: 'invoices.table.client', essential: true },
+  { key: 'status', label: 'invoices.table.status', essential: true },
+  { key: 'due_date', label: 'invoices.table.due_date' },
+  { key: 'total', label: 'invoices.table.total' },
+  { key: 'total_paid', label: 'invoices.table.total_paid', defaultVisible: false },
+  { key: 'outstanding_balance', label: 'invoices.table.outstanding' },
+  { key: 'invoice_date', label: 'invoices.table.invoice_date' },
+  { key: 'labels', label: 'common.labels' },
+  { key: 'review', label: 'invoices.review.title' },
+  { key: 'statement', label: 'invoices.table.statement', defaultVisible: false },
+  { key: 'created_by', label: 'invoices.table.created_by', defaultVisible: false },
+  { key: 'actions', label: 'invoices.table.actions', essential: true },
 ];
+
+/**
+ * The column hook saves every column on first view, so people who never chose
+ * anything have the old "show all" set stored. Drop it so they get the new
+ * defaults; keep it if they had hidden something.
+ */
+const dropUntouchedLegacyColumns = () => {
+  const key = 'invoice-app-columns-invoices';
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
+    if (saved && !('total' in saved) && Object.values(saved).every((shown) => shown !== false)) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Unreadable preferences fall back to the defaults.
+  }
+};
+
+const RECYCLE_BIN_CHECKS = 10;
+const RECYCLE_BIN_CHECK_DELAY_MS = 2000;
 
 const addOneCalendarMonth = (date: Date) => {
   const next = new Date(date);
@@ -81,8 +105,10 @@ interface DeletedInvoice {
 }
 
 const Invoices = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  useState(dropUntouchedLegacyColumns);
   const { isVisible, toggle, reset, hiddenCount } = useColumnVisibility('invoices', INVOICE_COLUMNS);
+  const pickerColumns = useMemo(() => INVOICE_COLUMNS.map((c) => ({ ...c, label: c.label && t(c.label) })), [t]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
@@ -96,7 +122,7 @@ const Invoices = () => {
   const [deletedInvoices, setDeletedInvoices] = useState<DeletedInvoice[]>([]);
   const [recycleBinLoading, setRecycleBinLoading] = useState(false);
   const prevDeletedCount = useRef<number>(0);
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>(() => (window.innerWidth < 1024 ? 'cards' : 'table'));
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [invoiceToDelete, setInvoiceToDelete] = useState<number | null>(null);
   const [permanentDeleteModalOpen, setPermanentDeleteModalOpen] = useState(false);
@@ -188,18 +214,41 @@ const Invoices = () => {
   // Pagination
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const [sort, setSort] = useState<InvoiceSort | null>(null);
+
+  // First click sorts high to low (newest, largest); the next one reverses it.
+  const sortProps = (by: InvoiceSortField) => {
+    const active = sort ?? { by: 'created_at', dir: 'desc' };
+    return {
+      sortable: true,
+      sortDirection: active.by === by ? active.dir : null,
+      onSort: () => {
+        setSort({ by, dir: active.by === by && active.dir === 'desc' ? 'asc' : 'desc' });
+        setPage(1);
+      },
+    };
+  };
 
   // Fetch invoices via TanStack Query — eliminates N+1 manual refetches
-  const { data: invoicesData, isLoading: loading, isError, refetch } = useQuery({
-    queryKey: ['invoices', statusFilter, labelFilter, debouncedSearch, page, pageSize, currentTenantId],
+  const { data: invoicesData, isLoading: loading, isFetching, isPlaceholderData, isError, refetch } = useQuery({
+    queryKey: ['invoices', statusFilter, labelFilter, debouncedSearch, page, pageSize, sort, currentTenantId],
     queryFn: () => {
       const status = statusFilter !== "all" ? statusFilter : undefined;
       const skip = (page - 1) * pageSize;
-      return invoiceApi.getInvoices(status, labelFilter || undefined, skip, pageSize, debouncedSearch || undefined);
+      return invoiceApi.getInvoices(status, labelFilter || undefined, skip, pageSize, debouncedSearch || undefined, ...(sort ? [sort] : []));
     },
+    // Keep the current rows up while the next ones load, but never across organizations.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey.at(-1) === currentTenantId ? previous : undefined,
   });
   const invoices = invoicesData?.items ?? [];
   const totalInvoices = invoicesData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalInvoices / pageSize));
+
+  // Deleting the last rows of the last page leaves the page number past the end.
+  useEffect(() => {
+    if (invoicesData && !isPlaceholderData && page > totalPages) setPage(totalPages);
+  }, [invoicesData, isPlaceholderData, page, totalPages]);
 
   // Fetch settings to get timezone
   const { data: settings } = useQuery({
@@ -212,20 +261,7 @@ const Invoices = () => {
   // Get timezone from settings, default to UTC
   const timezone = settings?.timezone || 'UTC';
 
-  // Helper function to get locale for date formatting
-  const getLocale = () => {
-    const language = t('language');
-    switch (language) {
-      case 'es':
-        return 'es-ES';
-      case 'fr':
-        return 'fr-FR';
-      case 'de':
-        return 'de-DE';
-      default:
-        return 'en-US';
-    }
-  };
+  const showDate = (value?: string) => formatCalendarDate(value, i18n?.resolvedLanguage, timezone);
 
   // Get current tenant ID to trigger refetch when organization switches
   const getCurrentTenantId = () => {
@@ -308,6 +344,7 @@ const Invoices = () => {
     try {
       await invoiceApi.deleteInvoice(invoiceToDelete);
       toast.success(t('invoices.delete_success'));
+      setSelectedIds(prev => prev.filter(id => id !== invoiceToDelete));
       invalidateInvoices();
       // Refresh recycle bin if open
       if (showRecycleBin) {
@@ -336,18 +373,14 @@ const Invoices = () => {
   const confirmBulkDelete = async () => {
     try {
       await invoiceApi.bulkDelete(selectedIds);
-      toast.success(t('invoices.bulk_delete_success', { count: selectedIds.length }) + (selectedIds.length > 1 ? 's' : ''));
+      toast.success(t('invoices.bulk_delete_success', { count: selectedIds.length }));
       setSelectedIds([]);
       invalidateInvoices();
       // Refresh recycle bin if open
       if (showRecycleBin) {
-        console.log('🔄 Invoices bulk delete: Refreshing recycle bin, showRecycleBin:', showRecycleBin);
         // Reset to first page since total count may have changed
         setRecycleBinCurrentPage(1);
         await fetchDeletedInvoices();
-        console.log('✅ Invoices bulk delete: Recycle bin refreshed');
-      } else {
-        console.log('ℹ️ Invoices bulk delete: Recycle bin not open, skipping refresh');
       }
     } catch (error) {
       let errorMessage = error instanceof Error
@@ -377,7 +410,6 @@ const Invoices = () => {
   };
 
   const handlePermanentDelete = (invoiceId: number) => {
-    console.log('📄 INVOICES PAGE handlePermanentDelete called with invoiceId:', invoiceId);
     setInvoiceToPermanentlyDelete(invoiceId);
     setPermanentDeleteModalOpen(true);
   };
@@ -401,6 +433,27 @@ const Invoices = () => {
     setEmptyRecycleBinModalOpen(true);
   };
 
+  // The server empties the bin in the background, so ask it until the bin is
+  // really empty instead of assuming it finished.
+  const reportWhenRecycleBinIsEmpty = async (deletedCount: number) => {
+    const notify = (window as any).addAINotification;
+    for (let check = 0; check < RECYCLE_BIN_CHECKS; check++) {
+      await new Promise((resolve) => setTimeout(resolve, RECYCLE_BIN_CHECK_DELAY_MS));
+      try {
+        const { total } = await invoiceApi.getDeletedInvoices(0, 1);
+        if (total === 0) {
+          notify?.('success', t('recycleBin.deletion_completed_title'), t('recycleBin.deletion_completed', { count: deletedCount }));
+          fetchDeletedInvoices();
+          return;
+        }
+      } catch {
+        // A failed check says nothing about the deletion; ask again.
+      }
+    }
+    notify?.('warning', t('recycleBin.deletion_unconfirmed_title'), t('recycleBin.deletion_unconfirmed'));
+    fetchDeletedInvoices();
+  };
+
   const confirmEmptyRecycleBin = async () => {
     const addNotification = (window as any).addAINotification;
     try {
@@ -417,16 +470,7 @@ const Invoices = () => {
           t('recycleBin.deletion_processing', { count: response.deleted_count })
         );
 
-        // Show completion notification and refresh after background task completes
-        setTimeout(() => {
-          addNotification(
-            'success', 
-            t('recycleBin.deletion_completed_title'), 
-            t('recycleBin.deletion_completed', { count: response.deleted_count })
-          );
-          // Refresh the list after deletion completes
-          fetchDeletedInvoices();
-        }, 2000);
+        void reportWhenRecycleBinIsEmpty(response.deleted_count);
       } else {
         // If not async, refresh immediately
         fetchDeletedInvoices();
@@ -480,9 +524,17 @@ const Invoices = () => {
 
     try {
       setIsBulkLoading(true);
-      await Promise.all(selectedIds.map(id => invoiceApi.reReview(id)));
-      toast.success(t('invoices.review.bulk_triggered', { count: selectedIds.length }));
-      setSelectedIds([]);
+      const ids = selectedIds;
+      const results = await Promise.allSettled(ids.map(id => invoiceApi.reReview(id)));
+      const failedIds = ids.filter((_, i) => results[i].status === 'rejected');
+      setSelectedIds(failedIds);
+      if (failedIds.length === ids.length) {
+        toast.error(t('invoices.review.bulk_trigger_failed'));
+      } else if (failedIds.length > 0) {
+        toast.warning(t('invoices.review.bulk_partial', { failed: failedIds.length, count: ids.length }));
+      } else {
+        toast.success(t('invoices.review.bulk_triggered', { count: ids.length }));
+      }
       invalidateInvoices();
     } catch (error: any) {
       toast.error(error?.message || t('invoices.review.bulk_trigger_failed'));
@@ -495,16 +547,32 @@ const Invoices = () => {
     const willShow = !showRecycleBin;
     setShowRecycleBin(willShow);
     if (willShow) {
-      setRecycleBinCurrentPage(1); // Reset to first page when opening
-      fetchDeletedInvoices();
+      setRecycleBinCurrentPage(1); // Opening triggers the load in the effect above
     }
   };
 
   const filteredInvoices = invoices;
   const selectedVisibleCount = filteredInvoices.filter(invoice => selectedIds.includes(invoice.id)).length;
-  const pendingReviewCount = filteredInvoices.filter(
-    (invoice) => invoice.review_status === 'pending' || invoice.review_status === 'diff_found'
-  ).length;
+  const selectedHiddenCount = selectedIds.length - selectedVisibleCount;
+  const pendingReviewCount = invoicesData?.pending_review_total ?? 0;
+
+  const renderReview = (invoice: Invoice) => (
+    <ReviewStatusCell
+      compact
+      status={invoice.review_status}
+      reviewedAt={invoice.reviewed_at}
+      hasReport={Boolean(invoice.review_result)}
+      onView={() => handleReviewClick(invoice)}
+      onRun={canPerformAction ? () => handleRunReview(invoice.id) : undefined}
+      onCancel={canPerformAction ? () => handleCancelReview(invoice.id) : undefined}
+      labels={{
+        view: t('invoices.review.view_report'),
+        run: t('invoices.review.trigger'),
+        cancel: t('invoices.review.cancel'),
+        clear: t('invoices.review.clear_status'),
+      }}
+    />
+  );
 
   return (
     <>
@@ -516,26 +584,26 @@ const Invoices = () => {
               <h1 className="text-3xl md:text-4xl font-bold tracking-tight leading-tight">{t('invoices.title')}</h1>
               <p className="text-muted-foreground text-sm md:text-base max-w-2xl">{t('invoices.description')}</p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/25">
+                <Badge variant="outline" className="bg-primary/10 text-primary border-primary/25">
                   {t('common.total')}: {totalInvoices}
                 </Badge>
-                <Badge variant="secondary" className="bg-warning/10 text-warning border-warning/20">
+                <Badge variant="outline" className="bg-warning/10 text-warning border-warning/20">
                   {t('invoices.review.title')}: {pendingReviewCount}
                 </Badge>
               </div>
             </div>
-            {canPerformAction && (
-              <div className="flex gap-3 items-center flex-wrap justify-end">
+            <div className="flex gap-3 items-center flex-wrap xl:justify-end">
                 <ProfessionalButton
                   variant="outline"
                   size="default"
                   onClick={invalidateInvoices}
                   className="whitespace-nowrap"
-                  disabled={loading}
+                  disabled={isFetching}
                 >
-                  <RotateCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                  <RotateCcw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
                   {t('common.refresh')}
                 </ProfessionalButton>
+                {canPerformAction && <>
                 <ProfessionalButton
                   variant="outline"
                   size="default"
@@ -547,12 +615,12 @@ const Invoices = () => {
                   {showRecycleBin ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                 </ProfessionalButton>
                 <div className="flex gap-1">
-                  <Link to="/invoices/new">
-                    <ProfessionalButton variant="gradient" size="default" className="shadow-lg">
-                      <Plus className="h-4 w-4 mr-2" />
+                  <ProfessionalButton asChild variant="gradient" size="default" className="shadow-lg">
+                    <Link to="/invoices/new">
+                      <Plus className="h-4 w-4" />
                       {t('invoices.new_invoice')}
-                    </ProfessionalButton>
-                  </Link>
+                    </Link>
+                  </ProfessionalButton>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <ProfessionalButton variant="gradient" size="icon" className="shadow-lg" aria-label={t('invoices.more_create_options')}>
@@ -613,8 +681,8 @@ const Invoices = () => {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
+                </>}
               </div>
-            )}
           </div>
         </div>
 
@@ -631,7 +699,7 @@ const Invoices = () => {
                     <div>
                       <h3 className="font-bold text-xl text-foreground">{t('recycleBin.title')}</h3>
                       <p className="text-sm text-muted-foreground">
-                        {recycleBinTotalCount} {t('recycleBin.items')} • Recover or permanently delete invoices
+                        {recycleBinTotalCount} {t('recycleBin.items')} • {t('recycleBin.recover_hint')}
                       </p>
                     </div>
                   </div>
@@ -681,8 +749,8 @@ const Invoices = () => {
                               <CurrencyDisplay amount={invoice.amount} currency={invoice.currency} />
                             </TableCell>
                             <TableCell>
-                              <Badge variant="outline" className="capitalize font-medium">
-                                {invoice.status}
+                              <Badge variant="outline" className="font-medium">
+                                {t(`invoices.status.${invoice.status}`)}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-muted-foreground text-sm">{formatDate(invoice.deleted_at)}</TableCell>
@@ -770,16 +838,16 @@ const Invoices = () => {
           </CollapsibleContent>
         </Collapsible>
 
-        <ProfessionalCard className="slide-in dashboard-highlight-block dashboard-highlight-block-primary" variant="elevated">
+        <ProfessionalCard className="slide-in dashboard-highlight-block dashboard-highlight-block-primary p-4 sm:p-6" variant="elevated">
           <ContentSection
             title={t('invoices.invoice_list')}
-            className="space-y-6 dashboard-section rounded-2xl p-5 md:p-6"
+            className="space-y-6 dashboard-section rounded-2xl sm:p-2"
             headerClassName="dashboard-section-header"
             titleClassName="dashboard-section-title"
             descriptionClassName="dashboard-section-description"
           >
             <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-6 border-b border-border/50">
-              <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:items-center">
                 {/* Search */}
                 <div className="relative w-full sm:w-auto">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -817,7 +885,7 @@ const Invoices = () => {
                 </div>
 
                 {/* Label Filter */}
-                <div className="relative">
+                <div className="relative w-full sm:w-auto">
                   <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder={t('invoices.filter_by_label')}
@@ -828,8 +896,9 @@ const Invoices = () => {
                   />
                   {labelFilter && (
                     <button
-                      aria-label="Clear label filter"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      type="button"
+                      aria-label={t('invoices.clear_label_filter')}
+                      className="absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
                       onClick={() => { setLabelFilter(''); setPage(1); }}
                     >
                       <X className="w-4 h-4" />
@@ -878,7 +947,7 @@ const Invoices = () => {
                   </ProfessionalButton>
                 </div>
                 {viewMode === 'table' && (
-                  <ColumnPicker columns={INVOICE_COLUMNS} isVisible={isVisible} onToggle={toggle} onReset={reset} hiddenCount={hiddenCount} />
+                  <ColumnPicker columns={pickerColumns} isVisible={isVisible} onToggle={toggle} onReset={reset} hiddenCount={hiddenCount} />
                 )}
               </div>
             </div>
@@ -887,17 +956,19 @@ const Invoices = () => {
             {selectedIds.length > 0 && (
               <div className="dashboard-highlight-item flex flex-col md:flex-row items-center justify-between p-4 bg-gradient-to-r from-primary/10 to-primary/5 border border-primary/30 rounded-xl shadow-sm gap-4 slide-in">
                 <div className="flex items-center gap-3">
-                  <div className="h-2 w-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_rgba(var(--primary),0.5)]"></div>
-                  <span className="text-sm font-bold text-foreground">
-                    {selectedIds.length} invoice{selectedIds.length !== 1 ? 's' : ''} selected
-                  </span>
+                  <div role="status" className="text-sm text-foreground">
+                    <div className="whitespace-nowrap font-bold">{t('invoices.selected', { count: selectedIds.length })}</div>
+                    {selectedHiddenCount > 0 && (
+                      <div className="text-warning">{t('invoices.selected_not_shown', { count: selectedHiddenCount })}</div>
+                    )}
+                  </div>
                   <ProfessionalButton
                     variant="ghost"
                     size="sm"
                     onClick={() => setSelectedIds([])}
                     className="h-8 text-xs hover:bg-primary/10 transition-colors"
                   >
-                    Clear
+                    {t('invoices.clear_selection')}
                   </ProfessionalButton>
                 </div>
 
@@ -906,6 +977,7 @@ const Invoices = () => {
                     <Tag className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                     <Input
                       placeholder={t('invoices.bulk_label_placeholder')}
+                      aria-label={t('invoices.bulk_label_placeholder')}
                       value={bulkLabel}
                       onChange={(e) => setBulkLabel(e.target.value)}
                       className="pl-8 h-9 text-sm border-primary/20 focus:border-primary/40 bg-background/50"
@@ -923,15 +995,15 @@ const Invoices = () => {
                           invalidateInvoices();
                           setSelectedIds([]);
                           setBulkLabel('');
-                          toast.success('Labels added');
+                          toast.success(t('invoices.labels_added'));
                         } catch (e: any) {
-                          toast.error(e?.message || 'Failed to add label');
+                          toast.error(e?.message || t('invoices.labelAddFailed'));
                         }
                       }}
                       className="h-9 px-3 gap-1.5"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Add
+                      {t('invoices.bulk_label_add')}
                     </ProfessionalButton>
 
                     <ProfessionalButton
@@ -944,15 +1016,15 @@ const Invoices = () => {
                           invalidateInvoices();
                           setSelectedIds([]);
                           setBulkLabel('');
-                          toast.success('Labels removed');
+                          toast.success(t('invoices.labels_removed'));
                         } catch (e: any) {
-                          toast.error(e?.message || 'Failed to remove label');
+                          toast.error(e?.message || t('invoices.labelRemoveFailed'));
                         }
                       }}
                       className="h-9 px-3 gap-1.5"
                     >
                       <Minus className="h-3.5 w-3.5" />
-                      Remove
+                      {t('invoices.bulk_label_remove')}
                     </ProfessionalButton>
                   </div>
 
@@ -962,11 +1034,11 @@ const Invoices = () => {
                     variant="outline"
                     size="sm"
                     onClick={handleBulkRunReview}
-                    disabled={!canPerformAction || loading}
+                    disabled={!canPerformAction || isBulkLoading}
                     className="h-9 px-3 gap-1.5 shadow-sm border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary"
                   >
                     <Wand className="w-3.5 h-3.5" />
-                    Run Review
+                    {t('invoices.review.trigger')}
                   </ProfessionalButton>
 
                   <ProfessionalButton
@@ -977,7 +1049,7 @@ const Invoices = () => {
                     className="h-9 px-3 gap-1.5 shadow-sm"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Delete Selected
+                    {t('invoices.delete_selected')}
                   </ProfessionalButton>
                 </div>
               </div>
@@ -985,7 +1057,7 @@ const Invoices = () => {
 
             {/* Content */}
             {loading ? (
-              <div className="flex justify-center items-center h-40">
+              <div role="status" className="flex justify-center items-center h-40">
                 <div className="flex flex-col items-center gap-4">
                   <div className="relative w-12 h-12">
                     <Loader2 className="h-12 w-12 animate-spin text-primary/60" />
@@ -1000,101 +1072,119 @@ const Invoices = () => {
               </div>
             ) : filteredInvoices.length > 0 ? (
               viewMode === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                  {filteredInvoices.map((invoice) => {
-                    const cardProps = {
-                      invoice,
-                      onClone: handleCloneInvoice,
-                      onDelete: handleDeleteInvoice,
-                      canPerformActions: canPerformAction,
-                      selected: selectedIds.includes(invoice.id),
-                      onSelectionChange: (selected: boolean) => {
+                <div aria-busy={isPlaceholderData} className={cn("grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4 transition-opacity", isPlaceholderData && "opacity-60")}>
+                  {filteredInvoices.map((invoice) => (
+                    <InvoiceCard
+                      key={invoice.id}
+                      invoice={invoice}
+                      timezone={timezone}
+                      onClone={handleCloneInvoice}
+                      onDelete={handleDeleteInvoice}
+                      onShare={setShareInvoiceId}
+                      review={renderReview(invoice)}
+                      canPerformActions={canPerformAction}
+                      selected={selectedIds.includes(invoice.id)}
+                      onSelectionChange={(selected) => {
                         if (selected) {
                           setSelectedIds(prev => Array.from(new Set([...prev, invoice.id])));
                         } else {
                           setSelectedIds(prev => prev.filter(x => x !== invoice.id));
                         }
-                      }
-                    };
-                    return (
-                      <InvoiceCard
-                        key={invoice.id}
-                        invoice={invoice}
-                        onClone={handleCloneInvoice}
-                        onDelete={handleDeleteInvoice}
-                        canPerformActions={canPerformAction}
-                        selected={selectedIds.includes(invoice.id)}
-                        onSelectionChange={(selected) => {
-                          if (selected) {
-                            setSelectedIds(prev => Array.from(new Set([...prev, invoice.id])));
-                          } else {
-                            setSelectedIds(prev => prev.filter(x => x !== invoice.id));
-                          }
-                        }}
-                      />
-                    );
-                  })}
+                      }}
+                    />
+                  ))}
                 </div>
               ) : (
-                <div className="rounded-xl border border-border/50 overflow-hidden shadow-sm">
+                <div aria-busy={isPlaceholderData} className={cn("isolate overflow-hidden rounded-xl border border-border/50 bg-card shadow-sm transition-opacity [&_td]:px-2.5 [&_th]:whitespace-nowrap [&_th]:px-2.5", isPlaceholderData && "opacity-60")}>
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-gradient-to-r from-muted/50 to-muted/30 hover:bg-gradient-to-r hover:from-muted/50 hover:to-muted/30 border-b border-border/50">
-                        <TableHead className="w-[40px]">
+                      <TableRow className="border-b border-border/50">
+                        {canPerformAction && <TableHead className="w-10">
                           <Checkbox
                             checked={selectedVisibleCount === 0 ? false : selectedVisibleCount === filteredInvoices.length ? true : "indeterminate"}
                             onCheckedChange={(v) => {
                               if (v) setSelectedIds(prev => Array.from(new Set([...prev, ...filteredInvoices.map(x => x.id)])));
                               else setSelectedIds(prev => prev.filter(id => !filteredInvoices.some(invoice => invoice.id === id)));
                             }}
-                            aria-label="Select all"
+                            aria-label={t('invoices.select_all')}
                           />
-                        </TableHead>
+                        </TableHead>}
                         {isVisible('id') && <TableHead className="font-bold text-foreground">{t('common.id')}</TableHead>}
-                        <TableHead className="font-bold text-foreground">{t('invoices.table.invoice')}</TableHead>
+                        <TableHead className="font-bold text-foreground" {...sortProps('number')}>{t('invoices.table.invoice')}</TableHead>
                         <TableHead className="font-bold text-foreground">{t('invoices.table.client')}</TableHead>
-                        {isVisible('labels') && <TableHead className="font-bold text-foreground">{t('common.labels')}</TableHead>}
-                        {isVisible('due_date') && <TableHead className="font-bold text-foreground">{t('invoices.table.due_date')}</TableHead>}
-                        {isVisible('total_paid') && <TableHead className="text-right font-bold text-foreground">{t('invoices.table.total_paid')}</TableHead>}
-                        {isVisible('outstanding_balance') && <TableHead className="text-right font-bold text-foreground">{t('invoices.table.outstanding_balance')}</TableHead>}
                         <TableHead className="font-bold text-foreground">{t('invoices.table.status')}</TableHead>
+                        {isVisible('due_date') && <TableHead className="font-bold text-foreground" {...sortProps('due_date')}>{t('invoices.table.due_date')}</TableHead>}
+                        {isVisible('total') && <TableHead className="text-right font-bold text-foreground" {...sortProps('amount')}>{t('invoices.table.total')}</TableHead>}
+                        {isVisible('total_paid') && <TableHead className="text-right font-bold text-foreground">{t('invoices.table.total_paid')}</TableHead>}
+                        {isVisible('outstanding_balance') && <TableHead className="text-right font-bold text-foreground" {...sortProps('outstanding')}>{t('invoices.table.outstanding')}</TableHead>}
+                        {isVisible('invoice_date') && <TableHead className="font-bold text-foreground" {...sortProps('created_at')}>{t('invoices.table.invoice_date')}</TableHead>}
+                        {isVisible('labels') && <TableHead className="font-bold text-foreground">{t('common.labels')}</TableHead>}
                         {isVisible('review') && <TableHead className="font-bold text-foreground">{t('invoices.review.title')}</TableHead>}
                         {isVisible('statement') && <TableHead className="font-bold text-foreground">{t('invoices.table.statement')}</TableHead>}
-                        {isVisible('created_at_by') && <TableHead className="font-bold text-foreground">{t('invoices.table.created_at_by')}</TableHead>}
-                        <TableHead className="sticky right-0 z-30 w-[88px] bg-muted/80 text-center font-bold text-foreground shadow-[-6px_0_10px_-6px_hsl(var(--foreground)/0.35)]">{t('invoices.table.actions')}</TableHead>
+                        {isVisible('created_by') && <TableHead className="font-bold text-foreground">{t('invoices.table.created_by')}</TableHead>}
+                        {canPerformAction && <TableHead className="z-30 w-16 bg-muted text-center font-bold text-foreground sm:sticky sm:right-0">
+                          <span className="sr-only">{t('invoices.table.actions')}</span>
+                        </TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredInvoices.map((invoice) => (
-                        <TableRow key={invoice.id} className="hover:bg-muted/50 transition-all duration-200 border-b border-border/30">
-                          <TableCell>
+                      {filteredInvoices.map((invoice) => {
+                        const outstanding = invoice.amount - (invoice.paid_amount || 0);
+                        const isSelected = selectedIds.includes(invoice.id);
+                        return (
+                        <TableRow key={invoice.id} data-state={isSelected ? 'selected' : undefined} className="group data-[state=selected]:!bg-primary/10">
+                          {canPerformAction && <TableCell>
                             <Checkbox
-                              checked={selectedIds.includes(invoice.id)}
+                              checked={isSelected}
                               onCheckedChange={(v) => {
                                 if (v) setSelectedIds(prev => Array.from(new Set([...prev, invoice.id])));
                                 else setSelectedIds(prev => prev.filter(x => x !== invoice.id));
                               }}
-                              aria-label={`Select invoice ${invoice.id}`}
+                              aria-label={t('invoices.select_named', { number: invoice.number })}
                             />
-                          </TableCell>
+                          </TableCell>}
                           {isVisible('id') && <TableCell className="font-mono text-xs text-muted-foreground">{invoice.id}</TableCell>}
-                          <TableCell className="font-semibold text-foreground">
-                            <span className="inline-flex items-center gap-2">
-                              <FileText className="h-4 w-4 text-primary/60" />
-                              <span>{invoice.number}</span>
-                            </span>
+                          <TableCell className="whitespace-nowrap font-semibold">
+                            <Link
+                              to={`/invoices/view/${invoice.id}`}
+                              className="inline-flex min-h-8 items-center rounded-sm text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {invoice.number}
+                            </Link>
                           </TableCell>
-                          <TableCell className="text-foreground font-medium">{invoice.client_name}</TableCell>
+                          <TableCell className="min-w-[120px] max-w-[220px] break-words font-medium text-foreground">{invoice.client_name}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className={cn('whitespace-nowrap', getStatusConfig(invoice.status).className)}>
+                              {t(`invoices.status.${invoice.status}`)}
+                            </Badge>
+                          </TableCell>
+                          {isVisible('due_date') && <TableCell className="whitespace-nowrap text-muted-foreground">{showDate(invoice.due_date)}</TableCell>}
+                          {isVisible('total') && <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-foreground">
+                            <CurrencyDisplay amount={invoice.amount} currency={invoice.currency} />
+                          </TableCell>}
+                          {isVisible('total_paid') && <TableCell className="whitespace-nowrap text-right tabular-nums text-foreground">
+                            <CurrencyDisplay amount={invoice.paid_amount || 0} currency={invoice.currency} />
+                          </TableCell>}
+                          {isVisible('outstanding_balance') && <TableCell className="whitespace-nowrap text-right tabular-nums">
+                            {invoice.status === 'cancelled' ? (
+                              <span className="text-muted-foreground">—</span>
+                            ) : (
+                              <span className={outstanding > 0 ? 'text-warning font-semibold' : 'text-success font-semibold'}>
+                                <CurrencyDisplay amount={outstanding} currency={invoice.currency} />
+                              </span>
+                            )}
+                          </TableCell>}
+                          {isVisible('invoice_date') && <TableCell className="whitespace-nowrap text-muted-foreground">{showDate(invoice.created_at)}</TableCell>}
                           {isVisible('labels') && <TableCell>
-                            <div className="flex flex-wrap gap-1 items-center min-w-[200px]">
+                            <div className="flex flex-wrap gap-1 items-center min-w-[112px] max-w-[220px]">
                               {invoice.labels && invoice.labels.map((label: string, idx: number) => (
                                 <Badge
                                   key={idx}
-                                  variant="secondary"
-                                  className="text-[10px] px-1.5 py-0 h-5 bg-primary/10 text-primary border-primary/20 flex items-center gap-1 group/badge"
+                                  variant="outline"
+                                  className="text-xs py-0 pl-2 pr-0.5 h-6 font-medium bg-primary/10 text-primary border-primary/20 flex items-center gap-1 group/badge"
                                 >
                                   {label}
-                                  <button
+                                  {canPerformAction && <button
                                     aria-label={t('invoices.remove_label_named', { label })}
                                     className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-destructive transition-colors"
                                     onClick={() => {
@@ -1107,12 +1197,13 @@ const Invoices = () => {
                                     }}
                                   >
                                     <X className="h-2.5 w-2.5" />
-                                  </button>
+                                  </button>}
                                 </Badge>
                               ))}
-                              <Input
+                              {canPerformAction && <Input
                                 placeholder={t('expenses.labels.label_placeholder')}
-                                className="w-[100px] h-7 text-[10px] px-2 bg-muted/20 border-border/40 focus:bg-background transition-all"
+                                aria-label={t('invoices.add_label_named', { number: invoice.number })}
+                                className="w-[108px] h-8 text-xs md:text-xs px-2 bg-muted/20 border-border/40 focus:bg-background transition-all"
                                 value={newLabelValueById[invoice.id] || ''}
                                 onChange={(ev) => setNewLabelValueById((prev) => ({ ...prev, [invoice.id]: ev.target.value }))}
                                 onKeyDown={(ev) => {
@@ -1132,54 +1223,10 @@ const Invoices = () => {
                                     });
                                   }
                                 }}
-                              />
+                              />}
                             </div>
                           </TableCell>}
-                          {isVisible('due_date') && <TableCell className="text-muted-foreground text-sm">
-                            {invoice.due_date ? new Date(invoice.due_date).toLocaleDateString(getLocale(), {
-                              timeZone: timezone,
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric'
-                            }) : 'N/A'}
-                          </TableCell>}
-                          {isVisible('total_paid') && <TableCell className="text-right font-semibold text-foreground">
-                            <CurrencyDisplay amount={invoice.paid_amount || 0} currency={invoice.currency} />
-                          </TableCell>}
-                          {isVisible('outstanding_balance') && <TableCell className="text-right">
-                            <span className={(invoice.amount - (invoice.paid_amount || 0)) > 0 ? 'text-warning font-semibold' : 'text-success font-semibold'}>
-                              <CurrencyDisplay amount={invoice.amount - (invoice.paid_amount || 0)} currency={invoice.currency} />
-                            </span>
-                          </TableCell>}
-                          <TableCell>
-                            <Badge
-                              className={
-                                invoice.status === 'paid' ? 'status-paid' :
-                                  invoice.status === 'pending' ? 'status-pending' :
-                                    invoice.status === 'overdue' ? 'status-overdue' :
-                                      invoice.status === 'partially_paid' ? 'status-partially-paid' :
-                                        'bg-muted/50 text-muted-foreground'
-                              }
-                            >
-                              {formatStatus(invoice.status)}
-                            </Badge>
-                          </TableCell>
-                          {isVisible('review') && <TableCell>
-                            <ReviewStatusCell
-                              status={invoice.review_status}
-                              reviewedAt={invoice.reviewed_at}
-                              hasReport={Boolean(invoice.review_result)}
-                              onView={() => handleReviewClick(invoice)}
-                              onRun={() => handleRunReview(invoice.id)}
-                              onCancel={() => handleCancelReview(invoice.id)}
-                              labels={{
-                                view: t('invoices.review.view_report'),
-                                run: t('invoices.review.trigger'),
-                                cancel: t('invoices.review.cancel'),
-                                clear: t('invoices.review.clear_status'),
-                              }}
-                            />
-                          </TableCell>}
+                          {isVisible('review') && <TableCell>{renderReview(invoice)}</TableCell>}
                           {isVisible('statement') && <TableCell>
                             {typeof invoice.statement_id === 'number' && typeof invoice.statement_transaction_id === 'number' ? (
                               <Link to={`/statements?id=${invoice.statement_id}&txn=${invoice.statement_transaction_id}`} className="text-primary hover:underline">#{invoice.statement_transaction_id}</Link>
@@ -1187,25 +1234,10 @@ const Invoices = () => {
                               <span className="text-muted-foreground">{t('expenses.none')}</span>
                             )}
                           </TableCell>}
-                          {isVisible('created_at_by') && <TableCell>
-                            <div className="text-sm">
-                              <div className="text-muted-foreground">
-                                {invoice.created_at ? new Date(invoice.created_at).toLocaleString(getLocale(), {
-                                  timeZone: timezone,
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                }) : 'N/A'}
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {invoice.created_by_username || invoice.created_by_email || t('common.unknown')}
-                              </div>
-                            </div>
+                          {isVisible('created_by') && <TableCell className="text-muted-foreground">
+                            {invoice.created_by_username || invoice.created_by_email || t('common.unknown')}
                           </TableCell>}
-                          <TableCell className="sticky right-0 z-20 bg-background text-center shadow-[-6px_0_10px_-6px_hsl(var(--foreground)/0.25)]">
-                            {canPerformAction && (
+                          {canPerformAction && <TableCell className="z-20 bg-card text-center before:pointer-events-none before:absolute before:inset-0 before:transition-colors before:content-[''] group-even:before:bg-muted/[0.18] group-hover:before:bg-muted/55 group-data-[state=selected]:before:!bg-primary/10 relative sm:sticky sm:right-0 sm:border-l sm:border-border/60">
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button variant="ghost" size="icon" aria-label={t("invoices.actions_for", { number: invoice.number })}>
@@ -1227,7 +1259,7 @@ const Invoices = () => {
                                     <Copy className="mr-2 h-4 w-4" /> {t('invoices.clone')}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem onClick={() => setShareInvoiceId(invoice.id)}>
-                                    <Share2 className="mr-2 h-4 w-4" /> Share
+                                    <Share2 className="mr-2 h-4 w-4" /> {t('invoices.share')}
                                   </DropdownMenuItem>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => handleDeleteInvoice(invoice.id)}>
@@ -1235,10 +1267,10 @@ const Invoices = () => {
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
-                            )}
-                          </TableCell>
+                          </TableCell>}
                         </TableRow>
-                      ))}
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 </div>
@@ -1255,21 +1287,21 @@ const Invoices = () => {
                 {(searchQuery || labelFilter || statusFilter !== 'all') ? (
                   <ProfessionalButton variant="outline" onClick={() => { setSearchQuery(''); setLabelFilter(''); setStatusFilter('all'); setPage(1); }}>{t('invoices.clear_filters')}</ProfessionalButton>
                 ) : canPerformAction && (
-                  <Link to="/invoices/new">
-                    <ProfessionalButton variant="gradient" size="lg" className="shadow-lg">
+                  <ProfessionalButton asChild variant="gradient" size="lg" className="shadow-lg">
+                    <Link to="/invoices/new">
                       <Plus className="h-4 w-4" />
                       {t('invoices.create_your_first_invoice')}
-                    </ProfessionalButton>
-                  </Link>
+                    </Link>
+                  </ProfessionalButton>
                 )}
               </div>
             )}
             {/* Pagination */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 pt-6 border-t border-border/50">
-              <div className="text-sm text-muted-foreground">
+              <div role="status" className="text-sm text-muted-foreground">
                 {t('common.showing_results', { shown: invoices.length, total: totalInvoices })}
               </div>
-              <div className="flex items-center gap-2">
+              <nav aria-label={t('invoices.pagination')} className="flex items-center gap-2">
                 <ProfessionalButton
                   variant="outline"
                   size="sm"
@@ -1280,8 +1312,8 @@ const Invoices = () => {
                   {t('common.previous')}
                 </ProfessionalButton>
                 <div className="flex items-center gap-1">
-                  {Array.from({ length: Math.ceil(totalInvoices / pageSize) }, (_, i) => i + 1)
-                    .filter(p => p === 1 || p === Math.ceil(totalInvoices / pageSize) || Math.abs(p - page) <= 1)
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
                     .map((p, i, arr) => (
                       <div key={p} className="flex items-center">
                         {i > 0 && arr[i - 1] !== p - 1 && <span className="text-muted-foreground px-1">...</span>}
@@ -1289,6 +1321,8 @@ const Invoices = () => {
                           variant={page === p ? "default" : "outline"}
                           size="sm"
                           onClick={() => setPage(p)}
+                          aria-label={t('invoices.go_to_page', { page: p })}
+                          aria-current={page === p ? 'page' : undefined}
                           className={`h-9 w-9 p-0 ${page === p ? 'shadow-md shadow-primary/20' : ''}`}
                         >
                           {p}
@@ -1299,13 +1333,13 @@ const Invoices = () => {
                 <ProfessionalButton
                   variant="outline"
                   size="sm"
-                  onClick={() => setPage(prev => Math.min(Math.ceil(totalInvoices / pageSize), prev + 1))}
-                  disabled={page >= Math.ceil(totalInvoices / pageSize)}
+                  onClick={() => setPage(prev => Math.min(totalPages, prev + 1))}
+                  disabled={page >= totalPages}
                   className="h-9 px-4"
                 >
                   {t('common.next')}
                 </ProfessionalButton>
-              </div>
+              </nav>
             </div>
           </ContentSection>
         </ProfessionalCard >
@@ -1332,7 +1366,7 @@ const Invoices = () => {
           isRejecting={isRejectingReview}
           isRetriggering={isRetriggeringReview}
           type="invoice"
-          readOnly={selectedReviewInvoice?.review_status === 'reviewed' || selectedReviewInvoice?.review_status === 'no_diff'}
+          readOnly={!canPerformAction || selectedReviewInvoice?.review_status === 'reviewed' || selectedReviewInvoice?.review_status === 'no_diff'}
         />
       )}
 
@@ -1388,6 +1422,9 @@ const Invoices = () => {
                 ? t('invoices.delete_single_description')
                 : t('invoices.delete_multiple_description', { count: selectedIds.length })
               }
+              {selectedHiddenCount > 0 && (
+                <span className="mt-2 block font-medium text-warning">{t('invoices.selected_not_shown', { count: selectedHiddenCount })}</span>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
