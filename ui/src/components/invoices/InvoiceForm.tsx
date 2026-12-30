@@ -37,6 +37,9 @@ export interface InvoiceFormState {
   ready: boolean;
   dirty: boolean;
   submitting: boolean;
+  /** What the invoice comes to with the values now in the form. */
+  total: number;
+  currency: string;
 }
 
 interface InvoiceFormProps {
@@ -108,10 +111,12 @@ export function InvoiceForm({
   const { form, loading, submitting } = invoiceForm;
   const ready = !loading && invoiceForm.clients.length > 0;
   const dirty = form.formState.isDirty || attachmentManagement.invoiceAttachments.length > 0;
+  const total = invoiceForm.calculateTotal();
+  const currency = form.watch("currency") || "USD";
 
   useEffect(() => {
-    onStateChange?.({ ready, dirty, submitting });
-  }, [onStateChange, ready, dirty, submitting]);
+    onStateChange?.({ ready, dirty, submitting, total, currency });
+  }, [onStateChange, ready, dirty, submitting, total, currency]);
 
   // An imported PDF can name a client who isn't in the list yet: offer to add them.
   const { setNewClientForm, setShowNewClientDialog } = clientManagement;
@@ -380,7 +385,7 @@ export function InvoiceForm({
             <InvoicePaymentSection
               form={form}
               canEditPayment={canEditPayment}
-              total={invoiceForm.calculateTotal()}
+              total={total}
               savedStatus={invoice?.status}
               savedPaid={invoice?.paid_amount || 0}
               invoiceNumber={invoice?.number}

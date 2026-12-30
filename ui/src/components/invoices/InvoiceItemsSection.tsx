@@ -9,6 +9,7 @@ import { ProfessionalButton } from "@/components/ui/professional-button";
 import { HelpTooltip } from "@/components/onboarding/HelpTooltip";
 import { InventoryItemSelector, SelectedInventoryItem } from "@/components/inventory/InventoryItemSelector";
 import { inventoryApi } from "@/lib/api";
+import { formatCurrencyAmount } from "@/lib/money";
 import { FormValues } from "@/hooks/useInvoiceForm";
 import { InvoiceSectionHeader } from "./InvoiceSectionHeader";
 
@@ -37,6 +38,7 @@ const parseNumber = (value: string) => {
 export function InvoiceItemsSection({ form, isInvoicePaid, submitting }: InvoiceItemsSectionProps) {
   const { t } = useTranslation();
   const items = form.watch("items");
+  const currency = form.watch("currency") || "USD";
   const stockedItems = items.filter((item) => item.inventory_item_id);
 
   const setItems = (next: Item[]) => form.setValue("items", next, { shouldDirty: true });
@@ -174,18 +176,19 @@ export function InvoiceItemsSection({ form, isInvoicePaid, submitting }: Invoice
 
       <div className="space-y-3" data-tour="invoice-items">
         {/* The inputs carry their own names; these headings are for the eye. */}
-        <div aria-hidden="true" className="hidden grid-cols-12 gap-4 px-4 text-sm font-medium text-muted-foreground md:grid">
-          <div className="col-span-6">{t('invoices.item_description')}</div>
+        <div aria-hidden="true" className="hidden grid-cols-12 gap-4 px-4 text-sm font-medium text-muted-foreground lg:grid">
+          <div className="col-span-4 xl:col-span-5">{t('invoices.item_description')}</div>
           <div className="col-span-2 text-right">{t('invoices.quantity')}</div>
-          <div className="col-span-3 text-right">{t('invoices.price')}</div>
+          <div className="col-span-3 text-right xl:col-span-2">{t('invoices.price')}</div>
+          <div className="col-span-2 text-right">{t('invoices.line_total')}</div>
         </div>
 
         {items.map((item, index) => (
           <div
             key={item.id ? `existing-${item.id}` : `new-${index}`}
-            className="grid grid-cols-12 items-start gap-x-3 gap-y-4 rounded-xl border border-border/50 p-4 md:gap-4"
+            className="grid grid-cols-12 items-start gap-x-3 gap-y-4 rounded-xl border border-border/50 p-4 lg:gap-4"
           >
-            <div className="col-span-12 md:col-span-6">
+            <div className="col-span-12 lg:col-span-4 xl:col-span-5">
               <FormField
                 control={form.control}
                 name={`items.${index}.description`}
@@ -220,17 +223,28 @@ export function InvoiceItemsSection({ form, isInvoicePaid, submitting }: Invoice
               />
             </div>
 
-            <div className="col-span-4 md:col-span-2">
-              <div aria-hidden="true" className="mb-1 text-right text-xs text-muted-foreground md:hidden">{t('invoices.quantity')}</div>
+            <div className="col-span-4 lg:col-span-2">
+              <div aria-hidden="true" className="mb-1 text-right text-xs text-muted-foreground lg:hidden">{t('invoices.quantity')}</div>
               {numberField(index, "quantity", t('invoices.quantity'), "0.01")}
             </div>
 
-            <div className="col-span-5 md:col-span-3">
-              <div aria-hidden="true" className="mb-1 text-right text-xs text-muted-foreground md:hidden">{t('invoices.price')}</div>
+            <div className="col-span-5 lg:col-span-3 xl:col-span-2">
+              <div aria-hidden="true" className="mb-1 text-right text-xs text-muted-foreground lg:hidden">{t('invoices.price')}</div>
               {numberField(index, "price", t('invoices.price'), "0")}
             </div>
 
-            <div className="col-span-3 flex justify-end pt-5 md:col-span-1 md:justify-center md:pt-0">
+            {/* On a narrow screen this is the last row of the line, under the fields. */}
+            <p
+              data-testid={`line-total-${index}`}
+              className="order-last col-span-12 flex min-w-0 items-center justify-between gap-2 text-sm lg:order-none lg:col-span-2 lg:h-10 lg:justify-end"
+            >
+              <span className="text-muted-foreground lg:sr-only">{t('invoices.line_total')}</span>
+              <span className="font-medium tabular-nums">
+                {formatCurrencyAmount((Number(item.quantity) || 0) * (Number(item.price) || 0), currency)}
+              </span>
+            </p>
+
+            <div className="col-span-3 flex justify-end pt-5 lg:col-span-1 lg:justify-center lg:pt-0">
               <ProfessionalButton
                 type="button"
                 variant="ghost"
