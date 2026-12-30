@@ -70,36 +70,42 @@ export function InvoiceClientSection({ form, clients, isEdit, isInvoicePaid, onN
         description={t('invoices.client_and_dates_description')}
       />
 
-      <div className="grid grid-cols-1 gap-6">
+      {/* Two full rows on a wide screen: the invoice itself, then who pays and in what. */}
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+        <FormField
+          control={form.control}
+          name="invoiceNumber"
+          render={({ field }) => (
+            <FormItem className="sm:col-span-2 xl:col-span-1">
+              <FormLabel>{t('invoices.invoice_number')}</FormLabel>
+              <FormControl>
+                {/* The number is fixed once the invoice exists; the update endpoint ignores it. */}
+                <Input {...field} disabled={isEdit} />
+              </FormControl>
+              {!isEdit && <FormDescription>{t('invoices.invoice_number_auto_generate')}</FormDescription>}
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {dateField("date", t('invoices.invoice_date'))}
+        {dateField("dueDate", t('invoices.due_date'))}
+
         <FormField
           control={form.control}
           name="client"
           render={({ field }) => (
-            <FormItem data-tour="client-selector">
-              <div className="flex items-center gap-2">
+            <FormItem data-tour="client-selector" className="min-w-0 sm:col-span-2 xl:col-span-1">
+              {/* As tall as a plain label, so the picker lines up with the fields beside it. */}
+              <div className="flex h-6 items-center gap-2">
                 <FormLabel>{t('invoices.client')}</FormLabel>
                 <HelpTooltip content={t('invoices.client_help_content')} title={t('invoices.client_help_title')} />
-              </div>
-              {/* Same columns as the fields below, so the picker lines up with them. */}
-              <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-                <div className="min-w-0">
-                  <FormControl>
-                    <SmartClientSelector
-                      ref={field.ref}
-                      clients={clients}
-                      value={field.value}
-                      onValueChange={(value) => field.onChange(value)}
-                      placeholder={t('invoices.select_a_client')}
-                      disabled={isInvoicePaid}
-                    />
-                  </FormControl>
-                </div>
                 {!isInvoicePaid && (
                   <ProfessionalButton
                     type="button"
-                    variant="outline"
-                    size="lg"
-                    className="sm:justify-self-start"
+                    variant="link"
+                    size="sm"
+                    className="relative ml-auto h-6 gap-1 px-0 text-sm before:absolute before:-inset-2 before:content-['']"
                     onClick={onNewClient}
                     leftIcon={<Plus className="h-4 w-4" />}
                   >
@@ -107,72 +113,61 @@ export function InvoiceClientSection({ form, clients, isEdit, isInvoicePaid, onN
                   </ProfessionalButton>
                 )}
               </div>
+              <FormControl>
+                <SmartClientSelector
+                  ref={field.ref}
+                  clients={clients}
+                  value={field.value}
+                  onValueChange={(value) => field.onChange(value)}
+                  placeholder={t('invoices.select_a_client')}
+                  disabled={isInvoicePaid}
+                />
+              </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
-          {dateField("date", t('invoices.invoice_date'))}
-          {dateField("dueDate", t('invoices.due_date'))}
-
-          <FormField
-            control={form.control}
-            name="invoiceNumber"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('invoices.invoice_number')}</FormLabel>
+        <FormField
+          control={form.control}
+          name="payer"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('invoices.payer')}</FormLabel>
+              <Select value={field.value || "Client"} onValueChange={field.onChange} disabled={isInvoicePaid}>
                 <FormControl>
-                  {/* The number is fixed once the invoice exists; the update endpoint ignores it. */}
-                  <Input {...field} disabled={isEdit} />
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                 </FormControl>
-                {!isEdit && <FormDescription>{t('invoices.invoice_number_auto_generate')}</FormDescription>}
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+                <SelectContent>
+                  <SelectItem value="You">{t('invoices.payer_you')}</SelectItem>
+                  <SelectItem value="Client">{t('invoices.payer_client')}</SelectItem>
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
-          <FormField
-            control={form.control}
-            name="currency"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('invoices.currency')}</FormLabel>
-                <FormControl>
-                  <CurrencySelector
-                    value={field.value || ""}
-                    onValueChange={field.onChange}
-                    placeholder={t('invoices.select_currency')}
-                    disabled={isInvoicePaid}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="payer"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('invoices.payer')}</FormLabel>
-                <Select value={field.value || "Client"} onValueChange={field.onChange} disabled={isInvoicePaid}>
-                  <FormControl>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="You">{t('invoices.payer_you')}</SelectItem>
-                    <SelectItem value="Client">{t('invoices.payer_client')}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </div>
+        <FormField
+          control={form.control}
+          name="currency"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('invoices.currency')}</FormLabel>
+              <FormControl>
+                <CurrencySelector
+                  value={field.value || ""}
+                  onValueChange={field.onChange}
+                  placeholder={t('invoices.select_currency')}
+                  disabled={isInvoicePaid}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
       </div>
     </ProfessionalCard>
   );
