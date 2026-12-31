@@ -185,8 +185,8 @@ class HoldingsRepository:
 
         # Update allowed fields
         allowed_fields = {
-            'security_name', 'security_type', 'asset_class', 'quantity',
-            'cost_basis', 'current_price', 'price_updated_at', 'is_closed',
+            'security_symbol', 'security_name', 'security_type', 'asset_class', 'quantity',
+            'purchase_date', 'currency', 'cost_basis', 'current_price', 'price_updated_at', 'is_closed',
             'imported_price', 'imported_price_date'
         }
 

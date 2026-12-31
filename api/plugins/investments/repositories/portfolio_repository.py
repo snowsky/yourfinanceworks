@@ -131,7 +131,7 @@ class PortfolioRepository:
             return None
 
         # Update allowed fields
-        allowed_fields = {'name', 'portfolio_type', 'target_allocations'}
+        allowed_fields = {'name', 'portfolio_type', 'currency', 'target_allocations'}
         for field, value in updates.items():
             if field in allowed_fields and value is not None:
                 setattr(portfolio, field, value)

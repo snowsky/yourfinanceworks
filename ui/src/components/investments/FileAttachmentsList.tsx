@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ProfessionalCard } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
 import { apiRequest, investmentApi } from '@/lib/api';
+import { canPerformActions } from '@/utils/auth';
 import { toast } from 'sonner';
 import {
   FileText,
@@ -344,6 +345,7 @@ const FileAttachmentsList: React.FC<FileAttachmentsListProps> = ({
                   >
                     <Download className="w-4 h-4" />
                   </ProfessionalButton>
+                  {canPerformActions() && <>
                   <ProfessionalButton
                     variant="ghost"
                     size="sm"
@@ -367,6 +369,7 @@ const FileAttachmentsList: React.FC<FileAttachmentsListProps> = ({
                   >
                     <Trash2 className="w-4 h-4" />
                   </ProfessionalButton>
+                  </>}
                 </div>
               </div>
             </div>

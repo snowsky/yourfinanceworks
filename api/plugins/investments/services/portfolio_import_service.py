@@ -1371,7 +1371,7 @@ class PortfolioImportService:
         quantity = self._to_amount(holding_data.get("quantity"), "quantity", 8)
         cost_basis = self._to_amount(holding_data.get("cost_basis"), "cost basis", 2)
         try:
-            price = self._to_amount(holding_data.get("market_price"), "market price", 2)
+            price = self._to_amount(holding_data.get("market_price"), "market price", 6)
         except ValueError:
             price = None  # optional: the position itself is still good
         price = price if price and price > 0 else None

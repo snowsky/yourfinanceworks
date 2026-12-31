@@ -5,7 +5,7 @@ import { useLocaleFormatter } from '@/i18n/formatters';
 import {
   Plus, Edit2, Trash2, TrendingUp, TrendingDown,
   DollarSign, Percent, Calendar, AlertCircle,
-  MoreHorizontal, Eye, ExternalLink, ArrowUpRight, ArrowDownRight,
+  MoreHorizontal, Eye, ArrowUpRight, ArrowDownRight,
   ArrowRight, RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -29,40 +29,22 @@ import {
 } from "@/components/ui/alert-dialog";
 import { api, investmentApi } from '@/lib/api';
 import { toast } from 'sonner';
+import { formatPrice, refreshPortfolio, type Holding } from '@/lib/investmentForm';
 import { cn } from '@/lib/utils';
+import { canPerformActions } from '@/utils/auth';
 import CreateHoldingDialog from './CreateHoldingDialog';
 import EditHoldingDialog from './EditHoldingDialog';
 
-interface Holding {
-  id: number;
-  portfolio_id: number;
-  security_symbol: string;
-  security_name?: string;
-  security_type: string;
-  asset_class: string;
-  quantity: number;
-  cost_basis: number;
-  purchase_date: string;
-  currency?: string;
-  current_price?: number;
-  price_updated_at?: string;
-  imported_price?: number;
-  imported_price_date?: string;
-  is_closed: boolean;
-  average_cost_per_share: number;
-  current_value: number;
-  unrealized_gain_loss: number;
-  created_at: string;
-  updated_at: string;
-}
-
 interface HoldingsListProps {
   portfolioId: number;
+  /** The portfolio's base currency; new positions are recorded in it. */
+  currency: string;
 }
 
-const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
+const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId, currency: portfolioCurrency }) => {
   const queryClient = useQueryClient();
-  const { t } = useTranslation('investments');
+  const { t, i18n } = useTranslation('investments');
+  const canEdit = canPerformActions();
   const formatter = useLocaleFormatter();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [editingHolding, setEditingHolding] = useState<Holding | null>(null);
@@ -91,9 +73,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
       toast.success(
         `Prices updated: ${result.success} succeeded, ${result.failed} failed (${result.total} total)`
       );
-      queryClient.invalidateQueries({ queryKey: ['holdings', portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ['portfolio', portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ['holdings-price-status'] });
+      refreshPortfolio(queryClient, portfolioId);
     },
     onError: (error: any) => {
       toast.error(error instanceof Error ? error.message : 'Failed to refresh prices');
@@ -105,8 +85,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
     mutationFn: (holdingId: number) => api.delete(`/investments/holdings/${holdingId}`),
     onSuccess: () => {
       toast.success(t('holdings.holding_deleted_successfully'));
-      queryClient.invalidateQueries({ queryKey: ['holdings', portfolioId] });
-      queryClient.invalidateQueries({ queryKey: ['portfolio', portfolioId] });
+      refreshPortfolio(queryClient, portfolioId);
       setDeletingHolding(null);
     },
     onError: (error: any) => {
@@ -188,7 +167,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
               </ProfessionalCardDescription>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          {canEdit && <div className="flex items-center gap-2">
             <ProfessionalButton
               onClick={() => refreshPricesMutation.mutate()}
               disabled={refreshPricesMutation.isPending}
@@ -203,7 +182,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
               <Plus className="w-4 h-4 mr-2" />
               {t('holdings.add_position')}
             </ProfessionalButton>
-          </div>
+          </div>}
         </ProfessionalCardHeader>
         <div className="p-0">
         {activeHoldings.length === 0 ? (
@@ -215,10 +194,10 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
             <p className="text-muted-foreground max-w-sm mx-auto mb-8">
               {t('holdings.start_building_portfolio')}
             </p>
-            <ProfessionalButton onClick={() => setShowCreateDialog(true)} variant="secondary" className="rounded-xl px-8 shadow-md">
+            {canEdit && <ProfessionalButton onClick={() => setShowCreateDialog(true)} variant="secondary" className="rounded-xl px-8 shadow-md">
               <Plus className="w-4 h-4 mr-2" />
               {t('holdings.add_first_holding')}
-            </ProfessionalButton>
+            </ProfessionalButton>}
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto rounded-xl border border-border/50 shadow-inner bg-card/30">
@@ -229,11 +208,11 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
                   <TableHead className="font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.type')}</TableHead>
                   <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.position')}</TableHead>
                   <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.currency')}</TableHead>
-                  <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">Statement Price</TableHead>
-                  <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">Current Price</TableHead>
-                  <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">Stmt / Current Value</TableHead>
+                  <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.statement_price')}</TableHead>
+                  <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.current_price')}</TableHead>
+                  <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.statement_current_value')}</TableHead>
                   <TableHead className="text-right font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.total_gl')}</TableHead>
-                  <TableHead className="text-right pr-6 font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{t('holdings.actions')}</TableHead>
+                  <TableHead className="text-right pr-6 font-bold uppercase tracking-wider text-[10px] text-muted-foreground">{canEdit && t('holdings.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -276,7 +255,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
                         <div className="flex flex-col items-end">
                           {holding.imported_price != null ? (
                             <>
-                              <span className="font-bold text-sm tracking-tight">{formatCurrency(holding.imported_price, holding.currency)}</span>
+                              <span className="font-bold text-sm tracking-tight">{formatPrice(holding.imported_price, holding.currency, i18n.language)}</span>
                               {holding.imported_price_date && (
                                 <span className="text-[10px] text-muted-foreground opacity-60">{holding.imported_price_date}</span>
                               )}
@@ -292,9 +271,9 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
                         <div className="flex flex-col items-end">
                           {holding.current_price != null ? (
                             <>
-                              <span className="font-bold text-sm tracking-tight">{formatCurrency(holding.current_price, holding.currency)}</span>
+                              <span className="font-bold text-sm tracking-tight">{formatPrice(holding.current_price, holding.currency, i18n.language)}</span>
                               {holding.price_updated_at && (
-                                <span className="text-[10px] text-muted-foreground opacity-60">Live</span>
+                                <span className="text-[10px] text-muted-foreground opacity-60">{t('holdings.live')}</span>
                               )}
                             </>
                           ) : (
@@ -329,7 +308,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
                         </div>
                       </TableCell>
                       <TableCell className="text-right pr-6">
-                        <DropdownMenu>
+                        {canEdit && <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" aria-label={t('common.actions_for', { ns: 'translation', name: holding.security_symbol })} className="h-8 w-8 rounded-lg group-hover:bg-primary/10 group-hover:text-primary transition-all">
                               <MoreHorizontal className="h-4 w-4" />
@@ -339,9 +318,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
                             <DropdownMenuItem className="rounded-lg m-1 cursor-pointer" onClick={() => setEditingHolding(holding)}>
                               <Edit2 className="w-4 h-4 mr-2 opacity-60" /> {t('holdings.edit_position')}
                             </DropdownMenuItem>
-                            <DropdownMenuItem className="rounded-lg m-1 cursor-pointer">
-                              <ExternalLink className="w-4 h-4 mr-2 opacity-60" /> {t('holdings.market_insights')}
-                            </DropdownMenuItem>
+                            {/* TODO: Market Insights is hidden until it does something, see docs/todos/investment-market-insights-todo.md */}
                             <DropdownMenuItem
                               className="rounded-lg m-1 cursor-pointer text-destructive focus:text-destructive"
                               onClick={() => setDeletingHolding(holding)}
@@ -349,7 +326,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
                               <Trash2 className="w-4 h-4 mr-2 opacity-60" /> {t('holdings.remove_position')}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
-                        </DropdownMenu>
+                        </DropdownMenu>}
                       </TableCell>
                     </TableRow>
                   );
@@ -426,6 +403,7 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
       {/* Dialogs */}
       <CreateHoldingDialog
         portfolioId={portfolioId}
+        currency={portfolioCurrency}
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
       />
@@ -443,19 +421,19 @@ const HoldingsList: React.FC<HoldingsListProps> = ({ portfolioId }) => {
       <AlertDialog open={!!deletingHolding} onOpenChange={(open) => !open && setDeletingHolding(null)}>
         <AlertDialogContent className="rounded-3xl border-border/50 shadow-2xl scale-in duration-300">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-2xl font-bold tracking-tight">{t('Remove Position?')}</AlertDialogTitle>
+            <AlertDialogTitle className="text-2xl font-bold tracking-tight">{t('form.remove_title')}</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground leading-relaxed">
-              {t('Are you sure you want to remove {{symbol}} from your portfolio? This action will permanently delete all transaction history for this holding.', { symbol: deletingHolding?.security_symbol })}
+              {t('form.remove_description', { symbol: deletingHolding?.security_symbol })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
-            <AlertDialogCancel className="rounded-xl font-semibold">{t('Cancel')}</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-xl font-semibold">{t('create_portfolio.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="rounded-xl font-semibold bg-destructive hover:bg-destructive/90 shadow-lg shadow-destructive/20"
               onClick={() => deletingHolding && deleteHoldingMutation.mutate(deletingHolding.id)}
               disabled={deleteHoldingMutation.isPending}
             >
-              {deleteHoldingMutation.isPending ? t('Removing...') : t('Remove Position')}
+              {deleteHoldingMutation.isPending ? t('form.removing') : t('holdings.remove_position')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

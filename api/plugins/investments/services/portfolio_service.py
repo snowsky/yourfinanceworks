@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session
 from decimal import Decimal
 import logging
 
-from ..models import AssetClass, InvestmentPortfolio, PortfolioType
+from ..models import AssetClass, InvestmentHolding, InvestmentPortfolio, InvestmentTransaction, PortfolioType
 from ..exceptions import PortfolioHasHoldingsError
 from ..repositories.portfolio_repository import PortfolioRepository
 from ..repositories.holdings_repository import HoldingsRepository
 from ..repositories.file_attachment_repository import FileAttachmentRepository
 from ..schemas import PortfolioCreate, PortfolioUpdate, PortfolioResponse
+from core.exceptions.base import ValidationError
 from core.models.database import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -189,6 +190,16 @@ class PortfolioService:
                 raise ValueError(f"Invalid portfolio type: {updates.portfolio_type}")
             update_dict['portfolio_type'] = updates.portfolio_type
 
+        # Amounts are not converted, so the currency is only open while there are none
+        if updates.currency is not None:
+            portfolio = self.portfolio_repo.get_by_id(portfolio_id, tenant_id)
+            if portfolio and updates.currency != portfolio.currency:
+                if self.has_amounts(portfolio_id):
+                    raise ValidationError(
+                        "The base currency can't be changed once the portfolio has positions or transactions"
+                    )
+                update_dict['currency'] = updates.currency
+
         # Add target allocations if provided
         if updates.target_allocations is not None:
             # Stored as JSON, which has no enum keys or decimals
@@ -203,6 +214,13 @@ class PortfolioService:
 
         # Perform the update
         return self.portfolio_repo.update(portfolio_id, tenant_id, **update_dict)
+
+    def has_amounts(self, portfolio_id: int) -> bool:
+        """Whether any holding (open or closed) or transaction is recorded in the portfolio."""
+        return any(
+            self.db.query(model.id).filter(model.portfolio_id == portfolio_id).first()
+            for model in (InvestmentHolding, InvestmentTransaction)
+        )
 
     def delete_portfolio(
         self,

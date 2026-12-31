@@ -3,241 +3,143 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Wallet, Info, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { PageHeader, ContentSection } from '@/components/ui/professional-layout';
 import { ProfessionalCard } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { investmentApi, InvestmentPortfolio } from '@/lib/api';
-import { toast } from 'sonner';
-import FileUploadDialog from '@/components/investments/FileUploadDialog';
-import FileAttachmentsList from '@/components/investments/FileAttachmentsList';
+import { focusFirstError, PortfolioFields } from '@/components/investments/InvestmentFields';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { getErrorMessage, investmentApi } from '@/lib/api';
+import {
+  isChanged, serverFieldErrors, validatePortfolio, type FieldErrors, type PortfolioValues,
+} from '@/lib/investmentForm';
+
+const PREFIX = 'new-portfolio';
+const FIELDS = ['name', 'portfolio_type', 'currency'];
+const EMPTY: PortfolioValues = { name: '', portfolio_type: 'taxable', currency: 'USD' };
+const TIPS = ['use_specific_names', 'portfolios_can_be_archived', 'multi_currency_support'];
 
 const CreatePortfolio: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useTranslation('investments');
+  const { t: tc } = useTranslation();
+  const [values, setValues] = useState(EMPTY);
+  const [errors, setErrors] = useState<FieldErrors>({});
 
-  const [formData, setFormData] = useState({
-    name: '',
-    portfolio_type: 'taxable' as 'taxable' | 'retirement' | 'business',
-    currency: 'USD'
-  });
-  const [createdPortfolioId, setCreatedPortfolioId] = useState<number | null>(null);
+  const fail = (found: FieldErrors) => {
+    setErrors(found);
+    focusFirstError(PREFIX, found, FIELDS);
+  };
 
-  const createPortfolioMutation = useMutation<InvestmentPortfolio, unknown, typeof formData>({
-    mutationFn: (data: typeof formData) => investmentApi.create(data),
-    onSuccess: async (portfolio) => {
+  const createPortfolio = useMutation({
+    mutationFn: () => investmentApi.create({ ...values, name: values.name.trim() }),
+    onSuccess: ({ portfolio }) => {
       toast.success(t('portfolio.portfolio_created_successfully'));
-      setCreatedPortfolioId(portfolio.id);
-
-      // Invalidate portfolios list to refresh
-      await queryClient.invalidateQueries({ queryKey: ['portfolios'] });
-
-      // Navigate to portfolios page immediately
-      navigate('/investments');
-
-      // Optionally show file upload dialog for new portfolio
-      // setShowFileUploadDialog(true);
+      queryClient.invalidateQueries({ queryKey: ['portfolios'] });
+      navigate(`/investments/portfolio/${portfolio.id}`, { replace: true });
     },
-    onError: (error: any) => {
-      const errorMessage = error?.response?.data?.detail || t('portfolio.failed_to_create_portfolio');
-      toast.error(errorMessage);
-    }
+    onError: (error) => {
+      toast.error(getErrorMessage(error, tc));
+      fail(serverFieldErrors(error, FIELDS));
+    },
   });
+
+  const { leave, unsavedDialog } = useUnsavedChanges(
+    isChanged(values, EMPTY) && !createPortfolio.isSuccess, t('form.unsaved_portfolio'),
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim()) {
-      toast.error(t('Portfolio name is required'));
-      return;
-    }
-    createPortfolioMutation.mutate(formData);
+    if (createPortfolio.isPending) return;
+    const found = validatePortfolio(values, t);
+    if (Object.keys(found).length) fail(found);
+    else createPortfolio.mutate();
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700 pb-20">
+    <div className="space-y-8 animate-in fade-in duration-300 pb-20">
       <div className="flex items-center gap-4 mb-2">
         <ProfessionalButton asChild variant="ghost" size="sm" className="rounded-full h-10 w-10 p-0">
-          <Link aria-label={t('translation:common.back', 'Back')} to="/investments">
+          <Link aria-label={tc('common.back', 'Back')} to="/investments">
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </ProfessionalButton>
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground font-medium">{t('Investments')}</span>
-          <span className="text-muted-foreground/30 px-1">/</span>
-          <span className="text-foreground font-semibold">{t('New Portfolio')}</span>
+          <span className="text-muted-foreground font-medium">{t('create_portfolio.investments')}</span>
+          <span aria-hidden="true" className="text-muted-foreground px-1">/</span>
+          <span className="text-foreground font-semibold">{t('create_portfolio.new_portfolio')}</span>
         </div>
       </div>
 
-      <PageHeader
-        title={t('Create New Portfolio')}
-        description={t('Create a new investment portfolio to track your assets, transactions, and performance.')}
-      />
+      <PageHeader title={t('create_portfolio.title')} description={t('create_portfolio.description')} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2">
           <ContentSection>
-            <ProfessionalCard variant="elevated" className="border-border/40 shadow-xl overflow-hidden">
-              <div className="bg-primary/5 p-6 border-b border-primary/10">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 rounded-2xl bg-primary text-primary-foreground shadow-lg">
-                    <Wallet className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-lg">{t('Portfolio Details')}</h3>
-                    <p className="text-sm text-muted-foreground">{t('Enter the basic information for your new investment account.')}</p>
-                  </div>
+            <ProfessionalCard variant="elevated" className="overflow-hidden p-0">
+              <div className="flex items-center gap-4 border-b border-primary/10 bg-primary/5 p-5 sm:p-6">
+                <div className="p-3 rounded-2xl bg-primary text-primary-foreground">
+                  <Wallet className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-lg">{t('create_portfolio.portfolio_details')}</h2>
+                  <p className="text-sm text-muted-foreground">{t('create_portfolio.enter_basic_information')}</p>
                 </div>
               </div>
 
-              <div className="p-8">
-                <form onSubmit={handleSubmit} className="space-y-8">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div className="space-y-3">
-                      <Label htmlFor="name" className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
-                        {t('Portfolio Name')}
-                      </Label>
-                      <Input
-                        id="name"
-                        value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        placeholder={t('e.g., Vanguard Retirement Account')}
-                        className="h-12 rounded-xl border-border/50 focus:ring-primary/20 text-lg font-medium"
-                        required
-                        disabled={createPortfolioMutation.isPending}
-                      />
-                      <p className="text-xs text-muted-foreground">{t('A descriptive name to identify this portfolio.')}</p>
-                    </div>
+              <form noValidate onSubmit={handleSubmit} className="space-y-8 p-5 sm:p-8">
+                <PortfolioFields
+                  prefix={PREFIX}
+                  values={values}
+                  errors={errors}
+                  onChange={(changes) => { setValues((current) => ({ ...current, ...changes })); setErrors({}); }}
+                  disabled={createPortfolio.isPending}
+                  className="md:grid-cols-2 md:gap-8"
+                />
 
-                    <div className="space-y-3">
-                      <Label htmlFor="portfolio_type" className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
-                        {t('Account Type')}
-                      </Label>
-                      <Select
-                        value={formData.portfolio_type}
-                        onValueChange={(value: 'taxable' | 'retirement' | 'business') =>
-                          setFormData({ ...formData, portfolio_type: value })
-                        }
-                        disabled={createPortfolioMutation.isPending}
-                      >
-                        <SelectTrigger className="h-12 rounded-xl border-border/50 text-base">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl shadow-2xl border-border/50">
-                          <SelectItem value="taxable" className="rounded-lg m-1">{t('Taxable Brokerage')}</SelectItem>
-                          <SelectItem value="retirement" className="rounded-lg m-1">{t('Retirement (401k, IRA)')}</SelectItem>
-                          <SelectItem value="business" className="rounded-lg m-1">{t('Business Investment')}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <p className="text-xs text-muted-foreground">{t('Affects tax reporting and performance benchmarks.')}</p>
-                    </div>
-
-                    <div className="space-y-3">
-                      <Label htmlFor="currency" className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
-                        {t('Base Currency')}
-                      </Label>
-                      <Select
-                        value={formData.currency}
-                        onValueChange={(value) => setFormData({ ...formData, currency: value })}
-                        disabled={createPortfolioMutation.isPending}
-                      >
-                        <SelectTrigger className="h-12 rounded-xl border-border/50 text-base">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl">
-                          <SelectItem value="USD">USD - US Dollar</SelectItem>
-                          <SelectItem value="EUR">EUR - Euro</SelectItem>
-                          <SelectItem value="GBP">GBP - British Pound</SelectItem>
-                          <SelectItem value="CAD">CAD - Canadian Dollar</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div className="pt-6 border-t border-border/30 flex flex-col sm:flex-row gap-4">
-                    <ProfessionalButton
-                      type="button"
-                      variant="outline"
-                      className="rounded-xl px-8 h-12 flex-1"
-                      onClick={() => navigate('/investments')}
-                      disabled={createPortfolioMutation.isPending}
-                    >
-                      {t('Cancel')}
-                    </ProfessionalButton>
-                    <ProfessionalButton
-                      type="submit"
-                      variant="gradient"
-                      className="rounded-xl px-8 h-12 flex-1 shadow-lg shadow-primary/20"
-                      loading={createPortfolioMutation.isPending}
-                    >
-                      {t('Create Portfolio')}
-                    </ProfessionalButton>
-                  </div>
-                </form>
-              </div>
+                <div className="flex flex-col-reverse gap-4 border-t border-border/50 pt-6 sm:flex-row">
+                  <ProfessionalButton
+                    type="button"
+                    variant="outline"
+                    className="h-12 shrink-0 rounded-xl px-8 sm:flex-1"
+                    onClick={() => leave('/investments')}
+                    disabled={createPortfolio.isPending}
+                  >
+                    {t('create_portfolio.cancel')}
+                  </ProfessionalButton>
+                  <ProfessionalButton
+                    type="submit"
+                    variant="gradient"
+                    className="h-12 shrink-0 rounded-xl px-8 sm:flex-1"
+                    loading={createPortfolio.isPending}
+                  >
+                    {t('create_portfolio.create_portfolio')}
+                  </ProfessionalButton>
+                </div>
+              </form>
             </ProfessionalCard>
           </ContentSection>
         </div>
 
-        <div className="space-y-6">
-          <ProfessionalCard className="border-border/40 bg-muted/20">
-            <h4 className="font-bold mb-4 flex items-center gap-2">
-              <Info className="w-4 h-4 text-primary" />
-              {t('Tips')}
-            </h4>
-            <div className="space-y-4">
-              <div className="flex gap-3">
+        <ProfessionalCard className="self-start border-border/40 bg-muted/20">
+          <h2 className="text-base font-bold mb-4 flex items-center gap-2">
+            <Info className="w-4 h-4 text-primary" />
+            {t('create_portfolio.tips')}
+          </h2>
+          <ul className="space-y-4">
+            {TIPS.map((tip) => (
+              <li key={tip} className="flex gap-3">
                 <CheckCircle2 className="w-5 h-5 text-success flex-shrink-0" />
-                <p className="text-sm text-muted-foreground">
-                  {t('Use specific names like "Fidelity ROTH IRA" for better organization.')}
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <CheckCircle2 className="w-5 h-5 text-success flex-shrink-0" />
-                <p className="text-sm text-muted-foreground">
-                  {t('Portfolios can be archived later if you close the account.')}
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <CheckCircle2 className="w-5 h-5 text-success flex-shrink-0" />
-                <p className="text-sm text-muted-foreground">
-                  {t('Multi-currency support allows tracking international investments.')}
-                </p>
-              </div>
-            </div>
-          </ProfessionalCard>
-
-          <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white shadow-xl relative overflow-hidden">
-            <div className="relative z-10">
-              <h4 className="font-bold mb-2">{t('Why separate portfolios?')}</h4>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                {t('Separating your investments allows for more accurate tax reporting and helps you track specific financial goals independently.')}
-              </p>
-            </div>
-            <div className="absolute top-0 right-0 -mr-4 -mt-4 w-24 h-24 bg-white/5 rounded-full blur-2xl"></div>
-          </div>
-        </div>
+                <p className="text-sm text-muted-foreground">{t(`create_portfolio.${tip}`)}</p>
+              </li>
+            ))}
+          </ul>
+          <h2 className="mt-8 mb-2 text-base font-bold">{t('create_portfolio.why_separate_portfolios')}</h2>
+          <p className="text-sm text-muted-foreground leading-relaxed">{t('create_portfolio.separating_investments')}</p>
+        </ProfessionalCard>
       </div>
-
-      {/* File Upload Dialog - commented out since we navigate immediately */}
-      {/*
-      {createdPortfolioId && (
-        <>
-          <FileUploadDialog
-            portfolioId={createdPortfolioId}
-            open={showFileUploadDialog}
-            onOpenChange={setShowFileUploadDialog}
-            onUploadSuccess={handleFileUploadComplete}
-          />
-
-          <ContentSection>
-              <FileAttachmentsList portfolioId={createdPortfolioId} />
-            </ContentSection>
-          </>
-        )}
-      */}
+      {unsavedDialog}
     </div>
   );
 };

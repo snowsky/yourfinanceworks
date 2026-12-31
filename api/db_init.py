@@ -364,6 +364,18 @@ def ensure_tenant_required_columns(tenant_db_url: str, tenant_id: int) -> bool:
                         text("CREATE INDEX IF NOT EXISTS ix_clients_owner_user_id ON clients (owner_user_id)")
                     )
                     conn.commit()
+
+            # investment_holdings: prices need more than two decimals (mirrors alembic 033).
+            if conn.dialect.name == "postgresql" and "investment_holdings" in inspector.get_table_names():
+                for column in inspector.get_columns("investment_holdings"):
+                    if column["name"] in ("current_price", "imported_price") and column["type"].scale == 2:
+                        logger.info(f"[tenant {tenant_id}] Widening investment_holdings.{column['name']}")
+                        # Rewrites the table: rather retry at the next start than wait for a busy worker
+                        conn.execute(text("SET LOCAL lock_timeout = '10s'"))
+                        conn.execute(
+                            text(f"ALTER TABLE investment_holdings ALTER COLUMN {column['name']} TYPE NUMERIC(22, 6)")
+                        )
+                        conn.commit()
         return True
     except Exception as e:
         logger.error(f"[tenant {tenant_id}] Error ensuring tenant columns: {e}")
