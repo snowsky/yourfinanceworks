@@ -1,39 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api } from '@/lib/api';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-
-interface Holding {
-  id: number;
-  portfolio_id: number;
-  security_symbol: string;
-  security_name?: string;
-  security_type: string;
-  asset_class: string;
-  quantity: number;
-  cost_basis: number;
-  purchase_date: string;
-  current_price?: number;
-  price_updated_at?: string;
-  is_closed: boolean;
-  average_cost_per_share: number;
-  current_value: number;
-  unrealized_gain_loss: number;
-  created_at: string;
-  updated_at: string;
-}
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Field, focusFirstError, HOLDING_FIELDS, HoldingFields, INVESTMENT_DIALOG, InvestmentDialogButtons,
+  InvestmentDialogHeader,
+} from '@/components/investments/InvestmentFields';
+import { useDialogGuard } from '@/hooks/useDialogGuard';
+import { useLocaleFormatter } from '@/i18n/formatters';
+import { api, getErrorMessage } from '@/lib/api';
+import {
+  formatPrice, isChanged, refreshPortfolio, serverFieldErrors, toHoldingPayload, toHoldingValues,
+  validateHolding, validatePrice, type FieldErrors, type Holding, type HoldingValues,
+} from '@/lib/investmentForm';
 
 interface EditHoldingDialogProps {
   holding: Holding;
@@ -42,306 +24,158 @@ interface EditHoldingDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const SECURITY_TYPES = [
-  { value: 'stock', label: 'Stock' },
-  { value: 'bond', label: 'Bond' },
-  { value: 'mutual_fund', label: 'Mutual Fund' },
-  { value: 'etf', label: 'ETF' },
-  { value: 'cash', label: 'Cash' },
-];
+const PREFIX = 'edit-holding';
+const priceText = (holding: Holding) => (holding.current_price == null ? '' : String(holding.current_price));
 
-const ASSET_CLASSES = [
-  { value: 'stocks', label: 'Stocks' },
-  { value: 'bonds', label: 'Bonds' },
-  { value: 'cash', label: 'Cash' },
-  { value: 'real_estate', label: 'Real Estate' },
-  { value: 'commodities', label: 'Commodities' },
-];
-
-const EditHoldingDialog: React.FC<EditHoldingDialogProps> = ({
-  holding,
-  portfolioId,
-  open,
-  onOpenChange,
-}) => {
+const EditHoldingDialog: React.FC<EditHoldingDialogProps> = ({ holding, portfolioId, open, onOpenChange }) => {
   const queryClient = useQueryClient();
-  const [formData, setFormData] = useState({
-    security_name: holding.security_name || '',
-    security_type: holding.security_type,
-    asset_class: holding.asset_class,
-    quantity: holding.quantity.toString(),
-    cost_basis: holding.cost_basis.toString(),
+  const { t, i18n } = useTranslation('investments');
+  const { t: tc } = useTranslation();
+  const formatter = useLocaleFormatter();
+
+  // What the server holds; each save answers with the new state.
+  const [saved, setSaved] = useState(holding);
+  const [values, setValues] = useState(() => toHoldingValues(holding));
+  const [price, setPrice] = useState(() => priceText(holding));
+  const [errors, setErrors] = useState<FieldErrors>({});
+
+  const detailsChanged = isChanged(values, toHoldingValues(saved));
+  const priceChanged = price !== priceText(saved);
+  const close = () => onOpenChange(false);
+  const { requestClose, unsavedDialog } = useDialogGuard(
+    detailsChanged || priceChanged, t('form.unsaved_position'), close,
+  );
+
+  const change = (changes: Partial<HoldingValues>) => {
+    setValues((current) => ({ ...current, ...changes }));
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([name]) => !(name in changes))));
+  };
+
+  const fail = (found: FieldErrors) => {
+    setErrors(found);
+    focusFirstError(PREFIX, found, [...HOLDING_FIELDS, 'current_price']);
+  };
+
+  const onError = (error: unknown) => {
+    toast.error(getErrorMessage(error, tc));
+    fail(serverFieldErrors(error, [...HOLDING_FIELDS, 'current_price']));
+  };
+
+  const updateHolding = useMutation({
+    mutationFn: () => api.put<Holding>(`/investments/holdings/${holding.id}`, toHoldingPayload(values)),
+    onSuccess: (updated) => {
+      toast.success(t('edit_holding.holding_updated_successfully'));
+      refreshPortfolio(queryClient, portfolioId);
+      // A price typed in the other tab is not saved yet: stay open for it.
+      if (!priceChanged) return close();
+      setSaved(updated);
+      setValues(toHoldingValues(updated));
+    },
+    onError,
   });
 
-  const [priceData, setPriceData] = useState({
-    current_price: holding.current_price?.toString() || '',
+  const updatePrice = useMutation({
+    mutationFn: () => api.put<Holding>(`/investments/holdings/${holding.id}/price`, { current_price: price }),
+    onSuccess: (updated) => {
+      toast.success(t('form.price_saved'));
+      refreshPortfolio(queryClient, portfolioId);
+      if (!detailsChanged) return close();
+      setSaved(updated);
+      setPrice(priceText(updated));
+    },
+    onError,
   });
 
-  useEffect(() => {
-    setFormData({
-      security_name: holding.security_name || '',
-      security_type: holding.security_type,
-      asset_class: holding.asset_class,
-      quantity: holding.quantity.toString(),
-      cost_basis: holding.cost_basis.toString(),
-    });
-    setPriceData({
-      current_price: holding.current_price?.toString() || '',
-    });
-  }, [holding, open]);
+  const saving = updateHolding.isPending || updatePrice.isPending;
 
-  const updateHoldingMutation = useMutation({
-    mutationFn: async (data: typeof formData) => {
-      const payload = {
-        ...data,
-        quantity: parseFloat(data.quantity),
-        cost_basis: parseFloat(data.cost_basis),
-      };
-      await api.put(`/investments/holdings/${holding.id}`, payload);
-    },
-    onSuccess: () => {
-      toast.success('Holding updated successfully');
-      queryClient.invalidateQueries({ queryKey: ['holdings', portfolioId] });
-      onOpenChange(false);
-    },
-    onError: (error: any) => {
-      const errorMessage = error?.response?.data?.detail || 'Failed to update holding';
-      toast.error(errorMessage);
-    },
-  });
-
-  const updatePriceMutation = useMutation({
-    mutationFn: async (data: typeof priceData) => {
-      const payload = {
-        current_price: parseFloat(data.current_price),
-      };
-      // Use PUT instead of PATCH since the API client doesn't have patch method
-      await api.put(`/investments/holdings/${holding.id}/price`, payload);
-    },
-    onSuccess: () => {
-      toast.success('Price updated successfully');
-      queryClient.invalidateQueries({ queryKey: ['holdings', portfolioId] });
-    },
-    onError: (error: any) => {
-      const errorMessage = error?.response?.data?.detail || 'Failed to update price';
-      toast.error(errorMessage);
-    },
-  });
-
-  const handleUpdateHolding = (e: React.FormEvent) => {
+  const submit = (validate: () => FieldErrors, save: () => void) => (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!formData.quantity || parseFloat(formData.quantity) <= 0) {
-      toast.error('Quantity must be greater than 0');
-      return;
-    }
-    if (!formData.cost_basis || parseFloat(formData.cost_basis) <= 0) {
-      toast.error('Cost basis must be greater than 0');
-      return;
-    }
-
-    updateHoldingMutation.mutate(formData);
+    if (saving) return;
+    const found = validate();
+    if (Object.keys(found).length) fail(found);
+    else save();
   };
 
-  const handleUpdatePrice = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!priceData.current_price || parseFloat(priceData.current_price) <= 0) {
-      toast.error('Price must be greater than 0');
-      return;
-    }
-
-    updatePriceMutation.mutate(priceData);
-  };
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(amount);
-  };
+  const currency = saved.currency || 'USD';
+  const quantity = Number(values.quantity);
+  const averageCost = quantity > 0 && Number(values.cost_basis) > 0 ? Number(values.cost_basis) / quantity : null;
+  const gain = Number(saved.unrealized_gain_loss);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle>Edit Holding</DialogTitle>
-          <DialogDescription>
-            {holding.security_symbol} - {holding.security_name || 'No name'}
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); }}>
+        <DialogContent className={`${INVESTMENT_DIALOG} sm:max-w-[600px]`}>
+          <InvestmentDialogHeader
+            title={t('holdings.edit_position')}
+            description={[saved.security_symbol, saved.security_name].filter(Boolean).join(' · ')}
+          />
 
-        <Tabs defaultValue="details" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="details">Details</TabsTrigger>
-            <TabsTrigger value="price">Price</TabsTrigger>
-          </TabsList>
+          <Tabs defaultValue="details" className="p-5 sm:p-8">
+            <TabsList className="mb-6 grid w-full grid-cols-2">
+              <TabsTrigger value="details">{t('form.details_tab')}</TabsTrigger>
+              <TabsTrigger value="price">{t('form.price_tab')}</TabsTrigger>
+            </TabsList>
 
-          {/* Details Tab */}
-          <TabsContent value="details" className="space-y-4">
-            <form onSubmit={handleUpdateHolding} className="space-y-4">
-              {/* Security Name */}
-              <div className="space-y-2">
-                <Label htmlFor="name">Security Name</Label>
-                <Input
-                  id="name"
-                  placeholder="e.g., Apple Inc."
-                  value={formData.security_name}
-                  onChange={(e) => setFormData({ ...formData, security_name: e.target.value })}
+            <TabsContent value="details" className="mt-0">
+              <form noValidate onSubmit={submit(() => validateHolding(values, t), updateHolding.mutate)} className="space-y-6">
+                <HoldingFields
+                  prefix={PREFIX} values={values} errors={errors} onChange={change} disabled={saving} showCurrency
                 />
-              </div>
-
-              {/* Security Type */}
-              <div className="space-y-2">
-                <Label htmlFor="type">Security Type</Label>
-                <Select
-                  value={formData.security_type}
-                  onValueChange={(value) =>
-                    setFormData({ ...formData, security_type: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SECURITY_TYPES.map((type) => (
-                      <SelectItem key={type.value} value={type.value}>
-                        {type.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Asset Class */}
-              <div className="space-y-2">
-                <Label htmlFor="asset-class">Asset Class</Label>
-                <Select
-                  value={formData.asset_class}
-                  onValueChange={(value) =>
-                    setFormData({ ...formData, asset_class: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ASSET_CLASSES.map((assetClass) => (
-                      <SelectItem key={assetClass.value} value={assetClass.value}>
-                        {assetClass.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Quantity */}
-              <div className="space-y-2">
-                <Label htmlFor="quantity">Quantity</Label>
-                <Input
-                  id="quantity"
-                  type="number"
-                  step="0.0001"
-                  value={formData.quantity}
-                  onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-                  required
-                />
-              </div>
-
-              {/* Cost Basis */}
-              <div className="space-y-2">
-                <Label htmlFor="cost-basis">Total Cost Basis</Label>
-                <Input
-                  id="cost-basis"
-                  type="number"
-                  step="0.01"
-                  value={formData.cost_basis}
-                  onChange={(e) => setFormData({ ...formData, cost_basis: e.target.value })}
-                  required
-                />
-              </div>
-
-              {/* Info */}
-              <div className="bg-primary/10 p-3 rounded text-sm text-primary">
-                <p>Average cost per share: {formatCurrency(holding.average_cost_per_share)}</p>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-4 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={updateHoldingMutation.isPending}
-                >
-                  {updateHoldingMutation.isPending ? 'Updating...' : 'Update Holding'}
-                </Button>
-              </div>
-            </form>
-          </TabsContent>
-
-          {/* Price Tab */}
-          <TabsContent value="price" className="space-y-4">
-            <form onSubmit={handleUpdatePrice} className="space-y-4">
-              {/* Current Price */}
-              <div className="space-y-2">
-                <Label htmlFor="current-price">Current Price per Share</Label>
-                <Input
-                  id="current-price"
-                  type="number"
-                  step="0.01"
-                  placeholder="e.g., 150.50"
-                  value={priceData.current_price}
-                  onChange={(e) => setPriceData({ current_price: e.target.value })}
-                  required
-                />
-              </div>
-
-              {/* Info */}
-              <div className="space-y-2 bg-muted p-3 rounded text-sm">
-                <p>
-                  <span className="font-medium">Current Value:</span> {formatCurrency(holding.current_value)}
-                </p>
-                <p>
-                  <span className="font-medium">Unrealized Gain/Loss:</span>{' '}
-                  <span className={holding.unrealized_gain_loss >= 0 ? 'text-success' : 'text-destructive'}>
-                    {formatCurrency(holding.unrealized_gain_loss)}
-                  </span>
-                </p>
-                {holding.price_updated_at && (
-                  <p>
-                    <span className="font-medium">Last Updated:</span>{' '}
-                    {new Date(holding.price_updated_at).toLocaleString()}
+                {averageCost !== null && (
+                  <p className="rounded-xl bg-muted p-3 text-sm">
+                    {t('form.average_cost')}:{' '}
+                    <span className="font-medium tabular-nums">{formatPrice(averageCost, values.currency, i18n.language)}</span>
                   </p>
                 )}
-              </div>
+                <InvestmentDialogButtons
+                  submitLabel={t('form.save_changes')} saving={updateHolding.isPending} onCancel={requestClose}
+                />
+              </form>
+            </TabsContent>
 
-              {/* Actions */}
-              <div className="flex gap-4 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
+            <TabsContent value="price" className="mt-0">
+              <form noValidate onSubmit={submit(() => validatePrice(price, t), updatePrice.mutate)} className="space-y-6">
+                <Field
+                  id={`${PREFIX}-current_price`} label={`${t('form.current_price')} (${currency})`} required
+                  error={errors.current_price} hint={t('form.current_price_hint')}
                 >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={updatePriceMutation.isPending}
-                >
-                  {updatePriceMutation.isPending ? 'Updating...' : 'Update Price'}
-                </Button>
-              </div>
-            </form>
-          </TabsContent>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
+                  {(control) => (
+                    <Input
+                      {...control}
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min="0"
+                      value={price}
+                      onChange={(e) => { setPrice(e.target.value); setErrors({}); }}
+                      className="h-12 rounded-xl text-base tabular-nums md:text-sm"
+                      aria-required="true"
+                      disabled={saving}
+                    />
+                  )}
+                </Field>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-muted p-3 text-sm [&>dd]:text-right [&>dd]:tabular-nums">
+                  <dt>{t('form.current_value')}</dt>
+                  <dd className="font-medium">{formatter.formatCurrency(Number(saved.current_value), currency)}</dd>
+                  <dt>{t('form.unrealized_gain')}</dt>
+                  <dd className="font-medium">{formatter.formatCurrency(gain, currency)}</dd>
+                  {saved.price_updated_at && (
+                    <>
+                      <dt>{t('portfolio.last_updated')}</dt>
+                      <dd>{new Date(saved.price_updated_at).toLocaleString(i18n.language)}</dd>
+                    </>
+                  )}
+                </dl>
+                <InvestmentDialogButtons
+                  submitLabel={t('form.save_price')} saving={updatePrice.isPending} onCancel={requestClose}
+                />
+              </form>
+            </TabsContent>
+          </Tabs>
+        </DialogContent>
+      </Dialog>
+      {unsavedDialog}
+    </>
   );
 };
 

@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiRequest } from './_base';
+import { API_BASE_URL, apiRequest, getTenantId } from './_base';
 
 export interface InvestmentPortfolio {
   id: number;
@@ -8,6 +8,8 @@ export interface InvestmentPortfolio {
   is_archived: boolean;
   currency: string;
   holdings_count?: number;
+  /** Set when one portfolio is loaded: it holds amounts, so its currency is fixed. */
+  currency_locked?: boolean;
   total_value?: number;
   total_cost?: number;
   target_allocations?: Record<string, number>;
@@ -136,7 +138,8 @@ export const investmentApi = {
 
   get: (id: number) => apiRequest<InvestmentPortfolio>(`/investments/portfolios/${id}`),
 
-  create: (data: any) => apiRequest<InvestmentPortfolio>('/investments/portfolios', {
+  create: (data: Pick<InvestmentPortfolio, 'name' | 'portfolio_type' | 'currency'>) =>
+    apiRequest<{ portfolio: InvestmentPortfolio; attachment: null }>('/investments/portfolios', {
     method: 'POST',
     body: JSON.stringify(data),
   }),

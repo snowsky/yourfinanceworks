@@ -35,7 +35,7 @@ describe('inline defaultValue fallbacks', () => {
 // t('key') with no fallback: a missing key would show its code name on screen.
 const PLAIN_CALL = /(?<![\w.])t\(\s*(['"])([A-Za-z_]\w*(?:\.\w+)+)\1\s*[,)]\s*([^\n]{0,120})/g;
 // Plugin screens read their own locale files through a namespace.
-const NAMESPACED = /useTranslation\(\s*['"]/;
+const NAMESPACED = /(?:useTranslation\(|TFunction<)\s*['"]/;
 
 describe('translation keys without a fallback', () => {
   it('all exist in en.json', () => {

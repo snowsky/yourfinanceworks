@@ -199,7 +199,10 @@ export async function apiRequest<T>(
       // Throw error with status and response properties
       const error = new Error(errorMessage) as any;
       error.status = response.status;
-      error.response = { status: response.status, data: errorData };
+      // A list of validation problems is not text; callers show `detail` as text, which crashed the page.
+      const problems = Array.isArray(errorData.detail) ? errorData.detail : null;
+      if (problems) error.fieldErrors = problems;
+      error.response = { status: response.status, data: problems ? { ...errorData, detail: errorMessage } : errorData };
       throw error;
     }
 

@@ -31,7 +31,11 @@
     "actions": "Actions",
     "asset_class": "Classe d'Actif",
     "closed_gl": "Gain/Perte Fermé",
-    "exit_date": "Date de Sortie"
+    "exit_date": "Date de Sortie",
+    "statement_price": "Prix du Relevé",
+    "current_price": "Prix Actuel",
+    "statement_current_value": "Valeur du Relevé / Actuelle",
+    "live": "En direct"
   },
   "portfolio": {
     "title": "Portefeuille",
@@ -124,7 +128,10 @@
     "quick_actions": "Actions Rapides",
     "generate_performance_report": "Générer un Rapport de Performance",
     "asset_rebalancing_tool": "Outil de Rééquilibrage d'Actifs",
-    "portfolio_restored_successfully": "Portefeuille restauré avec succès"
+    "portfolio_restored_successfully": "Portefeuille restauré avec succès",
+    "restore": "Restaurer",
+    "view_details": "Voir les Détails",
+    "delete": "Supprimer"
   },
   "create_holding": {
     "title": "Ajouter une Nouvelle Position",
@@ -351,14 +358,14 @@
     "portfolio_name": "Nom du Portefeuille",
     "descriptive_name": "Un nom descriptif pour identifier ce portefeuille.",
     "account_type": "Type de Compte",
-    "affects_tax_reporting": "Affecte la déclaration fiscale et les repères de performance.",
+    "affects_tax_reporting": "Sert à filtrer vos portefeuilles et figure dans les exports.",
     "base_currency": "Devise de Base",
     "cancel": "Annuler",
     "create_portfolio": "Créer un Portefeuille",
     "tips": "Conseils",
     "use_specific_names": "Utilisez des noms spécifiques comme \"Fidelity ROTH IRA\" pour une meilleure organisation.",
     "portfolios_can_be_archived": "Les portefeuilles peuvent être archivés ultérieurement si vous fermez le compte.",
-    "multi_currency_support": "Le support multi-devises permet de suivre les investissements internationaux.",
+    "multi_currency_support": "Choisissez la devise de base maintenant : elle est fixe dès que le portefeuille contient des positions.",
     "why_separate_portfolios": "Pourquoi des portefeuilles séparés ?",
     "separating_investments": "Séparer vos investissements permet une déclaration fiscale plus précise et vous aide à suivre les objectifs financiers spécifiques indépendamment.",
     "taxable_brokerage": "Courtage Imposable",
@@ -368,5 +375,51 @@
     "portfolio_name_required": "Le nom du portefeuille est requis",
     "investments": "Investissements",
     "new_portfolio": "Nouveau Portefeuille"
+  },
+  "form": {
+    "edit_portfolio_description": "Modifiez le nom, le type de compte ou la devise de base.",
+    "add_position_description": "Enregistrez une position dans ce portefeuille.",
+    "save_changes": "Enregistrer les modifications",
+    "save_price": "Enregistrer le cours",
+    "price_saved": "Cours mis à jour",
+    "delete": "Supprimer",
+    "currency_hint": "Les totaux sont affichés dans cette devise. Elle est fixe dès que le portefeuille contient des positions.",
+    "currency_locked": "Fixe, car ce portefeuille contient déjà des positions.",
+    "position_currency_hint": "Corrigez-la ici si elle est erronée. Les montants ne sont pas convertis et le cours actuel est effacé.",
+    "symbol_placeholder": "p. ex., AAPL",
+    "security_name_placeholder": "p. ex., Apple Inc.",
+    "total_cost": "Coût total",
+    "total_cost_hint": "Ce que vous avez payé pour toute la position.",
+    "quantity_invalid": "Saisissez une quantité supérieure à 0",
+    "cost_invalid": "Saisissez un coût total d'au moins 0,01",
+    "price_invalid": "Saisissez un cours supérieur à 0",
+    "date_required": "Saisissez la date d'achat",
+    "date_future": "La date d'achat ne peut pas être dans le futur",
+    "average_cost": "Coût moyen par part",
+    "details_tab": "Détails",
+    "price_tab": "Cours",
+    "current_price": "Cours actuel par part",
+    "current_price_hint": "L'actualisation des prix le remplace si un cours en direct est trouvé.",
+    "current_value": "Valeur actuelle",
+    "unrealized_gain": "Plus/moins-value latente",
+    "unsaved_position": "Vos modifications de cette position n'ont pas été enregistrées.",
+    "unsaved_portfolio": "Vos modifications de ce portefeuille n'ont pas été enregistrées.",
+    "remove_title": "Supprimer la position ?",
+    "remove_description": "Supprimer {{symbol}} de ce portefeuille ? Son historique de transactions sera aussi définitivement supprimé.",
+    "removing": "Suppression...",
+    "security_type_options": {
+      "stock": "Action",
+      "bond": "Obligation",
+      "mutual_fund": "Fonds commun de placement",
+      "etf": "ETF",
+      "cash": "Liquidités"
+    },
+    "asset_class_options": {
+      "stocks": "Actions",
+      "bonds": "Obligations",
+      "cash": "Liquidités",
+      "real_estate": "Immobilier",
+      "commodities": "Matières premières"
+    }
   }
 }

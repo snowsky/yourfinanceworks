@@ -31,7 +31,11 @@
     "actions": "Acciones",
     "asset_class": "Clase de Activo",
     "closed_gl": "Ganancia/Pérdida Cerrada",
-    "exit_date": "Fecha de Salida"
+    "exit_date": "Fecha de Salida",
+    "statement_price": "Precio del Extracto",
+    "current_price": "Precio Actual",
+    "statement_current_value": "Valor del Extracto / Actual",
+    "live": "En vivo"
   },
   "portfolio": {
     "title": "Portafolio",
@@ -124,7 +128,10 @@
     "quick_actions": "Acciones Rápidas",
     "generate_performance_report": "Generar Informe de Rendimiento",
     "asset_rebalancing_tool": "Herramienta de Reequilibrio de Activos",
-    "portfolio_restored_successfully": "Portafolio restaurado exitosamente"
+    "portfolio_restored_successfully": "Portafolio restaurado exitosamente",
+    "restore": "Restaurar",
+    "view_details": "Ver Detalles",
+    "delete": "Eliminar"
   },
   "create_holding": {
     "title": "Añadir Nueva Posición",
@@ -351,14 +358,14 @@
     "portfolio_name": "Nombre del Portafolio",
     "descriptive_name": "Un nombre descriptivo para identificar este portafolio.",
     "account_type": "Tipo de Cuenta",
-    "affects_tax_reporting": "Afecta la presentación fiscal y los puntos de referencia de rendimiento.",
+    "affects_tax_reporting": "Sirve para filtrar tus portafolios y aparece en las exportaciones.",
     "base_currency": "Moneda Base",
     "cancel": "Cancelar",
     "create_portfolio": "Crear Portafolio",
     "tips": "Consejos",
     "use_specific_names": "Usa nombres específicos como \"Fidelity ROTH IRA\" para mejor organización.",
     "portfolios_can_be_archived": "Los portafolios pueden archivarse más tarde si cierras la cuenta.",
-    "multi_currency_support": "El soporte de múltiples monedas permite seguir inversiones internacionales.",
+    "multi_currency_support": "Elige la moneda base ahora: queda fija cuando el portafolio tiene posiciones.",
     "why_separate_portfolios": "¿Por qué portafolios separados?",
     "separating_investments": "Separar tus inversiones permite una presentación fiscal más precisa y te ayuda a seguir objetivos financieros específicos de forma independiente.",
     "taxable_brokerage": "Corretaje Gravable",
@@ -368,5 +375,51 @@
     "portfolio_name_required": "El nombre del portafolio es requerido",
     "investments": "Inversiones",
     "new_portfolio": "Nuevo Portafolio"
+  },
+  "form": {
+    "edit_portfolio_description": "Cambia el nombre, el tipo de cuenta o la moneda base.",
+    "add_position_description": "Registra una posición en este portafolio.",
+    "save_changes": "Guardar cambios",
+    "save_price": "Guardar precio",
+    "price_saved": "Precio actualizado",
+    "delete": "Eliminar",
+    "currency_hint": "Los totales se muestran en esta moneda. Queda fija cuando el portafolio tiene posiciones.",
+    "currency_locked": "Fija, porque este portafolio ya tiene posiciones.",
+    "position_currency_hint": "Corrígela aquí si es incorrecta. Los importes no se convierten y se borra el precio actual.",
+    "symbol_placeholder": "p. ej., AAPL",
+    "security_name_placeholder": "p. ej., Apple Inc.",
+    "total_cost": "Costo total",
+    "total_cost_hint": "Lo que pagaste por toda la posición.",
+    "quantity_invalid": "Introduce una cantidad mayor que 0",
+    "cost_invalid": "Introduce un costo total de al menos 0,01",
+    "price_invalid": "Introduce un precio mayor que 0",
+    "date_required": "Introduce la fecha de compra",
+    "date_future": "La fecha de compra no puede ser futura",
+    "average_cost": "Costo medio por acción",
+    "details_tab": "Detalles",
+    "price_tab": "Precio",
+    "current_price": "Precio actual por acción",
+    "current_price_hint": "Al actualizar los precios se reemplaza si hay un precio de mercado.",
+    "current_value": "Valor actual",
+    "unrealized_gain": "Ganancia/pérdida no realizada",
+    "unsaved_position": "Tus cambios en esta posición no se han guardado.",
+    "unsaved_portfolio": "Tus cambios en este portafolio no se han guardado.",
+    "remove_title": "¿Eliminar posición?",
+    "remove_description": "¿Eliminar {{symbol}} de este portafolio? También se borrará de forma permanente su historial de transacciones.",
+    "removing": "Eliminando...",
+    "security_type_options": {
+      "stock": "Acción",
+      "bond": "Bono",
+      "mutual_fund": "Fondo de inversión",
+      "etf": "ETF",
+      "cash": "Efectivo"
+    },
+    "asset_class_options": {
+      "stocks": "Acciones",
+      "bonds": "Bonos",
+      "cash": "Efectivo",
+      "real_estate": "Bienes raíces",
+      "commodities": "Materias primas"
+    }
   }
 }

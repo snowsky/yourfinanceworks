@@ -27,12 +27,15 @@ import {
 import { PageHeader, ContentSection, EmptyState } from '@/components/ui/professional-layout';
 import { ProfessionalCard, MetricCard } from '@/components/ui/professional-card';
 import { ProfessionalButton } from '@/components/ui/professional-button';
+import { canPerformActions, isAdmin } from '@/utils/auth';
 import { investmentApi, InvestmentPortfolio, DeletedPortfolio } from '@/lib/api';
 import { toast } from 'sonner';
 import { cn, formatDate } from '@/lib/utils';
 
 const InvestmentDashboard: React.FC = () => {
   const { t } = useTranslation('investments');
+  const canEdit = canPerformActions();
+  const canErase = isAdmin();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [translationsReady, setTranslationsReady] = useState(false);
@@ -286,12 +289,14 @@ const InvestmentDashboard: React.FC = () => {
                 {t('portfolio.analytics')}
               </Link>
             </ProfessionalButton>
-            <ProfessionalButton asChild variant="default" className="shadow-lg shadow-primary/20 font-bold px-6">
-              <Link to="/investments/portfolio/new">
-                <Plus className="w-4 h-4 mr-2" />
-                {t('portfolio.new_portfolio')}
-              </Link>
-            </ProfessionalButton>
+            {canEdit && (
+              <ProfessionalButton asChild variant="default" className="shadow-lg shadow-primary/20 font-bold px-6">
+                <Link to="/investments/portfolio/new">
+                  <Plus className="w-4 h-4 mr-2" />
+                  {t('portfolio.new_portfolio')}
+                </Link>
+              </ProfessionalButton>
+            )}
           </div>
         </div>
       </div>
@@ -315,7 +320,7 @@ const InvestmentDashboard: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                {totalDeletedCount > 0 && (
+                {canErase && totalDeletedCount > 0 && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -356,25 +361,31 @@ const InvestmentDashboard: React.FC = () => {
                             {getPortfolioTypeLabel(portfolio.portfolio_type)}
                           </Badge>
                         </div>
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 rounded-lg hover:bg-primary/10 hover:text-primary"
-                            onClick={() => handleRestore(portfolio.id)}
-                            title={t('Restore')}
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 rounded-lg hover:bg-destructive/10 hover:text-destructive"
-                            onClick={() => setPermanentDeleteId(portfolio.id)}
-                            title={t('portfolio.delete_permanently')}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                        <div className="flex gap-1">
+                          {canEdit && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 rounded-lg hover:bg-primary/10 hover:text-primary"
+                              onClick={() => handleRestore(portfolio.id)}
+                              title={t('portfolio.restore')}
+                              aria-label={t('portfolio.restore')}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                          {canErase && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 rounded-lg hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() => setPermanentDeleteId(portfolio.id)}
+                              title={t('portfolio.delete_permanently')}
+                              aria-label={t('portfolio.delete_permanently')}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </div>
                       <div className="mt-auto pt-3 border-t border-border/10 flex items-center justify-between">
@@ -518,14 +529,14 @@ const InvestmentDashboard: React.FC = () => {
                 <Button variant="outline" onClick={() => updateParams({ search: '', type: '', label: '', page: '' })}>
                   Clear Filters
                 </Button>
-              ) : (
+              ) : canEdit ? (
                 <Button asChild>
                   <Link to="/investments/portfolio/new">
                     <Plus className="w-4 h-4 mr-2" />
                     Create Your First Portfolio
                   </Link>
                 </Button>
-              )}
+              ) : undefined}
             />
           ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -536,7 +547,7 @@ const InvestmentDashboard: React.FC = () => {
                   interactive
                   className="group relative overflow-hidden border-border/40 hover:border-primary/30"
                 >
-                  <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="absolute top-0 right-0 p-4">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" aria-label={t('common.actions_for', { ns: 'translation', name: portfolio.name })} className="h-8 w-8 rounded-full bg-background/80 backdrop-blur-sm border border-border/50">
@@ -546,20 +557,22 @@ const InvestmentDashboard: React.FC = () => {
                       <DropdownMenuContent align="end" className="rounded-xl border-border/50 shadow-xl w-48">
                         <DropdownMenuItem asChild className="cursor-pointer rounded-lg m-1">
                           <Link to={`/investments/portfolio/${portfolio.id}`}>
-                            <Eye className="w-4 h-4 mr-2 opacity-60" /> View Details
+                            <Eye className="w-4 h-4 mr-2 opacity-60" /> {t('portfolio.view_details')}
                           </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild className="cursor-pointer rounded-lg m-1">
                           <Link to={`/investments/portfolio/${portfolio.id}/performance`}>
-                            <BarChart3 className="w-4 h-4 mr-2 opacity-60" /> Analytics
+                            <BarChart3 className="w-4 h-4 mr-2 opacity-60" /> {t('portfolio.analytics')}
                           </Link>
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="cursor-pointer text-destructive focus:text-destructive rounded-lg m-1"
-                          onClick={() => setDeleteId(portfolio.id)}
-                        >
-                          <Trash2 className="w-4 h-4 mr-2 opacity-60" /> Delete
-                        </DropdownMenuItem>
+                        {canEdit && (
+                          <DropdownMenuItem
+                            className="cursor-pointer text-destructive focus:text-destructive rounded-lg m-1"
+                            onClick={() => setDeleteId(portfolio.id)}
+                          >
+                            <Trash2 className="w-4 h-4 mr-2 opacity-60" /> {t('portfolio.delete')}
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -624,7 +637,7 @@ const InvestmentDashboard: React.FC = () => {
                   <TableRow className="hover:bg-transparent border-border/50">
                     <TableHead className="py-4 pl-6 font-semibold">{t('portfolio.portfolio_name')}</TableHead>
                     <TableHead className="font-semibold">{t('portfolio.type')}</TableHead>
-                    <TableHead className="font-semibold">{t('portfolio.holdings')}</TableHead>
+                    <TableHead className="font-semibold">{t('portfolio.holdings_count')}</TableHead>
                     <TableHead className="text-right font-semibold">{t('portfolio.value')}</TableHead>
                     <TableHead className="text-right pr-6 font-semibold">{t('portfolio.actions')}</TableHead>
                   </TableRow>
@@ -673,14 +686,16 @@ const InvestmentDashboard: React.FC = () => {
                               <BarChart3 className="w-4 h-4" />
                             </Link>
                           </ProfessionalButton>
-                          <ProfessionalButton
-                            variant="ghost"
-                            size="icon"
-                            className="h-9 w-9 rounded-xl hover:bg-destructive/10 hover:text-destructive"
-                            onClick={() => setDeleteId(portfolio.id)}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </ProfessionalButton>
+                          {canEdit && (
+                            <ProfessionalButton
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 rounded-xl hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() => setDeleteId(portfolio.id)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </ProfessionalButton>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -719,17 +734,19 @@ const InvestmentDashboard: React.FC = () => {
             {t('portfolio.strategic_actions')}
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <ProfessionalCard variant="elevated" className="group p-6 hover:border-primary/40 transition-colors">
-              <Link to="/investments/portfolio/new" className="flex flex-col gap-4">
-                <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
-                  <Plus className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">{t('portfolio.expand_portfolio')}</h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{t('portfolio.expand_portfolio_description')}</p>
-                </div>
-              </Link>
-            </ProfessionalCard>
+            {canEdit && (
+              <ProfessionalCard variant="elevated" className="group p-6 hover:border-primary/40 transition-colors">
+                <Link to="/investments/portfolio/new" className="flex flex-col gap-4">
+                  <div className="p-3 rounded-2xl bg-primary/10 text-primary w-fit group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-sm">
+                    <Plus className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">{t('portfolio.expand_portfolio')}</h3>
+                    <p className="text-sm text-muted-foreground leading-relaxed">{t('portfolio.expand_portfolio_description')}</p>
+                  </div>
+                </Link>
+              </ProfessionalCard>
+            )}
 
             <ProfessionalCard variant="elevated" className="group p-6 hover:border-primary/40 transition-colors">
               <Link to="/investments/analytics" className="flex flex-col gap-4">

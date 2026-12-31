@@ -8,12 +8,31 @@ and provide clear API documentation.
 
 from pydantic import BaseModel, Field, validator, root_validator
 from typing import Optional, List, Dict, Any, Union
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from decimal import Decimal
 from enum import Enum
 
 # Import the enums from models
 from .models import PortfolioType, SecurityType, AssetClass, TransactionType, DividendType
+
+
+def _check_purchase_date(value: Optional[date]) -> Optional[date]:
+    """Refuse future dates, by the user's calendar rather than the server's.
+
+    The server runs on UTC; it can already be tomorrow where the user is.
+    """
+    if value is not None and value > date.today() + timedelta(days=1):
+        raise ValueError('Purchase date cannot be in the future')
+    return value
+
+
+def _clean_symbol(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        raise ValueError('Security symbol is required')
+    return value
 
 
 # Base schemas with common fields
@@ -44,6 +63,9 @@ class PortfolioUpdate(BaseModel):
     """Schema for updating a portfolio"""
     name: Optional[str] = Field(None, min_length=1, max_length=100, description="Portfolio name")
     portfolio_type: Optional[PortfolioType] = Field(None, description="Portfolio type")
+    currency: Optional[str] = Field(
+        None, pattern=r"^[A-Z]{3}$", description="Portfolio currency code; fixed once the portfolio has positions"
+    )
     target_allocations: Optional[Dict[AssetClass, Decimal]] = Field(None, description="Target allocation weights (0-100)")
 
     @validator('target_allocations')
@@ -63,6 +85,7 @@ class PortfolioResponse(PortfolioBase, TimestampMixin):
     is_archived: bool
     currency: str = Field(default="USD", description="Portfolio currency code")
     holdings_count: Optional[int] = Field(None, description="Number of holdings in portfolio")
+    currency_locked: Optional[bool] = Field(None, description="Whether recorded amounts prevent a currency change")
     total_value: Optional[Decimal] = Field(None, description="Total portfolio value")
     total_cost: Optional[Decimal] = Field(None, description="Total cost basis of portfolio")
     target_allocations: Optional[Dict[AssetClass, Decimal]] = Field(None, description="Target allocation weights")
@@ -118,16 +141,22 @@ class HoldingBase(BaseModel):
 
     @validator('purchase_date')
     def validate_not_future_date(cls, v):
-        if v > date.today():
-            raise ValueError('Purchase date cannot be in the future')
-        return v
+        return _check_purchase_date(v)
 
 class HoldingCreate(HoldingBase):
     """Schema for creating a new holding"""
-    pass
+    currency: Optional[str] = Field(
+        None, min_length=3, max_length=3, description="ISO 4217 currency code; the portfolio's currency when left out"
+    )
+
+    @validator('security_symbol')
+    def validate_symbol(cls, v):
+        return _clean_symbol(v)
 
 class HoldingUpdate(BaseModel):
     """Schema for updating a holding"""
+    security_symbol: Optional[str] = Field(None, min_length=1, max_length=20, description="Security symbol")
+    purchase_date: Optional[date] = Field(None, description="Initial purchase date")
     security_name: Optional[str] = Field(None, max_length=200, description="Security name")
     security_type: Optional[SecurityType] = Field(None, description="Security type")
     asset_class: Optional[AssetClass] = Field(None, description="Asset class")
@@ -140,6 +169,14 @@ class HoldingUpdate(BaseModel):
         if v is not None and v <= 0:
             raise ValueError('Must be positive')
         return v
+
+    @validator('security_symbol')
+    def validate_symbol(cls, v):
+        return _clean_symbol(v)
+
+    @validator('purchase_date')
+    def validate_not_future_date(cls, v):
+        return _check_purchase_date(v)
 
 class PriceUpdate(BaseModel):
     """Schema for updating security price"""

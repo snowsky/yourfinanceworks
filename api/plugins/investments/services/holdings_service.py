@@ -11,7 +11,7 @@ ensuring that all business rules are enforced consistently.
 
 from typing import List, Optional
 from decimal import Decimal
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from ..repositories.holdings_repository import HoldingsRepository
@@ -69,15 +69,18 @@ class HoldingsService:
         # Validate holding data
         self._validate_holding_data(holding_data)
 
+        # A position is in its portfolio's currency unless the caller names another one
+        currency = (holding_data.currency or portfolio.currency or "USD").upper()
+
         # Check for duplicate holdings (same symbol and currency in same portfolio)
         existing_holding = self.holdings_repo.get_by_symbol_and_currency(
             portfolio_id=portfolio_id,
             security_symbol=holding_data.security_symbol,
-            currency=holding_data.currency,
+            currency=currency,
             tenant_id=tenant_id
         )
         if existing_holding and not existing_holding.is_closed:
-            raise ValidationError(f"Active holding for {holding_data.security_symbol} ({holding_data.currency}) already exists in this portfolio")
+            raise ValidationError(f"Active holding for {holding_data.security_symbol} ({currency}) already exists in this portfolio")
 
         # Create the holding
         holding = self.holdings_repo.create(
@@ -89,7 +92,7 @@ class HoldingsService:
             quantity=holding_data.quantity,
             cost_basis=holding_data.cost_basis,
             purchase_date=holding_data.purchase_date,
-            currency=holding_data.currency
+            currency=currency
         )
 
         return HoldingResponse.from_orm(holding)
@@ -184,6 +187,27 @@ class HoldingsService:
 
         # Update the holding
         update_dict = holding_data.dict(exclude_unset=True)
+        if update_dict.get("currency"):
+            update_dict["currency"] = update_dict["currency"].upper()
+
+        symbol = update_dict.get("security_symbol") or holding.security_symbol
+        currency = update_dict.get("currency") or holding.currency
+        if (symbol, currency) != (holding.security_symbol, holding.currency):
+            duplicate = self.holdings_repo.get_by_symbol_and_currency(
+                portfolio_id=holding.portfolio_id,
+                security_symbol=symbol,
+                currency=currency,
+                tenant_id=tenant_id
+            )
+            if duplicate and duplicate.id != holding_id:
+                raise ValidationError(f"Active holding for {symbol} ({currency}) already exists in this portfolio")
+            # The current price belongs to the old symbol or currency
+            holding.current_price = None
+            holding.price_updated_at = None
+            if symbol != holding.security_symbol:
+                holding.imported_price = None
+                holding.imported_price_date = None
+
         updated_holding = self.holdings_repo.update(holding_id, tenant_id, **update_dict)
 
         return HoldingResponse.from_orm(updated_holding)
@@ -442,9 +466,6 @@ class HoldingsService:
         """
         self._validate_quantity(holding_data.quantity)
         self._validate_cost_basis(holding_data.cost_basis)
-
-        if holding_data.purchase_date > date.today():
-            raise ValidationError("Purchase date cannot be in the future")
 
     def _validate_quantity(self, quantity: Decimal):
         """

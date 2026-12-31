@@ -32,7 +32,9 @@ import EditPortfolioDialog from '@/components/investments/EditPortfolioDialog';
 import PortfolioAnalytics from '@/components/investments/PortfolioAnalytics';
 import FileAttachmentsList from '@/components/investments/FileAttachmentsList';
 import FileUploadArea from '@/components/investments/FileUploadArea';
+import { InvestmentLoadError } from '@/components/investments/InvestmentLoadError';
 import { cn } from '@/lib/utils';
+import { canPerformActions } from '@/utils/auth';
 import { toast } from 'sonner';
 
 const PortfolioDetail: React.FC = () => {
@@ -42,6 +44,7 @@ const PortfolioDetail: React.FC = () => {
   const portfolioId = parseInt(id || '0', 10);
   const { t, ready } = useTranslation('investments');
   const formatter = useLocaleFormatter();
+  const canEdit = canPerformActions();
 
   const [showEditPortfolio, setShowEditPortfolio] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -67,7 +70,7 @@ const PortfolioDetail: React.FC = () => {
     loadTranslations();
   }, []);
 
-  const { data: portfolio, isLoading: portfolioLoading } = useQuery<InvestmentPortfolio>({
+  const { data: portfolio, isLoading: portfolioLoading, error: portfolioError, refetch, isFetching } = useQuery<InvestmentPortfolio>({
     queryKey: ['portfolio', portfolioId],
     queryFn: () => investmentApi.get(portfolioId),
     enabled: !!portfolioId
@@ -82,12 +85,12 @@ const PortfolioDetail: React.FC = () => {
   const deleteMutation = useMutation({
     mutationFn: () => investmentApi.delete(portfolioId),
     onSuccess: () => {
-      toast.success(t('Portfolio deleted successfully'));
+      toast.success(t('portfolio.portfolio_deleted_successfully'));
       queryClient.invalidateQueries({ queryKey: ['portfolios'] });
       navigate('/investments');
     },
     onError: (error: any) => {
-      const message = error instanceof Error ? error.message : t('Failed to delete portfolio');
+      const message = error instanceof Error ? error.message : t('portfolio.failed_to_delete_portfolio');
       toast.error(message);
     }
   });
@@ -98,7 +101,21 @@ const PortfolioDetail: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center p-12 min-h-[400px] space-y-4">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-        <p className="text-muted-foreground animate-pulse font-medium">{t('Loading portfolio details...')}</p>
+        <p className="text-muted-foreground animate-pulse font-medium">{t('portfolio.loading_portfolio_details')}</p>
+      </div>
+    );
+  }
+
+  if (!portfolio && portfolioError && (portfolioError as { status?: number }).status !== 404) {
+    return (
+      <div className="space-y-4 py-12">
+        <InvestmentLoadError message={t('errors.failed_to_load_portfolio')} retry={() => refetch()} isRetrying={isFetching} />
+        <ProfessionalButton asChild variant="ghost">
+          <Link to="/investments">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            {t('portfolio.back_to_dashboard')}
+          </Link>
+        </ProfessionalButton>
       </div>
     );
   }
@@ -110,13 +127,13 @@ const PortfolioDetail: React.FC = () => {
           <Wallet className="w-12 h-12" />
         </div>
         <div className="text-center space-y-2">
-          <h2 className="text-2xl font-bold">{t('Portfolio Not Found')}</h2>
-          <p className="text-muted-foreground max-w-md">{t('The portfolio you are looking for does not exist or you do not have permission to view it.')}</p>
+          <h2 className="text-2xl font-bold">{t('portfolio.portfolio_not_found')}</h2>
+          <p className="text-muted-foreground max-w-md">{t('portfolio.portfolio_not_found_description')}</p>
         </div>
         <ProfessionalButton asChild variant="outline">
           <Link to="/investments">
             <ArrowLeft className="w-4 h-4 mr-2" />
-            {t('Back to Dashboard')}
+            {t('portfolio.back_to_dashboard')}
           </Link>
         </ProfessionalButton>
       </div>
@@ -149,7 +166,7 @@ const PortfolioDetail: React.FC = () => {
           </Link>
         </ProfessionalButton>
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground font-medium">Investments</span>
+          <span className="text-muted-foreground font-medium">{t('create_portfolio.investments')}</span>
           <span className="text-muted-foreground/30 px-1">/</span>
           <span className="text-foreground font-semibold text-sm px-2 py-0.5 rounded-md bg-muted">{portfolio.name}</span>
         </div>
@@ -161,15 +178,17 @@ const PortfolioDetail: React.FC = () => {
         actions={
           <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-10">
             <ShareButton recordType="portfolio" recordId={portfolio.id} />
-            <ProfessionalButton
-              variant="outline"
-              size="sm"
-              className="rounded-xl border-border/50 text-destructive hover:bg-destructive/5 hover:text-destructive hover:border-destructive/30 transition-all"
-              onClick={() => setShowDeleteConfirm(true)}
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              {t('Delete')}
-            </ProfessionalButton>
+            {canEdit && (
+              <ProfessionalButton
+                variant="outline"
+                size="sm"
+                className="rounded-xl border-border/50 text-destructive hover:bg-destructive/5 hover:text-destructive hover:border-destructive/30 transition-all"
+                onClick={() => setShowDeleteConfirm(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                {t('form.delete')}
+              </ProfessionalButton>
+            )}
           </div>
         }
       >
@@ -243,7 +262,7 @@ const PortfolioDetail: React.FC = () => {
             </div>
 
             <TabsContent value="holdings" className="mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <HoldingsList portfolioId={portfolio.id} />
+              <HoldingsList portfolioId={portfolio.id} currency={portfolio.currency || 'USD'} />
             </TabsContent>
 
             <TabsContent value="transactions" className="mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -256,14 +275,14 @@ const PortfolioDetail: React.FC = () => {
             </TabsContent>
 
             <TabsContent value="imports" className="mt-0 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <FileUploadArea portfolioId={portfolio.id} />
+              {canEdit && <FileUploadArea portfolioId={portfolio.id} />}
               <FileAttachmentsList portfolioId={portfolio.id} />
             </TabsContent>
           </Tabs>
         </div>
 
         <div className="space-y-6">
-          <ProfessionalCard title="Portfolio Details" variant="elevated" className="border-border/40 overflow-hidden">
+          <ProfessionalCard title={t('create_portfolio.portfolio_details')} variant="elevated" className="border-border/40 overflow-hidden">
             <div className="space-y-4 pt-4">
               <div className="flex justify-between items-center py-2 border-b border-border/30">
                 <span className="text-muted-foreground text-sm">{t('portfolio.created_at')}</span>
@@ -281,14 +300,16 @@ const PortfolioDetail: React.FC = () => {
                 <span className="text-muted-foreground text-sm">{t('portfolio.portfolio_id')}</span>
                 <span className="font-mono text-xs text-muted-foreground">#{portfolio.id}</span>
               </div>
-              <ProfessionalButton
-                variant="outline"
-                className="w-full mt-4 rounded-xl border-border/50 hover:bg-primary/5 hover:text-primary transition-all shadow-sm"
-                onClick={() => setShowEditPortfolio(true)}
-              >
-                <Edit className="w-4 h-4 mr-2" />
-                {t('Edit Portfolio Details')}
-              </ProfessionalButton>
+              {canEdit && (
+                <ProfessionalButton
+                  variant="outline"
+                  className="w-full mt-4 rounded-xl border-border/50 hover:bg-primary/5 hover:text-primary transition-all shadow-sm"
+                  onClick={() => setShowEditPortfolio(true)}
+                >
+                  <Edit className="w-4 h-4 mr-2" />
+                  {t('portfolio.edit_portfolio_details')}
+                </ProfessionalButton>
+              )}
             </div>
           </ProfessionalCard>
 
@@ -320,7 +341,7 @@ const PortfolioDetail: React.FC = () => {
       </div>
 
       {/* Action Dialogs */}
-      {portfolio && (
+      {canEdit && (
         <>
           <EditPortfolioDialog
             portfolio={portfolio}
@@ -331,19 +352,19 @@ const PortfolioDetail: React.FC = () => {
           <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
             <AlertDialogContent className="rounded-3xl border-border/50 shadow-2xl">
               <AlertDialogHeader>
-                <AlertDialogTitle className="text-2xl font-bold tracking-tight">{t('Delete Portfolio?')}</AlertDialogTitle>
+                <AlertDialogTitle className="text-2xl font-bold tracking-tight">{t('portfolio.delete_portfolio_question')}</AlertDialogTitle>
                 <AlertDialogDescription className="text-muted-foreground leading-relaxed">
-                  {t('This will move "{{name}}" and all its transaction history to the Recycle Bin. You can restore it later if needed.', { name: portfolio.name })}
+                  {t('portfolio.delete_portfolio_description', { name: portfolio.name })}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter className="gap-2 pt-4">
-                <AlertDialogCancel className="rounded-xl font-semibold border-border/50">{t('Cancel')}</AlertDialogCancel>
+                <AlertDialogCancel className="rounded-xl font-semibold border-border/50">{t('create_portfolio.cancel')}</AlertDialogCancel>
                 <AlertDialogAction
                   className="rounded-xl font-semibold bg-destructive hover:bg-destructive/90 shadow-lg shadow-destructive/20"
                   onClick={() => deleteMutation.mutate()}
                   disabled={deleteMutation.isPending}
                 >
-                  {deleteMutation.isPending ? t('Deleting...') : t('Delete Portfolio')}
+                  {deleteMutation.isPending ? t('portfolio.deleting') : t('portfolio.delete_portfolio')}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

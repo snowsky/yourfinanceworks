@@ -139,11 +139,11 @@ class InvestmentHolding(Base):
     currency = Column(String(3), nullable=False, default="USD")  # ISO 4217 currency code for this holding
 
     # Current pricing (live market price, updated via Yahoo Finance)
-    current_price = Column(Numeric(precision=18, scale=2), nullable=True)  # Live market price per share
+    current_price = Column(Numeric(precision=22, scale=6), nullable=True)  # Live market price per share
     price_updated_at = Column(DateTime(timezone=True), nullable=True)
 
     # Imported pricing (preserved from uploaded file — PDF or CSV)
-    imported_price = Column(Numeric(precision=18, scale=2), nullable=True)  # Price as of statement date
+    imported_price = Column(Numeric(precision=22, scale=6), nullable=True)  # Price as of statement date
     imported_price_date = Column(Date, nullable=True)  # Statement date the price was extracted from
 
     # Status

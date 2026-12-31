@@ -31,7 +31,11 @@
     "actions": "Actions",
     "asset_class": "Asset Class",
     "closed_gl": "Closed G/L",
-    "exit_date": "Exit Date"
+    "exit_date": "Exit Date",
+    "statement_price": "Statement Price",
+    "current_price": "Current Price",
+    "statement_current_value": "Statement / Current Value",
+    "live": "Live"
   },
   "portfolio": {
     "title": "Portfolio",
@@ -126,7 +130,10 @@
     "quick_actions": "Quick Actions",
     "generate_performance_report": "Generate Performance Report",
     "asset_rebalancing_tool": "Asset Rebalancing Tool",
-    "portfolio_restored_successfully": "Portfolio restored successfully"
+    "portfolio_restored_successfully": "Portfolio restored successfully",
+    "restore": "Restore",
+    "view_details": "View Details",
+    "delete": "Delete"
   },
   "create_holding": {
     "title": "Add New Holding",
@@ -353,14 +360,14 @@
     "portfolio_name": "Portfolio Name",
     "descriptive_name": "A descriptive name to identify this portfolio.",
     "account_type": "Account Type",
-    "affects_tax_reporting": "Affects tax reporting and performance benchmarks.",
+    "affects_tax_reporting": "Used to filter your portfolios and shown in exports.",
     "base_currency": "Base Currency",
     "cancel": "Cancel",
     "create_portfolio": "Create Portfolio",
     "tips": "Tips",
     "use_specific_names": "Use specific names like \"Fidelity ROTH IRA\" for better organization.",
     "portfolios_can_be_archived": "Portfolios can be archived later if you close the account.",
-    "multi_currency_support": "Multi-currency support allows tracking international investments.",
+    "multi_currency_support": "Choose the base currency now: it is fixed once the portfolio has positions.",
     "why_separate_portfolios": "Why separate portfolios?",
     "separating_investments": "Separating your investments allows for more accurate tax reporting and helps you track specific financial goals independently.",
     "taxable_brokerage": "Taxable Brokerage",
@@ -370,5 +377,51 @@
     "portfolio_name_required": "Portfolio name is required",
     "investments": "Investments",
     "new_portfolio": "New Portfolio"
+  },
+  "form": {
+    "edit_portfolio_description": "Change the name, account type or base currency.",
+    "add_position_description": "Record a holding in this portfolio.",
+    "save_changes": "Save Changes",
+    "save_price": "Save Price",
+    "price_saved": "Price updated",
+    "delete": "Delete",
+    "currency_hint": "Totals are shown in this currency. It is fixed once the portfolio has positions.",
+    "currency_locked": "Fixed, because this portfolio already has positions.",
+    "position_currency_hint": "Correct it here if it is wrong. Amounts are not converted, and the current price is cleared.",
+    "symbol_placeholder": "e.g., AAPL",
+    "security_name_placeholder": "e.g., Apple Inc.",
+    "total_cost": "Total Cost",
+    "total_cost_hint": "What you paid for the whole position.",
+    "quantity_invalid": "Enter a quantity greater than 0",
+    "cost_invalid": "Enter a total cost of at least 0.01",
+    "price_invalid": "Enter a price greater than 0",
+    "date_required": "Enter the purchase date",
+    "date_future": "The purchase date can't be in the future",
+    "average_cost": "Average cost per share",
+    "details_tab": "Details",
+    "price_tab": "Price",
+    "current_price": "Current Price per Share",
+    "current_price_hint": "Refresh Prices replaces it when a live price is found.",
+    "current_value": "Current value",
+    "unrealized_gain": "Unrealized gain/loss",
+    "unsaved_position": "Your changes to this position have not been saved.",
+    "unsaved_portfolio": "Your changes to this portfolio have not been saved.",
+    "remove_title": "Remove Position?",
+    "remove_description": "Remove {{symbol}} from this portfolio? This also permanently deletes its transaction history.",
+    "removing": "Removing...",
+    "security_type_options": {
+      "stock": "Stock",
+      "bond": "Bond",
+      "mutual_fund": "Mutual Fund",
+      "etf": "ETF",
+      "cash": "Cash"
+    },
+    "asset_class_options": {
+      "stocks": "Stocks",
+      "bonds": "Bonds",
+      "cash": "Cash",
+      "real_estate": "Real Estate",
+      "commodities": "Commodities"
+    }
   }
 }

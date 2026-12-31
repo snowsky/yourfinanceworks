@@ -31,7 +31,11 @@
     "actions": "Aktionen",
     "asset_class": "Asset-Klasse",
     "closed_gl": "Geschlossener Gewinn/Verlust",
-    "exit_date": "Ausstiegsdatum"
+    "exit_date": "Ausstiegsdatum",
+    "statement_price": "Preis laut Auszug",
+    "current_price": "Aktueller Preis",
+    "statement_current_value": "Wert laut Auszug / Aktuell",
+    "live": "Live"
   },
   "portfolio": {
     "title": "Portfolio",
@@ -124,7 +128,10 @@
     "quick_actions": "Schnelle Aktionen",
     "generate_performance_report": "Leistungsbericht erstellen",
     "asset_rebalancing_tool": "Anlage-Rebalancing-Tool",
-    "portfolio_restored_successfully": "Portfolio erfolgreich wiederhergestellt"
+    "portfolio_restored_successfully": "Portfolio erfolgreich wiederhergestellt",
+    "restore": "Wiederherstellen",
+    "view_details": "Details Anzeigen",
+    "delete": "Löschen"
   },
   "create_holding": {
     "title": "Neue Position Hinzufügen",
@@ -351,14 +358,14 @@
     "portfolio_name": "Portfolio-Name",
     "descriptive_name": "Ein beschreibender Name zur Identifizierung dieses Portfolios.",
     "account_type": "Kontotyp",
-    "affects_tax_reporting": "Beeinflusst die Steuererklärung und Performance-Benchmarks.",
+    "affects_tax_reporting": "Dient zum Filtern Ihrer Portfolios und erscheint in Exporten.",
     "base_currency": "Basiswährung",
     "cancel": "Abbrechen",
     "create_portfolio": "Portfolio Erstellen",
     "tips": "Tipps",
     "use_specific_names": "Verwenden Sie spezifische Namen wie \"Fidelity ROTH IRA\" für bessere Organisation.",
     "portfolios_can_be_archived": "Portfolios können später archiviert werden, wenn Sie das Konto schließen.",
-    "multi_currency_support": "Multi-Währungs-Unterstützung ermöglicht die Verfolgung internationaler Investitionen.",
+    "multi_currency_support": "Wählen Sie die Basiswährung jetzt: Sie steht fest, sobald das Portfolio Positionen enthält.",
     "why_separate_portfolios": "Warum separate Portfolios?",
     "separating_investments": "Das Trennen Ihrer Investitionen ermöglicht eine genauere Steuererklärung und hilft Ihnen, spezifische finanzielle Ziele unabhängig zu verfolgen.",
     "taxable_brokerage": "Steuerpflichtiges Brokerage",
@@ -368,5 +375,51 @@
     "portfolio_name_required": "Portfolio-Name ist erforderlich",
     "investments": "Investitionen",
     "new_portfolio": "Neues Portfolio"
+  },
+  "form": {
+    "edit_portfolio_description": "Name, Kontotyp oder Basiswährung ändern.",
+    "add_position_description": "Erfassen Sie eine Position in diesem Portfolio.",
+    "save_changes": "Änderungen speichern",
+    "save_price": "Kurs speichern",
+    "price_saved": "Kurs aktualisiert",
+    "delete": "Löschen",
+    "currency_hint": "Summen werden in dieser Währung angezeigt. Sie steht fest, sobald das Portfolio Positionen enthält.",
+    "currency_locked": "Fest, da dieses Portfolio bereits Positionen enthält.",
+    "position_currency_hint": "Korrigieren Sie sie hier, falls sie falsch ist. Beträge werden nicht umgerechnet, und der aktuelle Kurs wird gelöscht.",
+    "symbol_placeholder": "z. B. AAPL",
+    "security_name_placeholder": "z. B. Apple Inc.",
+    "total_cost": "Gesamtkosten",
+    "total_cost_hint": "Was Sie für die gesamte Position bezahlt haben.",
+    "quantity_invalid": "Geben Sie eine Menge größer als 0 ein",
+    "cost_invalid": "Geben Sie Gesamtkosten von mindestens 0,01 ein",
+    "price_invalid": "Geben Sie einen Kurs größer als 0 ein",
+    "date_required": "Geben Sie das Kaufdatum ein",
+    "date_future": "Das Kaufdatum darf nicht in der Zukunft liegen",
+    "average_cost": "Durchschnittskosten pro Anteil",
+    "details_tab": "Details",
+    "price_tab": "Kurs",
+    "current_price": "Aktueller Kurs pro Anteil",
+    "current_price_hint": "„Preise aktualisieren“ ersetzt ihn, wenn ein Live-Kurs gefunden wird.",
+    "current_value": "Aktueller Wert",
+    "unrealized_gain": "Nicht realisierter Gewinn/Verlust",
+    "unsaved_position": "Ihre Änderungen an dieser Position wurden nicht gespeichert.",
+    "unsaved_portfolio": "Ihre Änderungen an diesem Portfolio wurden nicht gespeichert.",
+    "remove_title": "Position entfernen?",
+    "remove_description": "{{symbol}} aus diesem Portfolio entfernen? Dadurch wird auch der Transaktionsverlauf dauerhaft gelöscht.",
+    "removing": "Wird entfernt...",
+    "security_type_options": {
+      "stock": "Aktie",
+      "bond": "Anleihe",
+      "mutual_fund": "Investmentfonds",
+      "etf": "ETF",
+      "cash": "Barmittel"
+    },
+    "asset_class_options": {
+      "stocks": "Aktien",
+      "bonds": "Anleihen",
+      "cash": "Barmittel",
+      "real_estate": "Immobilien",
+      "commodities": "Rohstoffe"
+    }
   }
 }
