@@ -521,7 +521,7 @@ export function ProfessionalDashboard() {
                   variant="ghost"
                   size="sm"
                   onClick={() => navigate('/settings?tab=gamification')}
-                  className="text-accent hover:bg-accent/10 h-8 px-3"
+                  className="text-primary hover:bg-primary/10 h-8 px-3"
                 >
                   {t('dashboard.actions.view_score')}
                   <ArrowRight className="h-3 w-3 ml-1" />

@@ -6,6 +6,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/**
+ * Classes for a button variant plus the caller's own.
+ *
+ * Outline and ghost buttons switch their text to the accent's foreground on hover, which is only readable
+ * on the accent. A button with its own hover background keeps its own text colour instead.
+ */
+export function buttonClasses(variantClasses: string, className?: string) {
+  const ownHover = className && /(^|\s)hover:bg-/.test(className);
+  return cn(ownHover ? variantClasses.replace("hover:text-accent-foreground", "") : variantClasses, className)
+}
+
 export function formatDateTime(dateString: string | Date | undefined): string {
   if (!dateString) return "N/A";
 

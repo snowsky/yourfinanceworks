@@ -639,7 +639,7 @@ export const LicenseManagementTab: React.FC = () => {
                     <ProfessionalButton
                       variant="outline"
                       size="sm"
-                      className="h-8 shadow-sm border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
+                      className="h-8 shadow-sm border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
                       onClick={handleEditInstallationId}
                       title={t('settings.license.ui.generate_uuid_hint')}
                     >
