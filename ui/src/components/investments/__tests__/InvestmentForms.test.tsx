@@ -241,6 +241,16 @@ it.each([['admin', true, true], ['user', true, false], ['viewer', false, false]]
   },
 );
 
+it.each(['grid', 'table'])('shows a loss as a loss in the %s', async (view) => {
+  replies['GET /investments/portfolios'] = { body: { items: [
+    { ...PORTFOLIO, id: 1, name: 'Up', total_cost: '900', total_value: '1000' },
+    { ...PORTFOLIO, id: 2, name: 'Down', total_cost: '1000', total_value: '900' },
+  ], total: 2 } };
+  show(<InvestmentDashboard />, `/?view=${view}`);
+  expect((await screen.findByText('-10.00%')).closest('.text-destructive')).not.toBeNull();
+  expect(screen.getByText('+11.11%').closest('.text-success')).not.toBeNull();
+});
+
 it('offers only working actions for a position', async () => {
   replies['GET /investments/portfolios/7/holdings'] = { body: [HOLDING] };
   show(<HoldingsList portfolioId={7} currency="EUR" />);
@@ -260,7 +270,7 @@ it('shows prices with the decimals they need', () => {
 it('has every text of these screens in all languages', () => {
   const src = resolve(__dirname, '../../..');
   const files = [
-    'pages/investments/CreatePortfolio.tsx', 'pages/investments/PortfolioDetail.tsx', 'lib/investmentForm.ts',
+    'pages/investments/CreatePortfolio.tsx', 'pages/investments/PortfolioDetail.tsx', 'pages/investments/InvestmentDashboard.tsx', 'lib/investmentForm.ts',
     ...['HoldingsList', 'InvestmentFields', 'CreateHoldingDialog', 'EditHoldingDialog', 'EditPortfolioDialog'].map((f) => `components/investments/${f}.tsx`),
   ];
   const text = (locale: unknown, key: string) =>
@@ -269,7 +279,7 @@ it('has every text of these screens in all languages', () => {
   for (const file of files) {
     for (const [, key] of readFileSync(resolve(src, file), 'utf8').matchAll(/(?<![\w.])t\(\s*'([^':]+)'(?!, \{ ns:)/g)) {
       for (const [language, locale] of Object.entries({ en, de, es, fr })) {
-        if (typeof text(locale, key) !== 'string') missing.push(`${file} ${language}: ${key}`);
+        if (![key, `${key}_one`].some((name) => typeof text(locale, name) === 'string')) missing.push(`${file} ${language}: ${key}`);
       }
     }
   }

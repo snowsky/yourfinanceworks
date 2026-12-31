@@ -29,6 +29,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { useCostAccess } from '@/plugins/time_tracking/plugin/ui/profitability-hooks';
 import { ProjectProfitability } from '@/plugins/time_tracking/plugin/ui/components/ProjectProfitability';
 import { useTranslation } from 'react-i18next';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const TABS = ['Overview', 'Kanban', 'Tasks', 'Time Entries', 'Unbilled'] as const;
 type TabType = typeof TABS[number] | 'Profitability';
@@ -986,8 +987,17 @@ function TasksTab({ projectId, tasks, projectHourlyRate }: { projectId: number; 
   const createTask = useCreateTask(projectId);
   const deleteTask = useDeleteTask(projectId);
   const updateTask = useUpdateTask(projectId);
+  const { t } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const [newTask, setNewTask] = useState({ name: '', estimated_hours: '', hourly_rate: '' });
   const [showAdd, setShowAdd] = useState(false);
+
+  const handleDelete = async (task: ProjectTask) => {
+    const ok = await confirm({
+      title: t('common.confirm_delete'), description: task.name, confirmText: t('common.delete'), destructive: true,
+    });
+    if (ok) deleteTask.mutate(task.id);
+  };
 
   const handleAdd = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -1002,6 +1012,7 @@ function TasksTab({ projectId, tasks, projectHourlyRate }: { projectId: number; 
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex justify-end">
         <ProfessionalButton onClick={() => setShowAdd(true)} variant="gradient" size="sm">
           <Plus className="w-4 h-4 mr-2" /> Add Task
@@ -1063,7 +1074,7 @@ function TasksTab({ projectId, tasks, projectHourlyRate }: { projectId: number; 
                 <span className="text-primary font-bold">Logged: {(task.actual_hours || 0).toFixed(1)}h</span>
               </div>
             </div>
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center gap-1">
               {task.status === 'completed' ? (
                 <ProfessionalButton
                   variant="ghost"
@@ -1077,6 +1088,7 @@ function TasksTab({ projectId, tasks, projectHourlyRate }: { projectId: number; 
                   variant="ghost"
                   size="icon-sm"
                   className="text-muted-foreground hover:text-primary"
+                  aria-label={`Complete: ${task.name}`}
                   onClick={() => updateTask.mutate({ taskId: task.id, data: { status: 'completed' } })}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1086,7 +1098,8 @@ function TasksTab({ projectId, tasks, projectHourlyRate }: { projectId: number; 
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground hover:text-destructive"
-                onClick={() => deleteTask.mutate(task.id)}
+                aria-label={`${t('common.delete')}: ${task.name}`}
+                onClick={() => handleDelete(task)}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </ProfessionalButton>
@@ -1106,6 +1119,8 @@ function TasksTab({ projectId, tasks, projectHourlyRate }: { projectId: number; 
 
 function TimeEntriesTab({ entries, tasks, project, onDelete }: { entries: TimeEntry[]; tasks: ProjectTask[]; project: Project; onDelete: (id: number) => void }) {
   const updateEntry = useUpdateTimeEntry();
+  const { t: tc } = useTranslation();
+  const { confirm, confirmDialog } = useConfirm();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({ description: '', hours: '', billable: true, task_id: undefined as number | undefined });
 
@@ -1117,6 +1132,16 @@ function TimeEntriesTab({ entries, tasks, project, onDelete }: { entries: TimeEn
       billable: entry.billable,
       task_id: entry.task_id ?? undefined,
     });
+  };
+
+  const handleDelete = async (entry: TimeEntry) => {
+    const ok = await confirm({
+      title: tc('common.confirm_delete'),
+      description: [entry.description, `${entry.hours.toFixed(2)}h`].filter(Boolean).join(' · '),
+      confirmText: tc('common.delete'),
+      destructive: true,
+    });
+    if (ok) onDelete(entry.id);
   };
 
   const cancelEdit = () => { setEditingId(null); };
@@ -1142,6 +1167,7 @@ function TimeEntriesTab({ entries, tasks, project, onDelete }: { entries: TimeEn
 
   return (
     <div className="space-y-3">
+      {confirmDialog}
       {entries.map((entry) => (
         <ProfessionalCard id={`time-entry-${entry.id}`} key={entry.id} className="p-4 bg-card/50 border border-border/50 hover:border-primary/20 transition-all hover:shadow-md group">
           {editingId === entry.id ? (
@@ -1221,7 +1247,7 @@ function TimeEntriesTab({ entries, tasks, project, onDelete }: { entries: TimeEn
                   </Badge>
                 </div>
               </div>
-              <div className="flex items-center gap-1 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center gap-1 ml-4">
                 {!entry.invoiced && (
                   <>
                     <ProfessionalButton
@@ -1235,7 +1261,7 @@ function TimeEntriesTab({ entries, tasks, project, onDelete }: { entries: TimeEn
                     <ProfessionalButton
                       variant="ghost" size="icon-sm"
                       className="text-muted-foreground hover:text-destructive"
-                      onClick={() => onDelete(entry.id)}
+                      onClick={() => handleDelete(entry)}
                       title="Delete entry"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
