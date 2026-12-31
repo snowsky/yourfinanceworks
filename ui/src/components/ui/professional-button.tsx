@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Slot, Slottable } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@/lib/utils";
+import { buttonClasses, cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
 const professionalButtonVariants = cva(
@@ -56,7 +56,7 @@ const ProfessionalButton = React.forwardRef<HTMLButtonElement, ProfessionalButto
 
     return (
       <Comp
-        className={cn(professionalButtonVariants({ variant, size, className }))}
+        className={buttonClasses(professionalButtonVariants({ variant, size }), className)}
         ref={ref}
         disabled={disabled || loading}
         {...props}
