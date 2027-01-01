@@ -51,6 +51,17 @@ class InsufficientStockException(InventoryException):
         )
 
 
+class StockChangedException(InventoryException):
+    """Raised when stock moved (for example a sale) after the editor loaded it"""
+
+    def __init__(self, item_id: int, current_stock: float):
+        super().__init__(
+            f"Stock changed to {current_stock:g} while you were editing. Check the number and save again.",
+            "STOCK_CHANGED",
+            {"item_id": item_id, "current_stock": current_stock}
+        )
+
+
 class DuplicateSKUException(InventoryException):
     """Raised when attempting to create an item with a duplicate SKU"""
 
