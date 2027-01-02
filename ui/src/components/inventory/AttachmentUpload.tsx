@@ -1,5 +1,6 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
+import { useTranslation } from 'react-i18next';
 import {
   Upload,
   X,
@@ -8,22 +9,17 @@ import {
   AlertCircle,
   CheckCircle,
   Loader2,
-  FileText,
-  Camera
+  FileText
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, getErrorMessage } from '@/lib/api';
 
 export interface FileUploadItem {
   id: string;
   file: File;
   status: 'pending' | 'uploading' | 'completed' | 'error';
-  progress: number;
   error?: string;
   preview?: string;
 }
@@ -77,20 +73,19 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   allowedTypes = [...ALLOWED_IMAGE_TYPES, ...ALLOWED_DOCUMENT_TYPES],
   className
 }) => {
+  const { t } = useTranslation();
   const [uploadItems, setUploadItems] = useState<FileUploadItem[]>([]);
-  const [isDragActive, setIsDragActive] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const validateFile = (file: File): string | null => {
     // Check file size
     if (file.size > maxFileSize * 1024 * 1024) {
-      return `File size exceeds ${maxFileSize}MB limit`;
+      return t('inventory.files.too_large', { name: file.name, size: maxFileSize });
     }
 
     // Check file type
     if (!allowedTypes.includes(file.type)) {
-      return `File type ${file.type} is not allowed`;
+      return t('inventory.files.wrong_type', { name: file.name });
     }
 
     return null;
@@ -128,7 +123,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
     const filesToAdd = validFiles.slice(0, availableSlots);
 
     if (filesToAdd.length < validFiles.length) {
-      onUploadError?.(`Maximum ${maxFiles} files allowed. Only first ${availableSlots} files will be added.`);
+      onUploadError?.(t('inventory.files.too_many', { max: maxFiles }));
     }
 
     // Create upload items with previews
@@ -139,26 +134,28 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
           id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
           file,
           status: 'pending' as const,
-          progress: 0,
           preview
         };
       })
     );
 
     setUploadItems(prev => [...prev, ...newItems]);
-  }, [uploadItems.length, maxFiles, maxFileSize, allowedTypes, onUploadError]);
+  }, [uploadItems.length, maxFiles, maxFileSize, allowedTypes, onUploadError, t]);
 
-  const { getRootProps, getInputProps, isDragActive: dropzoneDragActive } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     // Say why a file was refused instead of silently ignoring it.
     onDropRejected: (rejections) => {
       rejections.forEach(({ file, errors }) => {
-        onUploadError?.(`${file.name}: ${errors[0]?.message || 'file not accepted'}`);
+        onUploadError?.(errors[0]?.code === 'file-too-large'
+          ? t('inventory.files.too_large', { name: file.name, size: maxFileSize })
+          : t('inventory.files.wrong_type', { name: file.name }));
       });
     },
     accept: DROPZONE_ACCEPT,
     maxSize: maxFileSize * 1024 * 1024,
     multiple: true,
+    noKeyboard: true, // the browse button below is the keyboard way in
     disabled: uploadItems.length >= maxFiles || isUploading
   });
 
@@ -166,87 +163,31 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
     setUploadItems(prev => prev.filter(item => item.id !== id));
   };
 
-  const uploadFile = async (uploadItem: FileUploadItem): Promise<any> => {
+  const uploadFile = (file: File) => {
     const formData = new FormData();
-    formData.append('file', uploadItem.file);
-
-    // Determine attachment type
-    const attachmentType = uploadItem.file.type.startsWith('image/') ? 'image' : 'document';
-    formData.append('attachment_type', attachmentType);
-
-    // Add description if it's an image
-    if (attachmentType === 'image') {
-      formData.append('description', `Uploaded image: ${uploadItem.file.name}`);
-    } else {
-      formData.append('description', `Uploaded document: ${uploadItem.file.name}`);
-    }
-
-    try {
-      const result = await apiRequest(`/inventory/${itemId}/attachments`, {
-        method: 'POST',
-        body: formData
-      });
-      return result;
-    } catch (error) {
-      throw error;
-    }
+    formData.append('file', file);
+    return apiRequest(`/inventory/${itemId}/attachments`, { method: 'POST', body: formData });
   };
 
+  const setItem = (id: string, changes: Partial<FileUploadItem>) =>
+    setUploadItems(prev => prev.map(item => (item.id === id ? { ...item, ...changes } : item)));
+
   const uploadAllFiles = async () => {
-    if (uploadItems.length === 0) return;
+    // Failed files stay listed, so this is also the retry
+    const waiting = uploadItems.filter(item => item.status === 'pending' || item.status === 'error');
+    if (waiting.length === 0) return;
 
     setIsUploading(true);
     const results: any[] = [];
-    const errors: string[] = [];
 
     // Upload files sequentially to avoid overwhelming the server
-    for (let i = 0; i < uploadItems.length; i++) {
-      const item = uploadItems[i];
-
-      // Update status to uploading
-      setUploadItems(prev => prev.map(uploadItem =>
-        uploadItem.id === item.id
-          ? { ...uploadItem, status: 'uploading', progress: 10 }
-          : uploadItem
-      ));
-
+    for (const item of waiting) {
+      setItem(item.id, { status: 'uploading', error: undefined });
       try {
-        // Simulate progress updates
-        const progressInterval = setInterval(() => {
-          setUploadItems(prev => prev.map(uploadItem =>
-            uploadItem.id === item.id && uploadItem.progress < 90
-              ? { ...uploadItem, progress: uploadItem.progress + 10 }
-              : uploadItem
-          ));
-        }, 200);
-
-        const result = await uploadFile(item);
-
-        clearInterval(progressInterval);
-
-        // Update status to completed
-        setUploadItems(prev => prev.map(uploadItem =>
-          uploadItem.id === item.id
-            ? { ...uploadItem, status: 'completed', progress: 100 }
-            : uploadItem
-        ));
-
-        results.push(result);
-
+        results.push(await uploadFile(item.file));
+        setItem(item.id, { status: 'completed' });
       } catch (error) {
-        // Update status to error
-        setUploadItems(prev => prev.map(uploadItem =>
-          uploadItem.id === item.id
-            ? {
-              ...uploadItem,
-              status: 'error',
-              progress: 0,
-              error: error instanceof Error ? error.message : 'Upload failed'
-            }
-            : uploadItem
-        ));
-
-        errors.push(`${item.file.name}: ${error instanceof Error ? error.message : 'Upload failed'}`);
+        setItem(item.id, { status: 'error', error: getErrorMessage(error, t) });
       }
     }
 
@@ -255,16 +196,12 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
     if (results.length > 0) {
       onUploadComplete?.(results);
     }
-
-    if (errors.length > 0) {
-      onUploadError?.(`Upload errors:\n${errors.join('\n')}`);
+    if (results.length < waiting.length) {
+      onUploadError?.(t('inventory.files.upload_failed', { count: waiting.length - results.length }));
     }
 
-    // Clear completed and error items after a delay
     setTimeout(() => {
-      setUploadItems(prev => prev.filter(item =>
-        item.status !== 'completed' && item.status !== 'error'
-      ));
+      setUploadItems(prev => prev.filter(item => item.status !== 'completed'));
     }, 3000);
   };
 
@@ -274,9 +211,9 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
 
   const getFileIcon = (file: File) => {
     if (file.type.startsWith('image/')) {
-      return <ImageIcon className="w-8 h-8 text-blue-500" />;
+      return <ImageIcon className="w-8 h-8 text-primary" />;
     } else if (file.type === 'application/pdf') {
-      return <FileText className="w-8 h-8 text-red-500" />;
+      return <FileText className="w-8 h-8 text-destructive" />;
     } else {
       return <File className="w-8 h-8 text-muted-foreground" />;
     }
@@ -296,39 +233,37 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   };
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div className={cn("touch-targets space-y-4", className)}>
       {/* Upload Zone */}
       <Card>
-        <CardContent className="p-6">
+        <CardContent className="p-4 sm:p-6">
           <div
             {...getRootProps()}
             className={cn(
-              "border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors",
-              dropzoneDragActive || isDragActive
+              "border-2 border-dashed rounded-lg p-4 text-center sm:p-8 cursor-pointer transition-colors",
+              isDragActive
                 ? "border-primary bg-primary/10"
-                : "border-border hover:border-border",
+                : "border-border hover:border-primary/50",
               (uploadItems.length >= maxFiles || isUploading) && "opacity-50 cursor-not-allowed"
             )}
           >
-            <input {...getInputProps()} ref={fileInputRef} />
+            <input {...getInputProps()} aria-label={t('inventory.files.choose')} />
             <Upload className="mx-auto w-12 h-12 text-muted-foreground mb-4" />
             <p className="text-lg font-medium text-foreground mb-2">
-              {dropzoneDragActive ? 'Drop files here' : 'Drag & drop files here'}
+              {isDragActive ? t('inventory.files.drop_here') : t('inventory.files.drag_here')}
             </p>
-            <p className="text-sm text-muted-foreground mb-4">
-              or{' '}
-              <button
-                type="button"
-                className="text-primary hover:text-primary/80 font-medium"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadItems.length >= maxFiles || isUploading}
-              >
-                browse files
-              </button>
-            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="mb-4"
+              onClick={(e) => { e.stopPropagation(); open(); }}
+              disabled={uploadItems.length >= maxFiles || isUploading}
+            >
+              {t('inventory.files.browse')}
+            </Button>
             <div className="text-xs text-muted-foreground space-y-1">
-              <p>Maximum {maxFiles} files, up to {maxFileSize}MB each</p>
-              <p>Supported: Images (JPEG, PNG, WebP, GIF) and Documents (PDF, Word, Excel, TXT)</p>
+              <p>{t('inventory.files.limits', { max: maxFiles, size: maxFileSize })}</p>
+              <p>{t('inventory.files.supported')}</p>
             </div>
           </div>
         </CardContent>
@@ -339,9 +274,9 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
         <Card>
           <CardContent className="p-4">
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-medium text-foreground">
-                  Files to upload ({uploadItems.length})
+                  {t('inventory.files.to_upload', { count: uploadItems.length })}
                 </h3>
                 <div className="flex space-x-2">
                   <Button
@@ -350,7 +285,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
                     onClick={clearAllFiles}
                     disabled={isUploading}
                   >
-                    Clear All
+                    {t('inventory.files.clear_all')}
                   </Button>
                   <Button
                     size="sm"
@@ -360,12 +295,12 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
                     {isUploading ? (
                       <>
                         <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Uploading...
+                        {t('inventory.files.uploading')}
                       </>
                     ) : (
                       <>
                         <Upload className="w-4 h-4 mr-2" />
-                        Upload All
+                        {t('inventory.files.upload_all')}
                       </>
                     )}
                   </Button>
@@ -402,14 +337,9 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
                         {(item.file.size / 1024 / 1024).toFixed(2)} MB
                       </p>
 
-                      {/* Progress Bar */}
-                      {item.status === 'uploading' && (
-                        <Progress value={item.progress} className="mt-2 h-1" />
-                      )}
-
                       {/* Error Message */}
                       {item.status === 'error' && item.error && (
-                        <p className="text-xs text-destructive mt-1">{item.error}</p>
+                        <p role="alert" className="text-xs text-destructive mt-1">{item.error}</p>
                       )}
                     </div>
 
@@ -419,12 +349,13 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
                     </div>
 
                     {/* Remove Button */}
-                    {item.status === 'pending' && (
+                    {(item.status === 'pending' || item.status === 'error') && (
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => removeFile(item.id)}
                         disabled={isUploading}
+                        aria-label={t('inventory.remove_named', { name: item.file.name })}
                         className="text-muted-foreground hover:text-foreground"
                       >
                         <X className="w-4 h-4" />
@@ -440,8 +371,8 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
 
       {/* Usage Info */}
       <div className="text-xs text-muted-foreground text-center">
-        <p>Files are securely stored and organized by inventory item.</p>
-        <p>Images are automatically optimized for web display.</p>
+        <p>{t('inventory.files.storage_note')}</p>
+        <p>{t('inventory.files.optimized_note')}</p>
       </div>
     </div>
   );

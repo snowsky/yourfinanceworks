@@ -1,652 +1,457 @@
-import { useState, useEffect } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AppLayout } from "@/components/layout/AppLayout";
-import { Button } from "@/components/ui/button";
+import { useTranslation } from "react-i18next";
+import { ArrowLeft, Loader2, Save } from "lucide-react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, Save, Loader2, Package, FileText } from "lucide-react";
-import { inventoryApi, InventoryItem, InventoryCategory, getErrorMessage, apiRequest } from "@/lib/api";
-import { toast } from "sonner";
-import { useTranslation } from 'react-i18next';
 import { CurrencySelector } from "@/components/ui/currency-selector";
-import { AttachmentUpload } from "./AttachmentUpload";
-import { AttachmentGallery, Attachment } from "./AttachmentGallery";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProfessionalButton } from "@/components/ui/professional-button";
 import { ProfessionalCard } from "@/components/ui/professional-card";
 import { PageHeader } from "@/components/ui/professional-layout";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { apiRequest, getErrorMessage, inventoryApi, tenantApi, type InventoryItem } from "@/lib/api";
+import {
+  changedStock, EMPTY_ITEM, ITEM_FIELDS, ITEM_TYPES, itemServerErrors, toCreatePayload,
+  toItemValues, toUpdatePayload, UNITS, validateItem, withItemType,
+  type ItemErrors, type ItemValues,
+} from "@/lib/inventoryItem";
+import { cn } from "@/lib/utils";
+import { AttachmentUpload } from "./AttachmentUpload";
+import { AttachmentGallery, type Attachment } from "./AttachmentGallery";
+import { InventoryItemActivity } from "./InventoryItemActivity";
 
-interface InventoryItemFormProps {
-  isEdit?: boolean;
+const CONTROL = "h-11 sm:h-10";
+const TAB = "data-[state=active]:bg-background data-[state=active]:shadow-sm";
+
+interface FieldProps {
+  id: string;
+  label: string;
+  required?: boolean;
+  error?: string;
+  hint?: string;
+  children: (control: {
+    id: string;
+    "aria-invalid": true | undefined;
+    "aria-describedby": string | undefined;
+  }) => ReactNode;
 }
 
-const InventoryItemForm = ({ isEdit = false }: InventoryItemFormProps) => {
+function Field({ id, label, required, error, hint, children }: FieldProps) {
+  const note = error || hint;
+  return (
+    <div className="min-w-0 space-y-2">
+      <Label htmlFor={id}>
+        {label}
+        {required && <span aria-hidden="true"> *</span>}
+      </Label>
+      {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": note ? `${id}-note` : undefined })}
+      {note && (
+        <p id={`${id}-note`} className={cn("text-sm", error ? "text-destructive" : "text-muted-foreground")}>{note}</p>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <ProfessionalCard className="space-y-4 p-4 sm:p-6">
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      {children}
+    </ProfessionalCard>
+  );
+}
+
+/** Loads the item first: an edit form is never shown without the item it edits. */
+const InventoryItemForm = ({ isEdit = false }: { isEdit?: boolean }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id } = useParams();
+  const itemId = Number(id);
+  const validId = Number.isInteger(itemId) && itemId > 0;
 
-  const [loading, setLoading] = useState(false);
+  const { data: item, isLoading, isFetching, error, refetch } = useQuery<InventoryItem, Error & { status?: number }>({
+    queryKey: ["inventory-item", itemId],
+    queryFn: () => inventoryApi.getItem(itemId),
+    enabled: isEdit && validId,
+    gcTime: 0, // always start from what is stored now
+    retry: (failures, err) => err.status !== 404 && failures < 1,
+  });
+
+  if (!isEdit) return <ItemEditor key="new" />;
+  if (item) return <ItemEditor key={item.id} item={item} />;
+
+  if (isLoading) {
+    return (
+      <div role="status" className="flex h-64 items-center justify-center gap-2">
+        <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+        <span>{t("common.loading")}</span>
+      </div>
+    );
+  }
+
+  const notFound = !validId || error?.status === 404;
+  return (
+    <PageHeader
+      title={notFound ? t("inventory.item_not_found") : t("inventory.form.load_failed")}
+      description={notFound ? t("inventory.form.not_found_hint") : t("inventory.form.load_failed_hint")}
+      actions={
+        <>
+          <ProfessionalButton variant="outline" onClick={() => navigate("/inventory")} leftIcon={<ArrowLeft className="h-4 w-4" />}>
+            {t("inventory.form.back")}
+          </ProfessionalButton>
+          {!notFound && (
+            <ProfessionalButton onClick={() => refetch()} loading={isFetching}>{t("common.retry")}</ProfessionalButton>
+          )}
+        </>
+      }
+    />
+  );
+};
+
+function ItemEditor({ item }: { item?: InventoryItem }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [saved, setSaved] = useState<ItemValues>(() => (item ? toItemValues(item) : EMPTY_ITEM));
+  const [values, setValues] = useState(saved);
+  const [errors, setErrors] = useState<ItemErrors>({});
   const [saving, setSaving] = useState(false);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [attachmentsLoading, setAttachmentsLoading] = useState(false);
 
-  // Detect user's business type to set appropriate defaults
-  const getUserBusinessType = () => {
-    try {
-      const userStr = localStorage.getItem('user');
-      if (userStr) {
-        const user = JSON.parse(userStr);
-        return user.business_type || 'service'; // Default to service for existing users
-      }
-    } catch (e) {
-      console.error('Error getting business type:', e);
-    }
-    return 'service'; // Default fallback
-  };
-
-  const businessType = getUserBusinessType();
-
-  // Fetch categories with React Query for better caching
-  const { data: categories = [] } = useQuery({
-    queryKey: ['inventory-categories'],
+  const { data: categories = [], isError: categoriesFailed } = useQuery({
+    queryKey: ["inventory-categories"],
     queryFn: () => inventoryApi.getCategories(),
-    staleTime: 1000 * 60 * 30, // 30 minutes cache
-    gcTime: 1000 * 60 * 60, // 1 hour garbage collection
+    staleTime: 1000 * 60 * 30,
   });
-
-  // Load attachments for the current item
-  const loadAttachments = async (itemId: number) => {
-    try {
-      setAttachmentsLoading(true);
-      const data = await apiRequest<Attachment[]>(`/inventory/${itemId}/attachments`);
-      setAttachments(data);
-    } catch (error) {
-      console.error('Failed to load attachments:', error);
-    } finally {
-      setAttachmentsLoading(false);
-    }
-  };
-
-  // Handle successful attachment uploads
-  const handleAttachmentUpload = (uploadedAttachments: any[]) => {
-    // Refresh the attachments list
-    if (id) {
-      loadAttachments(parseInt(id));
-    }
-    toast.success(`Successfully uploaded ${uploadedAttachments.length} attachment(s)`);
-  };
-
-  // Handle attachment upload errors
-  const handleAttachmentUploadError = (error: string) => {
-    toast.error(`Upload error: ${error}`);
-  };
-
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    sku: '',
-    category_id: '',
-    unit_price: '',
-    cost_price: '',
-    currency: 'USD',
-    track_stock: true, // Enable stock tracking by default
-    current_stock: '',
-    minimum_stock: '',
-    unit_of_measure: businessType === 'service' ? 'hours' : 'each', // Services often measured in hours
-    item_type: businessType === 'service' ? 'service' : 'product', // Default based on business type
-    is_active: true,
-    unlimited_stock: businessType === 'service' ? true : false // Services default to unlimited
+  const { data: tenant, isLoading: tenantLoading } = useQuery({
+    queryKey: ["tenant-info"],
+    queryFn: () => tenantApi.getTenantInfo(),
+    enabled: !item,
   });
+  const attachmentsQuery = useQuery({
+    queryKey: ["inventory-attachments", item?.id],
+    queryFn: () => apiRequest<Attachment[]>(`/inventory/${item!.id}/attachments`),
+    enabled: Boolean(item),
+  });
+  const attachments = attachmentsQuery.data ?? [];
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        if (isEdit && id) {
-          const itemData = await inventoryApi.getItem(parseInt(id));
-          // Check if stock is unlimited (very high number for services)
-          const isUnlimited = !itemData.track_stock && itemData.current_stock >= 999999;
+  const currency = values.currency || tenant?.default_currency || "USD";
+  const dirty = (Object.keys(values) as (keyof ItemValues)[]).some((key) => values[key] !== saved[key]);
+  const { leave, unsavedDialog } = useUnsavedChanges(dirty, t("inventory.form.unsaved"));
 
-          setFormData({
-            name: itemData.name,
-            description: itemData.description || '',
-            sku: itemData.sku || '',
-            category_id: itemData.category_id?.toString() || '',
-            unit_price: itemData.unit_price.toString(),
-            cost_price: itemData.cost_price?.toString() || '',
-            currency: itemData.currency,
-            track_stock: itemData.track_stock,
-            current_stock: isUnlimited ? '' : itemData.current_stock.toString(),
-            minimum_stock: itemData.minimum_stock.toString(),
-            unit_of_measure: itemData.unit_of_measure,
-            item_type: itemData.item_type,
-            is_active: itemData.is_active,
-            unlimited_stock: isUnlimited
-          });
-
-          // Load attachments for this item
-          await loadAttachments(parseInt(id));
-        }
-      } catch (error) {
-        console.error("Failed to fetch data:", error);
-        toast.error(getErrorMessage(error, t));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [isEdit, id]);
-
-  const handleInputChange = (field: string, value: any) => {
-    setFormData(prev => {
-      const newData = { ...prev, [field]: value };
-
-      // Handle special cases
-      if (field === 'item_type') {
-        // Auto-adjust defaults based on item type
-        if (value === 'service' && !isEdit) {
-          newData.track_stock = true;  // Enable stock tracking for services
-          newData.unlimited_stock = true;  // But default to unlimited
-          newData.unit_of_measure = 'hours';
-        } else if (value === 'product' && !isEdit) {
-          newData.track_stock = true;
-          newData.unlimited_stock = false;
-          newData.unit_of_measure = 'each';
-        }
-      }
-
-      if (field === 'track_stock') {
-        // When enabling stock tracking for services, offer unlimited option
-        if (value && newData.item_type === 'service') {
-          newData.unlimited_stock = true;
-        } else if (!value) {
-          newData.unlimited_stock = false;
-        }
-      }
-
-      if (field === 'unlimited_stock') {
-        // When unlimited is toggled, update current_stock accordingly
-        if (value) {
-          newData.current_stock = '';
-          newData.minimum_stock = '';
-        }
-      }
-
-      return newData;
+  const change = (changes: Partial<ItemValues>) => {
+    setValues((current) => ({ ...current, ...changes }));
+    setErrors((current) => {
+      const rest = { ...current };
+      for (const key of Object.keys(changes)) delete rest[key as keyof ItemValues];
+      return rest;
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const fail = (found: ItemErrors) => {
+    setErrors(found);
+    const first = ITEM_FIELDS.find((field) => found[field]);
+    // After the next render: a field may only appear then
+    if (first) setTimeout(() => document.getElementById(first)?.focus());
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-
-    // Basic validation
-    if (!formData.name.trim()) {
-      toast.error(t('inventory.validation.name_required'));
-      return;
-    }
-
-    if (!formData.unit_price || parseFloat(formData.unit_price) <= 0) {
-      toast.error(t('inventory.validation.price_required'));
+    if (saving) return;
+    const found = validateItem(values, t, item && saved);
+    if (Object.keys(found).length) {
+      fail(found);
       return;
     }
 
     setSaving(true);
     try {
-      // Handle stock values based on type and unlimited setting
-      let current_stock: number;
-      let minimum_stock: number;
-
-      if (formData.unlimited_stock) {
-        // Unlimited stock - set very high number and disable tracking
-        current_stock = 999999;
-        minimum_stock = 0;
-      } else if (formData.track_stock) {
-        // Normal stock tracking
-        current_stock = parseFloat(formData.current_stock || '0');
-        minimum_stock = parseFloat(formData.minimum_stock || '0');
+      if (item) {
+        const update = toUpdatePayload(values, saved);
+        if (Object.keys(update).length) await inventoryApi.updateItem(item.id, update);
+        toast.success(t("inventory.item_updated"));
       } else {
-        // No stock tracking
-        current_stock = 0;
-        minimum_stock = 0;
+        await inventoryApi.createItem(toCreatePayload({ ...values, currency }));
+        toast.success(t("inventory.item_created"));
       }
-
-      const itemData = {
-        name: formData.name.trim(),
-        description: formData.description.trim() || undefined,
-        sku: formData.sku.trim() || undefined,
-        category_id: formData.category_id ? parseInt(formData.category_id) : undefined,
-        unit_price: parseFloat(formData.unit_price),
-        cost_price: formData.cost_price ? parseFloat(formData.cost_price) : undefined,
-        currency: formData.currency,
-        track_stock: formData.unlimited_stock ? false : formData.track_stock,
-        current_stock: current_stock,
-        minimum_stock: minimum_stock,
-        unit_of_measure: formData.unit_of_measure,
-        item_type: formData.item_type,
-        is_active: formData.is_active
-      };
-
-      if (isEdit && id) {
-        await inventoryApi.updateItem(parseInt(id), itemData);
-        toast.success(t('inventory.item_updated'));
-      } else {
-        await inventoryApi.createItem(itemData);
-        toast.success(t('inventory.item_created'));
-      }
-
-      navigate('/inventory');
+      navigate("/inventory");
     } catch (error) {
-      console.error("Failed to save item:", error);
-      toast.error(getErrorMessage(error, t));
+      const stock = changedStock(error);
+      if (stock !== undefined) {
+        // Saving again is then a decision made with the new number in view
+        setSaved((current) => ({ ...current, current_stock: String(stock) }));
+        const message = t("inventory.form.stock_changed", { stock });
+        if (values.track_stock) fail({ current_stock: message });
+        else toast.error(message);
+      } else {
+        const fields = itemServerErrors(error, t);
+        if (Object.keys(fields).length) fail(fields);
+        else toast.error(getErrorMessage(error, t));
+      }
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
-    );
+  const text = (name: "name" | "sku", required = false) => (
+    <Field id={name} label={t(`inventory.${name}`)} required={required} error={errors[name]}>
+      {(control) => (
+        <Input
+          {...control}
+          value={values[name]}
+          onChange={(e) => change({ [name]: e.target.value })}
+          placeholder={t(`inventory.${name}_placeholder`)}
+          className={CONTROL}
+          autoComplete="off"
+          aria-required={required || undefined}
+        />
+      )}
+    </Field>
+  );
+
+  const number = (
+    name: "unit_price" | "cost_price" | "current_stock" | "minimum_stock",
+    placeholder: string, required = false,
+  ) => (
+    <Field id={name} label={t(`inventory.${name}`)} required={required} error={errors[name]}>
+      {(control) => (
+        <Input
+          {...control}
+          type="number"
+          inputMode="decimal"
+          step="any"
+          min="0"
+          value={values[name]}
+          onChange={(e) => change({ [name]: e.target.value })}
+          placeholder={placeholder}
+          className={cn(CONTROL, "tabular-nums")}
+          aria-required={required || undefined}
+        />
+      )}
+    </Field>
+  );
+
+  // A saved unit or category that is no longer offered still has to show
+  const units: string[] = [...UNITS];
+  const ownUnit = saved.unit_of_measure;
+  if (!units.includes(ownUnit)) units.unshift(ownUnit);
+  const unitLabel = (unit: string) => ((UNITS as readonly string[]).includes(unit) ? t(`inventory.${unit}`) : unit);
+  const categoryOptions = categories.map(({ id, name }) => ({ id: String(id), name }));
+  if (saved.category_id && !categoryOptions.some(({ id }) => id === saved.category_id)) {
+    categoryOptions.unshift({ id: saved.category_id, name: item?.category?.name ?? `#${saved.category_id}` });
   }
+
+  const clearsStock = saved.track_stock && Number(saved.current_stock) > 0;
+  const trackHint = values.track_stock
+    ? t("inventory.product_stock_help")
+    : clearsStock
+      ? t("inventory.form.tracking_off_clears", { stock: saved.current_stock, unit: unitLabel(saved.unit_of_measure) })
+      : t("inventory.form.tracking_off");
 
   return (
     <div className="h-full space-y-6 fade-in">
       <PageHeader
-        title={isEdit ? t('inventory.edit_item') : t('inventory.new_item')}
-        description={isEdit
-          ? t('inventory.edit_description')
-          : t('inventory.new_description')
-        }
+        title={item ? t("inventory.edit_item") : t("inventory.new_item")}
+        description={item ? t("inventory.edit_description") : t("inventory.new_description")}
         breadcrumbs={[
-          { label: t('inventory.title'), href: '/inventory' },
-          { label: isEdit ? t('common.edit') : t('common.new') }
+          { label: t("inventory.title"), href: "/inventory" },
+          { label: item ? t("common.edit") : t("common.new") },
         ]}
       />
 
-      <Tabs defaultValue="details" className="w-full tabs-professional">
-        <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1 sm:grid sm:grid-cols-3 bg-gradient-to-r from-muted/50 to-muted/30 border border-border/50 rounded-lg p-1">
-          <TabsTrigger value="details" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">{t('inventory.item_details')}</TabsTrigger>
-          <TabsTrigger value="attachments" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">
-            {t('inventory.attachments')}
+      <Tabs defaultValue="details" className="w-full">
+        <TabsList className="flex w-full justify-start overflow-x-auto scrollbar-hide *:flex-1">
+          <TabsTrigger value="details" className={TAB}>{t("inventory.item_details")}</TabsTrigger>
+          <TabsTrigger value="attachments" className={TAB}>
+            {t("inventory.attachments")}
             {attachments.length > 0 && (
-              <span className="ml-2 bg-primary text-primary-foreground text-xs px-2 py-1 rounded-full">
+              <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs tabular-nums text-primary-foreground">
                 {attachments.length}
               </span>
             )}
           </TabsTrigger>
-          {isEdit && id && (
-            <TabsTrigger value="activity" className="data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all duration-200">
-              {t('inventory.activity')}
-            </TabsTrigger>
-          )}
+          {item && <TabsTrigger value="activity" className={TAB}>{t("inventory.activity")}</TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="details" className="space-y-6">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <ProfessionalCard>
-              <CardHeader>
-                <CardTitle>{t('inventory.basic_info')}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">{t('inventory.name')} *</Label>
-                    <Input
-                      id="name"
-                      value={formData.name}
-                      onChange={(e) => handleInputChange('name', e.target.value)}
-                      placeholder={t('inventory.name_placeholder')}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="sku">{t('inventory.sku')}</Label>
-                    <Input
-                      id="sku"
-                      value={formData.sku}
-                      onChange={(e) => handleInputChange('sku', e.target.value)}
-                      placeholder={t('inventory.sku_placeholder')}
-                    />
-                  </div>
-                </div>
+        <TabsContent value="details">
+          {/* noValidate: our own translated messages replace the browser's */}
+          <form noValidate onSubmit={handleSubmit} className="space-y-6">
+            <Section title={t("inventory.basic_info")}>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {text("name", true)}
+                {text("sku")}
+              </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="description">{t('inventory.description')}</Label>
+              <Field id="description" label={t("inventory.description")} error={errors.description}>
+                {(control) => (
                   <Textarea
-                    id="description"
-                    value={formData.description}
-                    onChange={(e) => handleInputChange('description', e.target.value)}
-                    placeholder={t('inventory.description_placeholder')}
+                    {...control}
+                    value={values.description}
+                    onChange={(e) => change({ description: e.target.value })}
+                    placeholder={t("inventory.description_placeholder")}
                     rows={3}
                   />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="category">{t('inventory.category')}</Label>
-                    <Select
-                      value={formData.category_id || "none"}
-                      onValueChange={(value) => handleInputChange('category_id', value === "none" ? "" : value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder={t('inventory.select_category')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">{t('inventory.no_category')}</SelectItem>
-                        {categories.map(category => (
-                          <SelectItem key={category.id} value={category.id.toString()}>
-                            {category.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="item_type">{t('inventory.item_type')}</Label>
-                    <Select
-                      value={formData.item_type}
-                      onValueChange={(value) => handleInputChange('item_type', value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="service">
-                          {t('inventory.service')}
-                          {businessType === 'service' && (
-                            <span className="text-sm text-muted-foreground ml-2">
-                              ({t('inventory.recommended')})
-                            </span>
-                          )}
-                        </SelectItem>
-                        <SelectItem value="product">{t('inventory.product')}</SelectItem>
-                        <SelectItem value="material">{t('inventory.material')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {businessType === 'service' && (
-                      <p className="text-xs text-muted-foreground">
-                        {t('inventory.service_type_help')}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </ProfessionalCard>
-
-            <ProfessionalCard>
-              <CardHeader>
-                <CardTitle>{t('inventory.pricing')}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="unit_price">{t('inventory.unit_price')} *</Label>
-                    <Input
-                      id="unit_price"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={formData.unit_price}
-                      onChange={(e) => handleInputChange('unit_price', e.target.value)}
-                      placeholder="0.00"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="cost_price">{t('inventory.cost_price')}</Label>
-                    <Input
-                      id="cost_price"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={formData.cost_price}
-                      onChange={(e) => handleInputChange('cost_price', e.target.value)}
-                      placeholder="0.00"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>{t('inventory.currency')}</Label>
-                    <CurrencySelector
-                      value={formData.currency}
-                      onValueChange={(value) => handleInputChange('currency', value)}
-                      placeholder={t('inventory.select_currency')}
-                    />
-                  </div>
-                </div>
-              </CardContent>
-            </ProfessionalCard>
-
-            <ProfessionalCard>
-              <CardHeader>
-                <CardTitle>{t('inventory.stock_management')}</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  {businessType === 'service'
-                    ? t('inventory.service_stock_help')
-                    : t('inventory.product_stock_help')
-                  }
-                </p>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-4">
-                  <div className="flex items-center space-x-2">
-                    <Switch
-                      id="track_stock"
-                      checked={formData.track_stock}
-                      onCheckedChange={(checked) => handleInputChange('track_stock', checked)}
-                    />
-                    <Label htmlFor="track_stock">
-                      {t('inventory.track_stock')}
-                      {businessType === 'service' && (
-                        <span className="text-sm text-muted-foreground ml-2">
-                          ({t('inventory.optional_for_services')})
-                        </span>
-                      )}
-                    </Label>
-                  </div>
-
-                </div>
-
-                {formData.track_stock && (
-                  <div className="space-y-4">
-                    {/* Unlimited Stock Option for Services */}
-                    {formData.item_type === 'service' && (
-                      <div className="p-3 bg-primary/10 rounded-lg border border-primary/30">
-                        <div className="flex items-center space-x-2">
-                          <Switch
-                            id="unlimited_stock"
-                            checked={formData.unlimited_stock}
-                            onCheckedChange={(checked) => handleInputChange('unlimited_stock', checked)}
-                          />
-                          <Label htmlFor="unlimited_stock" className="font-medium">
-                            {t('inventory.unlimited_stock')}
-                          </Label>
-                        </div>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          {t('inventory.unlimited_stock_help')}
-                        </p>
-                        {formData.unlimited_stock && (
-                          <div className="mt-2 text-sm text-success flex items-center">
-                            <span>✓ Available: Unlimited</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {!formData.unlimited_stock && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="current_stock">{t('inventory.current_stock')}</Label>
-                          <Input
-                            id="current_stock"
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={formData.current_stock}
-                            onChange={(e) => handleInputChange('current_stock', e.target.value)}
-                            placeholder="0"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="minimum_stock">{t('inventory.minimum_stock')}</Label>
-                          <Input
-                            id="minimum_stock"
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={formData.minimum_stock}
-                            onChange={(e) => handleInputChange('minimum_stock', e.target.value)}
-                            placeholder="0"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      <Label htmlFor="unit_of_measure">{t('inventory.unit_of_measure')}</Label>
-                      <Select
-                        value={formData.unit_of_measure}
-                        onValueChange={(value) => handleInputChange('unit_of_measure', value)}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {/* Service-oriented units */}
-                          <SelectItem value="hours">{t('inventory.hours')}</SelectItem>
-                          <SelectItem value="days">{t('inventory.days')}</SelectItem>
-                          <SelectItem value="sessions">{t('inventory.sessions')}</SelectItem>
-                          <SelectItem value="consultations">{t('inventory.consultations')}</SelectItem>
-
-                          {/* Product-oriented units */}
-                          <SelectItem value="each">{t('inventory.each')}</SelectItem>
-                          <SelectItem value="kg">{t('inventory.kg')}</SelectItem>
-                          <SelectItem value="lb">{t('inventory.lb')}</SelectItem>
-                          <SelectItem value="liter">{t('inventory.liter')}</SelectItem>
-                          <SelectItem value="meter">{t('inventory.meter')}</SelectItem>
-                          <SelectItem value="box">{t('inventory.box')}</SelectItem>
-                          <SelectItem value="pack">{t('inventory.pack')}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
                 )}
+              </Field>
 
-                <div className="flex items-center space-x-2">
-                  <Switch
-                    id="is_active"
-                    checked={formData.is_active}
-                    onCheckedChange={(checked) => handleInputChange('is_active', checked)}
-                  />
-                  <Label htmlFor="is_active">{t('inventory.is_active')}</Label>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field
+                  id="category_id" label={t("inventory.category")} error={errors.category_id}
+                  hint={categoriesFailed ? t("inventory.form.categories_failed") : undefined}
+                >
+                  {(control) => (
+                    <Select
+                      value={values.category_id || "none"}
+                      onValueChange={(value) => change({ category_id: value === "none" ? "" : value })}
+                    >
+                      <SelectTrigger {...control} className={CONTROL}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">{t("inventory.no_category")}</SelectItem>
+                        {categoryOptions.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </Field>
+
+                <Field id="item_type" label={t("inventory.item_type")} error={errors.item_type}>
+                  {(control) => (
+                    <Select
+                      value={values.item_type}
+                      onValueChange={(type) => (item ? change({ item_type: type }) : change(withItemType(values, type)))}
+                    >
+                      <SelectTrigger {...control} className={CONTROL}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {ITEM_TYPES.map((type) => <SelectItem key={type} value={type}>{t(`inventory.${type}`)}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </Field>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Switch id="is_active" checked={values.is_active} onCheckedChange={(is_active) => change({ is_active })} />
+                <Label htmlFor="is_active">{t("inventory.is_active")}</Label>
+              </div>
+            </Section>
+
+            <Section title={t("inventory.pricing")}>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {number("unit_price", "0.00", true)}
+                {number("cost_price", "0.00")}
+                <Field id="currency" label={t("inventory.currency")} error={errors.currency}>
+                  {(control) => (
+                    <CurrencySelector
+                      {...control}
+                      value={currency}
+                      onValueChange={(value) => change({ currency: value })}
+                      placeholder={currency}
+                      className="[&>button]:h-11 sm:[&>button]:h-10"
+                    />
+                  )}
+                </Field>
+                <Field id="unit_of_measure" label={t("inventory.unit_of_measure")} error={errors.unit_of_measure}>
+                  {(control) => (
+                    <Select value={values.unit_of_measure} onValueChange={(unit) => change({ unit_of_measure: unit })}>
+                      <SelectTrigger {...control} className={CONTROL}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {units.map((unit) => <SelectItem key={unit} value={unit}>{unitLabel(unit)}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </Field>
+              </div>
+            </Section>
+
+            <Section title={t("inventory.stock_management")}>
+              <div className="flex items-start gap-3">
+                <Switch
+                  id="track_stock"
+                  checked={values.track_stock}
+                  onCheckedChange={(track_stock) => change({ track_stock })}
+                  aria-describedby="track_stock-note"
+                />
+                <div className="min-w-0 space-y-1 pt-1">
+                  <Label htmlFor="track_stock">{t("inventory.track_stock")}</Label>
+                  <p
+                    id="track_stock-note"
+                    aria-live="polite"
+                    className={cn("max-w-prose text-sm", !values.track_stock && clearsStock ? "text-warning" : "text-muted-foreground")}
+                  >
+                    {trackHint}
+                  </p>
                 </div>
-              </CardContent>
-            </ProfessionalCard>
+              </div>
 
-            <div className="flex justify-end gap-4 items-center">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigate('/inventory')}
-                disabled={saving}
+              {values.track_stock && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {number("current_stock", "0")}
+                  {number("minimum_stock", "0")}
+                </div>
+              )}
+            </Section>
+
+            <div className="flex items-center justify-end gap-3">
+              <ProfessionalButton
+                type="button" variant="outline" className={CONTROL}
+                onClick={() => leave("/inventory")} disabled={saving}
               >
-                {t('common.cancel')}
-              </Button>
-              <ProfessionalButton type="submit" disabled={saving}>
-                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                <Save className="mr-2 h-4 w-4" />
-                {saving
-                  ? t('common.saving')
-                  : t('common.save')
-                }
+                {t("common.cancel")}
+              </ProfessionalButton>
+              <ProfessionalButton
+                type="submit" className={CONTROL} loading={saving} disabled={tenantLoading}
+                leftIcon={<Save className="h-4 w-4" />}
+              >
+                {saving ? t("common.saving") : t("common.save")}
               </ProfessionalButton>
             </div>
           </form>
         </TabsContent>
 
         <TabsContent value="attachments" className="space-y-6">
-          {isEdit && id ? (
-            <div className="space-y-6">
-              {/* Existing Attachments Gallery */}
-              {attachments.length > 0 && (
-                <AttachmentGallery
-                  itemId={parseInt(id)}
-                  attachments={attachments}
-                  onAttachmentUpdate={() => loadAttachments(parseInt(id))}
-                />
-              )}
-
-              {/* Upload New Attachments */}
-              <AttachmentUpload
-                itemId={parseInt(id)}
-                onUploadComplete={handleAttachmentUpload}
-                onUploadError={handleAttachmentUploadError}
-              />
-            </div>
-          ) : (
-            <ProfessionalCard>
-              <CardContent className="p-8 text-center">
-                <div className="text-muted-foreground">
-                  <p className="text-lg font-medium mb-2">Save the item first</p>
-                  <p>You can add attachments after creating the inventory item.</p>
+          {item ? (
+            <>
+              {attachmentsQuery.isError && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                  <p className="text-sm">{t("inventory.files.load_failed")}</p>
+                  <ProfessionalButton variant="outline" onClick={() => attachmentsQuery.refetch()} loading={attachmentsQuery.isFetching}>
+                    {t("common.retry")}
+                  </ProfessionalButton>
                 </div>
-              </CardContent>
+              )}
+              {attachments.length > 0 && (
+                <AttachmentGallery itemId={item.id} attachments={attachments} onAttachmentUpdate={() => attachmentsQuery.refetch()} />
+              )}
+              <AttachmentUpload
+                itemId={item.id}
+                onUploadComplete={(uploaded) => {
+                  attachmentsQuery.refetch();
+                  toast.success(t("inventory.files.uploaded", { count: uploaded.length }));
+                }}
+                onUploadError={(message) => toast.error(message)}
+              />
+            </>
+          ) : (
+            <ProfessionalCard className="p-8 text-center">
+              <p className="mb-2 text-lg font-medium">{t("inventory.files.save_first")}</p>
+              <p className="text-muted-foreground">{t("inventory.files.save_first_hint")}</p>
             </ProfessionalCard>
           )}
         </TabsContent>
 
-        {isEdit && id && (
-          <TabsContent value="activity" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Stock Movement Summary */}
-              <ProfessionalCard>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Package className="h-5 w-5" />
-                    {t('inventory.stock_movement_summary')}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-center py-8">
-                    <Package className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <p className="text-muted-foreground">
-                      {t('inventory.stock_movement_placeholder')}
-                    </p>
-                  </div>
-                </CardContent>
-              </ProfessionalCard>
-
-              {/* Linked Invoices */}
-              <ProfessionalCard>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <FileText className="h-5 w-5" />
-                    {t('inventory.linked_invoices')}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-center py-8">
-                    <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <p className="text-muted-foreground">
-                      {t('inventory.linked_invoices_placeholder')}
-                    </p>
-                  </div>
-                </CardContent>
-              </ProfessionalCard>
-            </div>
+        {item && (
+          <TabsContent value="activity">
+            <InventoryItemActivity itemId={item.id} unit={unitLabel(item.unit_of_measure)} />
           </TabsContent>
         )}
       </Tabs>
 
+      {unsavedDialog}
     </div>
   );
-};
+}
 
 export default InventoryItemForm;

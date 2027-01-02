@@ -1,3 +1,4 @@
+import type { ItemPayload, ItemUpdate } from '@/lib/inventoryItem';
 import { API_BASE_URL, apiRequest, getTenantId, inertBlob } from './_base';
 
 // Inventory Management Types
@@ -312,13 +313,13 @@ export const inventoryApi = {
   getItem: (id: number) =>
     apiRequest<InventoryItem>(`/inventory/items/${id}`),
 
-  createItem: (item: Omit<InventoryItem, 'id' | 'created_at' | 'updated_at'>) =>
+  createItem: (item: ItemPayload) =>
     apiRequest<InventoryItem>('/inventory/items', {
       method: 'POST',
       body: JSON.stringify(item),
     }),
 
-  updateItem: (id: number, item: Partial<Omit<InventoryItem, 'id' | 'created_at' | 'updated_at'>>) =>
+  updateItem: (id: number, item: ItemUpdate) =>
     apiRequest<InventoryItem>(`/inventory/items/${id}`, {
       method: 'PUT',
       body: JSON.stringify(item),

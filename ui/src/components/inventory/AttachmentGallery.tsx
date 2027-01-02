@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Image as ImageIcon,
   FileText,
   Download,
   Trash2,
   Star,
-  StarOff,
   MoreVertical,
   Eye,
   Edit,
@@ -15,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
@@ -27,8 +26,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { cn } from '@/lib/utils';
+import { cn, formatDate, formatDateTime } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -122,7 +120,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
     if (attachment.attachment_type === 'image') {
       return <ImageIcon className="w-6 h-6 text-primary" />;
     } else if (attachment.content_type === 'application/pdf') {
-      return <FileText className="w-6 h-6 text-red-500" />;
+      return <FileText className="w-6 h-6 text-destructive" />;
     } else {
       return <FileText className="w-6 h-6 text-muted-foreground" />;
     }
@@ -155,7 +153,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
         const text = await blob.text();
         const lines = text.split('\n');
         const isTruncated = lines.length > 100;
-        const truncatedContent = isTruncated ? lines.slice(0, 100).join('\n') + '\n\n[Content truncated - showing first 100 lines only]' : text;
+        const truncatedContent = isTruncated ? lines.slice(0, 100).join('\n') + `\n\n[${t('inventory.files.truncated')}]` : text;
 
         return {
           content: truncatedContent,
@@ -175,9 +173,9 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
     try {
       const { blob } = await inventoryApi.fetchAttachmentFile(itemId, attachment.id);
       saveBlob(blob, attachment.filename);
-      toast.success('File downloaded successfully');
+      toast.success(t('inventory.files.downloaded'));
     } catch (error) {
-      toast.error('Failed to download file');
+      toast.error(t('inventory.files.download_failed'));
     }
   };
 
@@ -192,10 +190,10 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
         method: 'DELETE'
       });
 
-      toast.success('Attachment deleted successfully');
+      toast.success(t('inventory.files.deleted'));
       onAttachmentUpdate?.();
     } catch (error) {
-      toast.error('Failed to delete attachment');
+      toast.error(t('inventory.files.delete_failed'));
     } finally {
       setLoading(false);
     }
@@ -208,10 +206,10 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
         method: 'POST'
       });
 
-      toast.success('Primary image updated');
+      toast.success(t('inventory.files.primary_updated'));
       onAttachmentUpdate?.();
     } catch (error) {
-      toast.error('Failed to set primary image');
+      toast.error(t('inventory.files.primary_failed'));
     } finally {
       setLoading(false);
     }
@@ -225,11 +223,11 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
         body: JSON.stringify(metadata)
       });
 
-      toast.success('Attachment updated successfully');
+      toast.success(t('inventory.files.updated'));
       setEditingAttachment(null);
       onAttachmentUpdate?.();
     } catch (error) {
-      toast.error('Failed to update attachment');
+      toast.error(t('inventory.files.update_failed'));
     } finally {
       setLoading(false);
     }
@@ -248,7 +246,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
     return (
       <Card className="group hover:shadow-md transition-shadow">
-        <CardContent className="p-4">
+        <CardContent className="p-3 sm:p-4">
           {/* Image Preview or Icon */}
           <div className="aspect-square bg-muted rounded-lg mb-3 flex items-center justify-center overflow-hidden">
             {attachment.attachment_type === 'image' && !imageError ? (
@@ -286,7 +284,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
               {attachment.is_primary && (
                 <Badge variant="secondary" className="ml-2">
                   <Star className="w-3 h-3 mr-1" />
-                  Primary
+                  {t('inventory.files.primary')}
                 </Badge>
               )}
             </div>
@@ -331,7 +329,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
                     setPreviewOpen(true);
                   }}
-                  className="h-8 w-8 p-0"
+                  className="h-10 w-10 p-0"
+                  aria-label={t('inventory.files.preview_named', { name: attachment.filename })}
                 >
                   <Eye className="w-4 h-4" />
                 </Button>
@@ -340,7 +339,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => handleDownload(attachment)}
-                  className="h-8 w-8 p-0"
+                  className="h-10 w-10 p-0"
+                  aria-label={t('inventory.files.download_named', { name: attachment.filename })}
                 >
                   <Download className="w-4 h-4" />
                 </Button>
@@ -348,14 +348,14 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                  <Button variant="ghost" size="sm" className="h-10 w-10 p-0" aria-label={t('inventory.files.more_named', { name: attachment.filename })}>
                     <MoreVertical className="w-4 h-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => setEditingAttachment(attachment)}>
                     <Edit className="w-4 h-4 mr-2" />
-                    Edit
+                    {t('common.edit')}
                   </DropdownMenuItem>
 
                   {attachment.attachment_type === 'image' && !attachment.is_primary && (
@@ -363,7 +363,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={() => handleSetPrimary(attachment)}>
                         <Star className="w-4 h-4 mr-2" />
-                        Set as Primary
+                        {t('inventory.files.set_primary')}
                       </DropdownMenuItem>
                     </>
                   )}
@@ -374,7 +374,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                     className="text-destructive"
                   >
                     <Trash2 className="w-4 h-4 mr-2" />
-                    Delete
+                    {t('common.delete')}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -387,7 +387,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
 
   const AttachmentListItem: React.FC<{ attachment: Attachment }> = ({ attachment }) => {
     return (
-      <div className="flex items-center space-x-4 p-4 border rounded-lg hover:bg-muted">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 border rounded-lg hover:bg-muted">
         {/* Icon */}
         <div className="flex-shrink-0">
           {getFileIcon(attachment)}
@@ -402,16 +402,16 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
             {attachment.is_primary && (
               <Badge variant="secondary">
                 <Star className="w-3 h-3 mr-1" />
-                Primary
+                {t('inventory.files.primary')}
               </Badge>
             )}
           </div>
 
           <div className="flex items-center space-x-4 text-xs text-muted-foreground mt-1">
             <span>{formatFileSize(attachment.file_size)}</span>
-            <span>{attachment.attachment_type}</span>
+            <span>{t(`inventory.files.type_${attachment.attachment_type}`)}</span>
             {attachment.document_type && <span>{attachment.document_type}</span>}
-            <span>{new Date(attachment.created_at).toLocaleDateString()}</span>
+            <span>{formatDate(attachment.created_at)}</span>
           </div>
 
           {attachment.description && (
@@ -448,7 +448,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
             }}
           >
             <Eye className="w-4 h-4 mr-2" />
-            Preview
+            {t('common.preview')}
           </Button>
 
           <Button
@@ -457,19 +457,19 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
             onClick={() => handleDownload(attachment)}
           >
             <Download className="w-4 h-4 mr-2" />
-            Download
+            {t('common.download')}
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
+              <Button variant="ghost" size="sm" aria-label={t('inventory.files.more_named', { name: attachment.filename })}>
                 <MoreVertical className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => setEditingAttachment(attachment)}>
                 <Edit className="w-4 h-4 mr-2" />
-                Edit
+                {t('common.edit')}
               </DropdownMenuItem>
 
               {attachment.attachment_type === 'image' && !attachment.is_primary && (
@@ -477,7 +477,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => handleSetPrimary(attachment)}>
                     <Star className="w-4 h-4 mr-2" />
-                    Set as Primary
+                    {t('inventory.files.set_primary')}
                   </DropdownMenuItem>
                 </>
               )}
@@ -488,7 +488,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                 className="text-destructive"
               >
                 <Trash2 className="w-4 h-4 mr-2" />
-                Delete
+                {t('common.delete')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -502,9 +502,9 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
       <Card className={className}>
         <CardContent className="p-8 text-center">
           <ImageIcon className="mx-auto w-12 h-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium text-foreground mb-2">No attachments yet</h3>
+          <h3 className="text-lg font-medium text-foreground mb-2">{t('inventory.no_attachments')}</h3>
           <p className="text-muted-foreground">
-            Upload images and documents to organize your inventory items.
+            {t('inventory.attachments_description')}
           </p>
         </CardContent>
       </Card>
@@ -516,9 +516,9 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-medium text-foreground">Attachments</h2>
+          <h2 className="text-lg font-medium text-foreground">{t('inventory.attachments')}</h2>
           <p className="text-sm text-muted-foreground">
-            {imageAttachments.length} images, {documentAttachments.length} documents
+            {t('inventory.files.image_count', { count: imageAttachments.length })}, {t('inventory.files.document_count', { count: documentAttachments.length })}
           </p>
         </div>
 
@@ -527,6 +527,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
             variant={viewMode === 'grid' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setViewMode('grid')}
+            aria-label={t('inventory.files.grid_view')}
+            aria-pressed={viewMode === 'grid'}
           >
             <Grid className="w-4 h-4" />
           </Button>
@@ -534,6 +536,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
             variant={viewMode === 'list' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setViewMode('list')}
+            aria-label={t('inventory.files.list_view')}
+            aria-pressed={viewMode === 'list'}
           >
             <List className="w-4 h-4" />
           </Button>
@@ -610,36 +614,36 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
               {/* Metadata */}
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <Label className="font-medium">Type</Label>
-                  <p className="capitalize">{selectedAttachment.attachment_type}</p>
+                  <Label className="font-medium">{t('inventory.files.type')}</Label>
+                  <p>{t(`inventory.files.type_${selectedAttachment.attachment_type}`)}</p>
                   {previewContent && previewContentType && (
                     <p className="text-xs text-muted-foreground mt-1">{previewContentType}</p>
                   )}
                 </div>
 
                 <div>
-                  <Label className="font-medium">Size</Label>
+                  <Label className="font-medium">{t('inventory.files.size')}</Label>
                   <p>{formatFileSize(selectedAttachment.file_size)}</p>
                   {isContentTruncated && (
-                    <p className="text-xs text-warning mt-1">Showing first 100 lines only</p>
+                    <p className="text-xs text-warning mt-1">{t('inventory.files.truncated')}</p>
                   )}
                 </div>
 
                 {selectedAttachment.document_type && (
                   <div>
-                    <Label className="font-medium">Document Type</Label>
+                    <Label className="font-medium">{t('inventory.files.document_type')}</Label>
                     <p>{selectedAttachment.document_type}</p>
                   </div>
                 )}
 
                 <div>
-                  <Label className="font-medium">Uploaded</Label>
-                  <p>{new Date(selectedAttachment.created_at).toLocaleString()}</p>
+                  <Label className="font-medium">{t('inventory.files.uploaded_on')}</Label>
+                  <p>{formatDateTime(selectedAttachment.created_at)}</p>
                 </div>
 
                 {selectedAttachment.description && (
                   <div className="col-span-2">
-                    <Label className="font-medium">Description</Label>
+                    <Label className="font-medium">{t('inventory.description')}</Label>
                     <p>{selectedAttachment.description}</p>
                   </div>
                 )}
@@ -652,7 +656,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                   onClick={() => handleDownload(selectedAttachment)}
                 >
                   <Download className="w-4 h-4 mr-2" />
-                  Download
+                  {t('common.download')}
                 </Button>
 
                 {selectedAttachment.attachment_type === 'image' && !selectedAttachment.is_primary && (
@@ -661,7 +665,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                     onClick={() => handleSetPrimary(selectedAttachment)}
                   >
                     <Star className="w-4 h-4 mr-2" />
-                    Set as Primary
+                    {t('inventory.files.set_primary')}
                   </Button>
                 )}
 
@@ -670,7 +674,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                   onClick={() => setEditingAttachment(selectedAttachment)}
                 >
                   <Edit className="w-4 h-4 mr-2" />
-                  Edit
+                  {t('common.edit')}
                 </Button>
               </div>
             </div>
@@ -682,7 +686,7 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
       <Dialog open={!!editingAttachment} onOpenChange={() => setEditingAttachment(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit Attachment</DialogTitle>
+            <DialogTitle>{t('inventory.files.edit')}</DialogTitle>
           </DialogHeader>
 
           {editingAttachment && (
@@ -700,29 +704,29 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
               className="space-y-4"
             >
               <div>
-                <Label htmlFor="description">Description</Label>
+                <Label htmlFor="description">{t('inventory.description')}</Label>
                 <Textarea
                   id="description"
                   name="description"
                   defaultValue={editingAttachment.description || ''}
-                  placeholder="Enter a description for this attachment"
+                  placeholder={t('inventory.files.description_placeholder')}
                 />
               </div>
 
               {editingAttachment.attachment_type === 'image' && (
                 <div>
-                  <Label htmlFor="alt_text">Alt Text</Label>
+                  <Label htmlFor="alt_text">{t('inventory.files.alt_text')}</Label>
                   <Input
                     id="alt_text"
                     name="alt_text"
                     defaultValue={editingAttachment.alt_text || ''}
-                    placeholder="Describe the image for accessibility"
+                    placeholder={t('inventory.files.alt_text_placeholder')}
                   />
                 </div>
               )}
 
               <div>
-                <Label htmlFor="display_order">Display Order</Label>
+                <Label htmlFor="display_order">{t('inventory.files.display_order')}</Label>
                 <Input
                   id="display_order"
                   name="display_order"
@@ -738,16 +742,16 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
                   variant="outline"
                   onClick={() => setEditingAttachment(null)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button type="submit" disabled={loading}>
                   {loading ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Saving...
+                      {t('common.saving')}
                     </>
                   ) : (
-                    'Save Changes'
+                    t('common.save')
                   )}
                 </Button>
               </div>

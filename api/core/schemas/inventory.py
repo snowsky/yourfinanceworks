@@ -72,6 +72,9 @@ class InventoryItemBase(BaseModel):
             raise ValueError('currency must be a 3-letter currency code')
         return v.upper()
 
+class InventoryItemCreate(InventoryItemBase):
+    # Checked on input only: a stored item must always be readable, and a sale
+    # can take an uncounted item below the 999999 that stands for "unlimited"
     @model_validator(mode='after')
     def validate_stock_tracking(self):
         # For services, allow unlimited stock even if not tracking stock
@@ -90,9 +93,6 @@ class InventoryItemBase(BaseModel):
             raise ValueError('Cannot have minimum_stock > 0 when track_stock is False')
         return self
 
-class InventoryItemCreate(InventoryItemBase):
-    pass
-
 class InventoryItemUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     description: Optional[str] = Field(None, max_length=1000)
@@ -107,6 +107,9 @@ class InventoryItemUpdate(BaseModel):
     # Stock tracking
     track_stock: Optional[bool] = Field(None)
     current_stock: Optional[float] = Field(None, ge=0)
+    expected_stock: Optional[float] = Field(
+        None, description="The stock the editor started from; the update is refused if it has changed since"
+    )
     minimum_stock: Optional[float] = Field(None, ge=0)
     unit_of_measure: Optional[str] = Field(None, min_length=1, max_length=20)
 

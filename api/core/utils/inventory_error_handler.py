@@ -23,6 +23,7 @@ def handle_inventory_exception(e: Union[InventoryException, Exception]) -> None:
             "ITEM_NOT_FOUND": status.HTTP_404_NOT_FOUND,
             "CATEGORY_NOT_FOUND": status.HTTP_404_NOT_FOUND,
             "INSUFFICIENT_STOCK": status.HTTP_400_BAD_REQUEST,
+            "STOCK_CHANGED": status.HTTP_409_CONFLICT,
             "DUPLICATE_SKU": status.HTTP_400_BAD_REQUEST,
             "DUPLICATE_CATEGORY": status.HTTP_400_BAD_REQUEST,
             "ITEM_IN_USE": status.HTTP_400_BAD_REQUEST,

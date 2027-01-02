@@ -18,8 +18,10 @@ from core.schemas.inventory import (
 from core.exceptions.inventory_exceptions import (
     InventoryException, ItemNotFoundException, CategoryNotFoundException,
     DuplicateSKUException, DuplicateCategoryException, ItemInUseException,
-    CategoryInUseException, InsufficientStockException, StockNotTrackedException
+    CategoryInUseException, InsufficientStockException, StockChangedException,
+    StockNotTrackedException
 )
+from core.services.invoice_stock import _acting_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -143,14 +145,26 @@ class InventoryService:
 
     def update_item(self, item_id: int, item_data: InventoryItemUpdate, user_id: int) -> InventoryItem:
         """Update an existing inventory item"""
-        item = self.db.query(InventoryItem).filter(InventoryItem.id == item_id).first()
+        # Locked until commit, so a sale can't change the stock between the check and the save
+        item = (
+            self.db.query(InventoryItem)
+            .filter(InventoryItem.id == item_id)
+            .with_for_update(key_share=True)
+            .populate_existing()
+            .first()
+        )
         if not item:
             raise ItemNotFoundException(item_id)
 
         update_data = item_data.model_dump(exclude_unset=True)
+        expected_stock = update_data.pop('expected_stock', None)
+        if 'current_stock' in update_data and expected_stock is not None and item.current_stock != expected_stock:
+            current_stock = item.current_stock
+            self.db.rollback()
+            raise StockChangedException(item_id, current_stock)
 
-        # Validate category if being updated
-        if 'category_id' in update_data and update_data['category_id'] is not None:
+        # Validate a new category; an item may keep one that was deactivated later
+        if update_data.get('category_id') not in (None, item.category_id):
             category = self.db.query(InventoryCategory).filter(
                 InventoryCategory.id == update_data['category_id'],
                 InventoryCategory.is_active == True
@@ -169,8 +183,27 @@ class InventoryService:
                 raise DuplicateSKUException(update_data['sku'])
 
         # Update item
+        stock_before = item.current_stock if item.track_stock else 0.0
+        type_before = (item.item_type, item.track_stock)
         for field, value in update_data.items():
             setattr(item, field, value)
+        if not item.track_stock and (item.item_type, item.track_stock) != type_before:
+            # Uncounted services never run out; other uncounted items hold no stock
+            item.current_stock = 999999 if item.item_type == "service" else 0
+            item.minimum_stock = 0
+        stock_after = item.current_stock if item.track_stock else 0.0
+
+        # Keep the stock history in step with stock typed into the item
+        change = round((stock_after or 0.0) - (stock_before or 0.0), 6)
+        if change:
+            self.db.add(StockMovement(
+                item_id=item_id,
+                movement_type="adjustment",
+                quantity=change,
+                reference_type="manual",
+                notes="Stock edited on the item",
+                user_id=_acting_user_id(self.db) or user_id,
+            ))
 
         try:
             self.db.commit()
