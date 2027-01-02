@@ -107,12 +107,15 @@ async def get_users(
     skip: int = 0,
     limit: int = 100,
     tenant_id: Optional[int] = Query(None),
+    superusers_only: bool = False,
     master_db: Session = Depends(get_master_db),
     current_user: MasterUser = Depends(require_super_admin)
 ):
     """List users. If tenant_id is provided, compute role for that tenant; otherwise show role for each user's primary tenant."""
     # Disabled users are listed too: this is where they are enabled again
     query = master_db.query(MasterUser).order_by(MasterUser.id)
+    if superusers_only:
+        query = query.filter(MasterUser.is_superuser.is_(True))
 
     if tenant_id:
         # Users whose primary tenant matches
@@ -124,7 +127,7 @@ async def get_users(
         member_ids = {row.user_id for row in membership_rows}
         users_map = {u.id: u for u in primary_users}
         if member_ids:
-            extra_users = master_db.query(MasterUser).filter(MasterUser.id.in_(list(member_ids))).all()
+            extra_users = query.filter(MasterUser.id.in_(list(member_ids))).all()
             for u in extra_users:
                 users_map[u.id] = u
         users = list(users_map.values())

@@ -3592,6 +3592,8 @@
     "users_management_title": "Gestion des utilisateurs",
     "filter_by_organization": "Filtrer par organisation",
     "all_organizations": "Toutes les organisations",
+    "super_users_only": "Super utilisateurs uniquement",
+    "no_users_match": "Aucun utilisateur ne correspond à ces filtres.",
     "create_user_button": "Créer un utilisateur",
     "create_new_user_title": "Créer un nouvel utilisateur",
     "first_name_label": "Prénom",

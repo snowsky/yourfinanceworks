@@ -4155,6 +4155,8 @@
     "users_management_title": "Users Management",
     "filter_by_organization": "Filter by Organization",
     "all_organizations": "All Organizations",
+    "super_users_only": "Super users only",
+    "no_users_match": "No users match these filters.",
     "create_user_button": "Create User",
     "create_new_user_title": "Create New User",
     "first_name_label": "First Name",

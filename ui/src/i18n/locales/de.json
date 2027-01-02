@@ -3613,6 +3613,8 @@
     "users_management_title": "Benutzerverwaltung",
     "filter_by_organization": "Nach Organisation filtern",
     "all_organizations": "Alle Organisationen",
+    "super_users_only": "Nur Super-Benutzer",
+    "no_users_match": "Keine Benutzer entsprechen diesen Filtern.",
     "create_user_button": "Benutzer erstellen",
     "create_new_user_title": "Neuen Benutzer erstellen",
     "first_name_label": "Vorname",
