@@ -2,10 +2,10 @@ import type { Anomaly } from '@/lib/api';
 
 /** Tailwind classes for an outline Badge, keyed by risk level. */
 export const RISK_BADGE: Record<string, string> = {
-  critical: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30',
-  high: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/25',
-  medium: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
-  low: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25',
+  critical: 'bg-destructive/10 text-destructive border-destructive/50',
+  high: 'bg-destructive/10 text-destructive border-destructive/25',
+  medium: 'bg-warning/10 text-warning border-warning/30',
+  low: 'bg-info/10 text-info border-info/25',
 };
 
 /** Deep-link to the record an anomaly was raised against, or null if none. */

@@ -38,7 +38,7 @@ export const SubscriptionsWidget: React.FC = () => {
     <ProfessionalCard data-tour="dashboard-subscriptions">
       <ProfessionalCardHeader className="flex flex-row items-center justify-between">
         <ProfessionalCardTitle className="text-lg flex items-center gap-2">
-          <Repeat className="h-4 w-4" />
+          <Repeat className="h-4 w-4 text-outflow" />
           Subscriptions
         </ProfessionalCardTitle>
         <Link
@@ -76,7 +76,7 @@ export const SubscriptionsWidget: React.FC = () => {
                 </Badge>
               ) : null}
               {needsReview > 0 ? (
-                <Badge className="bg-amber-500/10 text-amber-600">
+                <Badge className="bg-warning/10 text-warning">
                   <AlertTriangle className="mr-1 h-3 w-3" />
                   {needsReview} to review
                 </Badge>

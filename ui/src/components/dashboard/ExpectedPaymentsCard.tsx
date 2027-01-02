@@ -10,8 +10,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { invoiceApi, type PaymentForecastItem } from '@/lib/api';
 
 const CONFIDENCE_BADGE: Record<string, string> = {
-  high: 'bg-success/15 text-success border-success/30',
-  medium: 'bg-primary/10 text-primary border-primary/25',
+  high: 'bg-success/10 text-success border-success/30',
+  medium: 'bg-info/10 text-info border-info/30',
   low: 'bg-muted text-muted-foreground border-border',
   none: 'bg-muted text-muted-foreground border-border',
 };
@@ -54,8 +54,8 @@ export function ExpectedPaymentsCard() {
     <ProfessionalCard variant="elevated" className="p-5 md:p-6" data-tour="dashboard-expected-payments">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="p-3 rounded-xl bg-primary/10">
-            <CalendarClock className="h-6 w-6 text-primary" />
+          <div className="p-3 rounded-xl bg-warning/10">
+            <CalendarClock className="h-6 w-6 text-warning" />
           </div>
           <div>
             <h3 className="text-lg font-bold">

@@ -87,6 +87,8 @@ export default {
 					DEFAULT: 'hsl(var(--warning-text))',
 					foreground: 'hsl(var(--warning-foreground))'
 				},
+				outflow: 'hsl(var(--outflow-text))',
+				info: 'hsl(var(--info-text))',
 			},
 			colors: {
 				border: 'hsl(var(--border))',
@@ -114,6 +116,8 @@ export default {
 					DEFAULT: 'hsl(var(--warning))',
 					foreground: 'hsl(var(--warning-foreground))'
 				},
+				outflow: 'hsl(var(--outflow))',
+				info: 'hsl(var(--info))',
 				muted: {
 					DEFAULT: 'hsl(var(--muted))',
 					foreground: 'hsl(var(--muted-foreground))'

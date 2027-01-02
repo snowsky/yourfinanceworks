@@ -21,6 +21,14 @@ const fmt = (amount: number, currency = 'USD') => {
   }
 };
 
+const TOOLTIP_STYLE = {
+  fontSize: 12,
+  backgroundColor: 'hsl(var(--popover))',
+  color: 'hsl(var(--popover-foreground))',
+  border: '1px solid hsl(var(--border))',
+  borderRadius: 'var(--radius)',
+};
+
 /**
  * Compact 30-day cash-flow forecast for the dashboard. Renders nothing when the
  * commercial cash_flow feature is not licensed.
@@ -52,6 +60,7 @@ export function CashFlowForecastCard() {
   const currency = data?.currency || thresholds?.currency || 'USD';
 
   const positive = (data?.net_change ?? 0) >= 0;
+  const lineColor = `hsl(var(--${positive ? 'success' : 'destructive'}))`;
   const chartData = (data?.daily_balances ?? []).map((d) => ({
     date: d.date,
     balance: Math.round(d.projected_balance),
@@ -109,7 +118,7 @@ export function CashFlowForecastCard() {
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{t('dashboard.cashflow.outflows')}</p>
-              <p className="text-base font-semibold tabular-nums text-destructive">
+              <p className="text-base font-semibold tabular-nums text-outflow">
                 {fmt(data?.total_projected_outflows ?? 0, currency)}
               </p>
             </div>
@@ -121,20 +130,20 @@ export function CashFlowForecastCard() {
                 <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
                   <defs>
                     <linearGradient id="cfGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={positive ? '#10b981' : '#ef4444'} stopOpacity={0.35} />
-                      <stop offset="100%" stopColor={positive ? '#10b981' : '#ef4444'} stopOpacity={0} />
+                      <stop offset="0%" stopColor={lineColor} stopOpacity={0.35} />
+                      <stop offset="100%" stopColor={lineColor} stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <YAxis hide domain={['dataMin', 'dataMax']} />
                   <Tooltip
                     formatter={(value: number) => [fmt(value, currency), t('dashboard.cashflow.balance')]}
                     labelFormatter={(label) => label}
-                    contentStyle={{ fontSize: 12 }}
+                    contentStyle={TOOLTIP_STYLE}
                   />
                   <Area
                     type="monotone"
                     dataKey="balance"
-                    stroke={positive ? '#10b981' : '#ef4444'}
+                    stroke={lineColor}
                     strokeWidth={2}
                     fill="url(#cfGradient)"
                   />

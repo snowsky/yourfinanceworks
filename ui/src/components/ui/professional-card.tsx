@@ -107,24 +107,39 @@ const ProfessionalCardFooter = React.forwardRef<
 ))
 ProfessionalCardFooter.displayName = "ProfessionalCardFooter"
 
+type MetricTone = 'inflow' | 'outflow' | 'waiting' | 'overdue' | 'record' | 'neutral';
+
+const metricToneStyles: Record<MetricTone, { card: string; icon: string }> = {
+  inflow: { card: "ring-0 border border-success/30 bg-success/10", icon: "bg-success/15 text-success" },
+  outflow: { card: "ring-0 border border-outflow/30 bg-outflow/10", icon: "bg-outflow/15 text-outflow" },
+  waiting: { card: "ring-0 border border-warning/30 bg-warning/10", icon: "bg-warning/15 text-warning" },
+  overdue: { card: "ring-0 border border-destructive/45 bg-destructive/10", icon: "bg-destructive/15 text-destructive" },
+  record: { card: "ring-0 border border-info/30 bg-info/10", icon: "bg-info/15 text-info" },
+  neutral: { card: "ring-0 border border-border bg-card", icon: "bg-muted text-muted-foreground" },
+};
+
 interface MetricCardProps {
   title: string;
   value: React.ReactNode;
   change?: {
     value: number;
     type: 'increase' | 'decrease' | 'neutral';
+    /** Whether the change is good news. Defaults to increase = good, decrease = bad. */
+    tone?: 'good' | 'bad' | 'neutral';
   };
   icon?: LucideIcon;
   description?: string;
   variant?: 'default' | 'success' | 'warning' | 'danger';
   loading?: boolean;
   className?: string;
+  /** Colors the whole card and its icon by what the number means. Replaces `variant`. */
+  tone?: MetricTone;
   /** Makes the card clickable; without it the card is static (no hover lift or pointer). */
   onClick?: React.MouseEventHandler<HTMLDivElement>;
 }
 
 const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
-  ({ title, value, change, icon: Icon, description, variant = 'default', loading = false, className, onClick }, ref) => {
+  ({ title, value, change, icon: Icon, description, variant = 'default', loading = false, className, tone, onClick }, ref) => {
     const variantStyles = {
       default: "border-l-4 border-l-primary bg-primary/5",
       success: "border-l-4 border-l-success bg-success/5",
@@ -133,10 +148,13 @@ const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
     };
 
     const changeColors = {
-      increase: "text-success bg-success/10",
-      decrease: "text-destructive bg-destructive/10",
+      good: "text-success bg-success/10",
+      bad: "text-destructive bg-destructive/10",
       neutral: "text-muted-foreground bg-muted"
     };
+    const changeTone = change?.value === 0 ? 'neutral' : change?.tone
+      ?? (change?.type === 'increase' ? 'good' : change?.type === 'decrease' ? 'bad' : 'neutral');
+    const toneStyle = tone ? metricToneStyles[tone] : undefined;
 
     if (loading) {
       return (
@@ -156,7 +174,7 @@ const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
     return (
       <ProfessionalCard
         variant="elevated"
-        className={cn("group", onClick && "hover:shadow-xl", variantStyles[variant], className)}
+        className={cn("group", onClick && "hover:shadow-xl", toneStyle ? cn("shadow-none", toneStyle.card) : variantStyles[variant], className)}
         interactive={!!onClick}
         onClick={onClick}
         {...(onClick && {
@@ -175,12 +193,18 @@ const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
           {/* min-h matches the icon box and leading-4 fits two lines in it, so a
               wrapped title does not push its value below the neighbouring cards */}
           <div className="flex min-h-8 items-center justify-between gap-2">
-            <h3 className="text-sm font-medium leading-4 text-muted-foreground group-hover:text-foreground transition-colors">
+            <h3 className={cn(
+              "text-sm font-medium leading-4 transition-colors",
+              toneStyle ? "text-foreground/80" : "text-muted-foreground group-hover:text-foreground"
+            )}>
               {title}
             </h3>
             {Icon && (
-              <div className="p-2 rounded-lg bg-background/50 group-hover:bg-background transition-colors">
-                <Icon className="h-4 w-4 text-muted-foreground" />
+              <div className={cn(
+                "p-2 rounded-lg transition-colors",
+                toneStyle ? toneStyle.icon : "bg-background/50 text-muted-foreground group-hover:bg-background"
+              )}>
+                <Icon className="h-4 w-4" />
               </div>
             )}
           </div>
@@ -191,7 +215,8 @@ const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
             {change && (
               <div className={cn(
                 "inline-flex items-center px-2 py-1 rounded-full text-xs font-medium",
-                changeColors[change.type]
+                changeColors[changeTone],
+                toneStyle && "bg-card"
               )}>
                 {change.type === 'increase' ? '↗' : change.type === 'decrease' ? '↘' : '→'}
                 {Math.abs(change.value)}%
@@ -199,7 +224,7 @@ const MetricCard = React.forwardRef<HTMLDivElement, MetricCardProps>(
             )}
 
             {description && (
-              <p className="text-xs text-muted-foreground leading-relaxed">{description}</p>
+              <p className={cn("text-xs leading-relaxed", toneStyle ? "text-foreground/75" : "text-muted-foreground")}>{description}</p>
             )}
           </div>
         </div>

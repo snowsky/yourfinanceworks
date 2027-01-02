@@ -25,6 +25,23 @@ import { approvalApi } from '@/lib/api';
 import { toast } from 'sonner';
 import { QuickActionsLoading } from './QuickActionsLoading';
 
+type ActionTone = 'inflow' | 'outflow' | 'record' | 'waiting';
+
+// The same money roles as the metric cards above
+const TONE_ICON: Record<ActionTone, string> = {
+    inflow: 'bg-success/10 text-success',
+    outflow: 'bg-outflow/10 text-outflow',
+    record: 'bg-info/10 text-info',
+    waiting: 'bg-warning/10 text-warning',
+};
+
+const TONE_CARD: Record<ActionTone, string> = {
+    inflow: 'border-success/35 bg-success/10 hover:bg-success/15',
+    outflow: 'border-outflow/35 bg-outflow/10 hover:bg-outflow/15',
+    record: 'border-info/35 bg-info/10 hover:bg-info/15',
+    waiting: 'border-warning/35 bg-warning/10 hover:bg-warning/15',
+};
+
 interface QuickAction {
     id: string;
     title: string;
@@ -32,7 +49,9 @@ interface QuickAction {
     icon: React.ComponentType<{ className?: string }>;
     href?: string;
     onClick?: () => void;
-    variant?: 'default' | 'primary' | 'success' | 'warning';
+    variant?: 'default' | 'primary' | 'warning';
+    /** What the action touches: money in, money out, or a record. */
+    tone?: ActionTone;
     badge?: string | number;
     disabled?: boolean;
     requiresPermission?: boolean;
@@ -105,6 +124,7 @@ export function QuickActions() {
             description: t('dashboard.quick_actions.new_expense_desc'),
             icon: Plus,
             href: '/expenses/new',
+            tone: 'outflow',
             variant: 'primary',
             requiresPermission: true
         },
@@ -114,6 +134,7 @@ export function QuickActions() {
             description: t('dashboard.quick_actions.new_invoice_desc'),
             icon: FileText,
             href: '/invoices/new',
+            tone: 'inflow',
             variant: 'primary',
             requiresPermission: true
         },
@@ -123,6 +144,7 @@ export function QuickActions() {
             description: t('dashboard.quick_actions.import_expenses_desc'),
             icon: Upload,
             href: '/expenses/import',
+            tone: 'outflow',
             variant: 'default',
             requiresPermission: true
         },
@@ -132,6 +154,7 @@ export function QuickActions() {
             description: t('dashboard.quick_actions.add_client_desc'),
             icon: Users,
             href: '/clients/new',
+            tone: 'record',
             variant: 'default',
             requiresPermission: true
         }
@@ -189,30 +212,6 @@ export function QuickActions() {
         }
     };
 
-    const getActionStyles = (variant: string) => {
-        switch (variant) {
-            case 'primary':
-                return 'border-primary/40 bg-primary/10 text-foreground hover:bg-primary/15';
-            case 'success':
-                return 'border-success/40 bg-success/10 text-foreground hover:bg-success/15';
-            case 'warning':
-                return 'border-warning/45 bg-warning/10 text-foreground hover:bg-warning/15';
-            default:
-                return 'border-border bg-card text-foreground hover:bg-muted/40';
-        }
-    };
-
-    const getBadgeStyles = (variant: string) => {
-        switch (variant) {
-            case 'warning':
-                return 'bg-warning/10 text-warning border-warning/30';
-            case 'success':
-                return 'bg-success/10 text-success border-success/30';
-            default:
-                return 'bg-primary/10 text-primary border-primary/20';
-        }
-    };
-
     if (loading) {
         return <QuickActionsLoading />;
     }
@@ -237,16 +236,26 @@ export function QuickActions() {
                                     disabled={isDisabled}
                                     className={cn(
                                         "group h-auto w-full rounded-xl border p-4 flex items-start gap-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:ring-2 focus:ring-offset-2",
-                                        getActionStyles(action.variant || 'default')
+                                        "text-foreground",
+                                        action.variant === 'primary'
+                                            ? TONE_CARD[action.tone ?? 'record']
+                                            : 'border-border bg-card hover:bg-muted/40'
                                     )}
                                     aria-label={`${action.title}: ${action.description}`}
                                 >
-                                    <div className="mt-0.5 rounded-lg bg-background/70 p-2 ring-1 ring-border/60">
-                                        <Icon className="h-4 w-4 text-foreground/80" />
+                                    <div className={cn(
+                                        "mt-0.5 rounded-lg p-2",
+                                        TONE_ICON[action.tone ?? 'record'],
+                                        action.variant === 'primary' && 'bg-card'
+                                    )}>
+                                        <Icon className="h-4 w-4" />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="font-semibold text-sm leading-tight">{action.title}</div>
-                                        <div className="mt-1 text-xs text-muted-foreground leading-relaxed">{action.description}</div>
+                                        <div className={cn(
+                                            "mt-1 text-xs leading-relaxed",
+                                            action.variant === 'primary' ? "text-foreground/75" : "text-muted-foreground"
+                                        )}>{action.description}</div>
                                     </div>
                                     <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                                 </Button>
@@ -273,21 +282,15 @@ export function QuickActions() {
                                     className="relative h-auto min-h-[92px] rounded-xl border border-border/70 bg-background/60 p-3 flex flex-col items-start gap-2 text-foreground hover:text-foreground focus:text-foreground hover:bg-muted/50 hover:border-primary/30 transition-all duration-200"
                                 >
                                     {action.badge && (
-                                        <Badge className={cn(
-                                            "absolute top-2 right-2 h-5 min-w-5 px-1.5 flex items-center justify-center text-xs",
-                                            getBadgeStyles(action.variant || 'default')
-                                        )}>
+                                        <Badge className="absolute top-2 right-2 h-5 min-w-5 px-1.5 flex items-center justify-center text-xs bg-warning/10 text-warning border-warning/30">
                                             {action.badge}
                                         </Badge>
                                     )}
                                     <div className={cn(
-                                        "rounded-lg p-2 ring-1 ring-border/60",
-                                        action.variant === 'warning' ? 'bg-warning/10' : 'bg-muted/60'
+                                        "rounded-lg p-2",
+                                        TONE_ICON[action.variant === 'warning' ? 'waiting' : 'record']
                                     )}>
-                                        <Icon className={cn(
-                                            "h-4 w-4",
-                                            action.variant === 'warning' ? 'text-warning' : 'text-foreground/80'
-                                        )} />
+                                        <Icon className="h-4 w-4" />
                                     </div>
                                     <span className="text-xs font-semibold text-left leading-tight break-words whitespace-normal">
                                         {action.title}
