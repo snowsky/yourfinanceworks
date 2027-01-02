@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
 import { Loader2 } from "lucide-react";
 import { invoiceApi, Invoice } from "@/lib/api";
@@ -140,7 +140,7 @@ export function InvoiceChart({ refreshKey = 0 }: { refreshKey?: number }) {
                   tick={{ fontSize: 12 }} 
 
                 />
-                <Legend />
+                <Legend formatter={(label) => <span className="text-sm text-foreground">{label}</span>} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "hsl(var(--popover))",
@@ -193,46 +193,37 @@ export function InvoiceChart({ refreshKey = 0 }: { refreshKey?: number }) {
                 {Array.from(new Set((chartData || []).flatMap(item => 
                   Object.keys(item || {}).filter(key => key.startsWith('paid_') || key.startsWith('pending_') || key.startsWith('partiallyPaid_'))
                     .map(key => key.split('_')[1])
-                ))).map((currency, currencyIndex) => {
+                ))).flatMap((currency, currencyIndex) => {
                   // Semantic, theme-driven series colors; currencies are
                   // distinguished by opacity so every theme stays on-palette.
                   const seriesColors = {
-                    paid: "hsl(var(--chart-1))",
-                    partiallyPaid: "hsl(var(--chart-2))",
-                    pending: "hsl(var(--chart-3))",
+                    paid: "hsl(var(--success))",
+                    partiallyPaid: "hsl(var(--chart-partial))",
+                    pending: "hsl(var(--chart-waiting))",
                   };
                   const CURRENCY_OPACITIES = [1, 0.78, 0.6, 0.45, 0.34];
                   const fillOpacity =
                     CURRENCY_OPACITIES[currencyIndex % CURRENCY_OPACITIES.length];
 
-                  return (
-                    <React.Fragment key={currency}>
-                      <Bar
-                        dataKey={`paid_${currency}`}
-                        name={`${t('dashboard.chart.paid', 'Paid')} (${currency})`}
-                        fill={seriesColors.paid}
-                        fillOpacity={fillOpacity}
-                        radius={[4, 4, 0, 0]}
-                        stackId={`stack_${currency}`}
-                      />
-                      <Bar
-                        dataKey={`partiallyPaid_${currency}`}
-                        name={`${t('dashboard.chart.partially_paid', 'Partially paid')} (${currency})`}
-                        fill={seriesColors.partiallyPaid}
-                        fillOpacity={fillOpacity}
-                        radius={[4, 4, 0, 0]}
-                        stackId={`stack_${currency}`}
-                      />
-                      <Bar
-                        dataKey={`pending_${currency}`}
-                        name={`${t('dashboard.chart.pending', 'Pending')} (${currency})`}
-                        fill={seriesColors.pending}
-                        fillOpacity={fillOpacity}
-                        radius={[4, 4, 0, 0]}
-                        stackId={`stack_${currency}`}
-                      />
-                    </React.Fragment>
-                  );
+                  // recharts 2 cannot see inside React 19 fragments and silently drops
+                  // the bars, so each <Bar> must be a direct child of the chart.
+                  return ([
+                    ['paid', t('dashboard.chart.paid', 'Paid')],
+                    ['partiallyPaid', t('dashboard.chart.partially_paid', 'Partially paid')],
+                    ['pending', t('dashboard.chart.pending', 'Pending')],
+                  ] as const).map(([series, label]) => (
+                    <Bar
+                      key={`${series}_${currency}`}
+                      dataKey={`${series}_${currency}`}
+                      name={`${label} (${currency})`}
+                      fill={seriesColors[series]}
+                      fillOpacity={fillOpacity}
+                      stroke="hsl(var(--card))"
+                      strokeWidth={1}
+                      radius={[4, 4, 0, 0]}
+                      stackId={`stack_${currency}`}
+                    />
+                  ));
                 })}
               </BarChart>
             </ResponsiveContainer></div>

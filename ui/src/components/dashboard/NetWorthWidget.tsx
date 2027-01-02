@@ -65,7 +65,7 @@ export const NetWorthWidget: React.FC = () => {
       <ProfessionalCard data-tour="dashboard-net-worth">
         <ProfessionalCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <ProfessionalCardTitle className="text-lg flex items-center gap-2">
-            <Scale className="h-4 w-4" />
+            <Scale className="h-4 w-4 text-info" />
             Net Worth
             <Link
               to="/finances?tab=networth"
@@ -145,11 +145,18 @@ export const NetWorthWidget: React.FC = () => {
                       <Tooltip
                         formatter={(value: number) => formatCurrency(value, summary.currency)}
                         labelFormatter={(label) => `Date: ${label}`}
+                        contentStyle={{
+                          fontSize: 12,
+                          backgroundColor: 'hsl(var(--popover))',
+                          color: 'hsl(var(--popover-foreground))',
+                          border: '1px solid hsl(var(--border))',
+                          borderRadius: 'var(--radius)',
+                        }}
                       />
                       <Line
                         type="monotone"
                         dataKey="net_worth"
-                        stroke="#10b981"
+                        stroke={`hsl(var(--${delta.direction === 'down' ? 'destructive' : 'success'}))`}
                         strokeWidth={2}
                         dot={false}
                       />
@@ -173,7 +180,7 @@ export const NetWorthWidget: React.FC = () => {
                 </div>
                 <div>
                   <div className="text-muted-foreground">Liabilities</div>
-                  <div className="font-medium text-destructive">
+                  <div className="font-medium text-outflow">
                     -{formatCurrency(summary.liability_total, summary.currency)}
                   </div>
                 </div>

@@ -187,6 +187,11 @@ export function ProfessionalDashboard() {
     };
   }, [refreshDashboard, t]);
 
+  const hasPendingAmount = Object.values(dashboardStats.pendingInvoices).some(amount => amount > 0);
+  const incomeTrendColor = dashboardStats.trends.income.value === 0
+    ? 'text-foreground'
+    : dashboardStats.trends.income.isPositive ? 'text-success' : 'text-destructive';
+
   const metrics = [
     {
       title: t('dashboard.stats.total_income'),
@@ -197,25 +202,26 @@ export function ProfessionalDashboard() {
       },
       icon: DollarSign,
       description: t('dashboard.stats.revenue_description'),
-      variant: 'success' as const
+      tone: 'inflow' as const
     },
     {
       title: t('dashboard.stats.total_expenses'),
       value: formatMultiCurrencyString(dashboardStats.totalExpenses),
       icon: TrendingUp,
       description: t('dashboard.stats.expenses_description'),
-      variant: 'default' as const
+      tone: 'outflow' as const
     },
     {
       title: t('dashboard.stats.pending_amount'),
       value: formatMultiCurrencyString(dashboardStats.pendingInvoices),
       change: {
         value: dashboardStats.trends.pending.value,
-        type: dashboardStats.trends.pending.isPositive ? 'increase' as const : 'decrease' as const
+        type: dashboardStats.trends.pending.isPositive ? 'increase' as const : 'decrease' as const,
+        tone: 'neutral' as const
       },
       icon: Clock,
       description: t('dashboard.stats.pending_description'),
-      variant: 'warning' as const
+      tone: hasPendingAmount ? 'waiting' as const : 'neutral' as const
     },
     {
       title: t('dashboard.stats.total_clients'),
@@ -226,18 +232,20 @@ export function ProfessionalDashboard() {
       },
       icon: Users,
       description: t('dashboard.stats.clients_description'),
-      variant: 'default' as const
+      tone: 'record' as const
     },
     {
       title: t('dashboard.stats.overdue_invoices'),
       value: dashboardStats.invoicesOverdue.toString(),
       change: {
         value: dashboardStats.trends.overdue.value,
-        type: dashboardStats.trends.overdue.isPositive ? 'increase' as const : 'decrease' as const
+        type: dashboardStats.trends.overdue.isPositive ? 'increase' as const : 'decrease' as const,
+        // isPositive only means "went up"; more overdue invoices is bad news
+        tone: dashboardStats.trends.overdue.isPositive ? 'bad' as const : 'good' as const
       },
       icon: AlertCircle,
       description: t('dashboard.stats.overdue_description'),
-      variant: 'danger' as const
+      tone: dashboardStats.invoicesOverdue > 0 ? 'overdue' as const : 'neutral' as const
     }
   ];
 
@@ -302,7 +310,8 @@ export function ProfessionalDashboard() {
         title={t('dashboard.sections.key_metrics')}
         description={t('dashboard.sections.key_metrics_desc')}
         data-tour="dashboard-stats"
-        className="dashboard-highlight-block dashboard-highlight-block-primary dashboard-section rounded-2xl p-5 md:p-6"
+        variant="card"
+        className="dashboard-section p-5 md:p-6"
         headerClassName="dashboard-section-header"
         titleClassName="dashboard-section-title"
         descriptionClassName="dashboard-section-description"
@@ -316,9 +325,8 @@ export function ProfessionalDashboard() {
               change={metric.change}
               icon={metric.icon}
               description={metric.description}
-              variant={metric.variant}
+              tone={metric.tone}
               loading={loading || !hasStats}
-              className="dashboard-highlight-item"
             />
           ))}
         </div>
@@ -342,7 +350,7 @@ export function ProfessionalDashboard() {
             description={t('dashboard.sections.revenue_trends_desc')}
             variant="card"
             data-tour="dashboard-revenue-chart"
-            className="flex-1 flex flex-col dashboard-highlight-block dashboard-highlight-block-primary dashboard-section"
+            className="flex-1 flex flex-col dashboard-section"
             headerClassName="dashboard-section-header"
             titleClassName="dashboard-section-title"
             descriptionClassName="dashboard-section-description"
@@ -361,7 +369,7 @@ export function ProfessionalDashboard() {
             description={t('dashboard.sections.recent_activity_desc')}
             variant="card"
             data-tour="dashboard-recent"
-            className="flex-1 flex flex-col dashboard-highlight-block dashboard-highlight-block-primary dashboard-section"
+            className="flex-1 flex flex-col dashboard-section"
             headerClassName="dashboard-section-header"
             titleClassName="dashboard-section-title"
             descriptionClassName="dashboard-section-description"
@@ -398,7 +406,7 @@ export function ProfessionalDashboard() {
       <ContentSection
         title={t('dashboard.quick_actions.title')}
         description={t('dashboard.quick_actions.subtitle')}
-        className="scroll-mt-8 dashboard-highlight-block dashboard-highlight-block-primary dashboard-section"
+        className="scroll-mt-8 dashboard-section"
         data-tour="dashboard-quick-actions"
         variant="card"
         headerClassName="dashboard-section-header"
@@ -420,13 +428,13 @@ export function ProfessionalDashboard() {
         {/* Payment Trends */}
         <ProfessionalCard
           variant="elevated"
-          className="p-6 dashboard-highlight-block dashboard-highlight-block-success"
+          className="p-6"
           data-tour="dashboard-payment-trends"
         >
           <div className="space-y-6">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-primary/10 rounded-xl">
-                <TrendingUp className="h-6 w-6 text-primary" />
+              <div className="p-3 bg-info/10 rounded-xl">
+                <TrendingUp className="h-6 w-6 text-info" />
               </div>
               <div>
                 <h3 className="text-lg font-bold">{t('dashboard.sections.payment_trends')}</h3>
@@ -440,23 +448,23 @@ export function ProfessionalDashboard() {
                   <CheckCircle className="h-4 w-4 text-success" />
                   <span className="text-sm font-medium">{t('dashboard.metrics.on_time_payments')}</span>
                 </div>
-                <span className="text-lg font-bold text-success">{dashboardStats.paymentTrends.onTimePaymentRate}%</span>
+                <span className={`text-lg font-bold ${dashboardStats.paymentTrends.onTimePaymentRate > 0 ? 'text-success' : ''}`}>{dashboardStats.paymentTrends.onTimePaymentRate}%</span>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
                 <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-warning" />
+                  <Clock className="h-4 w-4 text-info" />
                   <span className="text-sm font-medium">{t('dashboard.metrics.average_payment_time')}</span>
                 </div>
-                <span className="text-lg font-bold text-warning">{dashboardStats.paymentTrends.averagePaymentTime} days</span>
+                <span className="text-lg font-bold">{dashboardStats.paymentTrends.averagePaymentTime} days</span>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
                 <div className="flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 text-destructive" />
+                  <AlertCircle className={`h-4 w-4 ${dashboardStats.paymentTrends.overdueRate > 0 ? 'text-destructive' : 'text-muted-foreground'}`} />
                   <span className="text-sm font-medium">{t('dashboard.metrics.overdue_rate')}</span>
                 </div>
-                <span className="text-lg font-bold text-destructive">{dashboardStats.paymentTrends.overdueRate}%</span>
+                <span className={`text-lg font-bold ${dashboardStats.paymentTrends.overdueRate > 0 ? 'text-destructive' : ''}`}>{dashboardStats.paymentTrends.overdueRate}%</span>
               </div>
             </div>
           </div>
@@ -465,7 +473,7 @@ export function ProfessionalDashboard() {
         {/* Business Health */}
         <ProfessionalCard
           variant="elevated"
-          className="p-6 dashboard-highlight-block dashboard-highlight-block-success"
+          className="p-6"
           data-tour="dashboard-business-health"
         >
           <div className="space-y-6">
@@ -482,17 +490,17 @@ export function ProfessionalDashboard() {
             <div className="space-y-4">
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
                 <div className="flex items-center gap-2">
-                  <DollarSign className="h-4 w-4 text-primary" />
+                  <DollarSign className="h-4 w-4 text-success" />
                   <span className="text-sm font-medium">{t('dashboard.metrics.monthly_growth')}</span>
                 </div>
-                <span className={`text-lg font-bold ${dashboardStats.trends.income.isPositive ? 'text-success' : 'text-destructive'}`}>
+                <span className={`text-lg font-bold ${incomeTrendColor}`}>
                   {dashboardStats.trends.income.isPositive ? '+' : ''}{dashboardStats.trends.income.value}%
                 </span>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
                 <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-accent" />
+                  <Users className="h-4 w-4 text-info" />
                   <span className="text-sm font-medium">{t('dashboard.metrics.active_clients')}</span>
                 </div>
                 <span className="text-lg font-bold">{dashboardStats.totalClients}</span>
@@ -500,18 +508,18 @@ export function ProfessionalDashboard() {
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
                 <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-accent" />
+                  <TrendingUp className={`h-4 w-4 ${incomeTrendColor}`} />
                   <span className="text-sm font-medium">{t('dashboard.metrics.revenue_trend')}</span>
                 </div>
-                <span className="text-lg font-bold text-success">
+                <span className={`text-lg font-bold ${incomeTrendColor}`}>
                   {dashboardStats.trends.income.isPositive ? '↗' : '↘'} {dashboardStats.trends.income.value}%
                 </span>
               </div>
 
               {/* Gamification Link */}
-              <div className="flex items-center justify-between p-4 bg-accent/10 border border-accent/20 rounded-lg">
+              <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
                 <div className="flex items-center gap-2">
-                  <Gamepad2 className="h-4 w-4 text-accent" />
+                  <Gamepad2 className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <span className="text-sm font-medium">{t('dashboard.metrics.gamification_score')}</span>
                     <p className="text-xs text-muted-foreground">{t('dashboard.metrics.gamification_desc')}</p>

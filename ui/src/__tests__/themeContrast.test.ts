@@ -48,6 +48,12 @@ const PAIRS: Array<[string, string]> = [
   ['success-text', 'background'],
   ['success-text', 'card'],
   ['success-text', 'muted'],
+  ['outflow-text', 'background'],
+  ['outflow-text', 'card'],
+  ['outflow-text', 'muted'],
+  ['info-text', 'background'],
+  ['info-text', 'card'],
+  ['info-text', 'muted'],
 ];
 
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
@@ -105,7 +111,7 @@ describe('theme token contrast (WCAG AA 4.5:1)', () => {
 
   for (const [theme, layers] of Object.entries(THEMES)) {
     const tokens = Object.assign({}, ...layers.map(readBlock)) as Record<string, string>;
-    for (const fill of ['primary', 'success', 'warning', 'destructive']) {
+    for (const fill of ['primary', 'success', 'warning', 'destructive', 'outflow', 'info']) {
       it(`${theme}: ${fill} chip text on its own tint`, () => {
         expect(contrastOnTint(tokens[`${fill}-text`], tokens[fill], tokens.card)).toBeGreaterThanOrEqual(4.5);
       });

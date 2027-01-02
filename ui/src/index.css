@@ -129,6 +129,15 @@
     --warning-text: 43 96% 26%;  /* text-only: AA on background/card/muted, and on their bg-warning/10 tint */
     --warning-foreground: 0 0% 100%;
 
+    /* Money roles: success = in, outflow = out, warning = waiting,
+     * destructive = overdue, info = clients and other records */
+    --outflow: 27 68% 42%;
+    --outflow-text: 25 72% 32%;
+    --info: 199 62% 36%;
+    --info-text: 199 66% 31%;
+    --chart-partial: 155 35% 48%;
+    --chart-waiting: 40 92% 42%;
+
     --border: 60 7% 89%;
     --input: 60 7% 89%;
     --ring: 155 79% 27%;
@@ -190,7 +199,7 @@
        light-fill/dark-ink pattern as primary and success in this theme.
        Guarded by src/__tests__/themeContrast.test.ts. */
     --destructive: 0 72% 60%;
-    --destructive-text: 0 72% 64.5%;  /* text-only: AA on background/card/muted */
+    --destructive-text: 0 72% 65.5%;  /* text-only: AA on background/card/muted */
     --destructive-foreground: 0 60% 8%;
 
     --success: 153 60% 48%;
@@ -202,6 +211,13 @@
 
     --warning-text: 43 96% 56%;
     --warning-foreground: 60 4% 10%;
+
+    --outflow: 25 66% 60%;
+    --outflow-text: 25 66% 63%;
+    --info: 195 60% 55%;
+    --info-text: 195 60% 57%;
+    --chart-partial: 153 34% 34%;
+    --chart-waiting: 43 96% 56%;
 
     --border: 60 5% 17%;
     --input: 60 5% 17%;
@@ -269,6 +285,13 @@
 
     --warning-text: 43 96% 56%;
     --warning-foreground: 30 40% 8%;
+
+    --outflow: 20 75% 66%;
+    --outflow-text: 20 75% 66%;
+    --info: 199 82% 58%;
+    --info-text: 199 82% 60%;
+    --chart-partial: 160 38% 34%;
+    --chart-waiting: 43 96% 56%;
 
     --border: 222 19% 20%;
     --input: 222 19% 18%;
@@ -340,6 +363,13 @@
 
     --warning-text: 40 96% 56%;
     --warning-foreground: 40 50% 8%;
+
+    --outflow: 24 85% 60%;
+    --outflow-text: 24 85% 60%;
+    --info: 168 55% 48%;
+    --info-text: 168 55% 50%;
+    --chart-partial: 142 50% 28%;
+    --chart-waiting: 40 96% 56%;
 
     --border: 150 36% 16%;
     --input: 150 36% 14%;
@@ -413,6 +443,13 @@
     --warning-text: 38 96% 56%;
     --warning-foreground: 30 45% 6%;
 
+    --outflow: 20 80% 60%;
+    --outflow-text: 20 80% 60%;
+    --info: 46 48% 66%;
+    --info-text: 46 48% 66%;
+    --chart-partial: 142 45% 27%;
+    --chart-waiting: 38 96% 56%;
+
     --border: 34 44% 16%;
     --input: 34 44% 14%;
     --ring: 38 96% 56%;
@@ -478,6 +515,13 @@
 
     --warning-text: 36 72% 29%;  /* text-only: AA on background/card/muted */
     --warning-foreground: 42 44% 96%;
+
+    --outflow: 26 58% 40%;
+    --outflow-text: 24 60% 29%;
+    --info: 200 40% 38%;
+    --info-text: 200 46% 30%;
+    --chart-partial: 154 26% 50%;
+    --chart-waiting: 36 72% 46%;
 
     --border: 36 28% 78%;
     --input: 36 28% 80%;
