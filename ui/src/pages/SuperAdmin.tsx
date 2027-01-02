@@ -45,6 +45,7 @@ const SuperAdminDashboardContent: React.FC = () => {
 
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [allSuperUsers, setAllSuperUsers] = useState<User[]>([]);
   const [databases, setDatabases] = useState<DatabaseStatus[]>([]);
   const [databaseStatus, setDatabaseStatus] = useState<'loading' | 'available' | 'unavailable'>('loading');
   const [loading, setLoading] = useState(true);
@@ -65,8 +66,13 @@ const SuperAdminDashboardContent: React.FC = () => {
   const fetchUsers = useCallback(async (tenantId?: number) => {
     try {
       const url = tenantId ? `/super-admin/users?tenant_id=${tenantId}` : '/super-admin/users';
-      const data = await apiRequest<User[]>(url, {}, { skipTenant: true });
+      // The user list stops at 100, so super users are asked for separately.
+      const [data, superUserData] = await Promise.all([
+        apiRequest<User[]>(url, {}, { skipTenant: true }),
+        apiRequest<User[]>('/super-admin/users?superusers_only=true', {}, { skipTenant: true }),
+      ]);
       setUsers(data);
+      setAllSuperUsers(superUserData.filter(u => u.is_superuser));
     } catch (err) {
       setError('Failed to fetch users');
     }
@@ -115,7 +121,7 @@ const SuperAdminDashboardContent: React.FC = () => {
   const activeTenants = tenants.filter(t => t.is_active && !t.is_archived).length;
   const archivedTenants = tenants.filter(t => t.is_archived).length;
   const healthyDatabases = databases.filter(db => db.status === 'connected').length;
-  const superUsers = users.filter(u => u.is_superuser).length;
+  const superUsers = (selectedTenantForUsers ? users.filter(u => u.is_superuser) : allSuperUsers).length;
   const unhealthyDatabases = databases.filter(db => db.status !== 'connected');
   const systemHealthy = unhealthyDatabases.length === 0;
   const healthLabel = {
@@ -227,6 +233,7 @@ const SuperAdminDashboardContent: React.FC = () => {
         <TabsContent value="users" className="space-y-4">
           <UsersTab
             users={users}
+            allSuperUsers={allSuperUsers}
             tenants={tenants}
             selectedTenantForUsers={selectedTenantForUsers}
             onSelectedTenantChange={setSelectedTenantForUsers}

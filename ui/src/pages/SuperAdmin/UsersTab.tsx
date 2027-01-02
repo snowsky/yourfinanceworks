@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Edit, Trash2, UserPlus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,6 +18,8 @@ import type { Tenant, User } from './types';
 
 interface UsersTabProps {
   users: User[];
+  /** Every super user, whatever organization is selected. */
+  allSuperUsers: User[];
   tenants: Tenant[];
   selectedTenantForUsers: Tenant | null;
   onSelectedTenantChange: (tenant: Tenant | null) => void;
@@ -25,6 +28,7 @@ interface UsersTabProps {
 
 export const UsersTab: React.FC<UsersTabProps> = ({
   users,
+  allSuperUsers,
   tenants,
   selectedTenantForUsers,
   onSelectedTenantChange,
@@ -49,7 +53,12 @@ export const UsersTab: React.FC<UsersTabProps> = ({
   const [promoteLoading, setPromoteLoading] = useState(false);
   const [promoteError, setPromoteError] = useState<string | null>(null);
 
-  const superUsers = users.filter(u => u.is_superuser).length;
+  const [superUsersOnly, setSuperUsersOnly] = useState(false);
+
+  let visibleUsers = users;
+  if (superUsersOnly) {
+    visibleUsers = selectedTenantForUsers ? users.filter(u => u.is_superuser) : allSuperUsers;
+  }
 
   const handleCreateUser = async () => {
     try {
@@ -192,6 +201,10 @@ export const UsersTab: React.FC<UsersTabProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
             <h2 className="text-xl font-semibold">{t('superAdmin.users_management_title')}</h2>
             <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
+                <Label htmlFor="super-users-only" className="whitespace-nowrap">{t('superAdmin.super_users_only')}</Label>
+                <Switch id="super-users-only" checked={superUsersOnly} onCheckedChange={setSuperUsersOnly} />
+              </div>
               <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
                 <Label className="whitespace-nowrap">{t('superAdmin.filter_by_organization')}</Label>
                 <Select
@@ -381,7 +394,12 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {users
+                {visibleUsers.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center text-muted-foreground">{t('superAdmin.no_users_match')}</TableCell>
+                  </TableRow>
+                )}
+                {visibleUsers
                   .slice()
                   .sort((a, b) => {
                     if (currentUser && a.id === currentUser.id) return -1;
@@ -430,7 +448,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           )}
-                          {user.is_superuser && currentUser && user.email !== currentUser.email && superUsers > 1 && (
+                          {user.is_superuser && currentUser && user.email !== currentUser.email && allSuperUsers.length > 1 && (
                             <Button
                               variant="destructive"
                               size="sm"
