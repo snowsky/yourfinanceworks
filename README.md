@@ -37,6 +37,20 @@ docker-compose exec api python scripts/create_super_user.py
 
 The first user to sign up in a fresh system is automatically granted Super User privileges and assigned the global `admin` role.
 
+### Deploying to a public server
+
+The Quick Start runs the UI on the Vite dev server, which is not safe to expose to the internet. On any public server, switch to the production UI build before starting the stack:
+
+```bash
+# In the project root. Docker Compose does not read this setting from api/.env.
+echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.prod-ui.yml' >> .env
+
+docker compose config ui | grep Dockerfile.prod   # must print a line
+docker compose up -d --build
+```
+
+UI changes then need a rebuild: `docker compose up -d --build ui`. Passing `-f` on the command line overrides `COMPOSE_FILE`, so use either no `-f` or both files.
+
 ## 📚 Documentation
 
 - **[Documentation Hub](docs/README.md)**
